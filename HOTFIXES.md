@@ -321,3 +321,49 @@ angewendet, **keine Sprachausgabe** (pausiert, Browser-TTS bleibt aus).
   `test-cloud.mjs` ALL PASSED, Smoke (jsdom) 0 Fehler, Cloud-Overlay
   genau einmal, kein `__auralisVoice`. Sichtprüfung (Kamera-Gefühl,
   Textur-Nähte) durch Ronny offen – kein Headless-WebGL hier.
+
+## 2026-12-14 – Stufe 25 (v2.5): Häuser, Ufer, Steg, Felsen, Ruinen, Deko, Menü, FPS (Ronny + Muse)
+
+Basis-SHA `f086c41` (Hotfix 24.1). Aus den Modulen gebaut, Cloud-Overlay
+genau einmal, **keine Sprachausgabe** (pausiert, Browser-TTS aus).
+Performance-Fixes der Runden 1–3 sind jetzt **in der Quelle**
+(`engine.ts`), `tools/perf-patch.mjs` deshalb nicht erneut aufs Bundle
+anwenden (Anker doppeln/fehlen).
+
+- **Häuser variieren:** deterministischer Seed aus Position: Größe,
+  Stockwerke, Dachform (Sattel/Walm/Pult), Gauben, Schornsteine,
+  3 Fachwerk-Varianten, Putzfarben, Fenster/Läden/Blumenkästen,
+  Vorbau/Balkon/Seitenanbau. Kollision folgt Grundfläche.
+- **Ufer:** Terrain-Shader-Blend Gras→Erde→Sand (getöntes Gravel,
+  kein echtes Sand-PBR), Nass-Saum, Wasser-Tiefen-Fade gegen blaue
+  Scheiben über Land/Felsen.
+- **Stege:** einheitlicher Builder mit Landanschluss, Planken,
+  Pfählen, Geländer, Schild; Stillsee-Steg ans Ostufer versetzt
+  (stand frei im See), alle 6 Stege ersetzt.
+- **Felsen:** displaced Icosaeder mit Stein-Textur statt Dodecaeder,
+  Vertexfarben Moos/Kuppe, instanziiert.
+- **Ruinen:** gebrochene kannelierte Säulen mit Basis/Kapitell,
+  Steinplatten-Boden, umgestürzte Trommeln, Schutt, Efeu,
+  Architrav-/Torbogen-Rest (Karath, Yumara).
+- **Sammeln/Deko:** Bäume fallen mit Animation, Stumpf bleibt,
+  Respawn wächst (27 Holz-Knoten); Erzadern 19 Eisen + 6 Silber,
+  Kräuter 15, Ertrag über bestehendes `gather()`; Deko-Paket
+  Fässer/Kisten/Pilze/Laternen/Zäune/Karren, instanziiert/gemerged.
+- **Menü neu:** ESC öffnet Pause-Menü mit Tabs (Übersicht, Charakter,
+  Inventar, Fähigkeiten, Quests, Karte, Einstellungen, Hilfe +
+  Kategorien), Charakter mit Ausrüstungs-Slots links/rechts und
+  Tasche, Klick rüstet aus, AW-Vergleich; Einstellungen mit
+  Unterkategorien Grafik/Audio/Steuerung/Spiel. I/C/J/M/P bleiben.
+  3D-Vorschau Mitte offen (Engine kann nur links/rechts), große
+  SVG-Figur mit Ausrüstung stattdessen.
+- **FPS (Ronny: meist 15):** Licht-Pool 14 statt ~100 PointLights,
+  PixelRatio-Deckel Hoch 1,25/Ultra 1,5, Auto-Quality früher,
+  Schatten max. 2048/Hoch 1536 + Taktung, Culling, Kamera-Far,
+  Bodenhöhe-Memo, Kollisions-Raster (gegen Brute-Force getestet,
+  Abweichung 0), Distanz-Gates, Effekt-Dispose. Keine FPS erfunden
+  (kein Headless-WebGL) – Messung im Spiel nötig.
+- **Ara 3D Gen ehrlich gestoppt:** Modell ~10 MB, 1,34 Mio. Vertices,
+  22 Texturen, Animationen vorhanden – für Einzeldatei/Browser zu
+  schwer (>8-MB-Grenze schon mit einem Modell). Charaktere bleiben
+  vorerst prozedural; Ara braucht dezimierte Lowpoly-Varianten.
+- Version v2.5 Stufe 25 (`sponsors.ts`, `package.json`).

@@ -413,3 +413,37 @@ Performance-Fixes bleiben in der Quelle (`engine.ts`).
 - Version v2.6 Stufe 26 (`sponsors.ts`, `package.json`).
 - Sichtprüfung (Dächer/Fenster/Ufer/FPS) durch Ronny offen –
   kein Headless-WebGL hier.
+
+## 2026-12-14 – Stufe 27 (v2.7): Quest-Abwechslung, Biome, Dungeons, Housing, Loot-Drops (Ronny + Muse)
+
+Basis-SHA `57d6653` (Stufe 26). Aus den Modulen gebaut, Cloud-Overlay
+genau einmal, **keine Sprachausgabe** (pausiert, Browser-TTS aus).
+Performance-Fixes bleiben in der Quelle (`engine.ts`).
+
+- **Quests:** Neue Kette „Abenteuer von Auralis“ (8 Quests): Eskorte,
+  Rätsel (Runensteine), Erkunden (Stillsee), Wettrennen (Reitrennen),
+  Verteidigen (Arena/Welt-Event), Schatzsuche (Truhen), Angeln,
+  Handwerk. Neue ObjectiveKinds escort/riddle/race/defend/treasure/
+  explore, Engine meldet die Ereignisse, Marker/Questlog wie gehabt.
+- **Biome:** Sandmeer mit gelegentlichem Sandsturm (~90 s alle ~7 Min.,
+  sonst Hitze/Sonne), Kristall-Galaxy-Lila in der Frostmark, Moor-Grün,
+  Glut in den Aschenlanden, Pollen im Grünwald – Sky/Nebel/Partikel
+  weich getönt, keine neuen Lichter. Biome physisch nicht vergrößert
+  (Map würde brechen), Atmosphäre statt Fläche.
+- **Dungeons:** Läufer in Themenfarbe, mehr Fackeln/Kristalle (emissive,
+  keine PointLights), Bossraum mit Runenring, Statuen mit Leuchtkugeln
+  und Bannern.
+- **Housing:** Möbel-Katalog mit Direktkauf, kleine Haus-Werkbank mit
+  eigenen Rezepten nur im Haus (Trophäen/Deko/Festmahl), Trophäen mit
+  Attribut-Boni (+3 Stärke/+2 Konstitution/+2 Fokus bis Trophäenlimit,
+  in effectiveAttrs), Kamin ausruhen = Kamin-Buff 5–10 Min. nach
+  Komfort (getrennt vom Mahlzeit-Buff, HUD-Anzeige 🔥), Einrichten
+  platzieren/drehen/entfernen wie bisher, gespeichert im Charakter.
+- **Killmeldung/Loot:** Meldungen dezent links mittig klein statt
+  Bildschirmmitte; normale Beute nicht mehr sofort+Toast, sondern
+  Boden-Drop mit kleinem durchsichtigem Lichtstrahl in Seltenheitsfarbe
+  (grau/grün/blau/lila/gold), schwebendes Icon+Label, Aufsammeln per
+  Nähe oder E, Sound+Effekt, Despawn 120 s, max. 40 Drops.
+- Version v2.7 Stufe 27 (`sponsors.ts`, `package.json`).
+- Sichtprüfung (Biome/Dungeons/Loot/Housing/FPS) durch Ronny offen –
+  kein Headless-WebGL hier.

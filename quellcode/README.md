@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v2.8 – Stufe 28** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+**Auralis v2.8.1 – Hotfix 28.1** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

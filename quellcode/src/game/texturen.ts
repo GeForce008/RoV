@@ -60,7 +60,7 @@ function stelleEin(textur: THREE.Texture, wiederholung: number, farbkarte: boole
   textur.wrapS = THREE.RepeatWrapping;
   textur.wrapT = THREE.RepeatWrapping;
   textur.repeat.set(wiederholung, wiederholung);
-  textur.anisotropy = 4;
+  textur.anisotropy = 8; // Hotfix 24.1: schaerfer im flachen Blickwinkel (applySettings hebt auf bis 16)
   if (farbkarte) textur.colorSpace = THREE.SRGBColorSpace;
   return textur;
 }

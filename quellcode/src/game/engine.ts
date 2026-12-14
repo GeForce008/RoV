@@ -1743,8 +1743,10 @@ function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
   );
   // Etwas größer in der Welt als vorher (2,5 m → 2,95 m Mindestbreite)
-  const wWorld = Math.min(6.4, Math.max(2.4, (c.width / 640) * 2.4)) * scale; // Stufe 24: nicht mehr riesig
+  const wWorld = Math.min(5.2, Math.max(2.2, (c.width / 640) * 2.4)) * scale; // Stufe 24 + Hotfix 24.1: Deckel enger
   spr.scale.set(wWorld, wWorld * (184 / c.width), 1);
+  spr.userData.baseScaleX = spr.scale.x;
+  spr.userData.baseScaleY = spr.scale.y;
   // Stufe 24: Nameplates NACH dem Wasser zeichnen (Wasser renderOrder 1-3,
   // depthWrite aus) – sonst malt die Wasserflaeche ueber die Schilder und
   // sie verschwinden beim Blick Richtung Wasser. depthTest bleibt an,
@@ -6187,7 +6189,7 @@ export class Engine {
           const wx = x + Math.sin(a) * rr;
           const wz = z + Math.cos(a) * rr;
           posArr.push(wx, this.terrainMeshHeight(wx, wz) + liftDisc, wz);
-          uvArr.push(wx / 4, wz / 4);
+          uvArr.push(wx / 2.6, wz / 2.6); // Hotfix 24.1: feinere Kachel = schaerfer
         }
       }
       for (let ring = 0; ring < rings; ring++) {
@@ -6221,34 +6223,13 @@ export class Engine {
   }
 
   /** Stufe 22: Gepflasterter Platz, folgt dem (geglätteten) Gelände statt
-   *  als flache Scheibe auf einem Hügel zu liegen. Goldring folgt ebenfalls
-   *  dem Gelände. Kein Sockel/Skirt mehr, keine Klippe am Platzrand. */
+   *  als flache Scheibe auf einem Hügel zu liegen. Kein Goldring mehr
+   *  (Hotfix 24.1). Kein Sockel/Skirt, keine Klippe am Platzrand. */
   private pavedPlaza(x: number, z: number, r: number) {
     this.groundDisc(x, z, r, this.materials().cobble!, 0.08);
-    // Goldring als geländefolgendes Band am Platzrand
-    const segs = 48;
-    const posArr: number[] = [];
-    const idx: number[] = [];
-    for (const rr of [r - 0.55, r]) {
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const wx = x + Math.sin(a) * rr;
-        const wz = z + Math.cos(a) * rr;
-        posArr.push(wx, this.terrainMeshHeight(wx, wz) + 0.115, wz);
-      }
-    }
-    for (let i = 0; i < segs; i++) idx.push(i, i + segs + 1, i + 1, i + 1, i + segs + 1, i + segs + 2);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(posArr, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0xc9a24b, roughness: 0.8, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -90, polygonOffsetUnits: -90,
-    });
-    const ring = new THREE.Mesh(geo, ringMat);
-    ring.receiveShadow = true;
-    this.scene.add(ring);
+    // Hotfix 24.1 (Ronny): Kein Goldring mehr am Platzrand – die gelben
+    // Kreise auf dem Boden muessen weg. Platz endet jetzt mit der
+    // Schotter-Schulter der groundDisc ins Gras.
     const y = this.terrainMeshHeight(x, z);
     this.addFloor(x, z, r * 1.7, r * 1.7, 0, y + 0.11);
   }
@@ -6286,11 +6267,18 @@ export class Engine {
       strip.rotation.x = -Math.PI / 2;
       strip.rotation.z = angle;
       const pos = strip.geometry.attributes.position as THREE.BufferAttribute;
+      const uv = strip.geometry.attributes.uv as THREE.BufferAttribute;
       const cos = Math.cos(angle); const sin = Math.sin(angle);
       for (let i = 0; i < pos.count; i++) {
         const lx = pos.getX(i) + offset; const ly = pos.getY(i);
         const wx = mx + lx * cos - ly * sin;
         const wz = mz - lx * sin - ly * cos;
+        // Hotfix 24.1: UVs in Weltkoordinaten (2,6 m pro Textur-Kachel,
+        // wie groundDisc). Vorher Plane-UV 0..1 ueber die ganze
+        // Strassenlaenge = eine Kachel auf z. B. 30 m langgezogen und
+        // verwaschen (Ronnys Screenshot). Jetzt proportional zur Laenge,
+        // keine Streckung, Anschluesse an Plaetze/Scheiben bündig.
+        uv.setXY(i, wx / 2.6, wz / 2.6);
         pos.setX(i, lx);
         // Sichtbare Mesh-Oberfläche + Lift: Straße liegt immer obenauf
         // und folgt als Rampe dem Gelände.
@@ -13575,7 +13563,7 @@ export class Engine {
       this.scene.fog.far = this.viewFar + 160;
     }
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const aniso = q === "ultra" ? Math.min(16, maxAniso) : q === "hoch" ? Math.min(8, maxAniso) : 2;
+    const aniso = q === "ultra" || q === "hoch" ? Math.min(16, maxAniso) : q === "mittel" ? Math.min(8, maxAniso) : 2; // Hotfix 24.1: Boden/Weg schaerfer im flachen Blickwinkel
     for (const wm of this.waterMats) {
       if (wm.userData.baseWaveAmp === undefined) wm.userData.baseWaveAmp = wm.uniforms.uWaveAmp!.value as number;
       wm.uniforms.uWaveAmp!.value = (wm.userData.baseWaveAmp as number) * (q === "ultra" ? 1.35 : q === "niedrig" ? 0.6 : 1);
@@ -13587,7 +13575,7 @@ export class Engine {
       this.scene.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           const m = o.material as THREE.Material;
-          if (m instanceof THREE.MeshStandardMaterial && m.map) m.map.anisotropy = aniso;
+          if (m instanceof THREE.MeshStandardMaterial) { if (m.map) m.map.anisotropy = aniso; if (m.normalMap) m.normalMap.anisotropy = aniso; if (m.roughnessMap) m.roughnessMap.anisotropy = aniso; }
         }
       });
     }
@@ -19102,7 +19090,18 @@ export class Engine {
         for (const child of group.children) {
           if (child.name === "nameplate") {
             child.getWorldPosition(tmpV);
-            child.visible = !this.menuMode && !this.previewMode && tmpV.distanceTo(this.camera.position) < 52;
+            const dist = tmpV.distanceTo(this.camera.position);
+            child.visible = !this.menuMode && !this.previewMode && dist < 52;
+            // Hotfix 24.1: Schild bei Naehe nicht bildfuellend gross.
+            // Unter ~9 m Kameraabstand Weltgroesse proportional
+            // verkleinern (Bildschirmgroesse bleibt gedeckelt), ab 9 m
+            // normale Groesse. Nur Sprite-Skalierung, keine Logik.
+            const bx = child.userData.baseScaleX as number | undefined;
+            const by = child.userData.baseScaleY as number | undefined;
+            if (bx !== undefined && by !== undefined) {
+              const f = Math.min(1, Math.max(0.32, dist / 9));
+              child.scale.set(bx * f, by * f, 1);
+            }
           }
         }
       };

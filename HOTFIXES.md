@@ -232,3 +232,21 @@ tausende Einzel-Meshes ohne Distanz-Culling.
   Client-Konfiguration (Schutz über Firestore-Regeln, nicht ändern).
 - Ab jetzt: Neue Stufen in den Modulen bauen und `quellcode/` bei jeder
   Stufe mit aktualisieren, damit beide KIs denselben lesbaren Stand haben.
+
+## 2026-12-14 – Texturen-Ort vorbereitet (Ronnys Idee, Muse)
+
+- Ronny will einen eigenen Ort für Texturen, an dem beide KIs arbeiten
+  können; er hat eine eigene Idee dazu.
+- Neuer Ordner `quellcode/assets/texturen/` mit Datei-Index
+  (`README.md`: welche Textur wofür, Namensregel `<name>_diff/_nor/_rough.jpg`,
+  512×512 JPG, Quelle/Lizenz notieren, Anleitung zum Hinzufügen) und
+  Kategorien `boden/` (dirt, gravel, cobble), `natur/` (grass),
+  `gebaeude/` (brick, plaster, stone, planks, roof, metal) – echte
+  PBR-Sets (Poliigon Free / Poly Haven über Supernatural Stufe 2),
+  auf 512×512 verkleinert. Kein Asphalt/Beton (mittelalterlich).
+- Neues Modul `quellcode/src/game/texturen.ts`: Manifest + Lade-Funktion
+  (Three.js TextureLoader, sRGB für Farbkarte, RepeatWrapping), noch
+  NICHT in `engine.ts` verdrahtet.
+- **Live-`index.html` unverändert.** Einbau (Engine-Materialien +
+  Einbetten in die Einzeldatei + Sichtprüfung) kommt in einer
+  nächsten Stufe.

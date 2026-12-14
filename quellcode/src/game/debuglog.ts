@@ -1,29 +1,40 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Stufe 28.2 (v2.8.2): Debug-Log für Ronnys FPS-Diagnose.
+// Hotfix 28.3 (v2.8.3): Debug-Log-Fix nach Ronnys erstem Log.
 //
-// - Jede Zeile: Zeitstempel + Kategorie, z. B. [2026-12-15T00:20:01.123Z] [FPS] …
-// - Läuft das Spiel in der PC-App (Origin 127.0.0.1/localhost), werden die
-//   Zeilen gebündelt an den lokalen Launcher geschickt: POST /__auralis/log
-//   (text/plain, alle 5 s oder ab 50 Zeilen). Antwortet der Launcher nicht
-//   (alter Launcher ohne Endpoint), wird nach 3 Fehlversuchen aufgehört –
-//   das Log bleibt dann nur im Speicher für den Download-Button.
+// Befund: In Ronnys auralis-debug.log standen nur Launcher-Zeilen, keine
+// einzige Spiel-Zeile. Der Download war 3,8 MB statt 3.948.683 Bytes –
+// GitHub Pages hatte die neue index.html noch nicht ausgeliefert, es
+// lief also noch v2.8.1 (ohne debuglog). Damit so etwas nie wieder
+// unsichtbar bleibt:
+//   - Versions-Heartbeat: START/GPU/FEHLER/WEBGL/CLOUD werden SOFORT
+//     gesendet, nicht erst nach 5 s Bündelung.
+//   - Fetch-Fehler schalten das Senden NICHT mehr dauerhaft ab:
+//     Batch wird wieder eingereiht, Retry mit Backoff (2/5/10/20/30 s).
+//   - visibilitychange (hidden) / pagehide / beforeunload: Rest per
+//     navigator.sendBeacon an den Launcher (Alt+F4 verliert nichts).
+// - Läuft das Spiel in der PC-App (Origin 127.0.0.1/localhost), gehen
+//   die Zeilen an den lokalen Launcher: POST /__auralis/log
+//   (text/plain, gebündelt alle 5 s oder ab 50 Zeilen, Wichtiges sofort).
 // - Im normalen Browser wird NICHTS gesendet. Dort gibt es in der
 //   F9-Diagnose einen Download-Button (auralis-debug.log).
-// - Keine Passwörter, keine Spielerdaten: geloggt werden nur Technik-Werte
-//   (GPU, FPS, Draw Calls, Position/Biom, Fehlermeldungen ohne Query-Strings).
+// - Keine Passwörter, keine Spielerdaten: nur Technik-Werte
+//   (Version, GPU, FPS, Draw Calls, Position/Biom, Fehler ohne Query).
 // - Fehler im Loggen dürfen das Spiel nie crashen: alles in try/catch.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MAX_LINES = 2000;
+const MAX_PENDING = 1000;
 const FLUSH_MS = 5000;
 const FLUSH_LINES = 50;
-const MAX_SEND_FAILURES = 3;
+const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000];
+// Diese Kategorien gehen sofort raus (Heartbeat, GPU, Fehler).
+const IMMEDIATE = new Set(["START", "GPU", "FEHLER", "WEBGL", "CLOUD"]);
 
 const lines: string[] = [];
 let pending: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let sendFailures = 0;
-let sendingDisabled = false;
+let sending = false;
 let installed = false;
 
 function isLocalLauncher(): boolean {
@@ -43,12 +54,17 @@ function sanitize(text: string): string {
     .slice(0, 600);
 }
 
+function scheduleFlush(delayMs: number = FLUSH_MS): void {
+  if (flushTimer !== null || !isLocalLauncher()) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flush();
+  }, delayMs);
+}
+
 async function flush(): Promise<void> {
-  flushTimer = null;
-  if (pending.length === 0 || sendingDisabled || !isLocalLauncher()) {
-    pending = [];
-    return;
-  }
+  if (sending || pending.length === 0 || !isLocalLauncher()) return;
+  sending = true;
   const batch = pending;
   pending = [];
   try {
@@ -61,16 +77,35 @@ async function flush(): Promise<void> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     sendFailures = 0;
   } catch {
-    // Alter Launcher ohne Log-Endpoint oder App gerade zu: nicht nerven,
-    // nach wenigen Versuchen nur noch lokal puffern (Download-Button).
+    // NICHT dauerhaft abschalten (Hotfix 28.3): Batch wieder vorne
+    // einreihen und mit Backoff erneut versuchen. Deckel gegen
+    // unbegrenztes Wachsen, älteste Zeilen fallen dann raus.
     sendFailures++;
-    if (sendFailures >= MAX_SEND_FAILURES) sendingDisabled = true;
+    pending = batch.concat(pending).slice(-MAX_PENDING);
+    const delay =
+      RETRY_DELAYS_MS[Math.min(sendFailures - 1, RETRY_DELAYS_MS.length - 1)] ?? 30000;
+    scheduleFlush(delay);
+  } finally {
+    sending = false;
+    // Während des Sendens kam Neues dazu (und kein Retry-Timer läuft):
+    if (pending.length > 0 && sendFailures === 0) scheduleFlush(0);
   }
 }
 
-function scheduleFlush(): void {
-  if (flushTimer !== null || sendingDisabled || !isLocalLauncher()) return;
-  flushTimer = setTimeout(() => void flush(), FLUSH_MS);
+/** Rest per sendBeacon rausschieben (Tab zu / Alt+F4 / versteckt). */
+function flushBeacon(): void {
+  try {
+    if (pending.length === 0 || !isLocalLauncher()) return;
+    const body = pending.join("\n") + "\n";
+    const ok = navigator.sendBeacon(
+      "/__auralis/log",
+      new Blob([body], { type: "text/plain; charset=utf-8" }),
+    );
+    if (ok) pending = [];
+    // Nicht eingereiht: pending bleibt, nächster Flush/Retry holt es.
+  } catch {
+    /* nie crashen */
+  }
 }
 
 /** Eine Debug-Zeile schreiben. Wirft nie. */
@@ -79,9 +114,10 @@ export function debugLog(category: string, message: string): void {
     const line = `[${new Date().toISOString()}] [${category}] ${sanitize(message)}`;
     lines.push(line);
     if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
-    if (isLocalLauncher() && !sendingDisabled) {
+    if (isLocalLauncher()) {
       pending.push(line);
-      if (pending.length >= FLUSH_LINES) void flush();
+      if (pending.length > MAX_PENDING) pending = pending.slice(-MAX_PENDING);
+      if (IMMEDIATE.has(category) || pending.length >= FLUSH_LINES) void flush();
       else scheduleFlush();
     }
   } catch {
@@ -126,13 +162,16 @@ export function installDebugLog(): void {
     (window as unknown as { __auralisDebugLog?: { log: typeof debugLog } }).__auralisDebugLog = {
       log: debugLog,
     };
-    window.addEventListener("beforeunload", () => {
-      // Letzte Zeilen noch an den Launcher (keepalive), sonst verwerfen.
-      if (pending.length > 0 && isLocalLauncher() && !sendingDisabled) void flush();
+    // Hotfix 28.3: beim Verstecken/Schließen Rest per sendBeacon –
+    // fetch mit keepalive allein kam bei Alt+F4 nicht immer durch.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushBeacon();
     });
+    window.addEventListener("pagehide", flushBeacon);
+    window.addEventListener("beforeunload", flushBeacon);
     debugLog(
       "START",
-      `Debug-Log aktiv, Ziel: ${isLocalLauncher() ? "lokaler Launcher (POST /__auralis/log)" : "nur Download-Button (Browser, kein Senden)"}`,
+      `Debug-Log aktiv, Ziel: ${isLocalLauncher() ? "lokaler Launcher (POST /__auralis/log, Sofort-Heartbeat + Retry)" : "nur Download-Button (Browser, kein Senden)"}`,
     );
   } catch {
     /* nie crashen */
@@ -142,8 +181,8 @@ export function installDebugLog(): void {
 /** Ob Zeilen an den lokalen Launcher gehen (für die F9-Anzeige). */
 export function debugLogTarget(): string {
   if (!isLocalLauncher()) return "Browser: kein Senden, nur Download";
-  return sendingDisabled
-    ? "Launcher ohne Log-Endpoint (alter Launcher?) – nur Download"
+  return sendFailures > 0
+    ? `PC-App: Launcher antwortet gerade nicht, Retry läuft (${sendFailures} Fehlversuche, ${pending.length} Zeilen warten)`
     : "PC-App: sendet an lokalen Launcher";
 }
 

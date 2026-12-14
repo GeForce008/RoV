@@ -166,3 +166,15 @@ tausende Einzel-Meshes ohne Distanz-Culling.
   Head unmittelbar vor jedem Upload erneut prüfen, bei Änderung nicht hochladen,
   sondern auf neuem Stand neu bauen. Grund: Stufe 19 wurde durch einen Upload auf
   älterem Stand live überschrieben. Eine Live-Datei bleibt; kein täglicher Merge.
+
+## 2026-12-14 – Stufe 22/23 bereitgestellt (deinemama677 + Muse)
+
+- **Stufe 22 (v2.3):** Wege ohne Überlappung mit Rampen/Übergängen, Häuser weiter
+  auseinander, größere/schärfere Schrift, Tasten 5 (Block) und 6 (Dodge) aus der
+  Aktionsleiste entfernt (Blocken = rechte Maustaste, Ausweichen = Leertaste),
+  neue Heil-/Mana-Icons, keine NPCs in Wänden, Raid-Wegfindung um Wände.
+- **Stufe 23:** HUD-Editor (verschieben, skalieren, ein-/ausblenden, gespeichert)
+  und Inventar mit Taste I wie in New World.
+- Bereitgestellt als `stufe-23.html`, **Live-`index.html` nicht überschrieben**.
+  Vor Veröffentlichung auf `main` Hotfixes wieder anwenden (Sprachausgabe
+  `__auralisVoice`, Cloud `__auralisCloud`, Performance, Tests, Checkliste).

@@ -5,11 +5,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { debugLog, installDebugLog } from "./game/debuglog";
+import { GAME_VERSION } from "./game/sponsors";
 import "./theme.css";
 
-// Stufe 28.2: Debug-Log ab App-Start (Lade-Fehler inklusive).
+// Hotfix 28.3: Versions-Heartbeat sofort senden (nicht erst nach
+// 5 s Bündelung) – so steht im Launcher-Log immer, welche
+// Spielversion wirklich geladen wurde (Pages-Verzögerung sichtbar).
 installDebugLog();
-debugLog("START", "App geladen");
+debugLog("START", `Spiel geladen: ${GAME_VERSION}, Origin=${window.location.origin}`);
 
 const queryClient = new QueryClient();
 

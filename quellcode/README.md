@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v2.8.3 – Hotfix 28.3 (Debug-Log-Fix)** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+**Auralis v2.9 – Stufe 29 (Debug-Log-Fix)** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -145,7 +145,7 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Bounding-Box, Welt-Meshes in Instanzen aus, F9-Diagnose
   (GPU/Draw Calls/Dreiecke/PixelRatio) + Debug-Log
   (`src/game/debuglog.ts`, POST /__auralis/log nur lokal).
-- Hotfix 28.3 (v2.8.3): Debug-Log-Fix, kein Gameplay:
+- Stufe 29 (v2.9): Debug-Log-Fix, kein Gameplay:
   START/GPU/FEHLER sofort senden (Versions-Heartbeat mit Origin),
   Fetch-Fehler → Retry mit Backoff statt dauerhaft aus,
   sendBeacon bei visibilitychange/pagehide/beforeunload.

@@ -138,6 +138,8 @@ STATIONS,
 TRADABLE,
 WAREHOUSES,
 activeTrophies,
+HOUSE_RECIPES,
+houseTrophyBonuses,
 houseComfort,
 houseDef,
 priceHistory,
@@ -2807,10 +2809,11 @@ export function App() {
       {hurtKey > 0 && <div key={hurtKey} className="hurt-flash absolute inset-0 z-20" />}
 
       {/* Toasts */}
+      {/* Stufe 27: Meldungen dezent links mittig statt Bildschirmmitte */}
       {!panel && !dialog && (
-      <div className="pointer-events-none absolute left-1/2 top-[204px] z-30 flex w-[min(94vw,520px)] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-16">
+      <div className="pointer-events-none absolute left-2 top-1/2 z-30 flex w-[min(72vw,300px)] -translate-y-1/2 flex-col items-start gap-1 sm:left-3">
         {toasts.map((t) => (
-          <div key={t.id} className="plate-soft toast-in rounded-md px-3 py-1.5 text-center text-sm" style={{ color: t.color ?? "#e8dcc0" }}>
+          <div key={t.id} className="plate-soft toast-in rounded-md px-2.5 py-1 text-left text-xs opacity-90" style={{ color: t.color ?? "#e8dcc0" }}>
             {t.msg}
           </div>
         ))}
@@ -4819,7 +4822,7 @@ function Hud(props: {
         <div className="text-xs text-[#cfe0d4]" style={{ textShadow: "0 1px 4px #000" }}>
           {props.clockLabel} Uhr · {engine.weather} · {engine.seasonLabel}
           {s.settings.showFps ? ` · ${engine.fps} FPS` : ""}
-          {s.buffSeconds > 0 ? ` · Mahlzeit-Buff ${Math.ceil(s.buffSeconds)}s` : ""}
+          {s.buffSeconds > 0 ? ` · 🍽️ ${Math.ceil(s.buffSeconds / 60)} Min.` : ""}{s.fireplaceBuffSeconds > 0 ? ` · 🔥 Kamin-Buff ${Math.ceil(s.fireplaceBuffSeconds / 60)} Min.` : ""}
         </div>
         {engine.bossBar && (
           <div className="plate-soft mx-auto mt-2 w-[min(80vw,420px)] rounded-lg p-2">
@@ -13251,7 +13254,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-[#cfe0d4]">
               <span>Komfort: <b className="text-[#ffe082]">{comfort}</b></span>
               <span>Möbel: {s.placedFurniture.length}/{active.furnitureSlots} (+{s.furniture} klassisch)</span>
-              <span>Trophäen-Bonus: {trophies}× +3 % Berufs-XP</span>
+              <span>Trophäen: {trophies} aktiv · +{houseTrophyBonuses(s).str} Stärke, +{houseTrophyBonuses(s).con} Konstitution, +{houseTrophyBonuses(s).foc} Fokus</span>
               <span>Besucher (simuliert): {s.houseVisitors}</span>
               <span>Lagertruhe: {chestUsed}/{active.chestCapacity}</span>
               <span>{inside ? "Du bist im Innenraum." : "Du bist draußen."}</span>
@@ -13328,15 +13331,15 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               }
               s.hp = maxHp(s);
               s.mana = maxMana(s);
-              const buff = 240 + comfort * 4;
-              s.buffSeconds = Math.max(s.buffSeconds, buff);
-              addToast(`Ausgeruht! Leben & Mana voll, +15 % Schaden und +10 % XP für ${Math.round(buff / 60)} Minuten (Komfort ${comfort}).`, "#a5d6a7");
+              const buff = Math.min(600, 300 + comfort * 3);
+              s.fireplaceBuffSeconds = Math.max(s.fireplaceBuffSeconds, buff);
+              addToast(`🔥 Am Kamin ausgeruht! Leben & Mana voll, Kamin-Buff +15 % Schaden für ${Math.round(buff / 60)} Minuten (Komfort ${comfort}).`, "#a5d6a7");
               engine.sound("heal");
               saveNow();
               refresh();
             }}
           >
-            Im Haus ausruhen (Buff nach Komfort{inside ? "" : ", nur im Haus"})
+            🔥 Am Kamin ausruhen (5–10 Min. Buff nach Komfort{inside ? "" : ", nur im Haus"})
           </button>
 
 
@@ -13550,6 +13553,52 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 </div>
               </>
             )}
+          </div>
+
+          {/* Stufe 27: Möbel-Katalog + kleine Haus-Werkbank */}
+          <div className="game-font mt-3 font-bold text-[#c9a24b]">🛋️ Möbel-Katalog (direkt kaufen · dein Gold: {s.gold})</div>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(FURNITURE).map(([id, def]) => (
+              <button key={id} type="button" className="btn-dark min-h-10 rounded-md px-2.5 text-xs font-bold"
+                aria-label={`${def.name} für ${def.price} Gold kaufen`}
+                onClick={() => {
+                  if (s.gold < def.price) { addToast(`${def.name} kostet ${def.price} Gold – dir fehlen ${def.price - s.gold}.`, "#ef9a9a"); return; }
+                  s.gold -= def.price; s.goldSpent += def.price;
+                  engine.addItem(id, 1); setSelectedFurniture(id);
+                  engine.sound("pickup");
+                  addToast(`${def.icon} ${def.name} gekauft! Unten im Grundriss platzieren.`, "#a5d6a7");
+                  saveNow(); refresh();
+                }}>
+                {def.icon} {def.name} · {def.price}🪙
+              </button>
+            ))}
+          </div>
+          <div className="game-font mt-3 font-bold text-[#c9a24b]">🔨 Kleine Haus-Werkbank (nur im Haus)</div>
+          <div className="text-xs text-[#9db3a8]">Eigene Rezepte, die es nur an deiner Haus-Werkbank gibt – Trophäen mit Attribut-Boni, Deko und Festmahl.{inside ? "" : " Zum Herstellen musst du im Haus sein."}</div>
+          <div className="flex flex-col gap-1.5">
+            {HOUSE_RECIPES.map((r) => {
+              const can = Object.entries(r.needs).every(([id, n]) => (s.inventory[id] ?? 0) >= n);
+              return (
+                <div key={r.id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <b>{r.icon} {r.name}</b>
+                    <span className="block text-xs text-[#9db3a8]">{r.desc} · Braucht: {Object.entries(r.needs).map(([id, n]) => `${ITEMS[id]?.icon ?? ""} ${ITEMS[id]?.name ?? id} ×${n} (${s.inventory[id] ?? 0})`).join(", ")}</span>
+                  </span>
+                  <button type="button" disabled={!inside || !can} className="btn-gold min-h-10 shrink-0 rounded-md px-3 text-xs font-bold disabled:opacity-35"
+                    aria-label={`${r.name} an der Haus-Werkbank herstellen`}
+                    onClick={() => {
+                      for (const [id, n] of Object.entries(r.needs)) s.inventory[id] = (s.inventory[id] ?? 0) - n;
+                      for (const [id, n] of Object.entries(r.gives)) engine.addItem(id, n);
+                      engine.gainProfessionXp("moebel", 25);
+                      engine.sound("loot");
+                      addToast(`${r.icon} ${r.name} hergestellt!`, "#a5d6a7");
+                      saveNow(); refresh();
+                    }}>
+                    Herstellen
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
           <div className="game-font mt-3 font-bold text-[#c9a24b]">Einrichtungsmodus</div>

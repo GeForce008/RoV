@@ -30,17 +30,6 @@ export function germanVoices(): SpeechSynthesisVoice[] {
   });
 }
 
-function pickVoice(settings: GameSettings): SpeechSynthesisVoice | null {
-  const voices = germanVoices();
-  if (voices.length === 0) return null;
-  if (settings.voiceName) {
-    const chosen = voices.find((v) => v.name === settings.voiceName);
-    if (chosen) return chosen;
-  }
-  // Automatisch: erste deutsche Stimme (de-DE zuerst sortiert).
-  return voices[0] ?? null;
-}
-
 /** Text fürs Vorlesen säubern (Symbole/Emojis raus, Pausen natürlich). */
 export function cleanForSpeech(text: string): string {
   return text
@@ -51,8 +40,6 @@ export function cleanForSpeech(text: string): string {
     .trim();
 }
 
-let lastSpokenText = "";
-let lastSpokenAt = 0;
 
 /**
  * Eine Dialogzeile auf Deutsch vorlesen. Ersetzt jede laufende Ausgabe.
@@ -64,35 +51,16 @@ export function speakGerman(
   settings: GameSettings,
   opts: { force?: boolean } = {},
 ): boolean {
-  if (!speechSupported() || !settings.voiceEnabled || settings.muted) return false;
-  const clean = cleanForSpeech(text);
-  if (!clean) return false;
-  const now = Date.now();
-  // Kein Spam: dieselbe Zeile nicht doppelt hintereinander.
-  if (!opts.force && clean === lastSpokenText && now - lastSpokenAt < 4000) return false;
-  lastSpokenText = clean;
-  lastSpokenAt = now;
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(clean);
-  utterance.lang = "de-DE";
-  const voice = pickVoice(settings);
-  if (voice) {
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-  }
-  utterance.volume = Math.max(0, Math.min(1, settings.voiceVolume));
-  utterance.rate = Math.max(0.7, Math.min(1.3, settings.voiceRate));
-  utterance.pitch = 1;
-  synth.speak(utterance);
-  return true;
+  // Stufe 24: Sprachausgabe pausiert (Ronnys Entscheidung) – Browser-TTS
+  // bleibt fuer NPC-/Quest-Sprache aus, vertonte Stimme kommt zum Schluss.
+  void text; void settings; void opts;
+  return false;
 }
 
 /** Sprachausgabe sofort stoppen (Dialog zu, Panel auf, Abmelden …). */
 export function stopSpeaking(): void {
   if (!speechSupported()) return;
   window.speechSynthesis.cancel();
-  lastSpokenText = "";
 }
 
 export function isSpeaking(): boolean {

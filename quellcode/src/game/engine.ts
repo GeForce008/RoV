@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { texturMaterial } from "./texturen";
 import {
 CONTRACTS,
 FACTIONS,
@@ -1742,8 +1743,13 @@ function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
   );
   // Etwas größer in der Welt als vorher (2,5 m → 2,95 m Mindestbreite)
-  const wWorld = Math.max(2.95, (c.width / 640) * 2.95) * scale;
+  const wWorld = Math.min(6.4, Math.max(2.4, (c.width / 640) * 2.4)) * scale; // Stufe 24: nicht mehr riesig
   spr.scale.set(wWorld, wWorld * (184 / c.width), 1);
+  // Stufe 24: Nameplates NACH dem Wasser zeichnen (Wasser renderOrder 1-3,
+  // depthWrite aus) – sonst malt die Wasserflaeche ueber die Schilder und
+  // sie verschwinden beim Blick Richtung Wasser. depthTest bleibt an,
+  // Haeuser verdecken Schilder weiterhin korrekt.
+  spr.renderOrder = 10;
   spr.name = "nameplate";
   spr.visible = false;
   return spr;
@@ -1792,6 +1798,7 @@ function bubbleSprite(text: string): THREE.Sprite {
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
   );
   spr.scale.set(3.7, 1.23, 1);
+  spr.renderOrder = 10; // Stufe 24: wie Nameplates, ueber Wasser
   spr.name = "bubble";
   return spr;
 }
@@ -2140,6 +2147,10 @@ export class Engine {
   private yaw = 0; // Blickrichtung nach Norden (-z), Kamera dahinter im Süden
   private pitch = 0.32;
   private camDist = 8.5;
+  /** Stufe 24: geglaettete Kamera-Distanz (Kollision zieht weich heran). */
+  private camDistSmooth = 8.5;
+  /** Stufe 24: Schwimm-Blend 0=Land, 1=Wasser (weicher Uebergang). */
+  private swimBlend = 0;
   private vel = new THREE.Vector3();
   private vy = 0;
   private grounded = true;
@@ -3259,14 +3270,24 @@ export class Engine {
       }, 1, 2),
       roughness: 1,
     });
+    // Stufe 24: echte PBR-Texturen aus assets/texturen (eingebettet),
+    // prozedurale Canvas-Texturen bleiben Fallback, falls ein Set fehlt.
+    const pbr = (name: string, rep: number, farbe?: number) =>
+      texturMaterial(name, { wiederholung: rep, farbe });
     this.matCache = {
       fachwerk,
-      shingleRed: shingle("#8a4632", "#743a29"),
-      shingleTeal: shingle("#2f6b5e", "#26574c"),
-      shingleSlate: shingle("#4a5a6a", "#3c4a58"),
-      woodPlanks,
-      stone,
-      grassDetail,
+      shingleRed: pbr("roof", 3, 0xd8a08a) ?? shingle("#8a4632", "#743a29"),
+      shingleTeal: pbr("roof", 3, 0x8fc4b4) ?? shingle("#2f6b5e", "#26574c"),
+      shingleSlate: pbr("roof", 3, 0xa8b8c8) ?? shingle("#4a5a6a", "#3c4a58"),
+      woodPlanks: pbr("planks", 1) ?? woodPlanks,
+      stone: pbr("stone", 2) ?? stone,
+      cobble: pbr("cobble", 1) ?? stone,
+      gravel: pbr("gravel", 1) ?? stone,
+      dirt: pbr("dirt", 1) ?? stone,
+      brick: pbr("brick", 2) ?? stone,
+      plaster: pbr("plaster", 2) ?? fachwerk,
+      metal: pbr("metal", 1) ?? stone,
+      grassDetail: pbr("grass", 170, 0xd8e4c8) ?? grassDetail,
       water,
       leaf,
       bark,
@@ -6182,16 +6203,19 @@ export class Engine {
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const m = (matDisc as THREE.MeshStandardMaterial).clone();
+      // Stufe 24: Offset deckeln! Vorher bis -120: die Strasse wurde
+      // tiefenmaessig vor Hauswaende gezogen und war durch Haeuser sichtbar.
+      const off = -Math.min(8, 2 + layerDisc * 0.05);
       m.polygonOffset = true;
-      m.polygonOffsetFactor = -layerDisc;
-      m.polygonOffsetUnits = -layerDisc;
+      m.polygonOffsetFactor = off;
+      m.polygonOffsetUnits = off;
       const mesh = new THREE.Mesh(geo, m);
       mesh.receiveShadow = true;
       this.scene.add(mesh);
     };
     if (apron) {
       // Schotter-Schulter: breiter, niedriger, erdfarben – Übergang ins Gras
-      makeDisc(r + 1.7, mat(0x8a7a5c, 1), Math.max(0.03, lift - 0.045), layer);
+      makeDisc(r + 1.7, this.materials().gravel!, Math.max(0.025, lift - 0.05), layer);
     }
     makeDisc(r, material, lift, layer + 40);
   }
@@ -6200,7 +6224,7 @@ export class Engine {
    *  als flache Scheibe auf einem Hügel zu liegen. Goldring folgt ebenfalls
    *  dem Gelände. Kein Sockel/Skirt mehr, keine Klippe am Platzrand. */
   private pavedPlaza(x: number, z: number, r: number) {
-    this.groundDisc(x, z, r, this.materials().stone!, 0.09);
+    this.groundDisc(x, z, r, this.materials().cobble!, 0.08);
     // Goldring als geländefolgendes Band am Platzrand
     const segs = 48;
     const posArr: number[] = [];
@@ -6247,15 +6271,16 @@ export class Engine {
     const layer = ++this.streetLayer;
     const layered = (material: THREE.Material, extra: number) => {
       const m = (material as THREE.MeshStandardMaterial).clone();
+      const off = -Math.min(8, 2 + (layer + extra) * 0.05); // Stufe 24: gedeckelt, s. groundDisc
       m.polygonOffset = true;
-      m.polygonOffsetFactor = -(layer + extra);
-      m.polygonOffsetUnits = -(layer + extra);
+      m.polygonOffsetFactor = off;
+      m.polygonOffsetUnits = off;
       return m;
     };
     const makeStrip = (w: number, offset: number, material: THREE.Material, lift: number, inset = 0) => {
       const stripLen = Math.max(0.5, len - inset * 2);
       const strip = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, stripLen, 2, Math.max(2, Math.round(stripLen / 1.6))),
+        new THREE.PlaneGeometry(w, stripLen, 6, Math.max(2, Math.round(stripLen / 1.2))),
         material,
       );
       strip.rotation.x = -Math.PI / 2;
@@ -6269,7 +6294,9 @@ export class Engine {
         pos.setX(i, lx);
         // Sichtbare Mesh-Oberfläche + Lift: Straße liegt immer obenauf
         // und folgt als Rampe dem Gelände.
-        pos.setZ(i, this.terrainMeshHeight(wx, wz) - y + lift);
+        // Stufe 24: Raender leicht absenken (Schulter ins Gelaende), Mitte obenauf
+        const edgeSink = Math.pow(Math.abs(lx) / Math.max(0.6, w / 2), 2) * 0.06;
+        pos.setZ(i, this.terrainMeshHeight(wx, wz) - y + lift - edgeSink);
       }
       strip.geometry.computeVertexNormals();
       strip.position.set(mx, y, mz);
@@ -6277,8 +6304,8 @@ export class Engine {
       this.scene.add(strip);
     };
     // Schotter-Schulter zuerst (breiter, tiefer, erdfarben)
-    makeStrip(width + 2.6, 0, layered(mat(0x8a7a5c, 1), 0), 0.035);
-    makeStrip(width, 0, layered(paved ? this.materials().stone! : mat(0x9a8a6a, 1), 40), 0.085);
+    makeStrip(width + 2.6, 0, layered(this.materials().gravel!, 0), 0.03);
+    makeStrip(width, 0, layered(paved ? this.materials().cobble! : this.materials().dirt!, 40), 0.07);
     if (paved) {
       // Bordsteine links/rechts, vor Kreuzungen/Enden eingezogen
       const curb = layered(mat(0x6e675c, 0.95), 80);
@@ -6288,8 +6315,8 @@ export class Engine {
     }
     // Kreuzungs-/Endscheiben: decken Nähte ab, runder Anschluss an
     // Plätze, Vorplätze und andere Straßen statt eckigem Abbruch.
-    this.groundDisc(x1, z1, width / 2 + 0.25, paved ? this.materials().stone! : mat(0x9a8a6a, 1), 0.095, false);
-    this.groundDisc(x2, z2, width / 2 + 0.25, paved ? this.materials().stone! : mat(0x9a8a6a, 1), 0.095, false);
+    this.groundDisc(x1, z1, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false);
+    this.groundDisc(x2, z2, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false);
     // Boden segmentweise (alle ~3 m) auf lokaler Höhe = begehbare Rampe.
     const segs = Math.max(1, Math.round(len / 3));
     for (let i = 0; i < segs; i++) {
@@ -6307,7 +6334,7 @@ export class Engine {
   /** Stufe 22: Gepflasterter Vorplatz vor einer Haustür, geländefolgend
    *  mit Schotter-Übergang ins Gras (keine schwebende Scheibe mehr). */
   private doorForecourt(x: number, z: number) {
-    this.groundDisc(x, z, 3.1, this.materials().stone!, 0.09);
+    this.groundDisc(x, z, 3.1, this.materials().cobble!, 0.08);
     const y = this.terrainMeshHeight(x, z);
     this.addFloor(x, z, 5.4, 5.4, 0, y + 0.11);
   }
@@ -19624,18 +19651,25 @@ export class Engine {
     } else if (this.mounted || this.swimming) {
       this.playerBody.rotation.y *= 0.8;
     }
-    if (this.swimming) {
-      // Kraulen: Körper waagerecht, Arme kreisen abwechselnd, Beine flattern
-      const stroke = this.now * (sprinting && moving ? 6.4 : 4.6);
-      this.playerBody.rotation.x += ((this.diving ? 0.55 : 1.08) - this.playerBody.rotation.x) * Math.min(1, dt * 5);
-      this.playerBody.position.y = 0.32 + Math.sin(this.now * 1.7) * 0.05;
-      this.armR.rotation.x = moving ? Math.sin(stroke) * 2.5 - 0.6 : -0.7 + Math.sin(this.now * 2) * 0.25;
-      this.armL.rotation.x = moving ? Math.sin(stroke + Math.PI) * 2.5 - 0.6 : -0.7 - Math.sin(this.now * 2) * 0.25;
-      this.armR.rotation.z = 0.35;
-      this.armL.rotation.z = -0.35;
-      this.legR.rotation.x = moving ? Math.sin(stroke * 1.6) * 0.55 : 0.12;
-      this.legL.rotation.x = moving ? -Math.sin(stroke * 1.6) * 0.55 : -0.12;
-      this.playerBody.rotation.y *= 0.8;
+    // Stufe 24: Schwimm-Pose weich ein-/ausblenden (Blend), ruhigere
+    // Kraul-Amplitude statt Zappeln (vorher 2,5 rad Armkreis + Bein-Flat­tern).
+    this.swimBlend += ((this.swimming ? 1 : 0) - this.swimBlend) * (1 - Math.exp(-4.5 * dt));
+    if (this.swimBlend > 0.02) {
+      const b = this.swimBlend;
+      const stroke = this.now * (sprinting && moving ? 4.6 : 3.4);
+      const zielX = this.diving ? 0.55 : 1.02;
+      this.playerBody.rotation.x += (zielX * b - this.playerBody.rotation.x) * Math.min(1, dt * 4);
+      this.playerBody.position.y += ((0.3 + Math.sin(this.now * 1.4) * 0.04) * b - this.playerBody.position.y) * Math.min(1, dt * 4);
+      const armZielR = moving ? Math.sin(stroke) * 1.55 - 0.55 : -0.65 + Math.sin(this.now * 1.6) * 0.18;
+      const armZielL = moving ? Math.sin(stroke + Math.PI) * 1.55 - 0.55 : -0.65 - Math.sin(this.now * 1.6) * 0.18;
+      this.armR.rotation.x += (armZielR * b - this.armR.rotation.x) * Math.min(1, dt * 10);
+      this.armL.rotation.x += (armZielL * b - this.armL.rotation.x) * Math.min(1, dt * 10);
+      this.armR.rotation.z += (0.32 * b - this.armR.rotation.z) * Math.min(1, dt * 6);
+      this.armL.rotation.z += (-0.32 * b - this.armL.rotation.z) * Math.min(1, dt * 6);
+      const bein = moving ? Math.sin(stroke * 1.15) * 0.34 : 0.1;
+      this.legR.rotation.x += (bein * b - this.legR.rotation.x) * Math.min(1, dt * 8);
+      this.legL.rotation.x += (-bein * b - this.legL.rotation.x) * Math.min(1, dt * 8);
+      this.playerBody.rotation.y *= 0.85;
     }
     // Spieler-Statuseffekte ticken (Gift, Blutung, Brennen)
     const activeLabels: string[] = [];
@@ -19710,7 +19744,8 @@ export class Engine {
       return;
     }
     // In Innenräumen rückt die Kamera näher, damit sie nicht in der Wand steckt
-    const dist = this.inHouseInstance ? Math.min(this.camDist, 5.5) : this.inGuildHall ? Math.min(this.camDist, 8) : this.camDist + (this.mounted ? 2.4 : 0);
+    const distWunsch = this.inHouseInstance ? Math.min(this.camDist, 5.5) : this.inGuildHall ? Math.min(this.camDist, 8) : this.camDist + (this.mounted ? 2.4 : 0);
+    const dist = distWunsch; // Kollisions-Anteil wird unten weich eingeglaettet
     const camPos = new THREE.Vector3(
       target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * dist,
       target.y + Math.sin(this.pitch) * dist,
@@ -19729,7 +19764,7 @@ export class Engine {
       const from = target;
       const to = camPos.clone();
       let bestT = 1;
-      const steps = 14;
+      const steps = 28; // Stufe 24: feiner abtasten, keine groben Spruenge
       for (let i = 2; i <= steps; i++) {
         const t = i / steps;
         const px = from.x + (to.x - from.x) * t;
@@ -19755,11 +19790,17 @@ export class Engine {
         }
         if (blocked) { bestT = Math.max(0.16, (i - 1) / steps); break; }
       }
-      camPos.lerpVectors(from, to, bestT);
+      // Stufe 24: erlaubte Distanz weich annähern statt hart setzen.
+      // Reinziehen zuegig (nicht in Wand clippen), Rausfahren sanft.
+      const zielDist = dist * bestT;
+      const rate = zielDist < this.camDistSmooth ? 14 : 3.2;
+      this.camDistSmooth += (zielDist - this.camDistSmooth) * (1 - Math.exp(-rate * dt));
+      const tSmooth = THREE.MathUtils.clamp(this.camDistSmooth / Math.max(0.001, dist), 0.12, 1);
+      camPos.lerpVectors(from, to, tSmooth);
       const minY = this.groundHeightAt(camPos.x, camPos.z, camPos.y) + 0.75;
       if (camPos.y < minY) camPos.y = minY;
     }
-    this.camera.position.lerp(camPos, Math.min(1, dt * 22));
+    this.camera.position.lerp(camPos, 1 - Math.exp(-10 * dt)); // Stufe 24: frame-unabhaengig smooth statt dt*22-Snap
     const camMinY = this.groundHeightAt(this.camera.position.x, this.camera.position.z, this.camera.position.y) + 0.75;
     if (this.camera.position.y < camMinY) this.camera.position.y = camMinY;
     if (this.state.settings?.reduceMotion) this.shake = 0;

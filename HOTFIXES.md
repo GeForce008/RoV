@@ -250,3 +250,45 @@ tausende Einzel-Meshes ohne Distanz-Culling.
 - **Live-`index.html` unverändert.** Einbau (Engine-Materialien +
   Einbetten in die Einzeldatei + Sichtprüfung) kommt in einer
   nächsten Stufe.
+
+## 2026-12-14 – Stufe 24 (v2.4): Texturen, Kamera, Wege, Nameplates, Wasser (Ronny + Muse)
+
+Basis-SHA `00e92dd`. Ronnys Aufträge umgesetzt, aus den Modulen gebaut
+(`bun run build:einzeldatei`), Cloud-Overlay + Performance-Patches
+(alle 42 Anker, an neuen Build angepasst) angewendet, **keine
+Sprachausgabe** (pausiert, Browser-TTS in `speech.ts` deaktiviert).
+
+- **Poliigon geprüft** (free + models): 4 passende neue Gratis-Sets
+  gefunden (Holzschindeln, Sand, Rinde, Leder), Download verlangt
+  inzwischen ein kostenloses Konto (401 ohne Login) – nichts
+  heruntergeladen. Lizenz: keine Weitergabe in extrahierbarer Form,
+  keine Open-Source-Nutzung – vor Einbau bewusst entscheiden.
+  Modelle: kein GLB (nur FBX), keine Brunnen/Fässer/Karren; sinnvoll
+  nur Natur-Deko (Fels/Stamm/Stumpf), nicht eingebaut.
+- **Texturen verdrahtet:** `engine.ts` nutzt die PBR-Sets aus
+  `assets/texturen/` (Gras, Kopfstein-Straßen, Kies-Schulter, Erde,
+  Stein, Holzplanken, Dachziegel getönt), eingebettet als Data-URI
+  (Plugin in `build.mjs`, 30 Karten), prozedural bleibt Fallback.
+- **Kamera smooth:** Kollisions-Distanz wird weich angenähert
+  (rein zügig, raus sanft), Abtastung 28 statt 14 Schritte,
+  frame-unabhängige Dämpfung statt dt*22-Snap. Kein Springen mehr
+  an Wänden.
+- **Straßen/Wege:** Polygon-Offset war bis -120 und zog Straßen
+  tiefenmäßig vor Hauswände (durch Häuser sichtbar) – jetzt auf
+  max. -8 gedeckelt. Quer-Unterteilung feiner (6 statt 2), Ränder
+  senken sich ins Gelände, Lift kleiner.
+- **Nameplates am Wasser:** Wasser (renderOrder 1-3, depthWrite aus)
+  malte über die Schilder (renderOrder 0). Nameplates/Sprechblasen
+  jetzt renderOrder 10, depthTest bleibt (Häuser verdecken weiter).
+  Schilder außerdem kleiner gedeckelt (max. 6,4 m statt riesig).
+- **Wasser-Animation:** Schwimm-Blend (Land↔Wasser weich),
+  Kraul-Amplitude 2,5→1,55 rad, ruhigeres Tempo, Beine geglättet.
+- **Grauer Zylinder/Schatten-NPCs:** keine eindeutige Ursache im Code
+  gefunden (kein grauer Platzhalter-Zylinder auf dem Platz; NPCs
+  werden nur distanz-gecullt). Schilder-Fix oben adressiert den
+  gemeldeten Teil; Sichtprüfung durch Ronny nötig.
+- Version v2.4 Stufe 24 (`sponsors.ts`, `package.json`).
+- Tests: typecheck grün, Build ok, `node --check` Bundle ok,
+  `test-cloud.mjs` ALL PASSED, Smoke (jsdom) 0 Fehler, Cloud-Overlay
+  genau einmal, kein `__auralisVoice`. Screenshot headless nicht
+  möglich (kein Browser/WebGL hier) – Sichtprüfung offen.

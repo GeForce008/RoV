@@ -869,6 +869,15 @@ export function App() {
   const [panel, setPanel] = useState<Panel>(null);
   // Stufe 25: F7 löst die Maus bewusst – das darf kein ESC-Menü auslösen.
   const escMenuSuppressRef = useRef(0);
+  // Stufe 26 Bugfix Spiegel/Barbier: Die Vorschau-Bühne steht weit außerhalb
+  // der Welt (Engine: PREVIEW_STAGE 1500/1260) und die Engine schreibt die
+  // Bühnen-Position jeden Frame in state.pos. Ohne Rückkehrpunkt würde
+  // setPreviewMode(false) den Spieler genau dorthin (ins Wasser) setzen und
+  // Autosave/Presence würden die Bühnen-Position sogar speichern/melden.
+  // Darum: echte Position VOR dem Öffnen merken, beim Schließen (ESC, X,
+  // Kategorie-Wechsel, Hotkey – alles läuft über den Vorschau-Effekt unten)
+  // in state.pos zurückschreiben, BEVOR die Vorschau endet.
+  const barbierReturnPosRef = useRef<{ x: number; z: number } | null>(null);
   // Stufe 21: laufende Haus-Besichtigung (Maklerhaus) + Kauf läuft gerade
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [viewingBusy, setViewingBusy] = useState(false);
@@ -1083,6 +1092,10 @@ export function App() {
     const engine = engineRef.current;
     if (!engine) return;
     const s = engine.state;
+    // Stufe 26: Während Spiegel/Barbier steht state.pos auf der Vorschau-
+    // Bühne (Engine-Frame-Update) – gespeichert wird der Rückkehrpunkt,
+    // nie die Bühne. Sonst lädt der Charakter nach Reload im Wasser.
+    if (barbierReturnPosRef.current) s.pos = { ...barbierReturnPosRef.current };
     const account = currentAccountRef.current;
     const payload = {
       id: s.id,
@@ -1341,12 +1354,33 @@ export function App() {
 
   // Vorschau-Bühne: Menü/Erstellung zeigen den Helden groß auf freiem Podest,
   // Barbier ebenso (Panel rechts, Held links daneben).
+  // Stufe 26 Bugfix: Barbier öffnen/schließen darf die Spielerposition nie
+  // ändern. Beim Öffnen die echte Position (getMapData = player.position)
+  // merken – nur wenn noch keine Vorschau läuft, sonst wäre es die Bühne –,
+  // beim Schließen erst state.pos auf den Rückkehrpunkt setzen und dann
+  // setPreviewMode(false): Die Engine stellt den Spieler exakt dorthin
+  // (kein Teleport/Respawn, kein Sound/Partikel wie bei teleportTo).
   useEffect(() => {
     const eng = engineRef.current;
     if (!eng) return;
     if (screen === "playing") {
-      if (panel === "barbier") eng.setPreviewMode(true, "left");
-      else if (eng.previewMode) eng.setPreviewMode(false);
+      if (panel === "barbier") {
+        if (!barbierReturnPosRef.current && !eng.previewMode) {
+          const here = eng.getMapData();
+          barbierReturnPosRef.current = { x: here.x, z: here.z };
+        }
+        eng.setPreviewMode(true, "left");
+      } else if (eng.previewMode) {
+        if (barbierReturnPosRef.current) {
+          eng.state.pos = { ...barbierReturnPosRef.current };
+          barbierReturnPosRef.current = null;
+        }
+        eng.setPreviewMode(false);
+      } else {
+        // Keine Vorschau aktiv (z. B. neuer Charakter per startGame):
+        // ein alter Rückkehrpunkt darf nie auf einen anderen Charakter wirken.
+        barbierReturnPosRef.current = null;
+      }
     } else if (screen !== "loading") {
       if (screen === "create") { eng.setPreviewMode(true, "right"); updateDraft({}); }
       else eng.setPreviewMode(true, "right", true);
@@ -2109,6 +2143,16 @@ export function App() {
   function startGame(state: GameState) {
     const eng = engineRef.current;
     if (!eng) return;
+    // Stufe 26: Rückkehrpunkt gehört zum vorherigen Charakter – verwerfen,
+    // damit er nie Position/Save des neu geladenen Charakters überschreibt.
+    barbierReturnPosRef.current = null;
+    // Stufe 26 Rettung: Spielstände, die der Barbier-Bug schon mit der
+    // Bühnen-Position (1500/1260) gespeichert hat, landen sonst für immer
+    // im Wasser – auf den Grauwacht-Spawn zurücksetzen. Echte Instanzen
+    // (Haus/Gilde/Dungeons) liegen bei x=1500, aber anderen z-Werten.
+    if (Math.abs(state.pos.x - 1500) < 20 && Math.abs(state.pos.z - 1260) < 20) {
+      state.pos = { x: 0, z: 79 };
+    }
     eng.state = state;
     eng.setPreviewMode(false);
     eng.menuMode = true; // während des Ladebildschirms noch Menü-Kamera
@@ -2385,14 +2429,18 @@ export function App() {
       const account = currentAccountRef.current;
       const eng = engineRef.current;
       if (!account || account.source !== "server" || !account.sessionToken || !eng) return;
+      // Stufe 26: Im Barbier steht state.pos auf der Vorschau-Bühne –
+      // gemeldet wird der Rückkehrpunkt, sonst sehen andere den Spieler
+      // weit draußen im Wasser.
+      const presencePos = barbierReturnPosRef.current ?? eng.state.pos;
       try {
         await api.presenceHeartbeat({
           sessionToken: account.sessionToken,
           charName: eng.state.name,
           level: eng.state.level,
           zone: eng.zoneName ?? "",
-          x: Math.round(eng.state.pos.x * 10) / 10,
-          z: Math.round(eng.state.pos.z * 10) / 10,
+          x: Math.round(presencePos.x * 10) / 10,
+          z: Math.round(presencePos.z * 10) / 10,
           yaw: Math.round(eng.playerYaw() * 100) / 100,
           faction: eng.state.faction,
           appearance: JSON.stringify({
@@ -2410,8 +2458,8 @@ export function App() {
             charName: eng.state.name,
             level: eng.state.level,
             zone: eng.zoneName ?? "",
-            x: Math.round(eng.state.pos.x * 10) / 10,
-            z: Math.round(eng.state.pos.z * 10) / 10,
+            x: Math.round(presencePos.x * 10) / 10,
+            z: Math.round(presencePos.z * 10) / 10,
           });
         }
         const res = await api.listOnlinePlayers({

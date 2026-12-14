@@ -5,14 +5,15 @@ Hier liegen alle Texturen des Spiels an **einem Ort**, damit beide KIs
 Spieldatei anzufassen. Ronny hat dazu eine eigene Idee – dieser Ordner ist
 die Vorbereitung dafür.
 
-> **Stand:** Die Texturen sind hier nur **bereitgelegt**, noch nicht in
-> `src/game/engine.ts` eingebaut. Die Live-Version (`index.html` im
-> Repo-Root) ist unverändert. Der Einbau kommt in einer nächsten Stufe:
-> Dann lädt `src/game/texturen.ts` die Sets und die Engine nutzt sie
-> statt der bisherigen Farbflächen. Beim Einzeldatei-Build
-> (`bun run build:einzeldatei`) werden die Texturen in die eine
-> Spieldatei eingebettet, damit die Web-Version und der PC-Launcher
-> weiter ohne Zusatzdateien laufen.
+> **Stand Stufe 24:** Die Texturen sind in `src/game/engine.ts`
+> verdrahtet (Boden/Wege/Häuser/Dächer/Gras) und werden beim
+> Einzeldatei-Build als Data-URI eingebettet (Plugin in `build.mjs`),
+> damit Web-Version und PC-Launcher eine Datei bleiben. Prozedurale
+> Canvas-Texturen bleiben Fallback. Poliigon-Prüfung Stufe 24: 4 neue
+> Gratis-Sets gefunden (Holzschindeln, Sand, Rinde, Leder), Download
+> braucht inzwischen ein kostenloses Konto; Lizenz verbietet
+> Weitergabe in extrahierbarer Form / Open Source – vor Einbau neuer
+> Poliigon-Sets bewusst entscheiden.
 
 ## Datei-Index: Welche Textur wofür?
 
@@ -81,11 +82,8 @@ in dieser Datei notieren** (woher, welche Lizenz, Datum).
 5. Schutzregel beachten: Basis-SHA notieren, Head vor Upload erneut
    prüfen (`KI-ANLEITUNG.md`).
 
-## Was zum Verdrahten noch fehlt (nächste Stufe)
+## Offen
 
-- `engine.ts`: Materialien der Welt/Häuser auf die Sets aus
-  `texturen.ts` umstellen (Boden, Wege, Wände, Dächer), Wiederholung
-  (Repeat) je Fläche abstimmen.
-- Build: Texturen in die Einzeldatei einbetten (Data-URI oder
-  Bun-Loader), damit Live-Seite und Launcher eine Datei bleiben.
-- Sichtprüfung im Spiel (Nahtstellen, Skalierung, FPS) vor Live.
+- Sichtprüfung im Spiel (Nahtstellen, Skalierung, FPS) durch Ronny.
+- Optional neue Sets (Holzschindeln/Sand/Rinde/Leder von Poliigon,
+  Konto nötig, Lizenz beachten) oder CC0-Alternativen (Poly Haven).

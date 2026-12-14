@@ -1,3 +1,6 @@
+// STUFE 25: Perf-Fixes sind in quellcode/src/game/engine.ts portiert.
+// Dieses Skript NICHT erneut auf Stufe-25+-Bundles anwenden (Anker doppeln/fehlen).
+// Nur noch Referenz fuer alte Stufen.
 // Performance-Fixes für Auralis Stufe 18 (nur Verschwendung/Fehler, kein Gameplay).
 // Basis: bundle-patched.js (Stufe 18 + Sprachausgabe). Ergebnis: publish/bundle-perf.js
 // + publish/index.html (Repo-index mit ersetztem Bundle + gedrosseltem Cloud-Overlay).

@@ -2116,6 +2116,23 @@ function boxGeometry(w: number, h: number, d: number): THREE.BoxGeometry {
   return geo;
 }
 
+/**
+ * Stufe 28: Alle Namensschilder in einem Register, damit sie zentral
+ * weich ein-/ausfaden (Kamera zu nah = aus, weit weg = langsam weg)
+ * statt hart zu poppen. Jedes Schild hat sein eigenes SpriteMaterial,
+ * Opacity wird pro Schild gesetzt (nichts Geteiltes wird global gefadet).
+ */
+const nameplateRegistry: THREE.Sprite[] = [];
+
+/** Weicher Fade: 0 unter near0, 1 ab near1, wieder 0 ab far1 (smoothstep). */
+function plateFadeOpacity(dist: number, near0: number, near1: number, far0: number, far1: number): number {
+  const sm = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  return sm(near0, near1, dist) * (1 - sm(far0, far1, dist));
+}
+
 function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
   // Stufe 22: Schrift deutlich größer, schärfer und kontrastreicher.
   // Canvas in 2,5-facher Auflösung (vorher 34 px Schrift auf max. 1024 px
@@ -2167,6 +2184,8 @@ function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
   spr.renderOrder = 10;
   spr.name = "nameplate";
   spr.visible = false;
+  spr.userData.plateBaseOpacity = 1;
+  nameplateRegistry.push(spr); // Stufe 28: zentraler Fade
   return spr;
 }
 
@@ -2215,6 +2234,7 @@ function bubbleSprite(text: string): THREE.Sprite {
   spr.scale.set(3.7, 1.23, 1);
   spr.renderOrder = 10; // Stufe 24: wie Nameplates, ueber Wasser
   spr.name = "bubble";
+  spr.userData.plateBaseOpacity = 1;
   return spr;
 }
 
@@ -2267,6 +2287,7 @@ function questMarkerSprite(state: QuestMarkerState): THREE.Sprite {
     }),
   );
   spr.name = "questmarker";
+  spr.userData.plateBaseOpacity = gold ? 1 : 0.82;
   spr.renderOrder = 6;
   const s = gold ? 1.05 : 0.8;
   spr.scale.set(s, s, 1);
@@ -2599,6 +2620,7 @@ export class Engine {
   private camDist = 8.5;
   /** Stufe 24: geglaettete Kamera-Distanz (Kollision zieht weich heran). */
   private camDistSmooth = 8.5;
+  private plateTmpV = new THREE.Vector3(); // Stufe 28: Nameplate-Fade ohne Allokation
   /** Stufe 24: Schwimm-Blend 0=Land, 1=Wasser (weicher Uebergang). */
   private swimBlend = 0;
   private vel = new THREE.Vector3();
@@ -4025,6 +4047,24 @@ export class Engine {
             float lap4 = fbm(vWorld.xz * 0.85 + vec2(uTime * 0.05, -uTime * 0.09));
             float foamBand = smoothstep(0.42, 0.1, depth4) * smoothstep(-0.05, 0.12, depth4);
             foam = foamBand * smoothstep(0.52, 0.9, lap4) * 0.55;
+          } else if (uFoamMode > 4.5 && uFoamMode < 5.5) {
+            // Stufe 28: Wasserfall – keine blaue Rechteck-Scheibe mehr.
+            // Seitenränder, Kopf und Fuß faden weich aus, helle
+            // Strömungsstreifen laufen nach unten (vUv.y + Zeit).
+            float edgeX = smoothstep(0.0, 0.34, vUv.x) * smoothstep(1.0, 0.66, vUv.x);
+            float edgeY = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.9, vUv.y);
+            float streak = fbm(vec2(vUv.x * 9.0, vUv.y * 3.0 + uTime * 1.15));
+            float streak2 = fbm(vec2(vUv.x * 22.0 + 7.0, vUv.y * 6.0 + uTime * 1.9));
+            shoreFade = edgeX * edgeY * (0.35 + 0.65 * streak);
+            depthMix = 0.18 + streak2 * 0.3;
+            foam = smoothstep(0.62, 0.95, streak2) * 0.55
+              + smoothstep(0.22, 0.0, vUv.y) * 0.45; // Gischt am Fuß
+          } else if (uFoamMode > 5.5) {
+            // Stufe 28: Pfütze/Tümpel auf festem Boden (Dungeon) –
+            // radial weich auslaufender Rand statt harter Kreisscheibe.
+            float rad = length(vUv - 0.5) * 2.0;
+            shoreFade = 1.0 - smoothstep(0.62, 0.98, rad);
+            depthMix = mix(0.75, 0.2, smoothstep(0.0, 1.0, rad));
           } else if (uFoamMode > 2.5) {
             // Fluss: Ränder weich auslaufen lassen, leichte Strömungsflecken
             float edge = min(vUv.x, 1.0 - vUv.x);
@@ -4294,51 +4334,64 @@ export class Engine {
       sign.position.set(bx, by + 3.6, bz);
       s.add(sign);
     }
-    // Wasserfall am Nordwestufer des Stillsees (Felsen + fallendes Wasser + Gischt)
-    const rockMat = this.materials().rockDark!; // Stufe 25: Stein-Textur statt flach
-    for (let i = 0; i < 7; i++) {
-      const rSize = 1.6 + (i % 3) * 0.8;
-      const rock = rockMesh(rSize, rockMat);
-      const rx = -53 + (i % 3) * 2.4;
-      const rz = -55 + (i % 2) * 2.2;
-      rock.position.set(rx, terrainHeight(rx, rz) + rSize * 0.3 + Math.floor(i / 3) * 1.7, rz);
-      rock.rotation.set(i * 0.7, i * 1.3, i * 0.4);
-      rock.castShadow = true;
-      s.add(rock);
-    }
-    const fallMat = this.makeWaterMaterial({ opacity: 0.62, flow: [0, -7], waveAmp: 0, shallow: 0xbfe8f2, deep: 0x5fb6cc });
-    const fall = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5.4, 1, 8), fallMat);
-    fall.position.set(-50.6, 1.95, -52.4); // Stufe 19: Fuß im See, Kopf an den Felsen
-    fall.rotation.y = Math.PI / 4;
-    fall.renderOrder = 3;
-    s.add(fall);
-    const mist = new THREE.Mesh(
-      new THREE.SphereGeometry(2.6, 14, 10),
-      new THREE.MeshBasicMaterial({ color: 0xeaf6fa, transparent: true, opacity: 0.28, depthWrite: false }),
-    );
-    mist.position.set(-49.6, -0.1, -51.4);
-    mist.scale.y = 0.45;
-    s.add(mist);
-    // Stufe 19: Quellbach vom Felsen in den See + Schaumring am Fuß
+    // Wasserfall am Nordwestufer des Stillsees (Stufe 28 neu modelliert:
+    // vorher dunkler Felsbrocken mitten im See mit blauer Rechteck-Scheibe
+    // = Wasserfall-Plane ohne Kanten-Fade + Quellbach-/Becken-Scheiben).
+    // Jetzt: heller Felsriegel am Ufer, schmaler Fall mit weichen Rändern
+    // und Strömungsstreifen (foamMode 5), Gischt nur am Fuß, keine
+    // zusätzlichen blauen Flächen. Basis-Felsen sitzen als kleine
+    // Insel-Felsen mit Schaumring im Wasser statt als Berg im See.
     {
-      const stream = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 8.5, 1, 6), fallMat);
-      stream.rotation.set(-Math.PI / 2 + 0.16, 0, Math.PI / 4);
-      stream.position.set(-49.2, -0.28, -50.2);
-      stream.renderOrder = 3;
-      s.add(stream);
+      const rockMat = this.materials().rock!; // hell wie Ufersteine, nicht rockDark
+      // Felsriegel an Land hinter dem Fall (NW-Ufer, Seezentrum -34/-42)
+      const cliff: [number, number, number, number][] = [
+        [-56.5, -57.5, 2.3, 1.15], [-54.2, -59.0, 1.8, 0.8], [-58.6, -55.2, 1.6, 0.65],
+        [-55.0, -55.6, 1.35, 1.5], [-57.8, -59.6, 1.5, 0.45], [-53.4, -56.8, 1.1, 1.85],
+      ];
+      for (const [rx, rz, rSize, lift] of cliff) {
+        const rock = rockMesh(rSize, rockMat);
+        rock.position.set(rx, terrainHeight(rx, rz) + rSize * 0.32 + lift, rz);
+        rock.rotation.set(rx * 0.37, rz * 0.53, rx * 0.21);
+        rock.scale.y *= 1.18;
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        s.add(rock);
+        this.addCircleCollider(rx, rz, rSize * 0.82);
+      }
+      // Zwei kleine Basis-Felsen im Wasser am Fuß (Insel-Felsen mit Ufer)
+      for (const [rx, rz, rSize] of [[-50.9, -53.1, 0.85], [-49.7, -51.9, 0.6]] as [number, number, number][]) {
+        const rock = rockMesh(rSize, rockMat);
+        rock.position.set(rx, -0.55 + rSize * 0.28, rz);
+        rock.rotation.set(rx, rz, 0.4);
+        rock.castShadow = true;
+        s.add(rock);
+      }
+      const fallMat = this.makeWaterMaterial({
+        foamMode: 5, opacity: 0.78, flow: [0, -7], waveAmp: 0,
+        shallow: 0xd8f2f8, deep: 0x6fb9cf,
+      });
+      const fall = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.9, 1, 8), fallMat);
+      // Kopf an den Felsen (~4,3 m), Fuß im See (-0,55), Blick zum Seezentrum
+      fall.position.set(-52.3, 1.85, -54.6);
+      fall.rotation.set(0.1, Math.atan2(-34 - -52.3, -42 - -54.6), 0);
+      fall.renderOrder = 3;
+      s.add(fall);
+      const mist = new THREE.Mesh(
+        new THREE.SphereGeometry(1.7, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xeaf6fa, transparent: true, opacity: 0.16, depthWrite: false }),
+      );
+      mist.position.set(-51.2, -0.25, -53.4);
+      mist.scale.y = 0.42;
+      mist.renderOrder = 3;
+      s.add(mist);
       const foamRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.4, 3.1, 26),
-        new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
+        new THREE.RingGeometry(0.9, 2.3, 26),
+        new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
       );
       foamRing.rotation.x = -Math.PI / 2;
-      foamRing.position.set(-49.4, -0.38, -51.2);
+      foamRing.position.set(-51.0, -0.42, -53.2);
       foamRing.renderOrder = 3;
       s.add(foamRing);
-      const sourcePool = new THREE.Mesh(new THREE.CircleGeometry(1.65, 20), fallMat); // Stufe 25: kleiner, kein Clipping durch Felsen
-      sourcePool.rotation.x = -Math.PI / 2;
-      sourcePool.position.set(-52.6, 4.55, -54.6);
-      sourcePool.renderOrder = 3;
-      s.add(sourcePool);
     }
     // Uferzone: Schilf und verankerte Steine an der Wasserlinie (See + Oase)
     {
@@ -12176,6 +12229,29 @@ export class Engine {
       floor.position.set(cx, -0.5, cz);
       floor.receiveShadow = true;
       this.scene.add(floor);
+      // Stufe 28: Decke über der Haupthalle – kein blauer Himmel mehr,
+      // Höhlen-Gefühl. Stein-Textur in Themenfarbe abgedunkelt, Unterseite
+      // auf 9,5 m (Wände/Säulen 9 m, Tor-Kugeln 8,3 m bleiben frei).
+      // Kein castShadow (Sonne wird innen ohnehin gedimmt, s. Sky-Update).
+      {
+        const ceilMat = this.materials().rock!.clone();
+        ceilMat.color = new THREE.Color(t.wall).multiplyScalar(0.62);
+        const ceiling = new THREE.Mesh(new THREE.BoxGeometry(W + 6, 1, D + 6), ceilMat);
+        ceiling.position.set(cx, 10, cz);
+        ceiling.receiveShadow = true;
+        this.scene.add(ceiling);
+        // Gewölbe-Rippen quer zur Halle (Steinbalken unter der Decke)
+        const ribMat = mat(new THREE.Color(t.wall).multiplyScalar(0.78).getHex(), 0.95);
+        for (const rz of [40, 26, 10, -2, -14, -28, -42]) {
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(W, 0.85, 1.5), ribMat);
+          rib.position.set(cx, 9.15, cz + rz);
+          this.scene.add(rib);
+        }
+        // Längsbalken in der Mitte (Firstlinie)
+        const spine = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, D), ribMat);
+        spine.position.set(cx, 9.2, cz);
+        this.scene.add(spine);
+      }
       const wall = (x: number, z: number, w: number, d: number, h = 9) => {
         this.addBoxCollider(x, z, w, d, 0, undefined, h);
         this.boxMat(this.scene, w, h, d, x, h / 2, z, this.materials().stone!);
@@ -12246,7 +12322,7 @@ export class Engine {
         } else if (def.id === "moorruine") {
           const pool = new THREE.Mesh(
             new THREE.CircleGeometry(3.6, 18),
-            this.makeWaterMaterial({ deep: 0x1d3a2c, shallow: 0x3d6b4a, opacity: 0.85, waveAmp: 0.02 }),
+            this.makeWaterMaterial({ foamMode: 6, deep: 0x1d3a2c, shallow: 0x3d6b4a, opacity: 0.85, waveAmp: 0.02 }),
           );
           pool.rotation.x = -Math.PI / 2;
           pool.position.set(cx + px, 0.06, cz + pz);
@@ -12460,6 +12536,8 @@ export class Engine {
       mkWall(1.2, 15, hx - side * 13.5, hz + 10);
       this.addBox(this.scene, 14, 0.3, 6, cx + side * 34, -0.15, hz, t.floor);
       this.addFloor(cx + side * 34, hz, 14, 6, 0, 0);
+      // Stufe 28: Gang zur Seitenhalle bekommt auch eine Decke
+      this.addBox(this.scene, 14, 0.6, 6.6, cx + side * 34, 10.4, hz, t.wall);
       // Säulen + Kristalle + Fackellicht
       for (const [px, pz] of [[-8, -11], [8, -11], [-8, 11], [8, 11]] as [number, number][]) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.25, 10.4, 9), mat(t.wall, 0.92));
@@ -12577,9 +12655,11 @@ export class Engine {
     // Felsbögen über den Gängen (enge Durchgänge, große Hallen)
     for (const gz of [38, 26, 10, -2, -14, -34, -44]) {
       const arch = new THREE.Mesh(new THREE.TorusGeometry(15, 2.6, 7, 14, Math.PI), darkRock);
-      arch.position.set(cx, 6.5, cz + gz);
+      // Stufe 28: Bogen unter die Decke (9,5 m) gedrückt – vorher ragte
+      // die Spitze bis ~15,8 m in den Himmel (Spikes im Screenshot).
+      arch.position.set(cx, 3.4, cz + gz);
       arch.rotation.z = 0;
-      arch.scale.set(1.9, 0.62, 1);
+      arch.scale.set(1.9, 0.34, 1);
       this.scene.add(arch);
       for (const side of [-26, 26]) {
         const pillarRock = rockMesh(3.6, rockMat);
@@ -12605,7 +12685,7 @@ export class Engine {
       const x = cx + (rnd() - 0.5) * (W - 6);
       const z = cz + (rnd() - 0.5) * (D - 6);
       const len = 0.7 + rnd() * 1.9;
-      dummy.position.set(x, 10.6 - len * 1.4, z);
+      dummy.position.set(x, 9.5 - len * 1.7, z); // Stufe 28: Basis an der Decken-Unterseite (9,5 m)
       dummy.rotation.set(Math.PI + (rnd() - 0.5) * 0.22, rnd() * 3, (rnd() - 0.5) * 0.22);
       dummy.scale.set(0.7 + rnd(), len, 0.7 + rnd());
       dummy.updateMatrix();
@@ -12687,7 +12767,7 @@ export class Engine {
     for (const [px, pz, pr] of (def.id === "glutkammer" ? [] : [[-10, 30, 3.4], [11, -4, 4], [-9, -30, 3.2], [8, 42, 2.8]] as [number, number, number][])) {
       const puddle = new THREE.Mesh(
         new THREE.CircleGeometry(pr, 22),
-        this.makeWaterMaterial({ deep: 0x14303e, shallow: 0x2e6b7d, opacity: 0.82, waveAmp: 0.015 }),
+        this.makeWaterMaterial({ foamMode: 6, deep: 0x14303e, shallow: 0x2e6b7d, opacity: 0.82, waveAmp: 0.015 }),
       );
       puddle.rotation.x = -Math.PI / 2;
       puddle.position.set(cx + px, 0.05, cz + pz);
@@ -12697,7 +12777,7 @@ export class Engine {
     if (def.id === "frosthoehle" || def.id === "moorruine") {
       const fall = new THREE.Mesh(
         new THREE.PlaneGeometry(3.6, 9, 1, 8),
-        this.makeWaterMaterial({ opacity: 0.55, flow: [0, -6], waveAmp: 0, shallow: 0xbfe8f2, deep: 0x5fb6cc }),
+        this.makeWaterMaterial({ foamMode: 5, opacity: 0.62, flow: [0, -6], waveAmp: 0, shallow: 0xd8f2f8, deep: 0x6fb9cf }),
       );
       fall.position.set(cx - W / 2 + 2.2, 4.5, cz - 18);
       fall.rotation.y = Math.PI / 2;
@@ -12880,6 +12960,21 @@ export class Engine {
     floor.position.set(cx, -0.5, cz);
     floor.receiveShadow = true;
     this.scene.add(floor);
+    // Stufe 28: Raid-Hallen bekommen wie Dungeons eine Decke (kein Himmel).
+    {
+      const ceilMat = this.materials().rock!.clone();
+      ceilMat.color = new THREE.Color(def.colors.wall).multiplyScalar(0.6);
+      const ceiling = new THREE.Mesh(new THREE.BoxGeometry(W + 6, 1, D + 6), ceilMat);
+      ceiling.position.set(cx, 11.8, cz); // Unterseite 11,3 m, Wände 11 m
+      ceiling.receiveShadow = true;
+      this.scene.add(ceiling);
+      const ribMat = mat(new THREE.Color(def.colors.wall).multiplyScalar(0.78).getHex(), 0.95);
+      for (const rz of [58, 34, 6, -16, -46, -68]) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(W, 0.9, 1.6), ribMat);
+        rib.position.set(cx, 10.9, cz + rz);
+        this.scene.add(rib);
+      }
+    }
     // Leuchtender Mittelweg zum Thron
     const path = new THREE.Mesh(
       new THREE.BoxGeometry(7, 0.08, D - 8),
@@ -14226,7 +14321,7 @@ export class Engine {
     const barBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.75, depthWrite: false }));
     barBg.scale.set(1.7, 0.17, 1);
     barBg.position.y = label.position.y - 0.42;
-    const barFg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xd8433a, depthWrite: false }));
+    const barFg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xd8433a, transparent: true, depthWrite: false }));
     barFg.scale.set(1.62, 0.11, 1);
     barFg.position.y = barBg.position.y;
     barBg.visible = barFg.visible = false;
@@ -21087,6 +21182,11 @@ export class Engine {
       : this.weather === "Gewitter" || this.weather === "Schneesturm" ? 0.42
       : this.weather === "Sandsturm" ? 0.5 : 0.52;
     this.sun.intensity = (isDay ? 0.5 + Math.max(0, sunHeight) * 2.3 : 0.38) * weatherDim;
+    // Stufe 28: In Dungeon/Raid/Haus scheint keine Sonne durch die Decke –
+    // dunkle Höhlen-Stimmung, Leuchtmittel/Fackeln wirken. (indoors unten
+    // definiert, deshalb hier direkt geprüft.)
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall)
+      this.sun.intensity *= 0.1;
     if (isDay) this.sun.color.setHSL(0.1, 0.55 * dusk + 0.12, 0.72 - dusk * 0.12);
     else this.sun.color.set(0x9db8dd); // kühles Mondlicht statt Dunkelheit
     const indoors = this.inHouseInstance || this.inDungeon || this.inGuildHall || this.inRaid;
@@ -21128,6 +21228,9 @@ export class Engine {
     (this.scene.background as THREE.Color).copy(sky);
     (this.scene.fog as THREE.Fog).color.copy(sky);
     if (this.skyDome) {
+      // Stufe 28: Kein Himmel in Dungeon/Raid/Innenräumen
+      this.skyDome.visible = !indoors;
+      if (this.stars) this.stars.visible = !indoors;
       this.skyDome.position.set(p.x, 0, p.z);
       this.skyDome.scale.setScalar((this.camera.far * 0.92) / 820);
       const u = (this.skyDome.material as THREE.ShaderMaterial).uniforms;
@@ -21139,7 +21242,7 @@ export class Engine {
       const sunDist = Math.min(720, this.camera.far * 0.78);
       this.sunSprite.position.copy(p).add(dir.multiplyScalar(sunDist));
       this.sunSprite.scale.set((210 * sunDist) / 720, (210 * sunDist) / 720, 1);
-      (this.sunSprite.material as THREE.SpriteMaterial).opacity = isDay ? 0.75 + dusk * 0.25 : 0;
+      (this.sunSprite.material as THREE.SpriteMaterial).opacity = indoors ? 0 : isDay ? 0.75 + dusk * 0.25 : 0;
     }
     if (this.moonSprite) {
       const moonAngle = ((this.clock - 18) / 12) * Math.PI;
@@ -21147,7 +21250,7 @@ export class Engine {
       const moonDist = Math.min(720, this.camera.far * 0.78);
       this.moonSprite.position.copy(p).add(moonDir.multiplyScalar(moonDist));
       this.moonSprite.scale.set((120 * moonDist) / 720, (120 * moonDist) / 720, 1);
-      (this.moonSprite.material as THREE.SpriteMaterial).opacity = isDay ? 0 : 0.95;
+      (this.moonSprite.material as THREE.SpriteMaterial).opacity = indoors ? 0 : isDay ? 0 : 0.95;
     }
     if (this.lightShafts) {
       this.lightShafts.traverse((o) => {
@@ -21314,30 +21417,50 @@ export class Engine {
           || e.group.position.distanceTo(p) < cullDist;
       }
     }
-    if (this.frame % 6 === 0) {
-      const tmpV = new THREE.Vector3();
-      const toggle = (group: THREE.Object3D) => {
-        for (const child of group.children) {
-          if (child.name === "nameplate") {
-            child.getWorldPosition(tmpV);
-            const dist = tmpV.distanceTo(this.camera.position);
-            child.visible = !this.menuMode && !this.previewMode && dist < 52;
-            // Hotfix 24.1: Schild bei Naehe nicht bildfuellend gross.
-            // Unter ~9 m Kameraabstand Weltgroesse proportional
-            // verkleinern (Bildschirmgroesse bleibt gedeckelt), ab 9 m
-            // normale Groesse. Nur Sprite-Skalierung, keine Logik.
-            const bx = child.userData.baseScaleX as number | undefined;
-            const by = child.userData.baseScaleY as number | undefined;
-            if (bx !== undefined && by !== undefined) {
-              const f = Math.min(1, Math.max(0.32, dist / 9));
-              child.scale.set(bx * f, by * f, 1);
-            }
-          }
-        }
+    // Stufe 28: Namensschilder weich faden statt hart an/aus.
+    // Kamera zu nah (<2,2 m) = ausgeblendet, bis 5,5 m eingeblendet;
+    // weit weg ab 38 m langsam weg, ab 52 m ganz aus. Gilt fuer
+    // Spieler/NPCs/Gegner UND statische Schilder (Angelstellen, Haeuser,
+    // Loot-Labels …), die je sichtbar waren – bisher nie gezeigte
+    // Schilder bleiben aus (kein ploetzliches Auftauchen aller Wegweiser).
+    if (this.frame % 2 === 0) {
+      const mark = (group: THREE.Object3D) => {
+        for (const child of group.children)
+          if (child.name === "nameplate") child.userData.plateManaged = true;
       };
-      toggle(this.player);
-      for (const n of this.npcs) toggle(n.group);
-      for (const e of this.enemies) toggle(e.group);
+      mark(this.player);
+      for (const n of this.npcs) mark(n.group);
+      for (const e of this.enemies) mark(e.group);
+      const tmpV = this.plateTmpV;
+      for (let i = nameplateRegistry.length - 1; i >= 0; i--) {
+        const spr = nameplateRegistry[i]!;
+        if (!spr.parent) {
+          // Entferntes Schild (Loot despawnt, Gruppe neu gebaut): aus dem
+          // Register, aber erst wenn es schon mal eingehaengt war.
+          if (spr.userData.plateSeen) nameplateRegistry.splice(i, 1);
+          continue;
+        }
+        spr.userData.plateSeen = true;
+        if (!spr.userData.plateManaged && !spr.userData.plateShown) {
+          if (!spr.visible) continue; // nie gezeigt -> bleibt aus
+          spr.userData.plateShown = true;
+        }
+        spr.getWorldPosition(tmpV);
+        const dist = tmpV.distanceTo(this.camera.position);
+        const fade = this.menuMode || this.previewMode
+          ? 0
+          : plateFadeOpacity(dist, 2.2, 5.5, 38, 52);
+        (spr.material as THREE.SpriteMaterial).opacity =
+          fade * ((spr.userData.plateBaseOpacity as number | undefined) ?? 1);
+        spr.visible = fade > 0.02;
+        // Hotfix 24.1: Schild bei Naehe nicht bildfuellend gross.
+        const bx = spr.userData.baseScaleX as number | undefined;
+        const by = spr.userData.baseScaleY as number | undefined;
+        if (bx !== undefined && by !== undefined) {
+          const f = Math.min(1, Math.max(0.32, dist / 9));
+          spr.scale.set(bx * f, by * f, 1);
+        }
+      }
     }
     // ── Stufe 8: Wetter & Jahreszeiten ────────────────────────────────────
     // Jahreszeit folgt dem echten Kalender (Admin kann sie festlegen).
@@ -22011,6 +22134,9 @@ export class Engine {
       camPos.z = THREE.MathUtils.clamp(camPos.z, room.z - room.d / 2 + 0.5, room.z + room.d / 2 - 0.5);
       camPos.y = Math.min(camPos.y, this.inGuildHall ? 6.4 : 4.35);
     }
+    // Stufe 28: Kamera nicht in die Dungeon-/Raid-Decke clippen
+    if (this.inDungeon) camPos.y = Math.min(camPos.y, 8.6);
+    else if (this.inRaid) camPos.y = Math.min(camPos.y, 10.4);
     // Kamera-Kollision: nicht unter den Boden und nicht durch Wände/Hänge.
     // Entlang der Strecke Spieler→Kamera abtasten und ggf. heranziehen.
     {
@@ -22335,6 +22461,14 @@ export class Engine {
       const showBar = e.hp < e.maxHp && distToPlayer < 42;
       e.barBg.visible = e.barFg.visible = showBar;
       if (showBar) {
+        // Stufe 28: Lebensbalken fadet nah/fern mit.
+        const barFade = plateFadeOpacity(
+          e.group.position.distanceTo(this.camera.position), 2.2, 5.5, 34, 46);
+        (e.barBg.material as THREE.SpriteMaterial).opacity = 0.75 * barFade;
+        (e.barFg.material as THREE.SpriteMaterial).opacity = barFade;
+        e.barBg.visible = e.barFg.visible = barFade > 0.02;
+      }
+      if (showBar) {
         const frac = Math.max(0, e.hp / e.maxHp);
         e.barFg.scale.x = 1.62 * frac;
         e.barFg.position.x = -0.81 * (1 - frac);
@@ -22378,7 +22512,15 @@ export class Engine {
       const pulse = npc.questMarkerState === "active" ? 1 : 1 + Math.sin(this.now * 3.2 + phase) * 0.09;
       marker.scale.set(base * pulse, base * pulse, 1);
       // Sprechblase hat kurz Vorrang, damit nichts überlappt
-      marker.visible = !this.menuMode && !(npc.bubble && this.now < npc.bubbleUntil);
+      // Stufe 28: Marker faden wie Nameplates (nah aus, fern langsam weg,
+      // aber weiter sichtbar als Schilder, damit man Quests findet).
+      const mDist = npc.group.position.distanceTo(this.camera.position);
+      const mFade = this.menuMode || this.previewMode
+        ? 0
+        : plateFadeOpacity(mDist, 2.2, 5.5, 55, 75);
+      (marker.material as THREE.SpriteMaterial).opacity =
+        mFade * ((marker.userData.plateBaseOpacity as number | undefined) ?? 1);
+      marker.visible = mFade > 0.02 && !(npc.bubble && this.now < npc.bubbleUntil);
     }
   }
 
@@ -22428,7 +22570,12 @@ export class Engine {
         }
       }
       for (const npc of this.npcs) {
-        if (npc.bubble) npc.bubble.visible = this.now < npc.bubbleUntil;
+        if (!npc.bubble) continue;
+        // Stufe 28: Sprechblase fadet nah/fern wie Nameplates.
+        const bDist = npc.group.position.distanceTo(this.camera.position);
+        const bFade = this.previewMode ? 0 : plateFadeOpacity(bDist, 2.2, 5.5, 24, 33);
+        (npc.bubble.material as THREE.SpriteMaterial).opacity = bFade;
+        npc.bubble.visible = this.now < npc.bubbleUntil && bFade > 0.02;
       }
     }
     const isNight = this.clock > 20.5 || this.clock < 5.5;

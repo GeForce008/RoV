@@ -533,9 +533,9 @@
     style.textContent =
       '#auralis-cloud-btn{position:fixed;right:12px;bottom:12px;z-index:99999;background:rgba(20,16,8,.92);color:#f5d67b;border:1px solid #b48a2f;border-radius:999px;padding:8px 14px;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '#auralis-cloud-btn:hover{background:rgba(50,38,14,.95)}' +
-      '#auralis-download-btn{position:fixed;right:12px;bottom:58px;z-index:99999;background:rgba(20,16,8,.92);color:#f5d67b;border:1px solid #b48a2f;border-radius:999px;padding:8px 14px;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5);text-decoration:none}' +
+      '#auralis-download-btn{position:fixed;right:12px;bottom:104px;z-index:99999;background:rgba(20,16,8,.92);color:#f5d67b;border:1px solid #b48a2f;border-radius:999px;padding:8px 14px;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5);text-decoration:none}' +
       '#auralis-download-btn:hover{background:rgba(50,38,14,.95)}' +
-      '#auralis-cloud-panel{position:fixed;right:12px;bottom:104px;z-index:99999;width:min(320px,calc(100vw - 24px));background:rgba(16,13,8,.97);color:#f3e9cf;border:1px solid #b48a2f;border-radius:14px;padding:16px;font:14px system-ui,sans-serif;box-shadow:0 10px 32px rgba(0,0,0,.65);display:none}' +
+      '#auralis-cloud-panel{position:fixed;right:12px;bottom:150px;z-index:99999;width:min(320px,calc(100vw - 24px));background:rgba(16,13,8,.97);color:#f3e9cf;border:1px solid #b48a2f;border-radius:14px;padding:16px;font:14px system-ui,sans-serif;box-shadow:0 10px 32px rgba(0,0,0,.65);display:none}' +
       '#auralis-cloud-panel h3{margin:0 0 6px;font-size:16px;color:#f5d67b}' +
       '#auralis-cloud-panel p{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:#d8cba6}' +
       '#auralis-cloud-panel label{display:block;font-size:12px;margin:8px 0 3px;color:#e8d9ae}' +
@@ -680,6 +680,7 @@
     syncAccounts: syncAccounts,
     loadAccount: loadAccountFromCloud,
     ensureLocalAccount: ensureLocalAccount,
+    flush: flushPendingUploads,
     _test: {
       setDbAdapter: function (adapter) { dbAdapter = adapter; dbPromise = null; },
       hashPin: hashPin,
@@ -726,4 +727,178 @@
       if (e.key === 'F9') { shown = !shown; el.style.display = shown ? '' : 'none'; }
     });
   } catch (e) { /* FPS-Zaehler darf nie das Spiel stoeren */ }
+})();
+
+/* Auralis Update-Button (Hotfix 28.1, Ronnys Wunsch): neue Version direkt
+   laden, ohne Browser/Desktop-App neu zu starten.
+   - Button „🔄 Update“ unten rechts über dem Cloud-Button.
+   - Klick: prüft die Live-Datei auf GitHub Pages (HEAD, no-store),
+     vergleicht Größe/Last-Modified mit dem Stand beim Laden der Seite
+     und zusätzlich die Versionsnummer im Spiel mit der Live-Version.
+   - Neue Version da: nach Bestätigung Spielstand-Uploads flushen und
+     neu laden (Browser: Cache-Buster; PC-App: Launcher lädt per
+     /__auralis/update die neue Datei lokal herunter, dann Reload).
+   - Alle 5 Minuten dezenter Check: roter Punkt am Button, kein Popup. */
+(function () {
+  'use strict';
+  if (window.__auralisUpdate) return;
+  var LIVE_URL = 'https://geforce008.github.io/RoV/index.html';
+  var CHECK_INTERVAL_MS = 5 * 60 * 1000;
+  var local = /^(127\.0\.0\.1|localhost|::1)$/.test(window.location.hostname);
+  var baseline = null;      // Fingerabdruck der Live-Datei beim Seitenstart
+  var updateAvailable = false;
+  var busy = false;
+  var btn = null, badge = null, label = null;
+
+  function fingerprint(headers) {
+    var size = headers.get('content-length') || '';
+    var modified = headers.get('last-modified') || '';
+    var etag = '';
+    try { etag = headers.get('etag') || ''; } catch (e) { /* cross-origin nicht lesbar */ }
+    return size + '|' + modified + '|' + etag;
+  }
+  function headLive() {
+    if (typeof fetch !== 'function') return Promise.reject(new Error('fetch fehlt'));
+    return fetch(LIVE_URL, { method: 'HEAD', cache: 'no-store' }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return fingerprint(resp.headers);
+    });
+  }
+  function runningVersion() {
+    try {
+      var m = document.body && document.body.textContent.match(/Auralis v(\d+(?:\.\d+)*)/);
+      return m ? m[1] : null;
+    } catch (e) { return null; }
+  }
+  function versionNewer(live, running) {
+    if (!live || !running) return false;
+    var a = live.split('.').map(Number), b = running.split('.').map(Number);
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] || 0) > (b[i] || 0)) return true;
+      if ((a[i] || 0) < (b[i] || 0)) return false;
+    }
+    return false;
+  }
+  // Nur beim Klick (nicht periodisch): Live-Version aus der Datei lesen,
+  // falls die Seite selbst noch eine alte gecachte Version ist.
+  function liveVersion() {
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch(LIVE_URL + '?v=' + Date.now(), { cache: 'no-store' })
+      .then(function (resp) { return resp.ok ? resp.text() : ''; })
+      .then(function (html) {
+        var m = html.match(/Auralis v(\d+(?:\.\d+)*)/);
+        return m ? m[1] : null;
+      }).catch(function () { return null; });
+  }
+  function setBadge(on) {
+    updateAvailable = on;
+    if (badge) badge.style.display = on ? 'block' : 'none';
+    if (btn) btn.title = on
+      ? 'Neue Version verfügbar – klicken, um sie direkt zu laden'
+      : 'Auf neue Version prüfen und direkt laden (ohne App-Neustart)';
+  }
+  function toast(text) {
+    try {
+      var el = document.getElementById('auralis-cloud-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'auralis-cloud-toast';
+        el.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:100000;background:rgba(20,16,8,.95);color:#f5d67b;border:1px solid #b48a2f;border-radius:999px;padding:10px 18px;font:600 14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.55);max-width:calc(100vw - 32px);text-align:center';
+        document.body.appendChild(el);
+      }
+      el.textContent = text;
+      el.style.display = 'block';
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(function () { el.style.display = 'none'; }, 5000);
+    } catch (e) { /* Spiel nie stören */ }
+  }
+  function saveAndReload() {
+    // Ausstehende Cloud-Uploads sofort losschicken; der Spielstand selbst
+    // liegt persistent im localStorage und überlebt den Reload.
+    try { if (window.__auralisCloud && window.__auralisCloud.flush) window.__auralisCloud.flush(); } catch (e) { /* ignorieren */ }
+    toast('🔄 Neue Version wird geladen …');
+    setTimeout(function () {
+      if (local) {
+        window.location.reload();
+      } else {
+        var url = window.location.pathname + '?v=' + Date.now();
+        window.location.href = url;
+      }
+    }, 700);
+  }
+  function applyUpdate() {
+    if (!local) { saveAndReload(); return Promise.resolve(true); }
+    // PC-App: Launcher (ab v4) lädt die neue Spieldatei lokal herunter,
+    // danach Reload – kein App-Neustart nötig.
+    toast('🔄 Update wird heruntergeladen …');
+    return fetch('/__auralis/update', { method: 'POST' }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      saveAndReload();
+      return true;
+    }).catch(function () {
+      // Alter Launcher ohne Update-Endpoint: ehrlich sagen, was geht.
+      window.alert('Neue Version verfügbar! Deine PC-App ist noch eine ältere Launcher-Version und kann das Update nicht im laufenden Spiel laden.\n\nBitte die PC-App einmal schließen und neu starten – dann lädt sie die neue Version automatisch. Danach geht es mit diesem Button ohne Neustart.');
+      return false;
+    });
+  }
+  function check(manual) {
+    if (busy) return Promise.resolve(updateAvailable);
+    busy = true;
+    if (manual && label) label.textContent = '🔄 …';
+    return headLive().then(function (fp) {
+      if (baseline === null) baseline = fp;
+      var changed = fp !== baseline;
+      if (!manual) { setBadge(changed); busy = false; return changed; }
+      // Manuell: zusätzlich Versionsnummern vergleichen (alte Cache-Seite).
+      return liveVersion().then(function (live) {
+        var running = runningVersion();
+        var available = changed || versionNewer(live, running);
+        setBadge(available);
+        busy = false;
+        if (label) label.textContent = '🔄 Update';
+        if (!available) {
+          toast('✅ Du hast schon die neueste Version' + (running ? ' (v' + running + ')' : '') + '.');
+          return false;
+        }
+        var label = live && versionNewer(live, running) ? ' v' + live : '';
+        if (window.confirm('Neue Version' + label + ' verfügbar!\n\nSpielstand wird gesichert und die neue Version direkt geladen – ohne die App neu zu starten. Weiter?')) {
+          return applyUpdate();
+        }
+        return true;
+      });
+    }).catch(function () {
+      busy = false;
+      if (label) label.textContent = '🔄 Update';
+      if (manual) toast('🔄 Update-Prüfung fehlgeschlagen – Internet prüfen.');
+      return updateAvailable;
+    });
+  }
+  function buildUi() {
+    if (!document.body || btn) return;
+    btn = document.createElement('button');
+    btn.id = 'auralis-update-btn';
+    btn.type = 'button';
+    label = document.createElement('span');
+    label.textContent = '🔄 Update';
+    btn.appendChild(label);
+    btn.style.cssText = 'position:fixed;right:12px;bottom:58px;z-index:99999;background:rgba(20,16,8,.92);color:#f5d67b;border:1px solid #b48a2f;border-radius:999px;padding:8px 14px;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5)';
+    badge = document.createElement('span');
+    badge.style.cssText = 'display:none;position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:#e53935;border:2px solid #fff3e0';
+    btn.appendChild(badge);
+    btn.addEventListener('click', function () { check(true); });
+    document.body.appendChild(btn);
+    setBadge(updateAvailable);
+    // Ausgangsstand merken + alle 5 Minuten dezent prüfen (nur Punkt).
+    headLive().then(function (fp) { if (baseline === null) baseline = fp; }).catch(function () { /* offline ok */ });
+    setInterval(function () { check(false); }, CHECK_INTERVAL_MS);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', buildUi);
+  } else {
+    buildUi();
+  }
+  window.__auralisUpdate = {
+    check: function () { return check(true); },
+    _test: { versionNewer: versionNewer, fingerprint: fingerprint, intervalMs: CHECK_INTERVAL_MS }
+  };
 })();

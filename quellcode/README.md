@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v2.3 – Stufe 22/23** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+**Auralis v2.4 – Stufe 24** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -137,9 +137,10 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Raid-Wegfindung um Wände.
 - Stufe 23: HUD-Editor (verschieben, skalieren, ein-/ausblenden,
   gespeichert) und Inventar mit Taste I wie in New World.
-- Bekannt offen (Stufe 24, vorgemerkt): Namensschilder/Ladefehler
-  auf der Live-Version prüfen (riesige Schilder, Schatten-NPCs,
-  grauer Zylinder auf dem Platz).
+- Stufe 24 (v2.4): PBR-Texturen verdrahtet + eingebettet, Kamera
+  smooth (Distanz-Glaettung), Wege-Offset gedeckelt (nicht mehr durch
+  Haeuser sichtbar), Nameplates ueber Wasser (renderOrder), Schwimm-
+  Animation geglaettet, Schilder kleiner.
 
 ## Texturen
 

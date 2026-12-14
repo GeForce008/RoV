@@ -29,7 +29,17 @@ const result = await Bun.build({
   format: "esm",
   minify: true,
   define: { "process.env.NODE_ENV": '"production"' },
-  plugins: [tailwind],
+  plugins: [tailwind, {
+    // Stufe 24: JPG-Texturen als Data-URI einbetten (Bun-dataurl-Loader
+    // liefert hier leere Strings, deshalb eigenes Plugin).
+    name: "jpg-dataurl",
+    setup(build) {
+      build.onLoad({ filter: /\.jpg$/ }, async (args) => {
+        const buf = await readFile(args.path);
+        return { contents: `export default "data:image/jpeg;base64,${buf.toString("base64")}";`, loader: "js" };
+      });
+    },
+  }],
 });
 
 if (!result.success) {

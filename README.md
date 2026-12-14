@@ -13,3 +13,11 @@ Jeder Spieler erstellt einen eigenen Charakter; der Fortschritt wird lokal im Br
 Mitspieler sind in dieser Version simuliert; echtes Multiplayer kommt mit dem Server-Backend.
 
 Deutsche Sprachausgabe: Jeder Questgeber und NPC hat eine eigene Stimme (Dialoge, Begrüßungen, Questtexte, Dankeszeilen); An/Aus und Lautstärke unter Hilfe & Einstellungen. Cloud-Konten: Registrierte Konten werden per Firebase gespeichert, jeder Account getrennt mit nur seinem eigenen Spielfortschritt (Passwort nur als Hash); über den ☁️-Cloud-Button kann ein Konto auf einem anderen Gerät wieder geladen werden.
+
+## ⬇️ PC-Version für Windows (optionaler Download)
+
+**Download:** https://github.com/GeForce008/RoV/releases/latest/download/Auralis-PC-Windows.zip
+
+ZIP entpacken und `Auralis.exe` starten – keine Installation nötig. Der Launcher lädt beim ersten Start das komplette Spiel auf den PC herunter und startet es danach lokal; online läuft nur noch die Cloud-Synchronisierung. Bei jedem Start prüft er, ob eine neue Version da ist, und lädt Updates automatisch mit Fortschrittsbalken herunter. Ohne Internet startet die zuletzt heruntergeladene Version. Vollbild mit F11.
+
+Hinweis: Windows SmartScreen kann beim ersten Start warnen, weil die App nicht signiert ist – dann „Weitere Informationen“ → „Trotzdem ausführen“ wählen.

@@ -2934,14 +2934,6 @@ export class Engine {
   fps = 60;
   private fpsFrames = 0;
   private fpsTime = 0;
-  private autoPixelScale = 1;
-  private autoQualityCooldown = 0;
-  // Stufe 28.2 (v2.8.2): Diagnose (F9) + Debug-Log + Auto-Qualität-Stufen.
-  // Stufe 0 = volle Qualität, 1 = Schatten kleiner + weniger Pool-Lichter,
-  // 2 = zusätzlich Deko-Vegetation aus + Sichtweite kürzer,
-  // 3 = zusätzlich Schatten aus. Greift nur bei Auto-Qualität an und
-  // anhaltend niedrigen FPS, erholt sich langsam wieder (kein Pumpen).
-  private autoStage = 0;
   private gpuRendererName = "";
   private softwareRenderer = false;
   private frameMsEma = 16;
@@ -2956,7 +2948,7 @@ export class Engine {
   private terrainMesh: THREE.Mesh | null = null;
   private vegAllowed = true;
   private shaftsAllowed = true;
-  private perfStats = { instancedMeshes: 0, instancedChunks: 0, chunkedInstances: 0, staticCullObjects: 0, sceneObjects: 0 };
+  private perfStats = { instancedMeshes: 0, instancedChunks: 0, chunkedInstances: 0, staticCullObjects: 0, sceneObjects: 0, mergedMeshes: 0, mergedChunks: 0, mergedTriangles: 0 };
   private appliedQualitySig = "";
   private plateMarkCount = -1;
   // Stufe 28.2: wiederverwendete Temps (keine Allokation pro Frame)
@@ -15513,16 +15505,14 @@ export class Engine {
     if (this.musicGain) this.musicGain.gain.value = set.muted ? 0 : set.musicVolume;
     if (this.ambientGain && set.muted) this.ambientGain.gain.value = 0;
     const q = set.quality;
-    // Stufe 28.2: Auto-Qualität-Stufe wirkt nur, wenn Auto-Qualität an ist.
-    const stage = set.autoQuality ? this.autoStage : 0;
-    const shadows = q !== "niedrig" && !this.lowPower && stage < 3;
+    const shadows = q !== "niedrig" && !this.lowPower;
     this.renderer.shadowMap.enabled = shadows;
     this.renderer.shadowMap.autoUpdate = false; // Stufe 25: Schatten getaktet (perfTick)
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = q === "ultra" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.sun.castShadow = shadows;
     const shadowSizeBase = q === "ultra" ? 2048 : q === "hoch" ? 1536 : 1024; // Stufe 25: gedeckelt (Perf-Runde 2)
-    const shadowSize = stage >= 1 ? Math.max(512, shadowSizeBase / 2) : shadowSizeBase; // Stufe 28.2
+    const shadowSize = shadowSizeBase;
     if (this.sun.shadow.mapSize.x !== shadowSize) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
       if (this.sun.shadow.map) {
@@ -15530,7 +15520,7 @@ export class Engine {
         this.sun.shadow.map = null;
       }
     }
-    const shadowRange = (q === "ultra" ? 72 : q === "hoch" ? 60 : q === "mittel" ? 48 : 40) * (stage >= 1 ? 0.72 : 1); // Stufe 28.2: weniger Schatten-Werfer im Pass
+    const shadowRange = (q === "ultra" ? 60 : q === "hoch" ? 54 : q === "mittel" ? 44 : 36);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = q === "ultra" ? 0.02 : 0.035;
     this.sun.shadow.camera.left = -shadowRange;
@@ -15548,14 +15538,10 @@ export class Engine {
     // Haupt-Fill-Last). Budget deckelt die gerenderte Pixelzahl, die
     // Anzeige bleibt Vollbild (leicht weicher statt ruckelig).
     let ratio = this.lowPower ? 0.4 : q === "niedrig" ? 0.8 : q === "mittel" ? Math.min(dpr, 1.1) : q === "hoch" ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5);
-    const budgetMp = q === "niedrig" ? 1.2 : q === "mittel" ? 2.1 : q === "hoch" ? 3.2 : 4.2;
-    const cssPx = Math.max(1, window.innerWidth * window.innerHeight);
-    ratio = Math.min(ratio, Math.sqrt((budgetMp * 1_000_000) / cssPx));
-    ratio *= set.autoQuality ? this.autoPixelScale : 1;
+    // Stufe 29: Kein Pixel-Budget, keine Auto-Absenkung – Schärfe immer voll (Ronny).
     this.renderer.setPixelRatio(Math.max(0.35, ratio));
     this.renderer.toneMappingExposure = q === "ultra" ? 1.16 : q === "niedrig" ? 1.02 : 1.08;
-    this.viewFar = (q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220)
-      * (stage >= 3 ? 0.6 : stage >= 2 ? 0.75 : 1); // Stufe 28.2
+    this.viewFar = q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220;
     if (this.camera.far !== this.viewFar + 70) {
       this.camera.far = this.viewFar + 70;
       this.camera.updateProjectionMatrix();
@@ -15564,8 +15550,8 @@ export class Engine {
     if (this.skyDome) this.skyDome.scale.setScalar((this.camera.far * 0.92) / 820);
     if (this.stars) this.stars.scale.setScalar((this.camera.far * 0.9) / 780);
     // Stufe 28.2: Erlaubnis hier, Sichtbarkeit setzt updateSky (drinnen aus).
-    this.vegAllowed = q !== "niedrig" && stage < 2;
-    this.shaftsAllowed = (q === "hoch" || q === "ultra") && stage < 1;
+    this.vegAllowed = q !== "niedrig";
+    this.shaftsAllowed = q === "hoch" || q === "ultra";
     if (this.extraVeg) this.extraVeg.visible = this.vegAllowed;
     if (this.lightShafts) this.lightShafts.visible = this.shaftsAllowed;
     if (this.leafFall) this.leafFall.visible = this.vegAllowed;
@@ -15582,7 +15568,7 @@ export class Engine {
       wm.uniforms.uWaveAmp!.value = (wm.userData.baseWaveAmp as number) * (q === "ultra" ? 1.35 : q === "niedrig" ? 0.6 : 1);
     }
     // Stufe 14 Performance: Szene nur durchlaufen, wenn sich die
-    // Texturfilterung wirklich ändert (Auto-Qualität ruft dies öfter auf).
+    // Texturfilterung wirklich ändert.
     if (this.appliedAniso !== aniso) {
       this.appliedAniso = aniso;
       this.scene.traverse((o) => {
@@ -15593,10 +15579,10 @@ export class Engine {
       });
     }
     this.resize();
-    const sig = `${q}|${stage}|${this.renderer.getPixelRatio().toFixed(2)}|${shadowSize}|${Math.round(shadowRange)}|${Math.round(this.viewFar)}`;
+    const sig = `${q}|${this.renderer.getPixelRatio().toFixed(2)}|${shadowSize}|${Math.round(shadowRange)}|${Math.round(this.viewFar)}`;
     if (sig !== this.appliedQualitySig) {
       this.appliedQualitySig = sig;
-      debugLog("QUALITAET", `Stufe=${q} AutoStufe=${stage} PixelRatio=${this.renderer.getPixelRatio().toFixed(2)} Schatten=${shadows ? `${shadowSize}px/${Math.round(shadowRange)}m` : "aus"} Sichtweite=${Math.round(this.viewFar)}m PoolLichter=${this.poolLimit()}`);
+      debugLog("QUALITAET", `Stufe=${q} PixelRatio=${this.renderer.getPixelRatio().toFixed(2)} Schatten=${shadows ? `${shadowSize}px/${Math.round(shadowRange)}m` : "aus"} Sichtweite=${Math.round(this.viewFar)}m PoolLichter=${this.poolLimit()}`);
     }
   }
 
@@ -15605,9 +15591,8 @@ export class Engine {
    *  14 Stück waren ein großer Teil der Fragment-Kosten im Dorf. */
   private poolLimit(): number {
     const q = this.state.settings?.quality ?? "hoch";
-    const stage = this.state.settings?.autoQuality ? this.autoStage : 0;
-    const base = q === "niedrig" ? 6 : q === "mittel" ? 10 : 14;
-    return Math.max(4, base - stage * 3);
+    // Stufe 29: Ultra max 8 echte Lichter (Shader-Kosten), Rest Emissive.
+    return q === "niedrig" ? 5 : q === "mittel" ? 8 : q === "hoch" ? 10 : 8;
   }
 
   // ── Stufe 6: Reittiere ────────────────────────────────────────────────────
@@ -20770,10 +20755,111 @@ export class Engine {
     }
   }
 
+
+  /**
+   * Stufe 29 – Statisches Batching (Draw-Call-Architektur).
+   * Log-Befund RTX 3060: 5.000–10.500 Draw Calls, 1,5–2,3 Mio.
+   * Dreiecke, renderMs 45–55 bei updateMs ~3. Die Welt bestand aus
+   * ~24.000 Einzelobjekten (Haus = dutzende Meshes). Jetzt werden
+   * statische, opake Meshes je 55-m-Chunk + Material + Schatten-Flags
+   * zu EINER Geometrie gemerged (Welt-Transform eingebacken, UV/
+   * Normalen/Vertexfarben erhalten). Dynamisches bleibt einzeln:
+   * Spieler/NPCs/Gegner/Wildtiere/Sammelknoten (fallende Bäume),
+   * Schiffe/Vögel/Begleiter/Reittier, animierte Objekte, betretbare
+   * Dächer (werden innen ausgeblendet), Truhendeckel, Haus-Tür/-Innen-
+   * raum, Gilden-Deko, Belagerung, Gelände/Wasser/Himmel/Wolken,
+   * transparente/Shader-Materialien, Sprites/Nameplates, Instanzen.
+   * Kollision ist separate Datenhaltung und bleibt unverändert.
+   */
+  private mergeStaticMeshes() {
+    this.scene.updateMatrixWorld(true);
+    const excludeRoots = new Set<THREE.Object3D>();
+    const addRoot = (o: THREE.Object3D | null | undefined) => { if (o) excludeRoots.add(o); };
+    addRoot(this.player); addRoot(this.sun); addRoot(this.hemi); addRoot(this.skyDome);
+    addRoot(this.stars); addRoot(this.water); addRoot(this.lake); addRoot(this.terrainMesh);
+    addRoot(this.extraVeg); addRoot(this.lightShafts); addRoot(this.leafFall); addRoot(this.pollen);
+    addRoot(this.rain); addRoot(this.mountGroup); addRoot(this.companionGroup);
+    addRoot(this.houseDoor); addRoot(this.houseInterior); addRoot(this.guildHallDynamic);
+    addRoot(this.siegeGroup); addRoot(this.bobber);
+    for (const c of this.clouds) addRoot(c);
+    for (const a of this.animated) addRoot(a);
+    for (const list of [this.npcs, this.enemies, this.wildlife, this.nodes])
+      for (const e of list) addRoot(e.group);
+    for (const sh of this.ships) addRoot(sh.group);
+    for (const b of this.birds) addRoot(b.group);
+    for (const f of this.fishSchools) addRoot(f.group);
+    for (const h of this.enterableHouses) addRoot(h.roof);
+    for (const lid of this.chestLids.values()) addRoot(lid);
+    const isExcluded = (o: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = o;
+      while (cur) { if (excludeRoots.has(cur)) return true; cur = cur.parent; }
+      return false;
+    };
+    type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
+    const buckets = new Map<string, Bucket>();
+    const CELL = 55;
+    const center = new THREE.Vector3();
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+      if (!o.visible || isExcluded(o)) return;
+      const mat = o.material as THREE.Material;
+      if (Array.isArray(o.material) || !mat || mat.transparent || mat.opacity < 1) return;
+      if ((mat as THREE.ShaderMaterial).isShaderMaterial) return;
+      const geo = o.geometry as THREE.BufferGeometry;
+      const pos = geo.attributes.position as THREE.BufferAttribute | undefined;
+      if (!pos || pos.count > 30000) return;
+      if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) return;
+      o.getWorldPosition(center);
+      const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}|${mat.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
+      let b = buckets.get(key);
+      if (!b) { b = { mat, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, meshes: [] }; buckets.set(key, b); }
+      b.meshes.push(o);
+    });
+    for (const b of buckets.values()) {
+      if (b.meshes.length < 4) continue;
+      const parts: THREE.BufferGeometry[] = [];
+      let tris = 0;
+      for (const m of b.meshes) {
+        let g = (m.geometry as THREE.BufferGeometry).clone();
+        if (g.index) g = g.toNonIndexed();
+        // Attribute normalisieren: position/normal/uv/color immer da,
+        // sonst verweigert mergeGeometries (unterschiedliche Sets).
+        const n = (g.attributes.position as THREE.BufferAttribute).count;
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+        if (!g.attributes.color) {
+          const col = new Float32Array(n * 3).fill(1);
+          g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        }
+        for (const name of Object.keys(g.attributes))
+          if (!["position", "normal", "uv", "color"].includes(name)) g.deleteAttribute(name);
+        g.applyMatrix4(m.matrixWorld);
+        parts.push(g);
+        tris += n / 3;
+      }
+      const merged = mergeGeometries(parts, false);
+      for (const g of parts) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, b.mat);
+      mesh.castShadow = b.cast;
+      mesh.receiveShadow = b.receive;
+      mesh.renderOrder = b.order;
+      mesh.frustumCulled = true;
+      mesh.name = "stufe29-merged";
+      mesh.userData.perfMerged = true;
+      this.scene.add(mesh);
+      for (const m of b.meshes) m.parent?.remove(m);
+      this.perfStats.mergedMeshes += b.meshes.length;
+      this.perfStats.mergedChunks++;
+      this.perfStats.mergedTriangles += Math.round(tris);
+    }
+  }
+
   private perfInit() {
     this.perfReady = true;
     this.perfCollectLights();
-    for (let i = 0; i < 14; i++) {
+    this.mergeStaticMeshes(); // Stufe 29: Draw-Call-Architektur
+    for (let i = 0; i < 10; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 20, 1.6);
       light.userData.perfPool = true;
       light.position.set(0, -200, 0);
@@ -20899,7 +20985,7 @@ export class Engine {
       }
     });
     this.perfStats.sceneObjects = objects;
-    debugLog("PERF", `InstancedMeshes=${this.perfStats.instancedMeshes} Chunks=${this.perfStats.instancedChunks} InstanzenGechunked=${this.perfStats.chunkedInstances} StatischCullbar=${this.perfStats.staticCullObjects} SzenenObjekte=${objects}`);
+    debugLog("PERF", `Gemerged=${this.perfStats.mergedMeshes}Meshes->${this.perfStats.mergedChunks}Chunks DreieckeGemerged=${this.perfStats.mergedTriangles} InstancedMeshes=${this.perfStats.instancedMeshes} Chunks=${this.perfStats.instancedChunks} InstanzenGechunked=${this.perfStats.chunkedInstances} StatischCullbar=${this.perfStats.staticCullObjects} SzenenObjekte=${objects}`);
   }
 
   private perfTick(dt: number) {
@@ -20975,7 +21061,7 @@ export class Engine {
 
   start() {
     this.clockT.start();
-    debugLog("START", `Engine gestartet, Qualität=${this.state.settings?.quality ?? "?"} AutoQualität=${this.state.settings?.autoQuality ? "an" : "aus"}`);
+    debugLog("START", `Engine gestartet, Qualität=${this.state.settings?.quality ?? "?"}`);
     const loop = () => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
@@ -20996,11 +21082,7 @@ export class Engine {
             } else this.longFramesSuppressed++;
           }
         }
-        // Stufe 14/25/28.2: FPS messen (0,5-s-Fenster = schneller
-        // reagieren); Auto-Qualität senkt erst die Auflösung (Boden
-        // 0,4), reicht das nicht (CPU-/Draw-Call-gebunden), kommen die
-        // Auto-Stufen dazu (Schatten/Lichter/Deko/Sichtweite). Erholung
-        // langsam und in umgekehrter Reihenfolge, damit nichts pumpt.
+        // FPS messen (Diagnose/Log). Keine Auto-Qualität (Stufe 29, Ronny).
         if (rawDt > 0 && rawDt < 0.5) {
           this.fpsFrames++;
           this.fpsTime += rawDt;
@@ -21016,37 +21098,10 @@ export class Engine {
                 this.fpsLogAt = this.now + 10;
                 const info = this.renderer.info.render;
                 const avg = this.fpsWindowN ? Math.round(this.fpsWindowSum / this.fpsWindowN) : this.fps;
-                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} calls=${info.calls} dreiecke=${info.triangles} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} autoStufe=${this.autoStage} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
+                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} calls=${info.calls} dreiecke=${info.triangles} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
                 this.fpsWindowMin = 999;
                 this.fpsWindowSum = 0;
                 this.fpsWindowN = 0;
-              }
-            }
-            if (this.state.settings?.autoQuality && !this.menuMode && this.now > this.autoQualityCooldown) {
-              if (this.fps < 30 && this.autoPixelScale > 0.4) {
-                this.autoPixelScale = Math.max(0.4, this.autoPixelScale - 0.22);
-                this.autoQualityCooldown = this.now + 1.5;
-                this.applySettings();
-              } else if (this.fps < 45 && this.autoPixelScale > 0.4) {
-                this.autoPixelScale = Math.max(0.4, this.autoPixelScale - 0.1);
-                this.autoQualityCooldown = this.now + 2.5;
-                this.applySettings();
-              } else if (this.fps < 40 && this.autoStage < 3) {
-                // Auflösung am Boden und immer noch langsam: echte
-                // Arbeit reduzieren statt nur Pixel (Stufe 28.2).
-                this.autoStage++;
-                this.autoQualityCooldown = this.now + 4;
-                debugLog("QUALITAET", `Auto-Stufe rauf auf ${this.autoStage} bei ${this.fps} FPS (Schatten/Lichter/Deko/Sichtweite reduziert)`);
-                this.applySettings();
-              } else if (this.fps > 58 && this.autoPixelScale < 1) {
-                this.autoPixelScale = Math.min(1, this.autoPixelScale + 0.06);
-                this.autoQualityCooldown = this.now + 8;
-                this.applySettings();
-              } else if (this.fps > 58 && this.autoStage > 0) {
-                this.autoStage--;
-                this.autoQualityCooldown = this.now + 12;
-                debugLog("QUALITAET", `Auto-Stufe runter auf ${this.autoStage} bei ${this.fps} FPS`);
-                this.applySettings();
               }
             }
           }
@@ -21086,9 +21141,6 @@ export class Engine {
       canvasWidth: this.renderer.domElement.width,
       canvasHeight: this.renderer.domElement.height,
       quality: this.state.settings?.quality ?? "?",
-      autoQuality: !!this.state.settings?.autoQuality,
-      autoStage: this.autoStage,
-      autoPixelScale: this.autoPixelScale,
       viewFar: Math.round(this.viewFar),
       shadowSize: this.renderer.shadowMap.enabled ? this.sun.shadow.mapSize.x : 0,
       poolLights: this.poolLimit(),

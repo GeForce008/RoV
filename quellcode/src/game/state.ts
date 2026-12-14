@@ -449,7 +449,6 @@ export interface GameSettings {
   /** FPS-Anzeige im HUD. */
   showFps: boolean;
   /** Automatische Qualität: senkt bei Rucklern die Auflösung statt zu stottern. */
-  autoQuality: boolean;
   /** Maus-Y umkehren. */
   invertY: boolean;
   /** Stufe 17: Minimap rotiert mit der Blickrichtung (false = Norden oben). */
@@ -558,7 +557,7 @@ export function defaultSettings(): GameSettings {
     sensitivity: 1, dayLengthMin: 75,
     voiceEnabled: true, voiceVolume: 0.9, voiceRate: 1, voiceName: "",
     uiScale: 1.1, highContrast: false, reduceMotion: false,
-    showFps: false, autoQuality: true, invertY: false, minimapRotate: false,
+    showFps: false, invertY: false, minimapRotate: false,
     keybinds: { ...DEFAULT_KEYBINDS },
     hudLayout: defaultHudLayout(),
   };
@@ -4211,7 +4210,6 @@ export function normalizeState(raw: unknown): GameState | null {
   s.settings.highContrast = !!s.settings.highContrast;
   s.settings.reduceMotion = !!s.settings.reduceMotion;
   s.settings.showFps = !!s.settings.showFps;
-  s.settings.autoQuality = s.settings.autoQuality !== false;
   s.settings.invertY = !!s.settings.invertY;
   s.settings.minimapRotate = !!s.settings.minimapRotate;
   s.settings.keybinds = sanitizeKeybinds(s.settings.keybinds);

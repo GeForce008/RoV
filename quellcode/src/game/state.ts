@@ -1,0 +1,4410 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Auralis — Spielzustand, Datenkataloge und reine Spiellogik.
+// Waffen sind als Daten definiert (WEAPONS): alle 14 Waffenarten mit je zwei
+// Skilltrees, drei aktiven Fähigkeiten und eigenem Statuseffekt (Stufe 2).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type FactionId = "sonnenbund" | "nachtwacht" | "sturmklinge";
+export type WeaponId =
+  | "schwert"
+  | "grossschwert"
+  | "axt"
+  | "zweihandaxt"
+  | "hammer"
+  | "speer"
+  | "rapier"
+  | "bogen"
+  | "muskete"
+  | "donnerbuechse"
+  | "feuerstab"
+  | "lebensstab"
+  | "eisstulpen"
+  | "leerenhandschuh";
+
+/** Statuseffekte im Kampf (Stufe 2). */
+export type StatusId = "burn" | "bleed" | "poison" | "slow" | "stun";
+
+export const STATUS_INFO: Record<StatusId, { name: string; color: string; desc: string }> = {
+  burn: { name: "Brennen", color: "#ff7043", desc: "Feuerschaden über Zeit" },
+  bleed: { name: "Blutung", color: "#e53935", desc: "Blutungsschaden über Zeit" },
+  poison: { name: "Gift", color: "#9ccc65", desc: "Giftschaden über Zeit" },
+  slow: { name: "Verlangsamt", color: "#81d4fa", desc: "Bewegungstempo stark verringert" },
+  stun: { name: "Betäubt", color: "#ffe082", desc: "Kann sich kurz nicht bewegen oder angreifen" },
+};
+export type AttrId = "str" | "dex" | "int" | "foc" | "con";
+export type SlotId =
+  | "kopf"
+  | "brust"
+  | "haende"
+  | "beine"
+  | "fuesse"
+  | "ring"
+  | "amulett";
+
+export interface GearItem {
+  id: string;
+  name: string;
+  slot: SlotId;
+  rarity: number; // 0 gewöhnlich … 4 legendär
+  score: number; // Ausrüstungswert
+  attr: AttrId;
+  bonus: number;
+  perk: string;
+  /** Stufe 5: Umbral-Aufwertungsstufe (0 = nicht aufgewertet). */
+  upgradeLevel?: number;
+  /** Stufe 8: Ausrüstungs-Set (ID aus GEAR_SETS), Bonus ab 2/4 Teilen. */
+  setId?: string;
+  /** Stufe 12: Signatur des Handwerkers (Name des Herstellers). */
+  maker?: string;
+  /** Stufe 12: Qualitätsstufe beim Herstellen (Handarbeit … Meisterwerk). */
+  craftQuality?: string;
+}
+
+/** Stufe 4: Kauf-/Verkaufsauftrag an der Handelsstation. */
+export interface MarketOrder {
+  id: string;
+  kind: "buy" | "sell";
+  item: string;
+  qty: number;
+  /** Preis pro Stück in Gold. */
+  price: number;
+  createdAt: number;
+}
+
+/** Stufe 4: ein im Haus platziertes Möbelstück (Position im Innenraum). */
+export interface PlacedFurniture {
+  id: string;
+  /** Möbeltyp aus FURNITURE (oder "trophaee"). */
+  type: string;
+  /** Lokale Koordinaten im Innenraum (-15…15 / -11…11). */
+  x: number;
+  z: number;
+  /** Drehung in Grad (0/90/180/270). */
+  rot: number;
+}
+
+/** Stufe 5: Gildenmitglied. Bis zum Server-Backend sind Mitspieler simuliert. */
+export interface GuildMember {
+  name: string;
+  role: "Anführer" | "Offizier" | "Mitglied";
+  level: number;
+  simulated: boolean;
+  activity: string;
+}
+
+export interface ObjectiveProgress {
+  progress: number;
+  claimed: boolean;
+  /** Tages-/Wochen-/Saison-Schlüssel für wiederholbare Ziele. */
+  periodKey: string;
+}
+
+export interface GameState {
+  version: 1;
+  id: string;
+  name: string;
+  gender: "m" | "w";
+  skin: number;
+  hair: number;
+  hairColor: number;
+  faceShape: number; // 0 oval, 1 kantig, 2 rund, 3 schmal
+  eyeColor: number;
+  beard: number; // 0 keiner, 1 kurz, 2 voll, 3 Ziegenbart
+  build: number; // 0 schlank, 1 athletisch, 2 kräftig
+  heightScale: number; // 0.92–1.08
+  marking: number; // 0 keine, 1 Narbe, 2 Tattoo
+  outfit: number; // Start-Outfit/Rüstungsfarbe
+  faction: FactionId;
+  level: number;
+  xp: number;
+  gold: number;
+  factionTokens: number;
+  factionRep: number;
+  pvp: boolean;
+  attrs: Record<AttrId, number>;
+  attrPoints: number;
+  hp: number;
+  mana: number;
+  weapons: Record<WeaponId, { xp: number; level: number }>;
+  weaponSkills: Record<WeaponId, string[]>;
+  /** Waffen im Besitz (Startwaffen, Markt, Crafting, Beute). */
+  ownedWeapons: WeaponId[];
+  activeWeapon: WeaponId;
+  secondaryWeapon: WeaponId;
+  inventory: Record<string, number>;
+  gear: GearItem[];
+  equipped: Partial<Record<SlotId, string>>;
+  professions: Record<string, { xp: number; level: number }>;
+  quests: Record<string, { progress: number; claimed: boolean; periodKey?: string }>;
+  pos: { x: number; z: number };
+  shrines: string[];
+  house: boolean;
+  /** Haustür offen (Besucher dürfen später im Multiplayer hinein) oder geschlossen. */
+  houseOpen: boolean;
+  /** Minimap-Zoomstufe 0 (weit) … 4 (nah), wird gemerkt. */
+  minimapZoom: number;
+  furniture: number;
+  /** Stufe 4: Werkzeugstufe je Sammelberuf (0 = Starter … 3 = Meister). */
+  tools: Record<string, number>;
+  /** Stufe 4: offene Kauf-/Verkaufsaufträge an der Handelsstation. */
+  marketOrders: MarketOrder[];
+  /** Stufe 4: regionale Lagerhäuser (Stadt-ID → Item → Menge). */
+  storage: Record<string, Record<string, number>>;
+  /** Stufe 4: Lagertruhe im eigenen Haus. */
+  houseChest: Record<string, number>;
+  /** Stufe 4: gekaufte Häuser (IDs aus HOUSES), aktives Haus = Innenraum. */
+  ownedHouses: string[];
+  activeHouse: string;
+  /** Stufe 4: frei platzierte Möbel/Trophäen im Innenraum (gespeichert). */
+  placedFurniture: PlacedFurniture[];
+  /** Stufe 4: Steuern/Unterhalt bezahlt bis (Zeitstempel ms). */
+  houseTaxPaidUntil: number;
+  /** Stufe 4: Wirtschafts-Statistik. */
+  goldEarned: number;
+  goldSpent: number;
+  feesPaid: number;
+  tradesDone: number;
+  /** Stufe 4: simulierte Hausbesucher (nur bei offener Tür, ehrlich gekennzeichnet). */
+  houseVisitors: number;
+  /** Stufe 4: angenommene simulierte Spieler-Angebote (Tages-Schlüssel). */
+  simTradesDone: string[];
+  guild: string;
+  territory: string; // Fraktion, die die Festung hält
+  kills: number;
+  gathered: number;
+  crafted: number;
+  deaths: number;
+  bossKills: number;
+  dungeonClears: number;
+  /** Stufe 3: Abschlüsse je Dungeon (karath/frosthoehle/moorruine). */
+  dungeonClearsById: Record<string, number>;
+  /** Stufe 3: Siege je Weltboss. */
+  worldBossKills: Record<string, number>;
+  /** Stufe 3: PvP-Statistiken (Gegner sind simuliert, bis das Backend kommt). */
+  pvpKills: number;
+  pvpDeaths: number;
+  duelWins: number;
+  duelLosses: number;
+  warWins: number;
+  outpostWins: number;
+  outpostLosses: number;
+  pvpRating: number;
+  playSeconds: number;
+  buffSeconds: number;
+  // ── Stufe 5: Fraktionen, Gilden, Hauptgeschichte, Endgame ────────────────
+  /** Erreichter Fraktionsrang (0 Rekrut … 5 Kriegsfürst), Aufstieg kostet Marken + Ruf. */
+  factionRankLevel: number;
+  /** Einfluss je Region und Fraktion; höchster Einfluss hält die Region. */
+  regionInfluence: Record<string, Record<FactionId, number>>;
+  /** Halter je Region (wird aus dem Einfluss abgeleitet und gespeichert). */
+  regionControl: Record<string, FactionId>;
+  /** Fraktionswechsel erst wieder ab diesem Zeitstempel möglich. */
+  factionChangeCooldownUntil: number;
+  /** Tägliche Fraktionsquests (Fortschritt je Quest-ID). */
+  factionQuestProgress: Record<string, ObjectiveProgress>;
+  factionQuestsDone: number;
+  /** Letzter Tag, an dem der Gebiets-Tribut abgeholt wurde. */
+  territoryTributeDay: string;
+  /** Gilden-Wappen (Symbol) und -Farbe, Rolle des Spielers. */
+  guildEmblem: string;
+  guildColor: string;
+  guildRole: "" | "Anführer" | "Offizier" | "Mitglied";
+  guildMembers: GuildMember[];
+  guildBankGold: number;
+  guildBankItems: Record<string, number>;
+  guildQuestProgress: Record<string, ObjectiveProgress>;
+  guildQuestsDone: number;
+  guildWarTarget: string;
+  guildWarScore: number;
+  guildWarEnemyScore: number;
+  guildWarEndsAt: number;
+  guildWarWins: number;
+  guildWarLosses: number;
+  /** Freunde und aktuelle Gruppe (simulierte Spieler, ehrlich gekennzeichnet). */
+  friends: string[];
+  partyMembers: string[];
+  /** Hauptgeschichte: Fortschritt je Story-Quest. */
+  storyProgress: Record<string, ObjectiveProgress>;
+  storyFinaleKills: number;
+  /** Tages-/Wochenaufträge. */
+  contractProgress: Record<string, ObjectiveProgress>;
+  contractsDone: number;
+  /** Endgame: Expertise (höchster je erhaltener Ausrüstungswert) und Mutationen. */
+  expertise: number;
+  mutatedClears: number;
+  mutatedClearsById: Record<string, number>;
+  weeklyChallengeProgress: Record<string, ObjectiveProgress>;
+  weeklyChallengesDone: number;
+  seasonProgress: Record<string, ObjectiveProgress>;
+  seasonRewardsClaimed: string[];
+  achievementsClaimed: string[];
+  titles: string[];
+  title: string;
+  // ── Stufe 6: Welt & Leben, Reittiere, Einstellungen ─────────────────────
+  /** Grafik/Audio/Steuerung – wird mit dem Charakter gespeichert. */
+  settings: GameSettings;
+  /** Gekaufte Reittiere (IDs aus MOUNTS) und aktives Reittier ("" = keines). */
+  ownedMounts: string[];
+  mountId: string;
+  mountName: string;
+  /** Sattelfarbe (Index in SADDLE_COLORS). */
+  mountSaddle: number;
+  /** Abgeschlossene dynamische Welt-Events. */
+  eventsCompleted: number;
+  adminCode: string; // selbst festgelegter Admin-Code (lokaler Schutz, Browser-Stufe)
+  // ── Stufe 7: Multiplayer-Vorbereitung & Raid ─────────────────────────────
+  /** Accountname des eingeloggten Accounts (Stufe 10: lokaler Account mit Hash). */
+  accountName: string;
+  /** Stabile ID des Accounts, dem dieser Charakter gehört (leer = Alt-Charakter). */
+  accountId: string;
+  /** Gewählter Heimatserver (ID aus GAME_SERVERS, Vorbereitung/Simulation). */
+  homeServer: string;
+  /** Raid-Abschlüsse und besiegte Raid-Bosse (simulierte Raidgruppe). */
+  raidClears: number;
+  raidBossKills: number;
+  /** Wochen-Schlüssel der zuletzt abgeholten wöchentlichen Raid-Belohnung. */
+  raidWeeklyWeek: string;
+  /** Schnellster Raid-Abschluss in Minuten (0 = noch keiner). */
+  raidBestMinutes: number;
+  fishingXp: number;
+  fishingCatches: number;
+  fishingSpecies: Record<string, number>;
+  fishingRecords: Record<string, number>;
+  fishingBait: string;
+  // ── Stufe 8: Regionen, Wetter/Jahreszeiten, Sammelinhalte ────────────────
+  /** Nebenquest-Reihen je Region (Fortschritt je Quest-ID aus SIDE_QUESTS). */
+  sideQuestProgress: Record<string, { progress: number; claimed: boolean; periodKey?: string }>;
+  /** Gefundene Schatzkarten (IDs aus TREASURE_MAPS) und geöffnete Truhen. */
+  treasureMaps: string[];
+  treasuresDug: string[];
+  /** Entdeckte Aussichtspunkte und gesammelte Sternensteine (IDs). */
+  viewpointsFound: string[];
+  starstonesFound: string[];
+  /** Freigeschaltete Waffen-Skins (IDs aus WEAPON_SKINS) und aktiver Skin. */
+  unlockedSkins: string[];
+  activeSkin: string;
+  /** Verfolgte Quest für Wegpunkt auf Minimap/Weltkarte (Quest-/Karten-ID, "" = keine). */
+  trackedQuest: string;
+  // ── Stufe 9: Gildenhalle, Welt-Events, Endgame ──────────────────────────
+  raidClearsById: Record<string, number>;
+  raidBossKillsById: Record<string, number>;
+  raidWeeklyWeeks: Record<string, string>;
+  raidBestMinutesById: Record<string, number>;
+  guildHallVisits: number;
+  guildEventsDone: number;
+  guildEventProgress: Record<string, ObjectiveProgress>;
+  worldEventClearsById: Record<string, number>;
+  fishingTournamentBest: number;
+  craftingFestBest: number;
+  mutationClearWeek: string;
+  mutationRewardClaimedWeek: string;
+  professionMasteryClaimed: string[];
+  collectionRewardsClaimed: string[];
+  setRewardsClaimed: string[];
+  // ── Stufe 10: Pirateninsel, Begleiter, Gildenränge, Markt-Komfort ───────
+  /** Besessene Begleiter/Haustiere (IDs aus COMPANIONS) und aktiver Begleiter. */
+  ownedCompanions: string[];
+  activeCompanion: string;
+  /** Begleiter-Erfahrung je Begleiter-ID (Level 1–20). */
+  companionXp: Record<string, number>;
+  /** Eigene Namen je Begleiter-ID. */
+  companionNames: Record<string, string>;
+  /** Wie oft der Begleiter im Kampf geholfen hat. */
+  companionAssists: number;
+  /** Schiffsreisen (Salzhafen ↔ Sturmhafen) und Insel entdeckt. */
+  shipTrips: number;
+  pirateIslandDiscovered: boolean;
+  /** Ruf bei den Piraten von Sturmhafen. */
+  pirateRep: number;
+  /** Gilden-Erfahrung für Gildenränge (GUILD_RANKS). */
+  guildXp: number;
+  /** Markt-Merkliste und Preisalarme (Item-ID → Zielpreis). */
+  marketWatchlist: string[];
+  marketAlerts: Record<string, number>;
+  // ── Stufe 11: Dschungelinsel Yumara, Reittier-Pflege/Rennen, Meisterquests ──
+  /** Dschungelinsel entdeckt und Ruf bei den Tempelwächtern von Yumara. */
+  jungleDiscovered: boolean;
+  jungleRep: number;
+  /** Pflegezustand je Reittier (0–100): Füttern/Bürsten erhöht, Reiten verbraucht. */
+  mountCare: Record<string, number>;
+  /** Letzte Pflege (Zeitstempel ms) je Reittier – Abklingzeit gegen Spam. */
+  mountCareAt: Record<string, number>;
+  /** Bestzeiten der Reitrennen (Sekunden, 0 = noch nie) und Siege. */
+  mountRaceBest: Record<string, number>;
+  mountRacesDone: number;
+  /** Berufs-Meisterquests (Fortschritt je Quest-ID aus PROFESSION_QUESTS). */
+  professionQuestProgress: Record<string, ObjectiveProgress>;
+  professionQuestsDone: number;
+  // ── Stufe 12: Berufe, Housing, Gilden, Wirtschaft vertieft ───────────────
+  /** Gewählte Spezialisierung je Beruf (ID aus PROFESSION_SPECS, ab Berufslevel 10). */
+  professionSpecs: Record<string, string>;
+  /** Werkstatt-Ausbaustufe (0 = keine … 3 = Meisterwerkstatt). */
+  workshopLevel: number;
+  /** Stufe 17: Persönliches Berufshaus auf eigenem Grundstück (null = keins). */
+  craftHouse: CraftHouseState | null;
+  /** Gelieferte Handwerker-Aufträge (Schlüssel "Tag:Auftrags-ID") und Gesamtzahl. */
+  craftOrdersDelivered: string[];
+  craftOrdersDone: number;
+  /** Hergestellte Signatur-Items (mit Hersteller-Signatur). */
+  signatureItems: number;
+  /** Gartenbeete des aktiven Hauses: Beet-Index → Pflanze + Erntezeitpunkt. */
+  garden: Record<string, { crop: string; readyAt: number }>;
+  /** Begleiter/Haustier, das im Haus lebt (ID aus COMPANIONS, "" = keines). */
+  housePet: string;
+  /** Besucher-Regel: offen / nur Freunde / nur Gilde / geschlossen (simuliert). */
+  houseVisitorRule: "offen" | "freunde" | "gilde" | "geschlossen";
+  /** Dekorations-Wettbewerb (simuliert): letzte Woche, Bestplatzierung, Teilnahmen. */
+  houseContestWeek: string;
+  houseContestBest: number;
+  houseContestsDone: number;
+  /** Zweite Gildenfarbe und Banner-Muster (ID aus GUILD_BANNERS). */
+  guildColor2: string;
+  guildBanner: string;
+  /** Wer darf aus der Gildenbank abheben: alle / Offiziere / nur Anführer. */
+  guildBankRule: "alle" | "offiziere" | "anfuehrer";
+  /** Ausbaustufe der Gildenhalle (0 … 3, Räume aus GUILD_HALL_LEVELS). */
+  guildHallLevel: number;
+  /** Abgeholte Gildenrang-Belohnungen (Rang-Level). */
+  guildRankRewardsClaimed: number[];
+  /** Laufende Karawane (Handelsroute) oder null. */
+  caravan: { routeId: string; endsAt: number; cargoGold: number; notified: boolean } | null;
+  caravansDone: number;
+  caravanProfit: number;
+  /** Eigener Spielerladen-Stand (simulierte Käufer) oder null. */
+  shopStall: { item: string; qty: number; price: number } | null;
+  shopStallSales: number;
+  // ── Stufe 13: PvP, Kriege, Endgame vertieft ─────────────────────────────
+  /** Arena-Bilanz je Modus (1v1/3v3/5v5, Gegner & Mitspieler simuliert). */
+  arenaStats: Record<string, { wins: number; losses: number }>;
+  /** Punkte der laufenden PvP-Saison + Saison-Schlüssel + abgeholt. */
+  arenaSeasonPoints: number;
+  pvpSeasonKey: string;
+  pvpSeasonRewardClaimed: string;
+  /** Ehrenmarken: PvP-Währung für den PvP-/Endgame-Händler. */
+  honorMarks: number;
+  /** Aktives Kopfgeld auf einen geflaggten Rivalen (simuliert) oder null. */
+  bounty: { target: string; faction: string; amount: number; regionId: string; endsAt: number } | null;
+  bountiesDone: number;
+  bountyGoldEarned: number;
+  /** Duell-Turnier der Woche: aktuelle Runde (0 = nicht angemeldet). */
+  tournamentWeek: string;
+  tournamentRound: number;
+  tournamentWins: number;
+  tournamentTitles: number;
+  /** Kriegserklärung mit Zeitfenster (Region, Start/Ende) oder null. */
+  warDeclaration: { regionId: string; declaredAt: number; startsAt: number; endsAt: number } | null;
+  warsDeclared: number;
+  siegeWins: number;
+  /** Festungs-Ausbaustufe (0 … 3) und gekaufte Belagerungsgeräte. */
+  fortressLevel: number;
+  siegeEngines: Record<string, number>;
+  strategyOrdersDone: number;
+  /** Mutationsstufe (1–3), höchste geschaffte Stufe, Affix-Abschlüsse. */
+  mutationTier: number;
+  highestMutationTier: number;
+  mutationAffixClears: Record<string, number>;
+  /** Wöchentliche Raid-Herausforderung: geschafft/abgeholt (Wochen-Schlüssel). */
+  raidChallengeWeek: string;
+  raidChallengeClaimedWeek: string;
+  raidChallengeClears: number;
+  /** Legendäre Waffenquests (Fortschritt) und erhaltene legendäre Waffen. */
+  legendaryQuestProgress: Record<string, ObjectiveProgress>;
+  legendaryWeapons: string[];
+  legendaryQuestsDone: number;
+  /** Endgame-Währungen: Leerenessenz (Mutationen/Raids), Kriegssiegel (Kriege). */
+  voidEssence: number;
+  warSeals: number;
+  endgameVendorPurchases: number;
+  /** Abgeholte Expertise-Meilensteine (Expertise-Werte). */
+  expertiseMilestonesClaimed: number[];
+  // ── Stufe 14: Feinschliff ───────────────────────────────────────────────
+  /** Tutorial-Schritt (0 = neu … 5 = abgeschlossen), wird gespeichert. */
+  tutorialStep: number;
+}
+
+export interface GameSettings {
+  /** Grafikqualität: niedrig / mittel / hoch / ultra. */
+  quality: "niedrig" | "mittel" | "hoch" | "ultra";
+  musicVolume: number; // 0..1
+  soundVolume: number; // 0..1
+  muted: boolean;
+  sensitivity: number; // Mausempfindlichkeit 0.4..2
+  dayLengthMin: number; // Dauer eines Tag-Nacht-Zyklus in echten Minuten (45–120)
+  // Stufe 11: deutsche Sprachausgabe für NPC-/Questdialoge (Browser-Stimme).
+  // Wird nur bei Dialogstart bzw. auf Wunsch vorgelesen – nie als Spam.
+  voiceEnabled: boolean;
+  voiceVolume: number; // 0..1
+  voiceRate: number; // Sprechtempo 0.7..1.3
+  /** Name der gewählten deutschen Stimme ("" = automatisch die beste deutsche). */
+  voiceName: string;
+  // Stufe 14: Komfort & Barrierefreiheit
+  /** UI-Skalierung 0.85–1.45 (HUD/Menüs), Stufe 22. */
+  uiScale: number;
+  /** Hoher Kontrast für HUD-Texte und Platten. */
+  highContrast: boolean;
+  /** Weniger Bewegung: keine Kamera-Schüttler/Blitze, ruhigere Animationen. */
+  reduceMotion: boolean;
+  /** FPS-Anzeige im HUD. */
+  showFps: boolean;
+  /** Automatische Qualität: senkt bei Rucklern die Auflösung statt zu stottern. */
+  autoQuality: boolean;
+  /** Maus-Y umkehren. */
+  invertY: boolean;
+  /** Stufe 17: Minimap rotiert mit der Blickrichtung (false = Norden oben). */
+  minimapRotate: boolean;
+  /** Frei belegbare Tasten (Aktion → Taste, Kleinbuchstabe). */
+  keybinds: Record<KeybindId, string>;
+  /** Stufe 22: HUD-Editor – Position (Versatz in px), Größe, Sichtbarkeit. */
+  hudLayout: Record<HudElementId, HudElementLayout>;
+}
+
+/** Stufe 22: HUD-Elemente, die im HUD-Editor verschoben/skaliert werden. */
+export type HudElementId =
+  | "name" | "zone" | "minimap" | "menu" | "quests" | "chat" | "actionbar" | "touch";
+export interface HudElementLayout {
+  /** Versatz von der Standardposition in Pixeln. */
+  dx: number;
+  dy: number;
+  /** Größenfaktor 0.6–1.6. */
+  scale: number;
+  visible: boolean;
+}
+export const HUD_ELEMENT_LABELS: Record<HudElementId, string> = {
+  name: "Name & Level (oben links)",
+  zone: "Zone, Uhr & Wetter (oben Mitte)",
+  minimap: "Minimap & Währungen (oben rechts)",
+  menu: "Menü-Button (oben rechts)",
+  quests: "Questanzeige (rechts)",
+  chat: "Chat (unten links)",
+  actionbar: "Leben/Mana & Aktionsleiste (unten Mitte)",
+  touch: "Touch-Buttons (rechts, Handy)",
+};
+export function defaultHudLayout(): Record<HudElementId, HudElementLayout> {
+  const one = (): HudElementLayout => ({ dx: 0, dy: 0, scale: 1, visible: true });
+  return {
+    name: one(), zone: one(), minimap: one(), menu: one(),
+    quests: one(), chat: one(), actionbar: one(), touch: one(),
+  };
+}
+export function sanitizeHudLayout(raw: unknown): Record<HudElementId, HudElementLayout> {
+  const out = defaultHudLayout();
+  if (!raw || typeof raw !== "object") return out;
+  for (const id of Object.keys(out) as HudElementId[]) {
+    const v = (raw as Record<string, unknown>)[id] as Partial<HudElementLayout> | undefined;
+    if (!v || typeof v !== "object") continue;
+    const num = (n: unknown, lo: number, hi: number, fb: number) =>
+      typeof n === "number" && Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
+    out[id] = {
+      dx: num(v.dx, -900, 900, 0),
+      dy: num(v.dy, -700, 700, 0),
+      scale: num(v.scale, 0.6, 1.6, 1),
+      // Menü nie ausblenden: sonst wären die Einstellungen unerreichbar.
+      visible: id === "menu" ? true : v.visible !== false,
+    };
+  }
+  return out;
+}
+
+export type KeybindId = "interact" | "heavy" | "block" | "mount" | "heal" | "mana" | "swap" | "dodge";
+export const KEYBIND_LABELS: Record<KeybindId, string> = {
+  interact: "Interagieren / Sammeln / Angeln",
+  heavy: "Schwerer Angriff",
+  block: "Blocken",
+  mount: "Reittier auf-/absteigen",
+  heal: "Heiltrank",
+  mana: "Manatrank",
+  swap: "Waffenwechsel",
+  dodge: "Ausweichen (zusätzlich zu Leertaste)",
+};
+export const DEFAULT_KEYBINDS: Record<KeybindId, string> = {
+  interact: "e", heavy: "r", block: "f", mount: "t",
+  heal: "h", mana: "g", swap: "x", dodge: "q",
+};
+/** Tasten, die fest für Bewegung/Menüs reserviert sind. */
+export const RESERVED_KEYS = new Set(["w","a","s","d","1","2","3","i","m","c","b","p","l","n","u","o","y","k","v","j","tab","escape"," ","shift","arrowup","arrowdown","arrowleft","arrowright"]);
+export function sanitizeKeybinds(raw: unknown): Record<KeybindId, string> {
+  const out = { ...DEFAULT_KEYBINDS };
+  if (!raw || typeof raw !== "object") return out;
+  const used = new Set<string>();
+  for (const id of Object.keys(DEFAULT_KEYBINDS) as KeybindId[]) {
+    const v = (raw as Record<string, unknown>)[id];
+    const key = typeof v === "string" ? v.toLowerCase().slice(0, 1) : "";
+    if (key && /^[a-z0-9]$/.test(key) && !RESERVED_KEYS.has(key) && !used.has(key)) {
+      out[id] = key;
+    }
+    used.add(out[id]);
+  }
+  return out;
+}
+
+/**
+ * Stufe 14: zentrale Balance-Werte (eine Stelle statt verstreuter Zahlen).
+ * Loot-Staffelung: selten ab 15, episch ab 30, legendär erst ab 50.
+ */
+export const BALANCE = {
+  rarityCap: (level: number) => (level >= 50 ? 4 : level >= 30 ? 3 : level >= 15 ? 2 : 1),
+  /** Gold aus Gegner-XP: früh großzügig, später gedeckelt gegen Inflation. */
+  killGoldFactor: (level: number) => Math.max(0.28, 0.55 - level * 0.004),
+  /** Gegner-Schaden wächst sanft mit Leveldifferenz (kein One-Shot von oben). */
+  enemyDamageScale: (enemyLevel: number, playerLevel: number) =>
+    Math.max(0.7, Math.min(1.35, 1 + (enemyLevel - playerLevel) * 0.03)),
+} as const;
+
+export function defaultSettings(): GameSettings {
+  return {
+    quality: "hoch", musicVolume: 0.7, soundVolume: 0.85, muted: false,
+    sensitivity: 1, dayLengthMin: 75,
+    voiceEnabled: true, voiceVolume: 0.9, voiceRate: 1, voiceName: "",
+    uiScale: 1.1, highContrast: false, reduceMotion: false,
+    showFps: false, autoQuality: true, invertY: false, minimapRotate: false,
+    keybinds: { ...DEFAULT_KEYBINDS },
+    hudLayout: defaultHudLayout(),
+  };
+}
+
+/** Stufe 6: Reittiere (Stall in Grauwacht & Salzhafen). */
+export interface MountDef {
+  id: string;
+  name: string;
+  desc: string;
+  price: number;
+  /** Fellfarbe / Mähne (Hex). */
+  coat: number;
+  mane: number;
+  /** Reittempo (m/s), Galopp mit Shift. */
+  speed: number;
+  gallop: number;
+  /** Stufe 11: Tierart fürs Modell und Symbol im Menü. */
+  kind: "pferd" | "wolf" | "hirsch" | "eber" | "panther";
+  icon: string;
+  /** Wo man das Tier bekommt. */
+  where: string;
+}
+export const MOUNTS: MountDef[] = [
+  { id: "brauner", name: "Brauner Ackergaul", desc: "Gutmütig und ausdauernd – das erste Pferd vieler Abenteurer.", price: 350, coat: 0x6b4423, mane: 0x2b1d12, speed: 12.5, gallop: 15.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "schimmel", name: "Salzhafen-Schimmel", desc: "Weiß wie Gischt, schnell wie der Küstenwind. Aus den Ställen von Salzhafen.", price: 900, coat: 0xd8d4c8, mane: 0x8a8578, speed: 13.5, gallop: 17, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "rappe", name: "Nachtwacht-Rappe", desc: "Tiefschwarz und furchtlos – selbst Verdorbene weichen ihm aus.", price: 1800, coat: 0x23202a, mane: 0x0e0c12, speed: 14.5, gallop: 18.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "fuchs", name: "Windhöhe-Fuchs", desc: "Feuerrotes Fell, geboren für die Hochland-Pfade der Windhöhe.", price: 1200, coat: 0x9a4a22, mane: 0xd9a05a, speed: 14, gallop: 17.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
+  // ── Stufe 11: neue Reittiere ──────────────────────────────────────────────
+  { id: "kampfeber", name: "Grünwald-Kampfeber", desc: "Stur, stark und mit Hauern wie Dolche. Kein Gegner stellt sich ihm gern in den Weg.", price: 1100, coat: 0x4a3a30, mane: 0x2b2018, speed: 12, gallop: 15, kind: "eber", icon: "🐗", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "waldhirsch", name: "Rebenhain-Waldhirsch", desc: "Majestätischer Hirsch mit mächtigem Geweih. Springt über jeden Zaun des Hügellands.", price: 1600, coat: 0x8a6238, mane: 0x5d4023, speed: 14.2, gallop: 18, kind: "hirsch", icon: "🦌", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "grauwolf", name: "Riesen-Grauwolf", desc: "Ein Wolf, groß wie ein Pferd, aus den tiefsten Wäldern. Treu bis in den Tod.", price: 2400, coat: 0x5a6068, mane: 0x3a4048, speed: 14.8, gallop: 19, kind: "wolf", icon: "🐺", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "panther", name: "Yumara-Dschungelpanther", desc: "Lautloser Jäger der Dschungelinsel Yumara. Das schnellste Reittier von Auralis.", price: 3200, coat: 0x2e2a26, mane: 0x17140f, speed: 15.2, gallop: 19.6, kind: "panther", icon: "🐆", where: "Stallmeisterin Nia in Yumara (Dschungelinsel)" },
+];
+
+/** Stufe 11: Reitrennen-Strecken (Kontrollpunkte in der offenen Welt). */
+export interface MountRaceDef {
+  id: string;
+  name: string;
+  desc: string;
+  /** Zielzeit in Sekunden für die Gold-Belohnung. */
+  targetSeconds: number;
+  gold: number;
+  xp: number;
+  points: { x: number; z: number; label: string }[];
+}
+export const MOUNT_RACES: MountRaceDef[] = [
+  {
+    id: "grauwacht_runde", name: "Große Grauwacht-Runde",
+    desc: "Vom Südtor über Grünau und den Grünwald zurück nach Grauwacht. Galopp mit Shift!",
+    targetSeconds: 75, gold: 320, xp: 420,
+    points: [
+      { x: 0, z: 100, label: "Start: Südtor von Grauwacht" },
+      { x: -58, z: 88, label: "Küstenstraße" },
+      { x: -98, z: 58, label: "Dorf Grünau" },
+      { x: -62, z: 28, label: "Grünwald-Rand" },
+      { x: -6, z: 26, label: "Nordweg" },
+      { x: 34, z: 52, label: "Ostfelder" },
+      { x: 0, z: 100, label: "Ziel: Südtor von Grauwacht" },
+    ],
+  },
+  {
+    id: "kuesten_sprint", name: "Salzhafen-Küsten-Sprint",
+    desc: "Vom Kai von Salzhafen die Küstenstraße entlang bis vor die Tore von Grauwacht.",
+    targetSeconds: 55, gold: 260, xp: 340,
+    points: [
+      { x: -165, z: 100, label: "Start: Kai von Salzhafen" },
+      { x: -128, z: 88, label: "Küstenstraße" },
+      { x: -98, z: 72, label: "Südlich von Grünau" },
+      { x: -58, z: 90, label: "Küstenstraße" },
+      { x: -18, z: 96, label: "Vor Grauwacht" },
+      { x: 6, z: 100, label: "Ziel: Südtor von Grauwacht" },
+    ],
+  },
+];
+
+/** Pflege-Bonus aufs Reittempo: gut gepflegt schneller, vernachlässigt langsamer. */
+export function mountCareFactor(care: number): number {
+  if (care >= 75) return 1.09;
+  if (care >= 45) return 1.04;
+  if (care >= 20) return 1;
+  return 0.92;
+}
+export function mountCareLabel(care: number): string {
+  if (care >= 75) return "Glänzend gepflegt (+9 % Tempo)";
+  if (care >= 45) return "Gut gepflegt (+4 % Tempo)";
+  if (care >= 20) return "Okay gepflegt";
+  return "Vernachlässigt (−8 % Tempo) – füttern & bürsten!";
+}
+export const SADDLE_COLORS: { name: string; color: number }[] = [
+  { name: "Lederbraun", color: 0x5d4023 },
+  { name: "Sonnenbund-Gold", color: 0xc9a24b },
+  { name: "Nachtwacht-Violett", color: 0x5a4390 },
+  { name: "Sturmklinge-Rot", color: 0xb84a32 },
+  { name: "Meeresgrün", color: 0x2a6b5e },
+  { name: "Königsblau", color: 0x2a4a7a },
+];
+export function mountDef(id: string): MountDef | null {
+  return MOUNTS.find((m) => m.id === id) ?? null;
+}
+
+/** Stufe 10: Begleiter/Haustiere – folgen dir, helfen im Kampf, geben Attribut-Bonus. */
+export interface CompanionDef {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  price: number;
+  /** Attribut, das der aktive Begleiter verstärkt. */
+  attr: AttrId;
+  /** Grundbonus auf das Attribut (steigt mit Begleiter-Level). */
+  bonus: number;
+  /** Kampfhilfe: Schadensfaktor je Angriff des Begleiters. */
+  attack: number;
+  /** Modell-Art für die Engine. */
+  kind: "wolf" | "fuchs" | "katze" | "eule" | "krabbe" | "papagei" | "drache";
+  color: number;
+  accent: number;
+  /** Wo man den Begleiter bekommt. */
+  where: string;
+}
+export const COMPANIONS: CompanionDef[] = [
+  { id: "hafenkatze", name: "Hafenkatze", icon: "🐱", desc: "Streunende Katze aus Salzhafen. Schnurrt, jagt Mäuse und hält dir den Rücken frei.", price: 350, attr: "foc", bonus: 2, attack: 0.5, kind: "katze", color: 0x8a7a6a, accent: 0xe8dcc0, where: "Menü → Begleiter oder Tierhändlerin in Sturmhafen" },
+  { id: "wolfswelpe", name: "Grauwolf-Welpe", icon: "🐺", desc: "Junger Grauwolf aus dem Grünwald. Treu, mutig und schon ein echter Kämpfer.", price: 600, attr: "str", bonus: 2, attack: 0.85, kind: "wolf", color: 0x6a6f76, accent: 0xd8d8d8, where: "Menü → Begleiter" },
+  { id: "rotfuchs", name: "Rotfuchs", icon: "🦊", desc: "Flinker Fuchs aus Rebenhain. Findet fast jeden Weg und beißt im Kampf zu.", price: 900, attr: "dex", bonus: 3, attack: 0.75, kind: "fuchs", color: 0xb85a2a, accent: 0xf0e0cc, where: "Menü → Begleiter" },
+  { id: "nachteule", name: "Nachteule", icon: "🦉", desc: "Weise Eule der Nachtwacht. Kreist über dir und stürzt sich auf deine Gegner.", price: 1400, attr: "int", bonus: 3, attack: 0.9, kind: "eule", color: 0x6b5636, accent: 0xe8d8b0, where: "Menü → Begleiter" },
+  { id: "goldkrabbe", name: "Goldkrabbe", icon: "🦀", desc: "Seltene Krabbe von der Pirateninsel. Zwackt Gegner und glänzt wie ein Schatz.", price: 1800, attr: "con", bonus: 3, attack: 0.8, kind: "krabbe", color: 0xc0392b, accent: 0xffd54f, where: "Tierhändlerin in Sturmhafen (Pirateninsel)" },
+  { id: "piratenpapagei", name: "Piratenpapagei", icon: "🦜", desc: "Lauter Papagei aus Sturmhafen. Krächzt Warnungen und hackt auf Gegner ein.", price: 2200, attr: "dex", bonus: 4, attack: 1.0, kind: "papagei", color: 0x2e9e5b, accent: 0xe53935, where: "Tierhändlerin in Sturmhafen (Pirateninsel)" },
+  { id: "drachling", name: "Auralis-Drachling", icon: "🐲", desc: "Winziger Drache aus uraltem Ei. Spuckt kleine Feuerstöße und wächst mit dir.", price: 4500, attr: "int", bonus: 5, attack: 1.35, kind: "drache", color: 0x4a7a8a, accent: 0xff7043, where: "Menü → Begleiter (selten)" },
+];
+export function companionDef(id: string): CompanionDef | null {
+  return COMPANIONS.find((c) => c.id === id) ?? null;
+}
+/** Begleiter-Level 1–20 aus gesammelter Erfahrung. */
+export function companionLevel(xp: number): number {
+  return Math.min(20, 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 110)));
+}
+export function companionXpForNext(level: number): number {
+  return level >= 20 ? 0 : Math.round(110 * level * level);
+}
+/** Aktueller Attribut-Bonus des aktiven Begleiters (0 ohne Begleiter). */
+export function companionBonus(s: GameState): { def: CompanionDef; level: number; bonus: number } | null {
+  const def = companionDef(s.activeCompanion ?? "");
+  if (!def || !(s.ownedCompanions ?? []).includes(def.id)) return null;
+  const level = companionLevel(s.companionXp?.[def.id] ?? 0);
+  return { def, level, bonus: def.bonus + Math.floor(level / 4) };
+}
+
+export const FACTIONS: Record<
+  FactionId,
+  { name: string; color: string; motto: string; desc: string; history: string; capital: string; bonus: string }
+> = {
+  sonnenbund: {
+    name: "Sonnenbund",
+    color: "#c9a24b",
+    motto: "Licht über Auralis",
+    desc: "Ordensritter und Siedler, die Grauwacht gegründet haben. Sie glauben an Recht, Mauern und ein geeintes Reich.",
+    history: "Nach dem Fall von Karath führte Hochmeisterin Selene die ersten Siedler an die Südküste und gründete Grauwacht. Der Sonnenbund schwor, die Verderbnis hinter Mauern und Gesetzen zu halten – und Auralis unter einem Banner zu einen.",
+    capital: "Grauwacht",
+    bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
+  },
+  nachtwacht: {
+    name: "Nachtwacht",
+    color: "#7a5fd0",
+    motto: "Wir wachen, wenn andere schlafen",
+    desc: "Gelehrte und Schattenläufer, die die alten Ruinen und die Verderbnis erforschen – notfalls mit verbotenen Mitteln.",
+    history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten. Sie sammeln verbotenes Wissen über die Leere, weil sie glauben: Nur wer die Dunkelheit kennt, kann sie besiegen.",
+    capital: "Ruinen von Karath",
+    bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
+  },
+  sturmklinge: {
+    name: "Sturmklinge",
+    color: "#b84a32",
+    motto: "Freiheit wird erkämpft",
+    desc: "Seefahrer, Söldner und Freibeuter. Kein König, keine Ketten – nur der Sturm und die eigene Klinge.",
+    history: "Als der Sonnenbund Steuern auf jeden Hafen legte, hissten die Kapitäne der Südküste die Sturmklinge. Seitdem kämpfen freie Kompanien gegen jeden, der Auralis beherrschen will – auch gegen die Leere.",
+    capital: "Banditenküste",
+    bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
+  },
+};
+
+export interface Ability {
+  name: string;
+  desc: string;
+  cd: number; // Sekunden
+  mana: number;
+  mult: number; // Schadensmultiplikator
+  kind: "strike" | "aoe" | "projectile" | "heal" | "dash" | "buff";
+  color: string;
+  /** Statuseffekt, den diese Fähigkeit sicher auslöst. */
+  status?: StatusId;
+  /** Wirkungsradius bei Flächenfähigkeiten (Meter). */
+  radius?: number;
+  /** Heilung als Anteil des Max-Lebens beim Wirken (z. B. Seelenraub). */
+  healFrac?: number;
+}
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  /** Hauptattribut der Skalierung. */
+  attr: AttrId;
+  /** Nebenattribut (schwächere Skalierung), falls vorhanden. */
+  attr2?: AttrId;
+  kind: "melee" | "ranged" | "magic";
+  damage: number;
+  speed: number; // Angriffe pro Sekunde (leicht)
+  range: number;
+  crit: number; // Grund-Kritchance
+  color: string;
+  desc: string;
+  abilities: [Ability, Ability, Ability];
+  trees: [string, string]; // Namen der zwei Skilltrees
+  /** Kaufpreis am Markt in Gold. */
+  price: number;
+  /** Statuseffekt normaler Treffer + Auslösechance (0–1). */
+  status: StatusId;
+  statusChance: number;
+  /** Schadensminderung beim Blocken (0–1). */
+  block: number;
+  /** Schadensmultiplikatoren der 3 leichten Kombotreffer. */
+  combo: [number, number, number];
+  /** Multiplikator des schweren Angriffs. */
+  heavyMult: number;
+  /** Nahkampf-Trefferbogen (Radiant, halber Winkel). */
+  arc: number;
+  /** Geschossgeschwindigkeit (Fernkampf/Magie). */
+  projectileSpeed: number;
+  /** Anzahl Schrotkugeln pro Schuss (Donnerbüchse). */
+  pellets: number;
+}
+
+export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  schwert: {
+    id: "schwert",
+    name: "Schwert & Schild",
+    attr: "str",
+    kind: "melee",
+    damage: 16,
+    speed: 1.5,
+    range: 2.7,
+    crit: 0.08,
+    color: "#cfd8dc",
+    desc: "Ausgewogen und zäh. Blocken kostet weniger Ausdauer, ideal für Tanks.",
+    trees: ["Schwertmeister", "Verteidiger"],
+    attr2: "dex", price: 140, status: "bleed", statusChance: 0.18, block: 0.85,
+    combo: [0.95, 1, 1.15], heavyMult: 1.6, arc: 1.25, projectileSpeed: 0, pellets: 1,
+    abilities: [
+      { name: "Schildschlag", desc: "Betäubender Stoß, hoher Schaden.", cd: 8, mana: 0, mult: 1.9, kind: "strike", color: "#ffe082" , status: "stun" },
+      { name: "Wirbelklinge", desc: "Drehangriff gegen alle Gegner ringsum.", cd: 12, mana: 0, mult: 1.5, kind: "aoe", color: "#cfd8dc" },
+      { name: "Standhaftigkeit", desc: "Heilt dich und erhöht die Abwehr kurzzeitig.", cd: 25, mana: 10, mult: 0, kind: "heal", color: "#a5d6a7" },
+    ],
+  },
+  axt: {
+    id: "axt",
+    name: "Streitaxt",
+    attr: "str",
+    kind: "melee",
+    damage: 22,
+    speed: 1.05,
+    range: 2.9,
+    crit: 0.12,
+    color: "#ffab91",
+    desc: "Schwere Hiebe, die Gegner zerreißen. Langsam, aber verheerend.",
+    trees: ["Henker", "Plünderer"],
+    price: 160, status: "bleed", statusChance: 0.3, block: 0.62,
+    combo: [1, 1.05, 1.25], heavyMult: 1.9, arc: 1.35, projectileSpeed: 0, pellets: 1,
+    abilities: [
+      { name: "Hinrichtung", desc: "Brutaler Überkopfhieb.", cd: 10, mana: 0, mult: 2.6, kind: "strike", color: "#ff7043" , status: "bleed" },
+      { name: "Blutwirbel", desc: "Wirbelnder Angriff in alle Richtungen.", cd: 14, mana: 0, mult: 1.8, kind: "aoe", color: "#e64a19" , status: "bleed" },
+      { name: "Kampfschrei", desc: "Stärkt deine Angriffe für 10 Sekunden.", cd: 30, mana: 0, mult: 0, kind: "buff", color: "#ffb74d" },
+    ],
+  },
+  hammer: {
+    id: "hammer",
+    name: "Kriegshammer",
+    attr: "str",
+    kind: "melee",
+    damage: 26,
+    speed: 0.85,
+    range: 3.0,
+    crit: 0.06,
+    color: "#bcaaa4",
+    desc: "Erschüttert den Boden. Kontrolliert Gruppen und bricht Rüstungen.",
+    trees: ["Zermalmer", "Bollwerk"],
+    attr2: "con", price: 180, status: "stun", statusChance: 0.16, block: 0.7,
+    combo: [1, 1.1, 1.3], heavyMult: 2, arc: 1.2, projectileSpeed: 0, pellets: 1,
+    abilities: [
+      { name: "Erdstoß", desc: "Schlagwelle um dich herum.", cd: 12, mana: 0, mult: 1.7, kind: "aoe", color: "#d7ccc8" , status: "stun" },
+      { name: "Schädelbrecher", desc: "Ein einziger, verheerender Treffer.", cd: 9, mana: 0, mult: 2.9, kind: "strike", color: "#a1887f" },
+      { name: "Steinhaut", desc: "Heilt und macht dich kurz unverwüstlich.", cd: 28, mana: 10, mult: 0, kind: "heal", color: "#90a4ae" },
+    ],
+  },
+  bogen: {
+    id: "bogen",
+    name: "Bogen",
+    attr: "dex",
+    kind: "ranged",
+    damage: 18,
+    speed: 1.25,
+    range: 34,
+    crit: 0.18,
+    color: "#aed581",
+    desc: "Präzise Pfeile aus der Distanz. Hohe Kritchance, braucht Abstand.",
+    trees: ["Scharfschütze", "Waldläufer"],
+    price: 170, status: "bleed", statusChance: 0.15, block: 0.35,
+    combo: [1, 1, 1.2], heavyMult: 1.8, arc: 0, projectileSpeed: 52, pellets: 1,
+    abilities: [
+      { name: "Durchbohrender Schuss", desc: "Ein Pfeil mit enormer Wucht.", cd: 9, mana: 0, mult: 2.4, kind: "projectile", color: "#dce775" },
+      { name: "Pfeilhagel", desc: "Regen aus Pfeilen über dem Zielgebiet.", cd: 15, mana: 0, mult: 1.6, kind: "aoe", color: "#9ccc65" , status: "bleed" },
+      { name: "Rückwärtssprung", desc: "Springe zurück und gewinne Abstand.", cd: 12, mana: 0, mult: 0.8, kind: "dash", color: "#c5e1a5" },
+    ],
+  },
+  feuerstab: {
+    id: "feuerstab",
+    name: "Feuerstab",
+    attr: "int",
+    kind: "magic",
+    damage: 20,
+    speed: 1.15,
+    range: 30,
+    crit: 0.1,
+    color: "#ff8a65",
+    desc: "Feuerbälle und Explosionen. Verbraucht Mana, löscht Gruppen aus.",
+    trees: ["Pyromant", "Flammenmeister"],
+    attr2: "foc", price: 190, status: "burn", statusChance: 0.35, block: 0.4,
+    combo: [1, 1.05, 1.2], heavyMult: 1.7, arc: 0, projectileSpeed: 36, pellets: 1,
+    abilities: [
+      { name: "Feuerball", desc: "Explodierendes Geschoss.", cd: 7, mana: 14, mult: 2.2, kind: "projectile", color: "#ff7043" , status: "burn" },
+      { name: "Flammennova", desc: "Feuerring um dich herum.", cd: 13, mana: 18, mult: 1.9, kind: "aoe", color: "#ff5722" , status: "burn" },
+      { name: "Meteor", desc: "Ein Meteor schlägt vor dir ein.", cd: 22, mana: 30, mult: 3.2, kind: "aoe", color: "#ffb74d" , status: "burn" },
+    ],
+  },
+  lebensstab: {
+    id: "lebensstab",
+    name: "Lebensstab",
+    attr: "foc",
+    kind: "magic",
+    damage: 13,
+    speed: 1.2,
+    range: 28,
+    crit: 0.05,
+    color: "#81c784",
+    desc: "Heilung und Lichtmagie. Hält dich und deine Gruppe am Leben.",
+    trees: ["Heiler", "Lichtbringer"],
+    attr2: "int", price: 190, status: "slow", statusChance: 0.15, block: 0.45,
+    combo: [0.95, 1, 1.15], heavyMult: 1.55, arc: 0, projectileSpeed: 34, pellets: 1,
+    abilities: [
+      { name: "Heilendes Licht", desc: "Starke Heilung auf dich selbst.", cd: 10, mana: 16, mult: 0, kind: "heal", color: "#a5d6a7" },
+      { name: "Lichtstrahl", desc: "Brennender Strahl göttlichen Lichts.", cd: 8, mana: 12, mult: 2.0, kind: "projectile", color: "#fff59d" , status: "slow" },
+      { name: "Segnung", desc: "Stärkt Schaden und Heilung für 12 Sekunden.", cd: 30, mana: 20, mult: 0, kind: "buff", color: "#c5e1a5" },
+    ],
+  },
+  grossschwert: {
+    id: "grossschwert",
+    name: "Großschwert",
+    attr: "str",
+    attr2: "dex",
+    kind: "melee",
+    damage: 24,
+    speed: 0.95,
+    range: 3.2,
+    crit: 0.1,
+    color: "#b0bec5",
+    desc: "Riesige Klinge mit weiten Schwüngen. Trifft Gruppen, braucht aber Platz und Timing.",
+    trees: ["Klingensturm", "Eisenwache"],
+    price: 260, status: "bleed", statusChance: 0.22, block: 0.68,
+    combo: [1, 1.1, 1.35], heavyMult: 2.1, arc: 1.45, projectileSpeed: 0, pellets: 1,
+    abilities: [
+      { name: "Schulterstoß", desc: "Rammstoß, der Gegner betäubt.", cd: 9, mana: 0, mult: 1.8, kind: "strike", color: "#cfd8dc", status: "stun" },
+      { name: "Klingentornado", desc: "Wirbelnde Klinge trifft alle Gegner ringsum und lässt sie bluten.", cd: 14, mana: 0, mult: 1.7, kind: "aoe", color: "#90a4ae", status: "bleed", radius: 5 },
+      { name: "Erdspalter", desc: "Ein vernichtender Hieb von oben.", cd: 16, mana: 0, mult: 2.9, kind: "strike", color: "#eceff1", status: "bleed" },
+    ],
+  },
+  zweihandaxt: {
+    id: "zweihandaxt",
+    name: "Zweihandaxt",
+    attr: "str",
+    kind: "melee",
+    damage: 28,
+    speed: 0.8,
+    range: 3.1,
+    crit: 0.14,
+    color: "#ff8a65",
+    desc: "Die schwerste Klinge von Auralis. Langsam, aber jeder Treffer reißt tiefe Wunden.",
+    trees: ["Blutrichter", "Waldspalter"],
+    price: 300, status: "bleed", statusChance: 0.38, block: 0.58,
+    combo: [1.05, 1.15, 1.4], heavyMult: 2.3, arc: 1.5, projectileSpeed: 0, pellets: 1,
+    abilities: [
+      { name: "Spalter", desc: "Überkopfhieb, der Rüstungen und Knochen spaltet.", cd: 11, mana: 0, mult: 2.7, kind: "strike", color: "#ff7043", status: "bleed" },
+      { name: "Rundumschlag", desc: "Weiter Schwung gegen alle Gegner in der Nähe.", cd: 15, mana: 0, mult: 1.9, kind: "aoe", color: "#e64a19", status: "bleed", radius: 5.5 },
+      { name: "Berserkerwut", desc: "Raserei: +28 % Schaden für 12 Sekunden.", cd: 30, mana: 0, mult: 0, kind: "buff", color: "#ffb74d" },
+    ],
+  },
+  speer: {
+    id: "speer",
+    name: "Speer",
+    attr: "dex",
+    attr2: "str",
+    kind: "melee",
+    damage: 17,
+    speed: 1.35,
+    range: 3.8,
+    crit: 0.12,
+    color: "#ffe082",
+    desc: "Größte Nahkampfreichweite. Stiche halten Gegner auf Abstand, der Wurf trifft aus der Ferne.",
+    trees: ["Speerträger", "Jäger"],
+    price: 230, status: "bleed", statusChance: 0.2, block: 0.6,
+    combo: [0.95, 1, 1.2], heavyMult: 1.7, arc: 0.75, projectileSpeed: 40, pellets: 1,
+    abilities: [
+      { name: "Durchstoß", desc: "Tiefer Stich, der Blutungen verursacht.", cd: 8, mana: 0, mult: 2.1, kind: "strike", color: "#ffe082", status: "bleed" },
+      { name: "Speerwurf", desc: "Wirf den Speer auf ein entferntes Ziel.", cd: 12, mana: 0, mult: 2.3, kind: "projectile", color: "#ffecb3", status: "bleed" },
+      { name: "Fegender Schaft", desc: "Fegt Gegner von den Beinen und verlangsamt sie.", cd: 13, mana: 0, mult: 1.4, kind: "aoe", color: "#d7ccc8", status: "slow", radius: 4.5 },
+    ],
+  },
+  rapier: {
+    id: "rapier",
+    name: "Rapier",
+    attr: "dex",
+    attr2: "int",
+    kind: "melee",
+    damage: 14,
+    speed: 1.9,
+    range: 2.8,
+    crit: 0.22,
+    color: "#f8bbd0",
+    desc: "Blitzschnelle Fechtwaffe mit höchster Kritchance. Belohnt Präzision und Bewegung.",
+    trees: ["Fechtmeister", "Blutrose"],
+    price: 240, status: "bleed", statusChance: 0.28, block: 0.55,
+    combo: [0.9, 0.95, 1.25], heavyMult: 1.5, arc: 0.9, projectileSpeed: 0, pellets: 1,
+    abilities: [
+      { name: "Riposte", desc: "Parade und Gegenstoß – betäubt das Ziel.", cd: 9, mana: 0, mult: 2.0, kind: "strike", color: "#f48fb1", status: "stun" },
+      { name: "Tausend Stiche", desc: "Stichhagel gegen alle Gegner direkt vor dir.", cd: 13, mana: 0, mult: 1.5, kind: "aoe", color: "#ec407a", status: "bleed", radius: 3.6 },
+      { name: "Ausfall", desc: "Springe zurück und stich dabei zu.", cd: 11, mana: 0, mult: 1.2, kind: "dash", color: "#fce4ec", status: "bleed" },
+    ],
+  },
+  muskete: {
+    id: "muskete",
+    name: "Muskete",
+    attr: "dex",
+    attr2: "int",
+    kind: "ranged",
+    damage: 34,
+    speed: 0.55,
+    range: 46,
+    crit: 0.2,
+    color: "#ffcc80",
+    desc: "Langsam zu laden, verheerend auf Distanz. Der schwere Schuss ist ein gezielter Präzisionstreffer.",
+    trees: ["Meisterschütze", "Pulverrauch"],
+    price: 340, status: "bleed", statusChance: 0.25, block: 0.3,
+    combo: [1, 1.05, 1.15], heavyMult: 1.6, arc: 0, projectileSpeed: 95, pellets: 1,
+    abilities: [
+      { name: "Kopfschuss", desc: "Ein einziger, perfekt gezielter Schuss.", cd: 14, mana: 0, mult: 3.0, kind: "projectile", color: "#ffe0b2", status: "bleed" },
+      { name: "Brandgeschoss", desc: "Entzündet das Ziel beim Aufprall.", cd: 12, mana: 0, mult: 2.0, kind: "projectile", color: "#ff7043", status: "burn" },
+      { name: "Rauchbombe", desc: "Springe zurück, der Rauch verlangsamt Verfolger.", cd: 16, mana: 0, mult: 0.6, kind: "dash", color: "#bcaaa4", status: "slow" },
+    ],
+  },
+  donnerbuechse: {
+    id: "donnerbuechse",
+    name: "Donnerbüchse",
+    attr: "str",
+    attr2: "dex",
+    kind: "ranged",
+    damage: 11,
+    speed: 0.75,
+    range: 16,
+    crit: 0.1,
+    color: "#ffb74d",
+    desc: "Schrotflinte für den Nahkampf: fünf Kugeln pro Schuss – aus nächster Nähe ein Albtraum.",
+    trees: ["Sturmschütze", "Grabenkampf"],
+    price: 320, status: "stun", statusChance: 0.12, block: 0.42,
+    combo: [1, 1, 1.1], heavyMult: 1.35, arc: 0, projectileSpeed: 55, pellets: 5,
+    abilities: [
+      { name: "Schrapnell", desc: "Explosive Ladung gegen alle Gegner vor dir.", cd: 12, mana: 0, mult: 1.8, kind: "aoe", color: "#ffa726", status: "bleed", radius: 6 },
+      { name: "Betäubungsschuss", desc: "Wuchtige Kugel, die das Ziel betäubt.", cd: 13, mana: 0, mult: 1.6, kind: "projectile", color: "#ffe082", status: "stun" },
+      { name: "Rückstoßsprung", desc: "Der Rückstoß schleudert dich nach hinten in Sicherheit.", cd: 12, mana: 0, mult: 0.9, kind: "dash", color: "#ffcc80" },
+    ],
+  },
+  eisstulpen: {
+    id: "eisstulpen",
+    name: "Eisstulpen",
+    attr: "int",
+    attr2: "foc",
+    kind: "magic",
+    damage: 16,
+    speed: 1.3,
+    range: 26,
+    crit: 0.1,
+    color: "#81d4fa",
+    desc: "Frostmagie aus beiden Händen: verlangsamt Gegner, friert sie ein und kontrolliert das Schlachtfeld.",
+    trees: ["Frostweber", "Eiswache"],
+    price: 330, status: "slow", statusChance: 0.4, block: 0.5,
+    combo: [0.95, 1, 1.2], heavyMult: 1.65, arc: 0, projectileSpeed: 38, pellets: 1,
+    abilities: [
+      { name: "Eissplitter", desc: "Scharfer Eissplitter, der das Ziel verlangsamt.", cd: 7, mana: 12, mult: 2.1, kind: "projectile", color: "#b3e5fc", status: "slow" },
+      { name: "Frostnova", desc: "Eisring um dich herum – verlangsamt alle Gegner.", cd: 14, mana: 18, mult: 1.6, kind: "aoe", color: "#4fc3f7", status: "slow", radius: 5.5 },
+      { name: "Eisgefängnis", desc: "Friert das Ziel komplett ein (Betäubung).", cd: 18, mana: 22, mult: 1.4, kind: "projectile", color: "#e1f5fe", status: "stun" },
+    ],
+  },
+  leerenhandschuh: {
+    id: "leerenhandschuh",
+    name: "Leerenhandschuh",
+    attr: "int",
+    attr2: "foc",
+    kind: "magic",
+    damage: 19,
+    speed: 1.05,
+    range: 24,
+    crit: 0.14,
+    color: "#ba68c8",
+    desc: "Verbotene Leerenmagie: Verderbnis frisst sich durch Gegner und nährt dich an ihrer Lebenskraft.",
+    trees: ["Leerenwirker", "Schattenhand"],
+    price: 380, status: "poison", statusChance: 0.3, block: 0.48,
+    combo: [1, 1.05, 1.3], heavyMult: 1.85, arc: 0, projectileSpeed: 32, pellets: 1,
+    abilities: [
+      { name: "Leerenblitz", desc: "Blitz reiner Leere, der Verderbnis (Gift) hinterlässt.", cd: 8, mana: 14, mult: 2.4, kind: "projectile", color: "#ce93d8", status: "poison" },
+      { name: "Riss der Leere", desc: "Ein Riss verschlingt und verlangsamt Gegner um dich.", cd: 16, mana: 24, mult: 2.0, kind: "aoe", color: "#7a5fd0", status: "slow", radius: 6 },
+      { name: "Seelenraub", desc: "Entreißt Gegnern Lebenskraft und heilt dich.", cd: 20, mana: 20, mult: 1.8, kind: "aoe", color: "#ab47bc", status: "poison", radius: 5, healFrac: 0.22 },
+    ],
+  },
+};
+
+export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+
+// Skilltree-Knoten: Baum A (Schaden), Baum B (Überleben/Krit). Jeder Knoten
+// kostet 1 Waffenpunkt; Punkte gibt es pro Waffenlevel.
+export const SKILL_NODES: { id: string; tree: 0 | 1; name: string; desc: string }[] = [
+  { id: "a1", tree: 0, name: "Geschärfte Kante", desc: "+6 % Schaden mit dieser Waffe" },
+  { id: "a2", tree: 0, name: "Wucht", desc: "+8 % Schaden schwerer Angriffe" },
+  { id: "a3", tree: 0, name: "Meisterhieb", desc: "+10 % Fähigkeitsschaden" },
+  { id: "a4", tree: 0, name: "Vernichtung", desc: "+12 % Schaden gegen Gegner unter 30 % Leben" },
+  { id: "a5", tree: 0, name: "Tiefenwirkung", desc: "Statuseffekte: +50 % Chance und Schaden" },
+  { id: "a6", tree: 0, name: "Tödliche Präzision", desc: "Kritische Treffer machen +25 % Schaden" },
+  { id: "b1", tree: 1, name: "Präzision", desc: "+4 % Kritchance" },
+  { id: "b2", tree: 1, name: "Zähigkeit", desc: "Blocken kostet 30 % weniger Ausdauer" },
+  { id: "b3", tree: 1, name: "Fluss", desc: "Abklingzeiten −15 %" },
+  { id: "b4", tree: 1, name: "Meisterschaft", desc: "+15 % Waffen-XP" },
+  { id: "b5", tree: 1, name: "Leichtfüßig", desc: "Ausweichen kostet 30 % weniger Ausdauer" },
+  { id: "b6", tree: 1, name: "Lebensraub", desc: "Heilt 3 % deines verursachten Schadens" },
+  { id: "a7", tree: 0, name: "Vernichtender Schwung", desc: "+12 % Schaden schwerer Angriffe" },
+  { id: "a8", tree: 0, name: "Elementarader", desc: "Statuseffekte verursachen +50 % Schaden" },
+  { id: "a9", tree: 0, name: "Meister der Waffe", desc: "+8 % Schaden mit dieser Waffe" },
+  { id: "a10", tree: 0, name: "Zorn von Auralis", desc: "+6 % Kritchance" },
+  { id: "b7", tree: 1, name: "Ausdauerfluss", desc: "Ausdauer regeneriert 40 % schneller" },
+  { id: "b8", tree: 1, name: "Schildwall", desc: "Blocken mindert 10 % mehr Schaden" },
+  { id: "b9", tree: 1, name: "Zweiter Wind", desc: "Heilt 4 % Leben bei jedem besiegten Gegner" },
+  { id: "b10", tree: 1, name: "Unbeugsam", desc: "Du erleidest 8 % weniger Schaden" },
+];
+
+export const ITEMS: Record<
+  string,
+  { name: string; icon: string; value: number; desc: string }
+> = {
+  holz: { name: "Grünholz", icon: "🪵", value: 3, desc: "Frisches Holz aus dem Wald von Auralis." },
+  erz: { name: "Eisenerz", icon: "⛏️", value: 5, desc: "Rohes Erz aus den Bergadern." },
+  kraut: { name: "Heilkraut", icon: "🌿", value: 4, desc: "Duftendes Kraut für Tränke und Küche." },
+  leder: { name: "Rohleder", icon: "🐺", value: 6, desc: "Von erlegten Tieren gehäutet." },
+  fisch: { name: "Silberfisch", icon: "🐟", value: 7, desc: "Aus dem Stillsee geangelt." },
+  fleisch: { name: "Wildbret", icon: "🍖", value: 5, desc: "Frisches Fleisch für die Küche." },
+  stahlplatte: { name: "Stahlplatte", icon: "🛡️", value: 95, desc: "Gewalzte Rüstungsplatte aus der Berufshaus-Produktion – Rüstungsbauer und Händler kaufen sie." },
+  klingenrohling: { name: "Klingenrohling", icon: "🗡️", value: 70, desc: "Geschmiedeter Rohling, aus dem Waffenschmiede fertige Klingen machen." },
+  lederpanzer: { name: "Lederpanzer-Teil", icon: "🧥", value: 60, desc: "Gehärtetes Lederpanzer-Teil aus der Gerberei – Grundlage leichter Rüstung." },
+  eisenbarren: { name: "Eisenbarren", icon: "🧱", value: 16, desc: "Veredeltes Eisen für Schmiedearbeiten." },
+  holzbrett: { name: "Holzbrett", icon: "🪚", value: 10, desc: "Gesägtes Brett für Bau und Möbel." },
+  lederriemen: { name: "Lederriemen", icon: "🎗️", value: 14, desc: "Gegerbtes, geschmeidiges Leder." },
+  heiltrank: { name: "Heiltrank", icon: "❤️", value: 25, desc: "Stellt sofort 45 % Leben wieder her. (Taste H)" },
+  manatrank: { name: "Manatrank", icon: "💙", value: 20, desc: "Stellt sofort 60 % Mana wieder her. (Taste G)" },
+  mahlzeit: { name: "Herzhafte Mahlzeit", icon: "🍲", value: 30, desc: "+15 % Schaden für 3 Minuten." },
+  edelstein: { name: "Auralis-Splitter", icon: "💎", value: 90, desc: "Seltenes Kristall aus Elitegegnern." },
+  trophaee: { name: "Trophäe", icon: "🏆", value: 150, desc: "Für dein Haus – erhöht deinen Ruhm." },
+  frostkristall: { name: "Frostkristall", icon: "❄️", value: 65, desc: "Eiskalter Kristall aus der Frostmark. Wertvoll für Händler und Alchemisten." },
+  karathrelikt: { name: "Relikt von Karath", icon: "🏺", value: 220, desc: "Seltene Grabbeute aus der Expedition „Grab von Karath“." },
+  frostessenz: { name: "Frostessenz", icon: "🧊", value: 260, desc: "Reine Kälte aus der Frosthöhle. Alchemisten zahlen Höchstpreise." },
+  moorherz: { name: "Herz des Moores", icon: "🫀", value: 240, desc: "Pulsierendes Herz der versunkenen Ruine im Nebelmoor." },
+  // Stufe 4: seltene Rohstoffe, Veredelung, Fischarten, Möbel
+  silbererz: { name: "Silbererz", icon: "🩶", value: 34, desc: "Seltenes Erz aus reichen Adern in Eisenzähnen und Windhöhe." },
+  hartholz: { name: "Hartholz", icon: "🌳", value: 22, desc: "Dichtes Holz alter Eichen – für Möbel und Waffen." },
+  mondblume: { name: "Mondblume", icon: "🌸", value: 28, desc: "Seltene Blume aus Moor und Ruinen. Stark in der Alchemie." },
+  faser: { name: "Flachsfaser", icon: "🌾", value: 6, desc: "Pflanzenfaser für die Weberei." },
+  dickesleder: { name: "Dickes Leder", icon: "🦬", value: 24, desc: "Zähes Leder großer Tiere – für schwere Rüstung." },
+  karpfen: { name: "Stillsee-Karpfen", icon: "🐠", value: 14, desc: "Kräftiger Fisch aus dem Stillsee." },
+  goldkarpfen: { name: "Goldkarpfen", icon: "✨", value: 180, desc: "Legendär seltener Fang! Sammler zahlen Höchstpreise." },
+  stahlbarren: { name: "Stahlbarren", icon: "⚙️", value: 52, desc: "Hochwertiger Stahl für Waffen und Rüstung." },
+  silberbarren: { name: "Silberbarren", icon: "🥈", value: 85, desc: "Reines Silber für Schmuck und arkanes Handwerk." },
+  stoff: { name: "Leinenstoff", icon: "🧵", value: 18, desc: "Gewebter Stoff für Kleidung, Segel und Möbel." },
+  seidenstoff: { name: "Seidenstoff", icon: "🎀", value: 64, desc: "Feiner Stoff aus Mondblumenfasern." },
+  geschliffenersplitter: { name: "Geschliffener Auralis-Splitter", icon: "💠", value: 240, desc: "Juwelengeschliffenes Kristall – Kern hochwertiger Ausrüstung." },
+  arkanessenz: { name: "Arkane Essenz", icon: "🌀", value: 110, desc: "Konzentrierte Magie für arkanes Handwerk." },
+  zahnrad: { name: "Präzisions-Zahnrad", icon: "⚙", value: 46, desc: "Ingenieurskunst: für Armbrüste, Fallen und Mechanik." },
+  festmahl: { name: "Festmahl", icon: "🍗", value: 85, desc: "+15 % Schaden und +10 % XP für 6 Minuten." },
+  grossheiltrank: { name: "Großer Heiltrank", icon: "💖", value: 70, desc: "Stellt sofort 90 % Leben wieder her. (Taste H)" },
+  moebel_stuhl: { name: "Holzstuhl", icon: "🪑", value: 40, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_tisch: { name: "Esstisch", icon: "🍽️", value: 95, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_bett: { name: "Federbett", icon: "🛏️", value: 160, desc: "Möbel für dein Haus – mehr Komfort, längerer Ausruh-Buff." },
+  moebel_schrank: { name: "Kleiderschrank", icon: "🚪", value: 140, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_teppich: { name: "Wollteppich", icon: "🟥", value: 75, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_regal: { name: "Bücherregal", icon: "📚", value: 120, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_pflanze: { name: "Topfpflanze", icon: "🪴", value: 55, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_kerzen: { name: "Kerzenständer", icon: "🕯️", value: 65, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  // Stufe 5: Endgame-Aufwertungsressource
+  umbralsplitter: { name: "Umbral-Splitter", icon: "🌑", value: 45, desc: "Aus Expeditionen, Weltbossen und mutierten Dungeons. Wertet seltene Ausrüstung auf (Endgame-Fenster)." },
+  // Stufe 7: Fischarten & Köder (Angeln mit Levelsystem 1–200)
+  barsch: { name: "Flussbarsch", icon: "🐟", value: 9, desc: "Kleiner, kampflustiger Fisch aus See und Fluss." },
+  hecht: { name: "Stillsee-Hecht", icon: "🦈", value: 26, desc: "Raubfisch mit scharfen Zähnen. Beißt am liebsten in der Dämmerung." },
+  forelle: { name: "Regenbogenforelle", icon: "🌈", value: 18, desc: "Schillernde Forelle aus klarem Wasser." },
+  aal: { name: "Moor-Aal", icon: "🐍", value: 32, desc: "Glitschiger Nachtfisch aus dem Nebelmoor." },
+  makrele: { name: "Südmeer-Makrele", icon: "🐠", value: 15, desc: "Schneller Schwarmfisch vor der Südküste." },
+  seebarsch: { name: "Salzhafen-Seebarsch", icon: "🐡", value: 38, desc: "Edler Speisefisch aus dem Hafenbecken." },
+  thunfisch: { name: "Blauflossen-Thunfisch", icon: "🐋", value: 95, desc: "Großer Kämpfer aus dem Südmeer. Nur für erfahrene Angler." },
+  oasenfisch: { name: "Goldener Oasenfisch", icon: "🏜️", value: 70, desc: "Seltenheit aus der Sandmeer-Oase." },
+  mondfisch: { name: "Mondfisch", icon: "🌙", value: 140, desc: "Leuchtet silbern in der Nacht. Sehr seltener Fang." },
+  // Stufe 16: legendäre Fische – nur an den besten Angelstellen und erst
+  // mit maximalem Angel-Level (200) zu fangen.
+  sternenkarpfen: { name: "Sternenkarpfen", icon: "🌟", value: 1500, desc: "Legendärer Fang! Schuppen wie Sternenlicht. Nur an Meister-Angelstellen mit Angel-Level 200." },
+  auralisleviathan: { name: "Auralis-Leviathan", icon: "🐉", value: 2500, desc: "Legendärer Fang! Der sagenhafte Leviathan von Auralis. Nur an Meister-Angelstellen mit Angel-Level 200." },
+  koeder_wurm: { name: "Wurmköder", icon: "🪱", value: 2, desc: "Klassischer Köder. +Bissgeschwindigkeit." },
+  koeder_brot: { name: "Brotköder", icon: "🍞", value: 3, desc: "Lockt Karpfen und Friedfische an." },
+  koeder_glitzer: { name: "Glitzerköder", icon: "✨", value: 12, desc: "Lockt seltene Fische an. Für Meisterangler." },
+  // Stufe 8: Aschenlande (Vulkanland) & Rebenhain (Hügelland)
+  obsidian: { name: "Obsidian", icon: "🖤", value: 58, desc: "Vulkanglas aus den Aschenlanden. Scharf wie eine Klinge – für Set-Rüstung und Waffen-Skins." },
+  schwefel: { name: "Schwefel", icon: "🟡", value: 34, desc: "Gelbes Mineral von den Lavafeldern. Alchemisten und Schmiede zahlen gut dafür." },
+  glutkern: { name: "Glutkern", icon: "🔥", value: 320, desc: "Pulsierender Kern aus dem Herzen des Vulkans. Seltenster Rohstoff der Aschenlande." },
+  trauben: { name: "Rebenhain-Trauben", icon: "🍇", value: 16, desc: "Süße Trauben von den Weinbergen des Hügellands." },
+  wein: { name: "Rebenhain-Wein", icon: "🍷", value: 95, desc: "Edler Wein aus Rebenhain. +15 % Schaden für 4 Minuten." },
+  honig: { name: "Hügelhonig", icon: "🍯", value: 28, desc: "Goldener Honig von den Bienenstöcken in Rebenhain." },
+  kellerrelikt: { name: "Kellerrelikt", icon: "🍾", value: 280, desc: "Versiegelte Reliktflasche aus den Katakomben unter Rebenhain. Sammler und Alchemisten zahlen gut." },
+  sturmsiegel: { name: "Sturmsiegel", icon: "⚡", value: 420, desc: "Geladenes Siegel aus dem Raid „Sturmthron von Veyra“. Knistert vor alter Sturmmagie." },
+  schatzkarte: { name: "Schatzkarte", icon: "🗺️", value: 0, desc: "Eine vergilbte Karte mit Rätselhinweis. Siehe Questlog → Schätze." },
+  // Stufe 10: Pirateninsel Sturmhafen
+  kokosnuss: { name: "Kokosnuss", icon: "🥥", value: 14, desc: "Von den Palmen der Pirateninsel. Für Rum, Küche und Durst." },
+  ananas: { name: "Insel-Ananas", icon: "🍍", value: 22, desc: "Süße Frucht aus Sturmhafen – Piraten schwören darauf." },
+  rum: { name: "Piratenrum", icon: "🥃", value: 85, desc: "Starker Rum aus Sturmhafen. +15 % Schaden für 4 Minuten (im Inventar benutzen)." },
+  perle: { name: "Südseeperle", icon: "🦪", value: 120, desc: "Schimmernde Perle aus den Perlenbänken vor Sturmhafen. Juweliere zahlen Höchstpreise." },
+  koralle: { name: "Rote Koralle", icon: "🪸", value: 66, desc: "Koralle aus dem Riff der Pirateninsel – für Schmuck und Deko." },
+  piratengold: { name: "Piraten-Dublonen", icon: "🪙", value: 180, desc: "Goldmünzen der Piraten von Sturmhafen. Beute von Piraten und ihrem Kapitän." },
+  krakenzahn: { name: "Krakenzahn", icon: "🦑", value: 520, desc: "Riesiger Zahn des Krakenkapitäns – Trophäe und Schmuckmaterial zugleich." },
+  papageifeder: { name: "Papageienfeder", icon: "🪶", value: 30, desc: "Bunte Feder der Inselpapageien. Für Hüte, Pfeile und Deko." },
+  papageifisch: { name: "Papageifisch", icon: "🐠", value: 44, desc: "Farbenprächtiger Rifffisch vor der Pirateninsel. Nur für erfahrene Angler." },
+  // Stufe 10: Housing-Deko
+  moebel_wandbild: { name: "Wandbild", icon: "🖼️", value: 110, desc: "Deko für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_aquarium: { name: "Aquarium", icon: "🐠", value: 240, desc: "Deko für dein Haus – mit kleinen Fischen. Im Einrichtungsmodus platzieren." },
+  moebel_globus: { name: "Weltkugel von Auralis", icon: "🌐", value: 200, desc: "Deko für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_waffenstaender: { name: "Waffenständer", icon: "⚔️", value: 170, desc: "Deko für dein Haus – zeigt deine Waffen. Im Einrichtungsmodus platzieren." },
+  moebel_blumenkasten: { name: "Blumenkasten", icon: "🌺", value: 80, desc: "Deko für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_modellschiff: { name: "Modellschiff", icon: "⛵", value: 260, desc: "Deko für dein Haus – ein Piratenschiff im Kleinformat. Im Einrichtungsmodus platzieren." },
+  // Stufe 11: Dschungelinsel Yumara
+  banane: { name: "Yumara-Banane", icon: "🍌", value: 12, desc: "Süße Frucht von den Bananenstauden der Dschungelinsel. Auch Futter für Reittiere." },
+  kakao: { name: "Kakaobohnen", icon: "🍫", value: 26, desc: "Edle Bohnen aus Yumara – für heiße Schokolade und Festmähler." },
+  orchidee: { name: "Dschungel-Orchidee", icon: "🌺", value: 42, desc: "Seltene Blüte aus dem tiefen Dschungel. Stark in der Alchemie." },
+  jade: { name: "Yumara-Jade", icon: "🟢", value: 95, desc: "Grüner Tempelstein aus den Ruinen von Yumara – Kern der Tempelwacht-Rüstung." },
+  mahagoni: { name: "Mahagoniholz", icon: "🪵", value: 38, desc: "Dichtes, rotes Edelholz aus dem Dschungel – für Möbel und Waffen." },
+  pantherfell: { name: "Jaguarfell", icon: "🐆", value: 88, desc: "Geflecktes Fell der Dschungeljaguare. Gerber zahlen Höchstpreise." },
+  tempelrelikt: { name: "Tempelrelikt von Yumara", icon: "🗿", value: 340, desc: "Geschnitzte Steinfigur aus dem Sonnentempel. Sammler und Priester zahlen gut." },
+  sonnenscheibe: { name: "Sonnenscheibe", icon: "☀️", value: 640, desc: "Goldene Scheibe des Sonnenjaguars – das heiligste Zeichen von Yumara." },
+  piranhafisch: { name: "Dschungel-Piranha", icon: "🐟", value: 36, desc: "Kleiner Fisch mit großen Zähnen aus den Gewässern vor Yumara." },
+  // Stufe 12: neue Möbel fürs Housing
+  moebel_sessel: { name: "Ledersessel", icon: "🛋️", value: 150, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_kommode: { name: "Eichenkommode", icon: "🗄️", value: 130, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_kuechenzeile: { name: "Küchenzeile", icon: "🍳", value: 280, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_badewanne: { name: "Kupfer-Badewanne", icon: "🛁", value: 320, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_klavier: { name: "Klavier", icon: "🎹", value: 650, desc: "Möbel für dein Haus – für Musikabende. Im Einrichtungsmodus platzieren." },
+  moebel_gartenbank: { name: "Gartenbank", icon: "🌳", value: 120, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_brunnen: { name: "Zierbrunnen", icon: "⛲", value: 480, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  moebel_kaminecke: { name: "Kamin-Ecke", icon: "🔥", value: 390, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
+  // Stufe 13: PvP/Krieg/Endgame
+  ehrenmarke: { name: "Ehrenmarke", icon: "🎖️", value: 60, desc: "PvP-Währung aus Arena, Duellen, Außenposten-Rush und Kopfgeldern. Einlösbar beim Endgame-Händler." },
+  kriegssiegel: { name: "Kriegssiegel", icon: "🏰", value: 140, desc: "Aus Gebietskriegen und Belagerungen. Für Festungsausbau und Endgame-Händler." },
+  leerenessenz: { name: "Leerenessenz", icon: "🌌", value: 220, desc: "Aus mutierten Expeditionen und Raids. Für legendäre Waffen und Endgame-Händler." },
+  belagerungsmaterial: { name: "Belagerungsmaterial", icon: "🪵", value: 45, desc: "Holz, Seile und Eisen für Katapulte, Rammböcke und Verteidigungsanlagen." },
+};
+
+export type FishingRegion = "see" | "fluss" | "meer" | "hafen" | "moor" | "oase";
+export interface FishSpecies {
+  id: string; name: string; icon: string; regions: FishingRegion[];
+  minLevel: number; weight: number; xp: number; minKg: number; maxKg: number;
+  time: "immer" | "tag" | "nacht" | "daemmerung"; rare?: boolean;
+}
+/** Fischarten je Region, Wassertiefe (Angelplatz) und Tageszeit. */
+export const FISH_SPECIES: FishSpecies[] = [
+  { id: "barsch", name: "Flussbarsch", icon: "🐟", regions: ["see", "fluss"], minLevel: 1, weight: 30, xp: 14, minKg: 0.2, maxKg: 1.4, time: "immer" },
+  { id: "fisch", name: "Silberfisch", icon: "🐟", regions: ["see", "fluss", "meer"], minLevel: 1, weight: 30, xp: 16, minKg: 0.3, maxKg: 1.8, time: "daemmerung" },
+  { id: "karpfen", name: "Stillsee-Karpfen", icon: "🐠", regions: ["see", "fluss"], minLevel: 5, weight: 18, xp: 26, minKg: 1, maxKg: 6, time: "immer" },
+  { id: "forelle", name: "Regenbogenforelle", icon: "🌈", regions: ["see", "fluss"], minLevel: 10, weight: 14, xp: 34, minKg: 0.4, maxKg: 2.6, time: "tag" },
+  { id: "hecht", name: "Stillsee-Hecht", icon: "🦈", regions: ["see", "moor"], minLevel: 20, weight: 10, xp: 52, minKg: 1.5, maxKg: 9, time: "daemmerung" },
+  { id: "makrele", name: "Südmeer-Makrele", icon: "🐠", regions: ["meer", "hafen"], minLevel: 1, weight: 30, xp: 18, minKg: 0.3, maxKg: 1.6, time: "tag" },
+  { id: "seebarsch", name: "Salzhafen-Seebarsch", icon: "🐡", regions: ["hafen", "meer"], minLevel: 15, weight: 14, xp: 46, minKg: 0.8, maxKg: 5, time: "immer" },
+  { id: "thunfisch", name: "Blauflossen-Thunfisch", icon: "🐋", regions: ["meer"], minLevel: 40, weight: 6, xp: 110, minKg: 8, maxKg: 42, time: "tag", rare: true },
+  { id: "aal", name: "Moor-Aal", icon: "🐍", regions: ["moor", "fluss"], minLevel: 12, weight: 16, xp: 42, minKg: 0.5, maxKg: 3.2, time: "nacht" },
+  { id: "oasenfisch", name: "Goldener Oasenfisch", icon: "🏜️", regions: ["oase"], minLevel: 25, weight: 12, xp: 80, minKg: 0.4, maxKg: 2.2, time: "tag", rare: true },
+  { id: "mondfisch", name: "Mondfisch", icon: "🌙", regions: ["see", "meer", "moor"], minLevel: 50, weight: 3, xp: 180, minKg: 2, maxKg: 12, time: "nacht", rare: true },
+  { id: "goldkarpfen", name: "Goldkarpfen", icon: "✨", regions: ["see", "oase"], minLevel: 30, weight: 2, xp: 220, minKg: 1, maxKg: 4, time: "daemmerung", rare: true },
+  { id: "papageifisch", name: "Papageifisch", icon: "🐠", regions: ["meer", "hafen"], minLevel: 25, weight: 8, xp: 95, minKg: 0.6, maxKg: 4.5, time: "tag", rare: true },
+  { id: "piranhafisch", name: "Dschungel-Piranha", icon: "🐟", regions: ["meer", "hafen"], minLevel: 18, weight: 10, xp: 78, minKg: 0.4, maxKg: 2.8, time: "tag", rare: true },
+  // Stufe 16: legendär – erst bei maximalem Angel-Level (200) und nur an
+  // Angelstellen der Stufe 4–5 (siehe FISHING_SPOTS).
+  { id: "sternenkarpfen", name: "Sternenkarpfen", icon: "🌟", regions: ["see", "oase", "moor"], minLevel: 200, weight: 1, xp: 900, minKg: 4, maxKg: 14, time: "nacht", rare: true },
+  { id: "auralisleviathan", name: "Auralis-Leviathan", icon: "🐉", regions: ["meer", "hafen"], minLevel: 200, weight: 1, xp: 1200, minKg: 25, maxKg: 80, time: "immer", rare: true },
+];
+
+/**
+ * Stufe 16: Angelstellen mit Levelsystem. Jede Stelle hat ein erforderliches
+ * Angel-Level (1–200) und eine Güte-Stufe (1–5): bessere Stelle = seltenere
+ * Fische, mehr XP, schwerere Fänge und Schatz-Chancen. Legendärer Loot
+ * (legendäre Fische + legendäre Ausrüstung) ist erst mit Angel-Level 200
+ * an Stellen der Stufe 4–5 möglich. Positionen stehen an Ufer/Kai/Steg,
+ * der Wurf landet im Wasser davor.
+ */
+export interface FishingSpot {
+  id: string; name: string; region: FishingRegion;
+  x: number; z: number;
+  /** Erforderliches Angel-Level (gesperrt darunter). */
+  reqLevel: number;
+  /** Güte 1 (einfach) bis 5 (Meisterstelle). */
+  tier: 1 | 2 | 3 | 4 | 5;
+  loot: string;
+}
+export const FISHING_SPOTS: FishingSpot[] = [
+  { id: "stillsee-steg", name: "Stillsee-Steg", region: "see", x: -19, z: -38, reqLevel: 1, tier: 1, loot: "Barsch, Silberfisch, Karpfen" },
+  { id: "silberfluss", name: "Silberfluss-Ufer", region: "fluss", x: -28.5, z: 28, reqLevel: 10, tier: 2, loot: "Forelle, Karpfen, Aal" },
+  { id: "suedmeer-kueste", name: "Südmeer-Küste", region: "meer", x: 48, z: 104, reqLevel: 15, tier: 2, loot: "Makrele, Silberfisch, Seebarsch" },
+  { id: "salzhafen-kai", name: "Kai von Salzhafen", region: "hafen", x: -178, z: 130, reqLevel: 25, tier: 2, loot: "Seebarsch, Makrele, Papageifisch" },
+  { id: "moor-teich", name: "Moor-Teich", region: "moor", x: 176, z: 80, reqLevel: 40, tier: 3, loot: "Moor-Aal, Hecht, Mondfisch (nachts)" },
+  { id: "oase", name: "Oase im Sandmeer", region: "oase", x: 221, z: -38, reqLevel: 60, tier: 3, loot: "Goldener Oasenfisch, Goldkarpfen" },
+  { id: "sturmhafen-kai", name: "Kai von Sturmhafen", region: "hafen", x: -285, z: 170, reqLevel: 85, tier: 4, loot: "Papageifisch, Thunfisch, Schätze" },
+  { id: "yumara-kai", name: "Kai von Yumara", region: "hafen", x: 235, z: 170, reqLevel: 110, tier: 4, loot: "Piranha, Papageifisch, Schätze" },
+  { id: "stillsee-tiefe", name: "Stillsee-Tiefenstelle (Westufer)", region: "see", x: -59.5, z: -42, reqLevel: 140, tier: 5, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" },
+  { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 104, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" },
+];
+export const FISHING_MAX_LEVEL = 200;
+export function fishingSpotById(id: string | undefined): FishingSpot | undefined {
+  return FISHING_SPOTS.find((sp) => sp.id === id);
+}
+export const FISHING_BAITS = [
+  { id: "keiner", name: "Ohne Köder", icon: "🎣", price: 0, desc: "Geht auch – dauert nur länger." },
+  { id: "koeder_wurm", name: "Wurmköder", icon: "🪱", price: 4, desc: "Fische beißen deutlich schneller." },
+  { id: "koeder_brot", name: "Brotköder", icon: "🍞", price: 6, desc: "Mehr Karpfen und Friedfische." },
+  { id: "koeder_glitzer", name: "Glitzerköder", icon: "✨", price: 25, desc: "Seltene Fische beißen öfter." },
+];
+/** Angel-Level 1–200 aus gesammelter Angel-XP. */
+export function fishingLevelFromXp(totalXp: number): { level: number; into: number; need: number } {
+  let level = 1;
+  let rest = Math.max(0, totalXp);
+  while (level < 200) {
+    const need = Math.round(55 * Math.pow(level, 1.22));
+    if (rest < need) return { level, into: rest, need };
+    rest -= need;
+    level++;
+  }
+  return { level: 200, into: 0, need: 1 };
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  profession: string;
+  station: string;
+  needs: Record<string, number>;
+  gives: Record<string, number>;
+  xp: number;
+  desc: string;
+  /** Stellt diese Waffe her (schaltet sie dauerhaft frei). */
+  weapon?: WeaponId;
+  /** Stufe 4: Mindest-Berufslevel für dieses Rezept. */
+  minLevel?: number;
+  /** Stufe 4: erzeugt Ausrüstung (Qualität steigt mit Handwerkslevel). */
+  gearKind?: "armor" | "weapon" | "jewelry";
+  /** Stufe 4: Qualitätsbonus des Rezepts (0 = normal). */
+  quality?: number;
+  /** Stufe 8: erzeugt ein Teil dieses Ausrüstungs-Sets (ID aus GEAR_SETS). */
+  setId?: string;
+  /** Stufe 8: schaltet diesen Waffen-Skin frei (ID aus WEAPON_SKINS). */
+  skinId?: string;
+  /** Stufe 12: seltenes Rezept – erst nach Dungeon-/Weltboss-Sieg erlernbar. */
+  rareUnlock?: { kind: "dungeon" | "boss"; id: string; label: string };
+}
+
+export const PROFESSIONS: Record<string, string> = {
+  holzfaellen: "Holzfällen",
+  bergbau: "Bergbau",
+  ernten: "Ernten",
+  haeuten: "Häuten",
+  angeln: "Angeln",
+  schmieden: "Waffenschmiedekunst",
+  ruestung: "Rüstungsschmiedekunst",
+  ingenieur: "Ingenieurskunst",
+  juwelen: "Juwelenschleifen",
+  arkan: "Arkanes Handwerk",
+  alchemie: "Alchemie",
+  kochen: "Kochen",
+  lederarbeit: "Lederverarbeitung",
+  weberei: "Weberei",
+  holzarbeit: "Holzverarbeitung",
+  schmelzen: "Schmelzen",
+  moebel: "Möbelherstellung",
+};
+
+/** Stufe 4: Berufsgruppen fürs übersichtliche Rezeptbuch. */
+export const PROFESSION_GROUPS: { name: string; ids: string[] }[] = [
+  { name: "Sammelberufe", ids: ["bergbau", "holzfaellen", "ernten", "haeuten", "angeln"] },
+  { name: "Veredelung", ids: ["schmelzen", "holzarbeit", "lederarbeit", "weberei"] },
+  { name: "Handwerk", ids: ["schmieden", "ruestung", "ingenieur", "juwelen", "arkan", "alchemie", "kochen", "moebel"] },
+];
+
+export const GATHER_PROFESSIONS = ["bergbau", "holzfaellen", "ernten", "haeuten", "angeln"];
+
+/** Stufe 4: Werkzeuge je Sammelberuf – bessere Stufe = mehr Ertrag, schneller, seltenere Funde. */
+export const GATHER_TOOLS: Record<string, { name: string; price: number }[]> = {
+  bergbau: [
+    { name: "Einfache Spitzhacke", price: 0 },
+    { name: "Eisen-Spitzhacke", price: 120 },
+    { name: "Stahl-Spitzhacke", price: 380 },
+    { name: "Meister-Spitzhacke", price: 950 },
+  ],
+  holzfaellen: [
+    { name: "Einfache Axt", price: 0 },
+    { name: "Eisen-Holzaxt", price: 110 },
+    { name: "Stahl-Holzaxt", price: 350 },
+    { name: "Meister-Holzaxt", price: 900 },
+  ],
+  ernten: [
+    { name: "Einfache Sichel", price: 0 },
+    { name: "Eisen-Sichel", price: 90 },
+    { name: "Silber-Sichel", price: 320 },
+    { name: "Mond-Sichel", price: 850 },
+  ],
+  haeuten: [
+    { name: "Einfaches Messer", price: 0 },
+    { name: "Jagdmesser", price: 100 },
+    { name: "Stahl-Häutemesser", price: 330 },
+    { name: "Meister-Häutemesser", price: 880 },
+  ],
+  angeln: [
+    { name: "Einfache Angel", price: 0 },
+    { name: "Hartholz-Angel", price: 130 },
+    { name: "Silber-Angel", price: 420 },
+    { name: "Meister-Angel", price: 1000 },
+    { name: "Auralis-Rute", price: 2600 },
+    { name: "Legenden-Rute", price: 6500 },
+  ],
+};
+
+export const RECIPES: Recipe[] = [
+  { id: "r_barren", name: "Eisenbarren schmelzen", profession: "schmelzen", station: "Schmelzofen", needs: { erz: 3 }, gives: { eisenbarren: 1 }, xp: 14, desc: "Veredle Erz zu einem Eisenbarren." },
+  { id: "r_brett", name: "Holzbretter sägen", profession: "holzarbeit", station: "Sägewerk", needs: { holz: 3 }, gives: { holzbrett: 2 }, xp: 12, desc: "Säge Grünholz zu Brettern." },
+  { id: "r_riemen", name: "Leder gerben", profession: "lederarbeit", station: "Gerberei", needs: { leder: 2 }, gives: { lederriemen: 1 }, xp: 14, desc: "Gerbe Rohleder zu Riemen." },
+  { id: "r_heiltrank", name: "Heiltrank brauen", profession: "alchemie", station: "Alchemietisch", needs: { kraut: 2 }, gives: { heiltrank: 1 }, xp: 16, desc: "Ein Trank, der Wunden schließt." },
+  { id: "r_manatrank", name: "Manatrank brauen", profession: "alchemie", station: "Alchemietisch", needs: { kraut: 1, fisch: 1 }, gives: { manatrank: 1 }, xp: 16, desc: "Füllt deine magischen Reserven." },
+  { id: "r_mahlzeit", name: "Herzhafte Mahlzeit", profession: "kochen", station: "Küche", needs: { fleisch: 1, kraut: 1 }, gives: { mahlzeit: 1 }, xp: 18, desc: "+15 % Schaden für 3 Minuten." },
+  { id: "r_fischgericht", name: "Gebratener Silberfisch", profession: "kochen", station: "Küche", needs: { fisch: 2 }, gives: { mahlzeit: 1 }, xp: 18, desc: "Knusprig und stärkend." },
+  { id: "r_ruestung", name: "Eisenrüstungsteil schmieden", profession: "ruestung", station: "Schmiede", needs: { eisenbarren: 2, lederriemen: 1 }, gives: {}, xp: 40, desc: "Erzeugt ein zufälliges Rüstungsteil. Qualität steigt mit deinem Level.", gearKind: "armor" },
+  { id: "r_waffe", name: "Meisterstück schmieden", profession: "schmieden", station: "Schmiede", needs: { eisenbarren: 2, holzbrett: 1 }, gives: {}, xp: 40, desc: "Erzeugt ein Ausrüstungsteil mit hohem Wert.", gearKind: "weapon", quality: 0.12 },
+  { id: "r_trophaee", name: "Trophäe fertigen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 2, edelstein: 1 }, gives: { trophaee: 1 }, xp: 60, desc: "Für dein Haus in Grauwacht." },
+  // Waffen herstellen (Stufe 2): schaltet die Waffe dauerhaft frei.
+  { id: "r_w_grossschwert", name: "Großschwert schmieden", profession: "schmieden", station: "Schmiede", needs: { eisenbarren: 3, lederriemen: 1 }, gives: {}, xp: 70, desc: "Schaltet das Großschwert frei.", weapon: "grossschwert" },
+  { id: "r_w_zweihandaxt", name: "Zweihandaxt schmieden", profession: "schmieden", station: "Schmiede", needs: { eisenbarren: 3, holzbrett: 1 }, gives: {}, xp: 70, desc: "Schaltet die Zweihandaxt frei.", weapon: "zweihandaxt" },
+  { id: "r_w_speer", name: "Speer fertigen", profession: "holzarbeit", station: "Werkbank", needs: { holzbrett: 2, eisenbarren: 1 }, gives: {}, xp: 55, desc: "Schaltet den Speer frei.", weapon: "speer" },
+  { id: "r_w_rapier", name: "Rapier schmieden", profession: "schmieden", station: "Schmiede", needs: { eisenbarren: 2, edelstein: 1 }, gives: {}, xp: 65, desc: "Schaltet das Rapier frei.", weapon: "rapier" },
+  { id: "r_w_muskete", name: "Muskete bauen", profession: "schmieden", station: "Werkbank", needs: { eisenbarren: 2, holzbrett: 2 }, gives: {}, xp: 75, desc: "Schaltet die Muskete frei.", weapon: "muskete" },
+  { id: "r_w_donnerbuechse", name: "Donnerbüchse bauen", profession: "schmieden", station: "Werkbank", needs: { eisenbarren: 3, holzbrett: 1 }, gives: {}, xp: 75, desc: "Schaltet die Donnerbüchse frei.", weapon: "donnerbuechse" },
+  { id: "r_w_eisstulpen", name: "Eisstulpen wirken", profession: "alchemie", station: "Alchemietisch", needs: { lederriemen: 2, edelstein: 1 }, gives: {}, xp: 75, desc: "Schaltet die Eisstulpen frei.", weapon: "eisstulpen" },
+  { id: "r_w_leerenhandschuh", name: "Leerenhandschuh wirken", profession: "alchemie", station: "Alchemietisch", needs: { lederriemen: 2, edelstein: 2 }, gives: {}, xp: 90, desc: "Schaltet den Leerenhandschuh frei.", weapon: "leerenhandschuh" },
+  // ── Stufe 4: Veredelung ──────────────────────────────────────────────────
+  { id: "r_stahl", name: "Stahl schmelzen", profession: "schmelzen", station: "Schmelzofen", needs: { eisenbarren: 2, erz: 2 }, gives: { stahlbarren: 1 }, xp: 34, minLevel: 3, desc: "Hochwertiger Stahl für Waffen und Rüstung." },
+  { id: "r_silberbarren", name: "Silber schmelzen", profession: "schmelzen", station: "Schmelzofen", needs: { silbererz: 3 }, gives: { silberbarren: 1 }, xp: 40, minLevel: 4, desc: "Reines Silber aus Silbererz." },
+  { id: "r_hartholzbrett", name: "Hartholzbretter sägen", profession: "holzarbeit", station: "Sägewerk", needs: { hartholz: 2 }, gives: { holzbrett: 3 }, xp: 30, minLevel: 3, desc: "Aus Hartholz werden besonders viele Bretter." },
+  { id: "r_dickriemen", name: "Dickes Leder gerben", profession: "lederarbeit", station: "Gerberei", needs: { dickesleder: 1, leder: 2 }, gives: { lederriemen: 3 }, xp: 36, minLevel: 4, desc: "Zähe Riemen für schwere Rüstung." },
+  { id: "r_stoff", name: "Leinen weben", profession: "weberei", station: "Webstuhl", needs: { faser: 4 }, gives: { stoff: 1 }, xp: 24, desc: "Flachsfasern zu Leinenstoff weben." },
+  { id: "r_seide", name: "Seidenstoff weben", profession: "weberei", station: "Webstuhl", needs: { stoff: 2, mondblume: 1 }, gives: { seidenstoff: 1 }, xp: 55, minLevel: 5, desc: "Feiner Stoff mit Mondblumen-Glanz." },
+  // ── Stufe 4: Handwerk / Ausrüstung ───────────────────────────────────────
+  { id: "r_stahlruestung", name: "Stahlrüstung schmieden", profession: "ruestung", station: "Schmiede", needs: { stahlbarren: 2, lederriemen: 2 }, gives: {}, xp: 85, minLevel: 5, desc: "Hochwertiges Rüstungsteil aus Stahl.", gearKind: "armor", quality: 0.3 },
+  { id: "r_stoffruestung", name: "Stoffrüstung nähen", profession: "weberei", station: "Webstuhl", needs: { stoff: 3, lederriemen: 1 }, gives: {}, xp: 60, minLevel: 3, desc: "Leichtes Rüstungsteil aus Stoff und Leder.", gearKind: "armor", quality: 0.15 },
+  { id: "r_zahnrad", name: "Präzisions-Zahnrad fertigen", profession: "ingenieur", station: "Werkbank", needs: { eisenbarren: 1, holzbrett: 1 }, gives: { zahnrad: 1 }, xp: 38, minLevel: 2, desc: "Feinmechanik für Armbrüste und Fallen." },
+  { id: "r_ingenieur_gear", name: "Mechanisches Ausrüstungsteil", profession: "ingenieur", station: "Werkbank", needs: { zahnrad: 2, stahlbarren: 1 }, gives: {}, xp: 95, minLevel: 6, desc: "Ausrüstung mit raffinierter Mechanik.", gearKind: "weapon", quality: 0.35 },
+  { id: "r_splitter", name: "Auralis-Splitter schleifen", profession: "juwelen", station: "Juwelierbank", needs: { edelstein: 1 }, gives: { geschliffenersplitter: 1 }, xp: 70, minLevel: 3, desc: "Schleife den Splitter zu einem Juwel." },
+  { id: "r_schmuck", name: "Silberschmuck fertigen", profession: "juwelen", station: "Juwelierbank", needs: { silberbarren: 1, geschliffenersplitter: 1 }, gives: {}, xp: 120, minLevel: 6, desc: "Ring oder Amulett von hohem Wert.", gearKind: "jewelry", quality: 0.4 },
+  { id: "r_essenz", name: "Arkane Essenz destillieren", profession: "arkan", station: "Arkaner Kreis", needs: { mondblume: 2, frostkristall: 1 }, gives: { arkanessenz: 1 }, xp: 75, minLevel: 4, desc: "Konzentrierte Magie aus Mondblume und Frost." },
+  { id: "r_arkan_gear", name: "Arkanes Ausrüstungsteil wirken", profession: "arkan", station: "Arkaner Kreis", needs: { arkanessenz: 1, seidenstoff: 1 }, gives: {}, xp: 130, minLevel: 7, desc: "Magisch durchwirktes Ausrüstungsteil.", gearKind: "jewelry", quality: 0.45 },
+  { id: "r_grossheiltrank", name: "Großen Heiltrank brauen", profession: "alchemie", station: "Alchemietisch", needs: { heiltrank: 2, mondblume: 1 }, gives: { grossheiltrank: 1 }, xp: 65, minLevel: 5, desc: "Stellt 90 % Leben wieder her (Taste H)." },
+  { id: "r_festmahl", name: "Festmahl zubereiten", profession: "kochen", station: "Küche", needs: { fleisch: 2, karpfen: 1, kraut: 2 }, gives: { festmahl: 1 }, xp: 70, minLevel: 4, desc: "+15 % Schaden und +10 % XP für 6 Minuten." },
+  { id: "r_karpfen", name: "Gebratener Karpfen", profession: "kochen", station: "Küche", needs: { karpfen: 1, kraut: 1 }, gives: { mahlzeit: 1 }, xp: 26, desc: "Deftiges Fischgericht vom Stillsee." },
+  { id: "r_hecht", name: "Hecht in Kräuterbutter", profession: "kochen", station: "Küche", needs: { hecht: 1, kraut: 1 }, gives: { festmahl: 1 }, xp: 44, desc: "Festmahl aus dem Stillsee-Hecht." },
+  { id: "r_thunfisch", name: "Thunfisch-Steak", profession: "kochen", station: "Küche", needs: { thunfisch: 1 }, gives: { festmahl: 1 }, xp: 60, desc: "Kräftiges Steak vom Blauflossen-Thunfisch." },
+  { id: "r_fischsuppe", name: "Salzhafener Fischsuppe", profession: "kochen", station: "Küche", needs: { makrele: 2, seebarsch: 1 }, gives: { festmahl: 1 }, xp: 52, desc: "Die berühmte Suppe aus der Salzgischt." },
+  // ── Stufe 4: Möbel fürs Housing ──────────────────────────────────────────
+  { id: "r_m_stuhl", name: "Holzstuhl bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 2 }, gives: { moebel_stuhl: 1 }, xp: 30, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  { id: "r_m_tisch", name: "Esstisch bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 4, hartholz: 1 }, gives: { moebel_tisch: 1 }, xp: 55, minLevel: 3, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  { id: "r_m_bett", name: "Federbett bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 3, stoff: 3 }, gives: { moebel_bett: 1 }, xp: 80, minLevel: 4, desc: "Mehr Komfort = längerer Ausruh-Buff." },
+  { id: "r_m_schrank", name: "Kleiderschrank bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 5, eisenbarren: 1 }, gives: { moebel_schrank: 1 }, xp: 75, minLevel: 4, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  { id: "r_m_teppich", name: "Wollteppich weben", profession: "moebel", station: "Webstuhl", needs: { stoff: 2, faser: 4 }, gives: { moebel_teppich: 1 }, xp: 50, minLevel: 2, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  { id: "r_m_regal", name: "Bücherregal bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 4, stoff: 1 }, gives: { moebel_regal: 1 }, xp: 70, minLevel: 4, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  { id: "r_m_pflanze", name: "Topfpflanze ziehen", profession: "moebel", station: "Werkbank", needs: { kraut: 3, holz: 1 }, gives: { moebel_pflanze: 1 }, xp: 35, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  { id: "r_m_kerzen", name: "Kerzenständer schmieden", profession: "moebel", station: "Schmiede", needs: { silberbarren: 1 }, gives: { moebel_kerzen: 1 }, xp: 60, minLevel: 5, desc: "Danach im Haus platzieren (Einrichtungsmodus)." },
+  // ── Stufe 8: Sets, Skins, Rebenhain-Küche ────────────────────────────────
+  { id: "r_set_asche", name: "Aschenwacht-Rüstungsteil schmieden", profession: "ruestung", station: "Schmiede", needs: { obsidian: 2, stahlbarren: 1, schwefel: 1 }, gives: {}, xp: 150, minLevel: 8, desc: "Teil des Aschenwacht-Sets (Bonus ab 2/4 Teilen). Obsidian gibt es in den Aschenlanden.", gearKind: "armor", quality: 0.5, setId: "aschenwacht" },
+  { id: "r_set_reben", name: "Rebenhain-Rüstungsteil nähen", profession: "weberei", station: "Webstuhl", needs: { seidenstoff: 1, trauben: 4, lederriemen: 2 }, gives: {}, xp: 110, minLevel: 6, desc: "Teil des Rebenhain-Sets (Bonus ab 2/4 Teilen). Trauben wachsen auf den Weinbergen.", gearKind: "armor", quality: 0.4, setId: "rebenhain" },
+  { id: "r_set_frost", name: "Frostmark-Rüstungsteil schmieden", profession: "ruestung", station: "Schmiede", needs: { frostkristall: 2, stahlbarren: 1 }, gives: {}, xp: 130, minLevel: 7, desc: "Teil des Frostmark-Sets (Bonus ab 2/4 Teilen). Frostkristalle aus der Frostmark.", gearKind: "armor", quality: 0.45, setId: "frostmark" },
+  { id: "r_skin_glut", name: "Waffen-Skin: Glutklinge", profession: "schmieden", station: "Schmiede", needs: { obsidian: 3, schwefel: 2 }, gives: {}, xp: 160, minLevel: 8, desc: "Schaltet den Waffen-Skin „Glutklinge“ frei (Waffen-Menü).", skinId: "glut" },
+  { id: "r_skin_frost", name: "Waffen-Skin: Frostschimmer", profession: "arkan", station: "Arkaner Kreis", needs: { frostessenz: 1, silberbarren: 1 }, gives: {}, xp: 160, minLevel: 8, desc: "Schaltet den Waffen-Skin „Frostschimmer“ frei (Waffen-Menü).", skinId: "frost" },
+  { id: "r_skin_smaragd", name: "Waffen-Skin: Smaragdglanz", profession: "juwelen", station: "Juwelierbank", needs: { geschliffenersplitter: 1, mondblume: 2 }, gives: {}, xp: 170, minLevel: 8, desc: "Schaltet den Waffen-Skin „Smaragdglanz“ frei (Waffen-Menü).", skinId: "smaragd" },
+  { id: "r_wein", name: "Rebenhain-Wein keltern", profession: "kochen", station: "Küche", needs: { trauben: 4 }, gives: { wein: 1 }, xp: 55, minLevel: 3, desc: "Edler Wein: +15 % Schaden für 4 Minuten (im Inventar benutzen)." },
+  { id: "r_honigkuchen", name: "Honigkuchen backen", profession: "kochen", station: "Küche", needs: { honig: 2, kraut: 1 }, gives: { festmahl: 1 }, xp: 60, minLevel: 4, desc: "Festmahl aus Hügelhonig – +15 % Schaden und +10 % XP für 6 Minuten." },
+  { id: "r_glutkern_schmuck", name: "Glutkern-Amulett fertigen", profession: "juwelen", station: "Juwelierbank", needs: { glutkern: 1, silberbarren: 1 }, gives: {}, xp: 220, minLevel: 10, desc: "Schmuck von höchstem Wert aus dem Herzen des Vulkans.", gearKind: "jewelry", quality: 0.7 },
+  // ── Stufe 10: Pirateninsel, Set, Skin, Deko ──────────────────────────────
+  { id: "r_rum", name: "Piratenrum brennen", profession: "kochen", station: "Küche", needs: { kokosnuss: 2, honig: 1 }, gives: { rum: 1 }, xp: 65, minLevel: 4, desc: "Starker Rum aus Sturmhafen: +15 % Schaden für 4 Minuten (im Inventar benutzen)." },
+  { id: "r_tropenfest", name: "Tropen-Festmahl", profession: "kochen", station: "Küche", needs: { ananas: 1, papageifisch: 1, kokosnuss: 1 }, gives: { festmahl: 1 }, xp: 80, minLevel: 5, desc: "Festmahl der Pirateninsel – +15 % Schaden und +10 % XP für 6 Minuten." },
+  { id: "r_perlenkette", name: "Perlenkette fertigen", profession: "juwelen", station: "Juwelierbank", needs: { perle: 2, silberbarren: 1 }, gives: {}, xp: 190, minLevel: 8, desc: "Schmuck von hohem Wert aus Südseeperlen.", gearKind: "jewelry", quality: 0.6 },
+  { id: "r_korallenschmuck", name: "Korallenschmuck fertigen", profession: "juwelen", station: "Juwelierbank", needs: { koralle: 2, perle: 1 }, gives: {}, xp: 170, minLevel: 7, desc: "Roter Korallenschmuck von der Pirateninsel.", gearKind: "jewelry", quality: 0.55 },
+  { id: "r_set_pirat", name: "Piratenkapitän-Rüstungsteil fertigen", profession: "lederarbeit", station: "Gerberei", needs: { piratengold: 2, dickesleder: 1, papageifeder: 2 }, gives: {}, xp: 180, minLevel: 8, desc: "Teil des Piratenkapitän-Sets (Bonus ab 2/4 Teilen). Dublonen fallen von Piraten in Sturmhafen.", gearKind: "armor", quality: 0.55, setId: "piratenkapitaen" },
+  { id: "r_skin_sturmsegel", name: "Waffen-Skin: Sturmsegel", profession: "arkan", station: "Arkaner Kreis", needs: { koralle: 2, arkanessenz: 1 }, gives: {}, xp: 180, minLevel: 8, desc: "Schaltet den Waffen-Skin „Sturmsegel“ frei (Waffen-Menü).", skinId: "sturmsegel" },
+  { id: "r_m_wandbild", name: "Wandbild malen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 1, stoff: 1 }, gives: { moebel_wandbild: 1 }, xp: 45, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_aquarium", name: "Aquarium bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 2, koralle: 1 }, gives: { moebel_aquarium: 1 }, xp: 95, minLevel: 5, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_globus", name: "Weltkugel fertigen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 2, edelstein: 1 }, gives: { moebel_globus: 1 }, xp: 90, minLevel: 5, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_waffenstaender", name: "Waffenständer bauen", profession: "moebel", station: "Werkbank", needs: { hartholz: 2, eisenbarren: 1 }, gives: { moebel_waffenstaender: 1 }, xp: 80, minLevel: 4, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_blumenkasten", name: "Blumenkasten bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 1, kraut: 3 }, gives: { moebel_blumenkasten: 1 }, xp: 40, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_modellschiff", name: "Modellschiff bauen", profession: "moebel", station: "Werkbank", needs: { hartholz: 2, stoff: 2, papageifeder: 1 }, gives: { moebel_modellschiff: 1 }, xp: 110, minLevel: 6, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  // ── Stufe 11: Dschungelinsel Yumara, Set, Skin ───────────────────────────
+  { id: "r_bananenbrot", name: "Bananenbrot backen", profession: "kochen", station: "Küche", needs: { banane: 2, kraut: 1 }, gives: { mahlzeit: 1 }, xp: 42, desc: "Süßes Brot aus Yumara: +15 % Schaden für 3 Minuten." },
+  { id: "r_schokolade", name: "Heiße Schokolade", profession: "kochen", station: "Küche", needs: { kakao: 2, honig: 1 }, gives: { festmahl: 1 }, xp: 78, minLevel: 5, desc: "Festmahl der Tempelstadt – +15 % Schaden und +10 % XP für 6 Minuten." },
+  { id: "r_orchideenelixier", name: "Orchideen-Elixier brauen", profession: "alchemie", station: "Alchemietisch", needs: { orchidee: 1, heiltrank: 1 }, gives: { grossheiltrank: 1 }, xp: 85, minLevel: 6, desc: "Stellt 90 % Leben wieder her (Taste H)." },
+  { id: "r_jadeschmuck", name: "Jadeschmuck fertigen", profession: "juwelen", station: "Juwelierbank", needs: { jade: 1, silberbarren: 1 }, gives: {}, xp: 200, minLevel: 8, desc: "Schmuck von hohem Wert aus Yumara-Jade.", gearKind: "jewelry", quality: 0.62 },
+  { id: "r_set_tempel", name: "Tempelwacht-Rüstungsteil fertigen", profession: "lederarbeit", station: "Gerberei", needs: { jade: 1, pantherfell: 1, dickesleder: 1 }, gives: {}, xp: 195, minLevel: 9, desc: "Teil des Tempelwacht-Sets (Bonus ab 2/4 Teilen). Jade und Jaguarfell gibt es auf der Dschungelinsel Yumara.", gearKind: "armor", quality: 0.6, setId: "tempelwacht" },
+  { id: "r_skin_jade", name: "Waffen-Skin: Jadeglanz", profession: "juwelen", station: "Juwelierbank", needs: { jade: 2, orchidee: 1 }, gives: {}, xp: 190, minLevel: 9, desc: "Schaltet den Waffen-Skin „Jadeglanz“ frei (Waffen-Menü).", skinId: "jade" },
+  { id: "r_mahagoni_brett", name: "Mahagonibretter sägen", profession: "holzarbeit", station: "Sägewerk", needs: { mahagoni: 2 }, gives: { holzbrett: 4 }, xp: 46, minLevel: 4, desc: "Aus Mahagoni werden besonders viele Bretter." },
+  // ── Stufe 12: neue Möbel ─────────────────────────────────────────────────
+  { id: "r_m_sessel", name: "Ledersessel bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 3, dickesleder: 1 }, gives: { moebel_sessel: 1 }, xp: 85, minLevel: 5, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_kommode", name: "Eichenkommode bauen", profession: "moebel", station: "Werkbank", needs: { hartholz: 3, holzbrett: 2 }, gives: { moebel_kommode: 1 }, xp: 80, minLevel: 5, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_kuechenzeile", name: "Küchenzeile bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 6, stahlbarren: 1 }, gives: { moebel_kuechenzeile: 1 }, xp: 130, minLevel: 7, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_badewanne", name: "Kupfer-Badewanne schmieden", profession: "moebel", station: "Schmiede", needs: { silberbarren: 2, stahlbarren: 1 }, gives: { moebel_badewanne: 1 }, xp: 140, minLevel: 7, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_klavier", name: "Klavier bauen", profession: "moebel", station: "Werkbank", needs: { mahagoni: 4, zahnrad: 2, seidenstoff: 1 }, gives: { moebel_klavier: 1 }, xp: 220, minLevel: 10, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_gartenbank", name: "Gartenbank bauen", profession: "moebel", station: "Werkbank", needs: { holzbrett: 3, eisenbarren: 1 }, gives: { moebel_gartenbank: 1 }, xp: 65, minLevel: 4, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_brunnen", name: "Zierbrunnen fertigen", profession: "moebel", station: "Werkbank", needs: { stahlbarren: 2, edelstein: 1, holzbrett: 2 }, gives: { moebel_brunnen: 1 }, xp: 180, minLevel: 9, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "r_m_kaminecke", name: "Kamin-Ecke mauern", profession: "moebel", station: "Schmiede", needs: { obsidian: 2, holzbrett: 3, eisenbarren: 2 }, gives: { moebel_kaminecke: 1 }, xp: 160, minLevel: 8, desc: "Deko für dein Haus – danach im Einrichtungsmodus platzieren." },
+  // ── Stufe 12: seltene Rezepte aus Dungeons & von Weltbossen ─────────────
+  { id: "r_rare_karath", name: "⭐ Grabwächter-Rüstung schmieden", profession: "ruestung", station: "Schmiede", needs: { karathrelikt: 1, stahlbarren: 2 }, gives: {}, xp: 260, minLevel: 10, desc: "Seltenes Rezept aus dem Grab von Karath: Rüstungsteil von höchstem Wert.", gearKind: "armor", quality: 0.68, rareUnlock: { kind: "dungeon", id: "karath", label: "Expedition „Grab von Karath“ abschließen" } },
+  { id: "r_rare_frost", name: "⭐ Frostessenz-Schmuck wirken", profession: "arkan", station: "Arkaner Kreis", needs: { frostessenz: 1, silberbarren: 1 }, gives: {}, xp: 270, minLevel: 10, desc: "Seltenes Rezept aus der Frosthöhle: Schmuck mit Frostmagie.", gearKind: "jewelry", quality: 0.7, rareUnlock: { kind: "dungeon", id: "frosthoehle", label: "Expedition „Frosthöhle der Frostmark“ abschließen" } },
+  { id: "r_rare_moor", name: "⭐ Moorherz-Elixier brauen", profession: "alchemie", station: "Alchemietisch", needs: { moorherz: 1, mondblume: 2 }, gives: { grossheiltrank: 3 }, xp: 240, minLevel: 10, desc: "Seltenes Rezept der Moorkönigin: drei große Heiltränke auf einmal.", rareUnlock: { kind: "dungeon", id: "moorruine", label: "Expedition „Versunkene Ruine im Nebelmoor“ abschließen" } },
+  { id: "r_rare_glut", name: "⭐ Glutkern-Meisterstück schmieden", profession: "schmieden", station: "Schmiede", needs: { glutkern: 1, obsidian: 2 }, gives: {}, xp: 320, minLevel: 12, desc: "Seltenes Rezept aus der Glutkammer: Ausrüstung von höchstem Wert.", gearKind: "weapon", quality: 0.8, rareUnlock: { kind: "dungeon", id: "glutkammer", label: "Expedition „Glutkammer“ abschließen" } },
+  { id: "r_rare_sonne", name: "⭐ Sonnen-Tempelwacht fertigen", profession: "lederarbeit", station: "Gerberei", needs: { sonnenscheibe: 1, jade: 1, pantherfell: 1 }, gives: {}, xp: 340, minLevel: 12, desc: "Seltenes Rezept des Sonnentempels: Tempelwacht-Setteil von höchstem Wert.", gearKind: "armor", quality: 0.78, setId: "tempelwacht", rareUnlock: { kind: "dungeon", id: "sonnentempel", label: "Expedition „Sonnentempel von Yumara“ abschließen" } },
+  { id: "r_rare_gorath", name: "⭐ Weltenbrecher-Platte schmieden", profession: "ruestung", station: "Schmiede", needs: { stahlbarren: 3, edelstein: 1 }, gives: {}, xp: 300, minLevel: 11, desc: "Seltenes Rezept von Gorath, dem Weltenbrecher: Rüstungsteil von höchstem Wert.", gearKind: "armor", quality: 0.72, rareUnlock: { kind: "boss", id: "gorath", label: "Weltboss Gorath, der Weltenbrecher, besiegen" } },
+  { id: "r_rare_kraken", name: "⭐ Krakenkapitän-Garnitur fertigen", profession: "lederarbeit", station: "Gerberei", needs: { krakenzahn: 1, piratengold: 2, dickesleder: 1 }, gives: {}, xp: 330, minLevel: 12, desc: "Seltenes Rezept des Krakenkapitäns: Piratenkapitän-Setteil von höchstem Wert.", gearKind: "armor", quality: 0.75, setId: "piratenkapitaen", rareUnlock: { kind: "boss", id: "kraken", label: "Weltboss Krakenkapitän von Sturmhafen besiegen" } },
+  { id: "r_rare_jaguar", name: "⭐ Sonnenjaguar-Amulett fertigen", profession: "juwelen", station: "Juwelierbank", needs: { sonnenscheibe: 1, jade: 1 }, gives: {}, xp: 350, minLevel: 13, desc: "Seltenes Rezept des Sonnenjaguars: Schmuck von höchstem Wert.", gearKind: "jewelry", quality: 0.82, rareUnlock: { kind: "boss", id: "sonnenjaguar", label: "Weltboss Sonnenjaguar von Yumara besiegen" } },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 4: Häuser, Möbel, Stationen, Lagerhäuser, Markt
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface HouseDef {
+  id: string;
+  name: string;
+  desc: string;
+  price: number;
+  /** Steuern/Unterhalt pro Woche (Spielzeit-Woche = 7 echte Tage). */
+  taxPerWeek: number;
+  /** Komfort-Grundwert (Ausruh-Buff & Ruhm). */
+  comfort: number;
+  /** Max. platzierbare Möbelstücke. */
+  furnitureSlots: number;
+  /** Max. aufgestellte Trophäen mit Bonus. */
+  trophySlots: number;
+  /** Kapazität der Lagertruhe (Stück gesamt). */
+  chestCapacity: number;
+  /** Position des Hauses (für Schnellreise vor die Tür). */
+  x: number;
+  z: number;
+  /** Stufe 12: Stadt/Ort des Hauses. */
+  city: string;
+  /** Stufe 12: Gartenbeete für den Anbau. */
+  gardenSlots: number;
+}
+
+export const HOUSES: HouseDef[] = [
+  { id: "westtor", name: "Haus am Westtor", desc: "Klein von außen, riesig von innen: Wohnraum mit Kamin, Küche, Schlafraum, Lager und Arbeitszimmer.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, x: -24.4, z: 70, city: "Grauwacht", gardenSlots: 2 },
+  { id: "markt", name: "Nordhaus von Grauwacht", desc: "Ruhiges Haus am Nordring nahe Rathaus und Nordtor – kurze Wege zum Marktplatz, mehr Platz für Möbel und Trophäen. (Stufe 22: mit Abstand zu den Nachbarhäusern)", price: 1400, taxPerWeek: 60, comfort: 22, furnitureSlots: 22, trophySlots: 5, chestCapacity: 400, x: -17.5, z: 32.7, city: "Grauwacht", gardenSlots: 3 },
+  { id: "rathaus", name: "Rathausviertel-Haus", desc: "Vornehmes Haus nahe dem Rathaus mit großem Komfort und geräumiger Lagertruhe.", price: 3000, taxPerWeek: 120, comfort: 38, furnitureSlots: 32, trophySlots: 7, chestCapacity: 700, x: 19.2, z: 24.9, city: "Grauwacht", gardenSlots: 4 },
+  { id: "villa", name: "Villa Sturmhöhe", desc: "Die prächtigste Adresse von Grauwacht: maximaler Komfort, Trophäensaal und riesiges Lager.", price: 6500, taxPerWeek: 250, comfort: 60, furnitureSlots: 48, trophySlots: 10, chestCapacity: 1200, x: 50, z: 118, city: "Grauwacht", gardenSlots: 6 },
+
+  // ── Stufe 12: größere Häuser & Grundstücke in weiteren Städten ──────────
+  { id: "hafenhaus", name: "Hafenhaus von Salzhafen", desc: "Großes Kaufmannshaus am Hafen von Salzhafen mit Blick aufs Südmeer, Garten und Lager für Handelswaren.", price: 4200, taxPerWeek: 170, comfort: 48, furnitureSlots: 40, trophySlots: 8, chestCapacity: 900, x: -172, z: 84, city: "Salzhafen", gardenSlots: 5 },
+  { id: "weinberghaus", name: "Weinberghaus in Rebenhain", desc: "Sonniges Landhaus zwischen den Weinbergen von Rebenhain – mit großem Garten für Trauben und Kräuter.", price: 5200, taxPerWeek: 200, comfort: 54, furnitureSlots: 44, trophySlots: 9, chestCapacity: 1000, x: -250, z: 44, city: "Rebenhain", gardenSlots: 8 },
+  { id: "tempelhaus", name: "Tempelhaus von Yumara", desc: "Exotisches Haus nahe der Tempelstadt auf der Dschungelinsel Yumara, umgeben von Orchideen und Palmen.", price: 7800, taxPerWeek: 290, comfort: 66, furnitureSlots: 52, trophySlots: 11, chestCapacity: 1400, x: 242, z: 214, city: "Yumara (Dschungelinsel)", gardenSlots: 8 },
+  { id: "anwesen", name: "Anwesen Sturmhöhe mit Grundstück", desc: "Das größte Grundstück von Grauwacht: Herrenhaus mit Trophäensaal, riesigem Garten und Platz für alles.", price: 12000, taxPerWeek: 450, comfort: 85, furnitureSlots: 64, trophySlots: 14, chestCapacity: 2000, x: 102, z: 118, city: "Grauwacht", gardenSlots: 10 },
+];
+
+export function houseDef(id: string): HouseDef {
+  return HOUSES.find((h) => h.id === id) ?? HOUSES[0]!;
+}
+
+/** Möbeltypen für den Einrichtungsmodus (Item-ID → Anzeige + Komfort). */
+export const FURNITURE: Record<string, { name: string; icon: string; comfort: number }> = {
+  moebel_stuhl: { name: "Holzstuhl", icon: "🪑", comfort: 2 },
+  moebel_tisch: { name: "Esstisch", icon: "🍽️", comfort: 4 },
+  moebel_bett: { name: "Federbett", icon: "🛏️", comfort: 7 },
+  moebel_schrank: { name: "Kleiderschrank", icon: "🚪", comfort: 5 },
+  moebel_teppich: { name: "Wollteppich", icon: "🟥", comfort: 3 },
+  moebel_regal: { name: "Bücherregal", icon: "📚", comfort: 5 },
+  moebel_pflanze: { name: "Topfpflanze", icon: "🪴", comfort: 2 },
+  moebel_kerzen: { name: "Kerzenständer", icon: "🕯️", comfort: 3 },
+  trophaee: { name: "Trophäe", icon: "🏆", comfort: 6 },
+  // Stufe 10: Housing-Deko
+  moebel_wandbild: { name: "Wandbild", icon: "🖼️", comfort: 4 },
+  moebel_aquarium: { name: "Aquarium", icon: "🐠", comfort: 8 },
+  moebel_globus: { name: "Weltkugel von Auralis", icon: "🌐", comfort: 7 },
+  moebel_waffenstaender: { name: "Waffenständer", icon: "⚔️", comfort: 6 },
+  moebel_blumenkasten: { name: "Blumenkasten", icon: "🌺", comfort: 3 },
+  moebel_modellschiff: { name: "Modellschiff", icon: "⛵", comfort: 9 },
+  // Stufe 12: neue Möbel
+  moebel_sessel: { name: "Ledersessel", icon: "🛋️", comfort: 6 },
+  moebel_kommode: { name: "Eichenkommode", icon: "🗄️", comfort: 5 },
+  moebel_kuechenzeile: { name: "Küchenzeile", icon: "🍳", comfort: 9 },
+  moebel_badewanne: { name: "Kupfer-Badewanne", icon: "🛁", comfort: 10 },
+  moebel_klavier: { name: "Klavier", icon: "🎹", comfort: 14 },
+  moebel_gartenbank: { name: "Gartenbank", icon: "🌳", comfort: 4 },
+  moebel_brunnen: { name: "Zierbrunnen", icon: "⛲", comfort: 12 },
+  moebel_kaminecke: { name: "Kamin-Ecke", icon: "🔥", comfort: 11 },
+};
+
+/** Handwerksstationen: an der passenden Station gibt es Bonus-XP & Qualität. */
+export interface StationDef { name: string; place: string; x: number; z: number; bonus: number }
+export const STATIONS: StationDef[] = [
+  { name: "Schmiede", place: "Grauwacht", x: 18, z: 64, bonus: 0.35 },
+  { name: "Schmelzofen", place: "Grauwacht", x: 21, z: 62, bonus: 0.35 },
+  { name: "Werkbank", place: "Grauwacht", x: 15.5, z: 65.5, bonus: 0.35 },
+  { name: "Sägewerk", place: "Grauwacht", x: -16, z: 76, bonus: 0.35 },
+  { name: "Gerberei", place: "Grauwacht", x: 24, z: 68, bonus: 0.35 },
+  { name: "Webstuhl", place: "Grauwacht", x: -6, z: 62, bonus: 0.35 },
+  { name: "Alchemietisch", place: "Grauwacht", x: -11, z: 58.5, bonus: 0.35 },
+  { name: "Küche", place: "Gasthaus Grauwacht", x: -24, z: 63, bonus: 0.35 },
+  { name: "Juwelierbank", place: "Markthalle Grauwacht", x: -20, z: 79, bonus: 0.35 },
+  { name: "Arkaner Kreis", place: "Markthalle Grauwacht", x: -6, z: 88, bonus: 0.35 },
+  // Stufe 17: Handwerksviertel Grauwacht – eigene Berufsgebäude (+40 %)
+  { name: "Sägewerk", place: "Handwerksviertel Grauwacht", x: 65, z: 52, bonus: 0.4 },
+  { name: "Gerberei", place: "Handwerksviertel Grauwacht", x: 87, z: 52, bonus: 0.4 },
+  { name: "Alchemietisch", place: "Handwerksviertel Grauwacht", x: 66, z: 90, bonus: 0.4 },
+  { name: "Webstuhl", place: "Handwerksviertel Grauwacht", x: 88, z: 90, bonus: 0.4 },
+  { name: "Küche", place: "Handwerksviertel Grauwacht", x: 70, z: 42, bonus: 0.4 },
+  { name: "Juwelierbank", place: "Handwerksviertel Grauwacht", x: 88, z: 69, bonus: 0.4 },
+  { name: "Außenposten-Werkbank", place: "Frostmark-Lager", x: -150, z: -185, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Nebelmoor-Lager", x: 168, z: 66, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Sandmeer-Lager", x: 228, z: -48, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Windhöhe-Lager", x: -198, z: -28, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Aschenwacht", x: 208, z: -188, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Rebenhain", x: -258, z: 52, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Sturmhafen", x: -285, z: 222, bonus: 0.2 },
+  { name: "Außenposten-Werkbank", place: "Yumara (Dschungelinsel)", x: 235, z: 222, bonus: 0.25 },
+];
+
+/** Nächste Station (Name + Distanz) für eine Position; Außenposten zählen für alle Rezepte. */
+export function stationBonusAt(x: number, z: number, stationName: string): { bonus: number; label: string } {
+  let best = 0;
+  let label = "";
+  for (const st of STATIONS) {
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d > 14) continue;
+    const matches = st.name === stationName || st.name === "Außenposten-Werkbank";
+    if (matches && st.bonus > best) {
+      best = st.bonus;
+      label = `${st.name} (${st.place})`;
+    }
+  }
+  return { bonus: best, label };
+}
+
+/** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
+export const WAREHOUSES: { id: string; name: string }[] = [
+  { id: "grauwacht", name: "Lagerhaus Grauwacht" },
+  { id: "frostmark", name: "Lager Frostmark" },
+  { id: "nebelmoor", name: "Lager Nebelmoor" },
+  { id: "sandmeer", name: "Lager Sandmeer" },
+  { id: "windhoehe", name: "Lager Windhöhe" },
+  { id: "salzhafen", name: "Lagerhaus Salzhafen" },
+  { id: "aschenlande", name: "Lager Aschenwacht" },
+  { id: "rebenhain", name: "Lager Rebenhain" },
+  { id: "pirateninsel", name: "Lager Sturmhafen (Pirateninsel)" },
+];
+
+/** An der Handelsstation handelbare Waren. */
+export const TRADABLE = [
+  "holz", "hartholz", "erz", "silbererz", "kraut", "mondblume", "faser", "leder", "dickesleder",
+  "fisch", "karpfen", "goldkarpfen", "barsch", "hecht", "forelle", "aal", "makrele", "seebarsch", "thunfisch", "oasenfisch", "mondfisch", "fleisch", "eisenbarren", "stahlbarren", "silberbarren",
+  "holzbrett", "lederriemen", "stoff", "seidenstoff", "heiltrank", "grossheiltrank", "manatrank",
+  "mahlzeit", "festmahl", "edelstein", "geschliffenersplitter", "arkanessenz", "zahnrad",
+  "frostkristall", "trophaee",
+  "moebel_stuhl", "moebel_tisch", "moebel_bett", "moebel_schrank", "moebel_teppich",
+  "moebel_regal", "moebel_pflanze", "moebel_kerzen",
+  "obsidian", "schwefel", "glutkern", "trauben", "wein", "honig", "kellerrelikt", "sturmsiegel",
+  "kokosnuss", "ananas", "rum", "perle", "koralle", "piratengold", "krakenzahn", "papageifeder", "papageifisch",
+  "moebel_wandbild", "moebel_aquarium", "moebel_globus", "moebel_waffenstaender", "moebel_blumenkasten", "moebel_modellschiff",
+  "banane", "kakao", "orchidee", "jade", "mahagoni", "pantherfell", "tempelrelikt", "sonnenscheibe", "piranhafisch",
+  "moebel_sessel", "moebel_kommode", "moebel_kuechenzeile", "moebel_badewanne", "moebel_klavier",
+  "moebel_gartenbank", "moebel_brunnen", "moebel_kaminecke",
+];
+
+/**
+ * Simulierter Marktpreis: Angebot/Nachfrage als langsame Welle je Ware plus
+ * Tages-Saat, damit Kurse sich über Stunden spürbar bewegen. Ehrlich als
+ * Simulation gekennzeichnet – echte Spielerpreise kommen mit dem Backend.
+ */
+export function marketPriceFor(item: string, nowMs: number): number {
+  const base = ITEMS[item]?.value ?? 10;
+  const hash = item.split("").reduce((a, c) => a + c.charCodeAt(0) * 7, 0);
+  const wave = 1 + 0.32 * Math.sin(nowMs / 240000 + hash) + 0.14 * Math.sin(nowMs / 47000 + hash * 3);
+  return Math.max(1, Math.round(base * wave));
+}
+
+/** Preisverlauf der letzten ~6 Stunden (24 Punkte) für die Kursanzeige. */
+export function priceHistory(item: string, nowMs: number): number[] {
+  const out: number[] = [];
+  for (let i = 23; i >= 0; i--) out.push(marketPriceFor(item, nowMs - i * 15 * 60 * 1000));
+  return out;
+}
+
+/** Komfort des aktiven Hauses inkl. platzierter Möbel (Ausruh-Buff & Ruhm). */
+export function houseComfort(s: GameState): number {
+  if (!s.house) return 0;
+  let comfort = houseDef(s.activeHouse).comfort + s.furniture * 2;
+  for (const f of s.placedFurniture) comfort += FURNITURE[f.type]?.comfort ?? 2;
+  return comfort;
+}
+
+/** Aufgestellte Trophäen mit aktivem Bonus (begrenzt durchs Haus). */
+export function activeTrophies(s: GameState): number {
+  const placed = s.placedFurniture.filter((f) => f.type === "trophaee").length;
+  return Math.min(placed, houseDef(s.activeHouse).trophySlots);
+}
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  giver: string;
+  desc: string;
+  kind: "kill" | "gather" | "craft" | "visit" | "boss" | "dungeon";
+  target: string; // Gegnertyp / Item / POI
+  count: number;
+  xp: number;
+  gold: number;
+  tokens?: number;
+}
+
+export const QUESTS: QuestDef[] = [
+  { id: "q1", title: "Ankunft in Grauwacht", giver: "Hauptmannin Mara", desc: "Sprich mit Hauptmannin Mara am Marktplatz und sieh dich in der Stadt um.", kind: "visit", target: "stadt", count: 1, xp: 40, gold: 20 },
+  { id: "q2", title: "Wölfe vor den Toren", giver: "Hauptmannin Mara", desc: "Die Grauwölfe werden dreist. Erlege 4 von ihnen im Wald westlich der Stadt.", kind: "kill", target: "wolf", count: 4, xp: 90, gold: 35 },
+  { id: "q3", title: "Holz für die Palisade", giver: "Baumeister Tobin", desc: "Sammle 6× Grünholz an den markierten Bäumen (Taste E).", kind: "gather", target: "holz", count: 6, xp: 80, gold: 30 },
+  { id: "q4", title: "Erz aus den Bergen", giver: "Schmiedin Edda", desc: "Baue 5× Eisenerz an den Felsadern im Nordosten ab.", kind: "gather", target: "erz", count: 5, xp: 110, gold: 45 },
+  { id: "q5", title: "Banditenlager", giver: "Hauptmannin Mara", desc: "Vertreibe 5 Banditen aus ihrem Lager an der Küste.", kind: "kill", target: "bandit", count: 5, xp: 160, gold: 70 },
+  { id: "q6", title: "Die Verderbnis erwacht", giver: "Seherin Ylva", desc: "In den Ruinen von Karath wandeln Verdorbene. Vernichte 5 von ihnen.", kind: "kill", target: "verdorben", count: 5, xp: 220, gold: 90, tokens: 25 },
+  { id: "q7", title: "Handwerk hat goldenen Boden", giver: "Schmiedin Edda", desc: "Stelle 4 beliebige Gegenstände über das Crafting-Menü her.", kind: "craft", target: "any", count: 4, xp: 140, gold: 60 },
+  { id: "q8", title: "Expedition: Grab von Karath", giver: "Seherin Ylva", desc: "Betritt das Portal in den Ruinen und besiege den Grabwächter.", kind: "dungeon", target: "karath", count: 1, xp: 400, gold: 200, tokens: 60 },
+  { id: "q9", title: "Der Weltenbrecher", giver: "Hauptmannin Mara", desc: "Der Weltboss Gorath, der Weltenbrecher, streift im Norden. Stelle dich ihm!", kind: "boss", target: "gorath", count: 1, xp: 700, gold: 400, tokens: 120 },
+  { id: "q10", title: "Gift im Grünwald", giver: "Baumeister Tobin", desc: "Giftspinnen haben sich im südlichen Grünwald eingenistet. Erlege 5 von ihnen – Vorsicht vor ihrem Gift!", kind: "kill", target: "spinne", count: 5, xp: 180, gold: 80 },
+  { id: "q11", title: "Die Toten von Karath", giver: "Seherin Ylva", desc: "Skelette wandeln in den Ruinen. Zerschlage 5 von ihnen und gib ihnen Ruhe.", kind: "kill", target: "skelett", count: 5, xp: 260, gold: 110, tokens: 30 },
+  { id: "q12", title: "Der Schamane der Verderbnis", giver: "Seherin Ylva", desc: "Ein Verdorbenen-Schamane wirkt dunkle Rituale bei den Ruinen. Beende sein Treiben (2 Schamanen).", kind: "kill", target: "schamane", count: 2, xp: 340, gold: 160, tokens: 45 },
+  { id: "q13", title: "Frostkristalle der Frostmark", giver: "Seherin Ylva", desc: "Weit im Nordwesten liegt die verschneite Frostmark. Bringe 4 Frostkristalle von den Eiskristallen dort (Taste E).", kind: "gather", target: "frostkristall", count: 4, xp: 420, gold: 220, tokens: 40 },
+  { id: "q14", title: "Wölfe der Frostmark", giver: "Hauptmannin Mara", desc: "Frostwölfe bedrohen das Lager in der Frostmark. Erlege 4 von ihnen.", kind: "kill", target: "frostwolf", count: 4, xp: 460, gold: 240 },
+  { id: "q15", title: "Gift des Nebelmoors", giver: "Baumeister Tobin", desc: "Im Nebelmoor östlich der Festung hausen Moorspinnen. Erlege 4 von ihnen.", kind: "kill", target: "moorspinne", count: 4, xp: 380, gold: 200 },
+  { id: "q16", title: "Expedition: Frosthöhle", giver: "Eiswächterin Freya", desc: "Betritt die Frosthöhle in der Frostmark (Eingang im Südwesten des Lagers oder Dungeonfinder im Menü) und besiege Skarn, den Frostriesen.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 650, gold: 320, tokens: 80 },
+  { id: "q17", title: "Expedition: Versunkene Ruine", giver: "Sumpfhexe Morla", desc: "Im Nebelmoor liegt eine versunkene Ruine. Besiege Vess, die Moorkönigin, in ihrer Tiefe.", kind: "dungeon", target: "moorruine", count: 1, xp: 560, gold: 280, tokens: 70 },
+  { id: "q18", title: "Weltbosse von Auralis", giver: "Hauptmannin Mara", desc: "Neben Gorath streifen weitere Weltbosse durch Frostmark, Nebelmoor und Sandmeer. Besiege einen von ihnen.", kind: "boss", target: "weltboss", count: 1, xp: 800, gold: 450, tokens: 140 },
+  { id: "q19", title: "Meister des Handwerks", giver: "Schmiedin Edda", desc: "Stelle 12 Gegenstände her – Veredelung, Ausrüstung, Tränke oder Möbel. An der passenden Station in Grauwacht lernst du schneller.", kind: "craft", target: "any", count: 12, xp: 500, gold: 260, tokens: 40 },
+  { id: "q20", title: "Silber aus den Eisenzähnen", giver: "Schmiedin Edda", desc: "Reiche Silberadern glitzern in den Eisenzähnen und auf der Windhöhe. Baue 3× Silbererz ab (silbern glänzende Felsen).", kind: "gather", target: "silbererz", count: 3, xp: 520, gold: 300 },
+  { id: "q21", title: "Ein Zuhause in Grauwacht", giver: "Baumeister Tobin", desc: "Kaufe ein Haus in Grauwacht (Menü → Haus & Wohnen) und richte es mit Möbeln ein. Die Tür kannst du für Besucher öffnen.", kind: "craft", target: "moebel", count: 2, xp: 450, gold: 200 },
+  { id: "q22", title: "Händler von Auralis", giver: "Händler Bero", desc: "Stelle 6 Gegenstände her und verkaufe deine Waren an der Handelsstation – achte auf die Kurse und Aufträge.", kind: "craft", target: "any", count: 6, xp: 420, gold: 320 },
+];
+
+export const SLOT_NAMES: Record<SlotId, string> = {
+  kopf: "Helm",
+  brust: "Brustpanzer",
+  haende: "Handschuhe",
+  beine: "Beinschienen",
+  fuesse: "Stiefel",
+  ring: "Ring",
+  amulett: "Amulett",
+};
+
+export const RARITY = [
+  { name: "Gewöhnlich", color: "#b0bec5" },
+  { name: "Ungewöhnlich", color: "#81c784" },
+  { name: "Selten", color: "#64b5f6" },
+  { name: "Episch", color: "#ba68c8" },
+  { name: "Legendär", color: "#ffb74d" },
+];
+
+/**
+ * Stufe 8: Ausrüstungs-Sets. Teile fallen als Beute (selten) oder werden
+ * gezielt hergestellt (Rezepte mit setId). Bonus ab 2 und 4 angelegten Teilen.
+ */
+export interface GearSetDef {
+  id: string;
+  name: string;
+  color: string;
+  attr: AttrId;
+  bonus2: number;
+  bonus4: number;
+  desc: string;
+  source: string;
+  craftItem: string;
+  craftCount: number;
+}
+export const GEAR_SETS: GearSetDef[] = [
+  { id: "aschenwacht", name: "Aschenwacht", color: "#ff7043", attr: "str", bonus2: 4, bonus4: 10, desc: "Obsidian-Rüstung der Vulkanwache. 2 Teile: +4 Stärke · 4 Teile: +10 Stärke.", source: "Aschenlande & Glutkammer", craftItem: "obsidian", craftCount: 4 },
+  { id: "rebenhain", name: "Rebenhain", color: "#9ccc65", attr: "dex", bonus2: 4, bonus4: 10, desc: "Leichte Seidenrüstung der Hügelwinzer. 2 Teile: +4 Geschicklichkeit · 4 Teile: +10 Geschicklichkeit.", source: "Rebenhain & Weinkeller", craftItem: "trauben", craftCount: 8 },
+  { id: "frostmark", name: "Frostmark", color: "#81d4fa", attr: "con", bonus2: 4, bonus4: 10, desc: "Eisverstärkte Rüstung der Frostwache. 2 Teile: +4 Konstitution · 4 Teile: +10 Konstitution.", source: "Frostmark & Frosthöhle", craftItem: "frostkristall", craftCount: 4 },
+  { id: "glutkammer", name: "Glutkammer", color: "#ff5722", attr: "int", bonus2: 5, bonus4: 12, desc: "Lava-gehärtete Rüstung aus dem Vulkan. 2 Teile: +5 Intelligenz · 4 Teile: +12 Intelligenz.", source: "Dungeon: Glutkammer", craftItem: "glutkern", craftCount: 1 },
+  { id: "kellerwacht", name: "Kellerwacht", color: "#aed581", attr: "foc", bonus2: 5, bonus4: 12, desc: "Wächterrüstung der alten Winzer-Katakomben. 2 Teile: +5 Fokus · 4 Teile: +12 Fokus.", source: "Dungeon: Weinkeller-Katakomben", craftItem: "kellerrelikt", craftCount: 1 },
+  { id: "sturmthron", name: "Sturmthron", color: "#ffd54f", attr: "dex", bonus2: 6, bonus4: 14, desc: "Raid-Rüstung der Sturmwächter von Veyra. 2 Teile: +6 Geschicklichkeit · 4 Teile: +14 Geschicklichkeit.", source: "Raid: Sturmthron von Veyra", craftItem: "sturmsiegel", craftCount: 1 },
+  { id: "piratenkapitaen", name: "Piratenkapitän", color: "#26a69a", attr: "dex", bonus2: 6, bonus4: 15, desc: "Rüstung des Krakenkapitäns von Sturmhafen. 2 Teile: +6 Geschicklichkeit · 4 Teile: +15 Geschicklichkeit.", source: "Pirateninsel Sturmhafen & Weltboss Krakenkapitän", craftItem: "piratengold", craftCount: 6 },
+  { id: "tempelwacht", name: "Tempelwacht", color: "#66bb6a", attr: "foc", bonus2: 6, bonus4: 16, desc: "Jade-Rüstung der Tempelwächter von Yumara. 2 Teile: +6 Fokus · 4 Teile: +16 Fokus.", source: "Dschungelinsel Yumara, Sonnentempel & Weltboss Sonnenjaguar", craftItem: "jade", craftCount: 4 },
+];
+export function gearSetDef(id: string | undefined): GearSetDef | null {
+  return GEAR_SETS.find((g) => g.id === id) ?? null;
+}
+/** Angelegte Set-Teile zählen und aktive Boni liefern. */
+export function activeSetBonuses(s: GameState): { def: GearSetDef; pieces: number; bonus: number }[] {
+  const counts = new Map<string, number>();
+  for (const id of Object.values(s.equipped)) {
+    const g = s.gear.find((x) => x.id === id);
+    if (g?.setId) counts.set(g.setId, (counts.get(g.setId) ?? 0) + 1);
+  }
+  const out: { def: GearSetDef; pieces: number; bonus: number }[] = [];
+  for (const [setId, pieces] of counts) {
+    const def = gearSetDef(setId);
+    if (!def) continue;
+    out.push({ def, pieces, bonus: pieces >= 4 ? def.bonus4 : pieces >= 2 ? def.bonus2 : 0 });
+  }
+  return out.sort((a, b) => b.pieces - a.pieces);
+}
+
+export const SET_SLOTS: SlotId[] = ["kopf", "brust", "haende", "beine", "fuesse"];
+export function setProgress(s: GameState, setId: string): { ownedSlots: SlotId[]; equippedPieces: number; missingSlots: SlotId[]; complete: boolean } {
+  const ownedSlots = SET_SLOTS.filter((slot) => s.gear.some((g) => g.setId === setId && g.slot === slot));
+  const equippedPieces = Object.values(s.equipped).filter((id) => s.gear.find((g) => g.id === id)?.setId === setId).length;
+  const missingSlots = SET_SLOTS.filter((slot) => !ownedSlots.includes(slot));
+  return { ownedSlots, equippedPieces, missingSlots, complete: missingSlots.length === 0 };
+}
+
+/** Stufe 8: Waffen-Skins (rein optisch, über Crafting/Beute freischaltbar). */
+export interface WeaponSkinDef {
+  id: string;
+  name: string;
+  desc: string;
+  /** Farbton (Hex) und Leuchtfarbe für die Waffe; null = Standard. */
+  tint: number | null;
+  emissive: number;
+  emissiveIntensity: number;
+}
+export const WEAPON_SKINS: WeaponSkinDef[] = [
+  { id: "standard", name: "Standard", desc: "Die Waffe, wie der Schmied sie gemacht hat.", tint: null, emissive: 0x000000, emissiveIntensity: 0 },
+  { id: "glut", name: "Glutklinge", desc: "Obsidian-Glut aus den Aschenlanden – die Klinge glimmt wie Lava.", tint: 0x8a3a22, emissive: 0xff5722, emissiveIntensity: 0.55 },
+  { id: "frost", name: "Frostschimmer", desc: "Frostessenz lässt die Waffe eisblau schimmern.", tint: 0x9fc8dd, emissive: 0x4fc3f7, emissiveIntensity: 0.45 },
+  { id: "smaragd", name: "Smaragdglanz", desc: "Mondblumen-Smaragd für Juwelenmeister.", tint: 0x3f8a5a, emissive: 0x2e7d32, emissiveIntensity: 0.45 },
+  { id: "leere", name: "Leerenfluch", desc: "Violettes Leerenlicht – Beute aus Raid und Weltbossen.", tint: 0x4a3570, emissive: 0x7a5fd0, emissiveIntensity: 0.6 },
+  { id: "gold", name: "Goldglanz", desc: "Für Schatzjäger: reines Gold an der Klinge.", tint: 0xc9a24b, emissive: 0x8a6a24, emissiveIntensity: 0.35 },
+  { id: "sturmsegel", name: "Sturmsegel", desc: "Türkis schimmernd wie das Südmeer vor Sturmhafen.", tint: 0x2a8a8a, emissive: 0x00838f, emissiveIntensity: 0.5 },
+  { id: "jade", name: "Jadeglanz", desc: "Grüner Tempelstein aus Yumara lässt die Waffe wie Jade leuchten.", tint: 0x3a8a5a, emissive: 0x2e7d32, emissiveIntensity: 0.55 },
+];
+export function weaponSkinDef(id: string): WeaponSkinDef {
+  return WEAPON_SKINS.find((w) => w.id === id) ?? WEAPON_SKINS[0]!;
+}
+
+const GEAR_PREFIX = ["Grauwacht", "Karath", "Sturm", "Nacht", "Sonnen", "Eisen", "Wald", "Berg"];
+const PERKS = ["Kritchance +2 %", "Leben +25", "Ausdauer +10", "Schaden +3 %", "Heilung +5 %", "Tempo +2 %"];
+
+export function rollGear(level: number, quality = 0, setId?: string, forcedSlot?: SlotId): GearItem {
+  const slots = Object.keys(SLOT_NAMES) as SlotId[];
+  const slot = forcedSlot ?? slots[Math.floor(Math.random() * slots.length)] ?? "brust";
+  const roll = Math.random() + quality;
+  let rarity = roll > 1.25 ? 4 : roll > 1.02 ? 3 : roll > 0.78 ? 2 : roll > 0.45 ? 1 : 0;
+  // Loot nach Level gestaffelt: legendär erst ab Stufe 50, episch ab 30,
+  // selten ab 15 – darunter gewöhnlich/ungewöhnlich.
+  const rarityCap = BALANCE.rarityCap(level);
+  rarity = Math.min(rarity, rarityCap);
+  // Ab Stufe 50 fällt in schwerem Endgame mindestens Episch.
+  if (level >= 50 && quality >= 0.6) rarity = Math.max(rarity, 3);
+  const score = Math.round(100 + level * 14 + rarity * 45 + Math.random() * 40);
+  const attrs: AttrId[] = ["str", "dex", "int", "foc", "con"];
+  const attr = attrs[Math.floor(Math.random() * attrs.length)] ?? "str";
+  // Stufe 8: Set-Teile – gezielt per Rezept (setId) oder seltene Beute ab
+  // „Selten“ (Chance steigt mit Qualität, z. B. Weltboss/Raid).
+  let set = setId ? gearSetDef(setId) : null;
+  if (!set && rarity >= 2 && Math.random() < 0.1 + quality * 0.18) {
+    set = GEAR_SETS[Math.floor(Math.random() * GEAR_SETS.length)] ?? null;
+  }
+  return {
+    id: `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
+    name: set
+      ? `${set.name}-${SLOT_NAMES[slot]}`
+      : `${GEAR_PREFIX[Math.floor(Math.random() * GEAR_PREFIX.length)] ?? "Eisen"}-${SLOT_NAMES[slot]}`,
+    slot,
+    rarity,
+    score,
+    attr: set ? set.attr : attr,
+    bonus: 2 + rarity * 2 + Math.floor(level / 3),
+    perk: PERKS[Math.floor(Math.random() * PERKS.length)] ?? PERKS[0]!,
+    ...(set ? { setId: set.id } : {}),
+  };
+}
+
+export function xpForLevel(level: number): number {
+  // Stufe 14: sanfterer Einstieg (Level 1–10 schneller), Endgame unverändert zäh.
+  return Math.round(105 * Math.pow(level, 1.45) + level * 15);
+}
+export function weaponXpForLevel(level: number): number {
+  return Math.round(82 * Math.pow(level, 1.35));
+}
+export function professionXpForLevel(level: number): number {
+  return Math.round(64 * Math.pow(level, 1.3));
+}
+
+export function gearScore(s: GameState): number {
+  const equipped = Object.values(s.equipped)
+    .map((id) => s.gear.find((g) => g.id === id))
+    .filter((g): g is GearItem => !!g);
+  if (equipped.length === 0) return 100;
+  return Math.round(equipped.reduce((a, g) => a + g.score, 0) / equipped.length);
+}
+
+export function effectiveAttrs(s: GameState): Record<AttrId, number> {
+  const out = { ...s.attrs };
+  for (const id of Object.values(s.equipped)) {
+    const g = s.gear.find((x) => x.id === id);
+    if (g) out[g.attr] += g.bonus;
+  }
+  // Stufe 8: Set-Boni (2/4 Teile)
+  for (const { def, bonus } of activeSetBonuses(s)) {
+    if (bonus > 0) out[def.attr] += bonus;
+  }
+  // Stufe 10: aktiver Begleiter verstärkt ein Attribut
+  const comp = companionBonus(s);
+  if (comp) out[comp.def.attr] += comp.bonus;
+  return out;
+}
+
+export function maxHp(s: GameState): number {
+  const a = effectiveAttrs(s);
+  return Math.round(120 + a.con * 9 + s.level * 14 + gearScore(s) * 0.35);
+}
+export function maxMana(s: GameState): number {
+  const a = effectiveAttrs(s);
+  return Math.round(60 + a.int * 3 + a.foc * 2 + s.level * 4);
+}
+export function maxStamina(s: GameState): number {
+  return 100 + Math.floor(effectiveAttrs(s).dex * 0.6);
+}
+
+/**
+ * Rüstungsgewicht aus den angelegten Teilen: Schwere Rüstung schützt besser
+ * (über den Ausrüstungswert), macht Ausweichen aber teurer und kürzer.
+ */
+export function armorWeight(s: GameState): {
+  label: "Leicht" | "Mittel" | "Schwer";
+  weight: number;
+  dodgeCost: number;
+  dodgeSpeed: number;
+} {
+  const slotWeight: Record<SlotId, number> = {
+    kopf: 2, brust: 5, haende: 1.5, beine: 4, fuesse: 2, ring: 0.2, amulett: 0.2,
+  };
+  let weight = 0;
+  for (const [slot, id] of Object.entries(s.equipped)) {
+    const g = s.gear.find((x) => x.id === id);
+    if (g) weight += (slotWeight[slot as SlotId] ?? 1) * (0.7 + g.rarity * 0.22);
+  }
+  if (weight < 7) return { label: "Leicht", weight, dodgeCost: 22, dodgeSpeed: 14.5 };
+  if (weight < 13) return { label: "Mittel", weight, dodgeCost: 28, dodgeSpeed: 13.5 };
+  return { label: "Schwer", weight, dodgeCost: 36, dodgeSpeed: 11.8 };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 5: Fraktionen, Gilden, Hauptgeschichte und Endgame (Daten + Logik)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const LEVEL_CAP = 60;
+
+export interface FactionRankDef {
+  level: number;
+  name: string;
+  repRequired: number;
+  tokenCost: number;
+  perk: string;
+}
+
+export const FACTION_RANKS: FactionRankDef[] = [
+  { level: 0, name: "Rekrut", repRequired: 0, tokenCost: 0, perk: "Zugang zu Fraktionsquests und Verbrauchsgütern im Fraktionsladen." },
+  { level: 1, name: "Kämpfer", repRequired: 60, tokenCost: 40, perk: "Fraktionsausrüstung im Laden freigeschaltet." },
+  { level: 2, name: "Veteran", repRequired: 180, tokenCost: 90, perk: "Bessere Ausrüstung und Umbral-Splitter im Laden." },
+  { level: 3, name: "Kommandant", repRequired: 350, tokenCost: 160, perk: "Epische Fraktionsausrüstung und Trophäen im Laden." },
+  { level: 4, name: "Kriegsherold", repRequired: 600, tokenCost: 260, perk: "Eliteausrüstung mit hoher Qualität im Laden." },
+  { level: 5, name: "Kriegsfürst", repRequired: 1000, tokenCost: 420, perk: "Höchster Rang: legendäre Chance bei Fraktionsausrüstung, Titel „Kriegsfürst“." },
+];
+
+export function factionRank(s: GameState): FactionRankDef {
+  return FACTION_RANKS[Math.max(0, Math.min(FACTION_RANKS.length - 1, s.factionRankLevel))] ?? FACTION_RANKS[0]!;
+}
+
+export interface RegionDef {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  initialHolder: FactionId;
+  bonus: string;
+}
+
+export const REGIONS: RegionDef[] = [
+  { id: "grauwacht", name: "Grauwacht", x: 0, z: 72, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, 10 % Rabatt im Fraktionsladen" },
+  { id: "sturmwacht", name: "Festung Sturmwacht", x: 88, z: 14, initialHolder: "sonnenbund", bonus: "+10 % XP, Tribut und Ruhm für die Halter-Fraktion" },
+  { id: "frostmark", name: "Frostmark", x: -150, z: -185, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut" },
+  { id: "nebelmoor", name: "Nebelmoor", x: 175, z: 70, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut" },
+  { id: "sandmeer", name: "Sandmeer", x: 232, z: -58, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut" },
+  { id: "windhoehe", name: "Windhöhe", x: -198, z: -32, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut" },
+  { id: "salzhafen", name: "Salzhafen (Hafenstadt)", x: -165, z: 92, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt & Stall" },
+  { id: "aschenlande", name: "Aschenlande (Vulkanland)", x: 208, z: -188, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Obsidian & Glutkerne" },
+  { id: "rebenhain", name: "Rebenhain (Hügelland)", x: -258, z: 52, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Weinberge & Honig" },
+  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute" },
+  { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen" },
+];
+
+export function defaultRegionInfluence(): Record<string, Record<FactionId, number>> {
+  const out: Record<string, Record<FactionId, number>> = {};
+  for (const r of REGIONS) {
+    out[r.id] = { sonnenbund: 20, nachtwacht: 20, sturmklinge: 20 };
+    out[r.id]![r.initialHolder] = 65;
+  }
+  return out;
+}
+
+export function defaultRegionControl(): Record<string, FactionId> {
+  const out: Record<string, FactionId> = {};
+  for (const r of REGIONS) out[r.id] = r.initialHolder;
+  return out;
+}
+
+/** Nächste Region zu einer Weltposition (für Einfluss und XP-Bonus). */
+export function regionAt(x: number, z: number): RegionDef {
+  let best = REGIONS[0]!;
+  let bestDist = Infinity;
+  for (const r of REGIONS) {
+    const d = Math.hypot(x - r.x, z - r.z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = r;
+    }
+  }
+  return best;
+}
+
+export function heldRegions(s: GameState, faction: FactionId = s.faction): RegionDef[] {
+  return REGIONS.filter((r) => s.regionControl[r.id] === faction);
+}
+
+/**
+ * Einfluss für eine Fraktion in einer Region erhöhen. Überholt sie den
+ * bisherigen Halter, wechselt die Gebietskontrolle. Gibt den neuen Halter
+ * zurück, wenn die Region gerade erobert wurde, sonst null.
+ */
+export function addRegionInfluence(
+  s: GameState,
+  regionId: string,
+  faction: FactionId,
+  amount: number,
+): FactionId | null {
+  const influence = s.regionInfluence[regionId] ?? { sonnenbund: 20, nachtwacht: 20, sturmklinge: 20 };
+  influence[faction] = Math.min(999, (influence[faction] ?? 0) + amount);
+  s.regionInfluence[regionId] = influence;
+  const holder = s.regionControl[regionId] ?? "sonnenbund";
+  if (faction !== holder && influence[faction] > (influence[holder] ?? 0)) {
+    s.regionControl[regionId] = faction;
+    if (regionId === "sturmwacht") s.territory = faction;
+    return faction;
+  }
+  if (regionId === "sturmwacht") s.territory = s.regionControl[regionId] ?? s.territory;
+  return null;
+}
+
+export type ObjectiveKind = "kill" | "gather" | "craft" | "visit" | "boss" | "dungeon" | "pvp" | "raid";
+
+export interface ObjectiveDef {
+  id: string;
+  title: string;
+  desc: string;
+  kind: ObjectiveKind;
+  target: string;
+  count: number;
+  xp: number;
+  gold: number;
+  tokens?: number;
+  rep?: number;
+  influence?: number;
+  regionId?: string;
+  item?: string;
+  itemCount?: number;
+  gearQuality?: number;
+  rewardTitle?: string;
+}
+
+/** Tägliche, wiederholbare Fraktionsquests. */
+export const FACTION_QUESTS: ObjectiveDef[] = [
+  { id: "fq_patrol", title: "Patrouille für die Fraktion", desc: "Besiege 8 Gegner in der offenen Welt.", kind: "kill", target: "any", count: 8, xp: 180, gold: 60, tokens: 35, rep: 25, influence: 6 },
+  { id: "fq_supply", title: "Nachschub sichern", desc: "Sammle 10 Rohstoffe (Holz, Erz, Kräuter …).", kind: "gather", target: "any", count: 10, xp: 150, gold: 50, tokens: 30, rep: 20, influence: 5 },
+  { id: "fq_pvp", title: "Rivalen zurückschlagen", desc: "Gewinne 2 PvP-Kämpfe (offenes PvP, Duell, Rush oder Krieg – Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 260, gold: 90, tokens: 60, rep: 45, influence: 14, regionId: "sturmwacht" },
+  { id: "fq_craft", title: "Kriegsgerät fertigen", desc: "Stelle 5 Gegenstände über das Crafting-Menü her.", kind: "craft", target: "any", count: 5, xp: 170, gold: 55, tokens: 32, rep: 22, influence: 5, regionId: "grauwacht" },
+];
+
+export interface FactionShopItem {
+  id: string;
+  name: string;
+  desc: string;
+  cost: number;
+  rankRequired: number;
+  item?: string;
+  itemCount?: number;
+  gearQuality?: number;
+  heal?: boolean;
+}
+
+export const FACTION_SHOP: FactionShopItem[] = [
+  { id: "shop_heal", name: "3× Großer Heiltrank", desc: "Verbrauchsgut für harte Kämpfe.", cost: 35, rankRequired: 0, item: "grossheiltrank", itemCount: 3 },
+  { id: "shop_food", name: "2× Festmahl", desc: "+15 % Schaden und +10 % XP für 6 Minuten.", cost: 45, rankRequired: 0, item: "festmahl", itemCount: 2 },
+  { id: "shop_gear1", name: "Fraktionsausrüstung", desc: "Ausrüstungsteil deiner Fraktion (Qualität steigt mit Rang).", cost: 60, rankRequired: 1, gearQuality: 0.3 },
+  { id: "shop_umbral", name: "10× Umbral-Splitter", desc: "Endgame-Aufwertung für seltene Ausrüstung.", cost: 90, rankRequired: 2, item: "umbralsplitter", itemCount: 10 },
+  { id: "shop_gear2", name: "Kommandanten-Ausrüstung", desc: "Hochwertiges Ausrüstungsteil mit epischer Chance.", cost: 140, rankRequired: 3, gearQuality: 0.55 },
+  { id: "shop_trophy", name: "Fraktions-Trophäe", desc: "Für dein Haus – aufgestellte Trophäen geben Berufs-XP-Bonus.", cost: 120, rankRequired: 3, item: "trophaee", itemCount: 1 },
+  { id: "shop_gear3", name: "Kriegsfürsten-Ausrüstung", desc: "Beste Fraktionsausrüstung, legendäre Chance.", cost: 240, rankRequired: 4, gearQuality: 0.8 },
+];
+
+export interface SimGuildDef {
+  name: string;
+  faction: FactionId;
+  emblem: string;
+  color: string;
+  desc: string;
+  members: GuildMember[];
+}
+
+const simMember = (name: string, role: GuildMember["role"], level: number, activity: string): GuildMember => ({
+  name, role, level, simulated: true, activity,
+});
+
+export const SIM_GUILDS: SimGuildDef[] = [
+  {
+    name: "Wächter von Grauwacht", faction: "sonnenbund", emblem: "🛡️", color: "#c9a24b",
+    desc: "Ordensnahe Gilde: Dungeons, Gebietskrieg und Hilfe für Neulinge.",
+    members: [
+      simMember("Selene", "Anführer", 24, "Expedition: Grab von Karath"),
+      simMember("Brann", "Offizier", 21, "Festung Sturmwacht"),
+      simMember("Liora", "Offizier", 20, "Grauwacht"),
+      simMember("Kaelith", "Mitglied", 18, "Frostmark"),
+      simMember("Mirabel", "Mitglied", 16, "Handelsstation"),
+      simMember("Dornfels", "Mitglied", 15, "Eisenzähne"),
+    ],
+  },
+  {
+    name: "Kinder der Nacht", faction: "nachtwacht", emblem: "🌙", color: "#7a5fd0",
+    desc: "Forscher der Leere: Ruinen, Arkanes Handwerk und mutierte Dungeons.",
+    members: [
+      simMember("Nyxara", "Anführer", 25, "Ruinen von Karath"),
+      simMember("Veyra", "Offizier", 22, "Nebelmoor"),
+      simMember("Fenn", "Mitglied", 17, "Windhöhe"),
+      simMember("Elowen", "Mitglied", 19, "Frosthöhle"),
+      simMember("Morla", "Mitglied", 18, "Nebelmoor"),
+    ],
+  },
+  {
+    name: "Sturmbrecher", faction: "sturmklinge", emblem: "⚡", color: "#b84a32",
+    desc: "Freie Kompanie: PvP, Außenposten-Rush und Weltbosse.",
+    members: [
+      simMember("Sturmbart", "Anführer", 26, "Außenposten-Rush"),
+      simMember("Runa", "Offizier", 21, "Sandmeer"),
+      simMember("Tarek", "Mitglied", 18, "Banditenküste"),
+      simMember("Sia", "Mitglied", 17, "Grauwacht"),
+      simMember("Jorund", "Mitglied", 16, "Frostmark"),
+    ],
+  },
+];
+
+export const GUILD_EMBLEMS = ["🛡️", "⚔️", "🐺", "🦅", "🌙", "⚡", "🔥", "❄️", "🏰", "🐉"];
+export const GUILD_COLORS = ["#c9a24b", "#b84a32", "#7a5fd0", "#2e7d6b", "#2471a3", "#a03a5a", "#6b8e23", "#8a6a3a"];
+
+export const SIM_PLAYERS: { name: string; level: number; faction: FactionId; role: string; activity: string }[] = [
+  { name: "Kaelith", level: 18, faction: "sonnenbund", role: "DPS", activity: "Frostmark" },
+  { name: "Mirabel", level: 16, faction: "sonnenbund", role: "Heiler", activity: "Grauwacht" },
+  { name: "Sturmbart", level: 26, faction: "sturmklinge", role: "Tank", activity: "Festung Sturmwacht" },
+  { name: "Nyxara", level: 25, faction: "nachtwacht", role: "DPS", activity: "Ruinen von Karath" },
+  { name: "Liora", level: 20, faction: "sonnenbund", role: "Heiler", activity: "Grauwacht" },
+  { name: "Brann", level: 21, faction: "sonnenbund", role: "Tank", activity: "Festung Sturmwacht" },
+  { name: "Elowen", level: 19, faction: "nachtwacht", role: "DPS", activity: "Windhöhe" },
+  { name: "Runa", level: 21, faction: "sturmklinge", role: "DPS", activity: "Sandmeer" },
+];
+
+/**
+ * Stufe 7: Serverauswahl als Multiplayer-Vorbereitung. Auslastung und
+ * Warteschlange sind ehrlich simuliert (deterministisch aus der Uhrzeit),
+ * bis der Dedicated Server echte Spielerzahlen liefert.
+ */
+export interface GameServerDef {
+  id: string;
+  name: string;
+  kind: "PvE" | "PvP" | "RP";
+  region: string;
+  desc: string;
+  /** Grundauslastung 0–100 (Simulation). */
+  baseLoad: number;
+}
+export const GAME_SERVERS: GameServerDef[] = [
+  { id: "grauwacht", name: "Grauwacht", kind: "PvE", region: "EU · Deutsch", desc: "Heimatserver der ersten Siedler – empfohlen für neue Helden.", baseLoad: 58 },
+  { id: "salzhafen", name: "Salzhafen", kind: "PvE", region: "EU · Deutsch", desc: "Handel, Schiffe und Gilden am Meer. Markt-orientierte Community.", baseLoad: 44 },
+  { id: "sturmwacht", name: "Sturmwacht", kind: "PvP", region: "EU · Deutsch", desc: "Offenes PvP und Gebietskriege um die Festung. Nur für Hartgesottene.", baseLoad: 76 },
+  { id: "frostmark", name: "Frostmark", kind: "PvE", region: "EU · Deutsch", desc: "Ruhiger Server für Erkunder, Sammler und Handwerker.", baseLoad: 31 },
+  { id: "leerenklinge", name: "Leerenklinge", kind: "RP", region: "EU · Deutsch", desc: "Rollenspiel-Server: Geschichten, Tavernen und Fraktionsintrigen.", baseLoad: 92 },
+];
+/** Simulierte Auslastung (0–100) + Warteschlange – schwankt mit der Tageszeit. */
+export function serverLoad(server: GameServerDef, now = new Date()): { load: number; queue: number; label: string } {
+  const hourWave = Math.sin(((now.getHours() + now.getMinutes() / 60) / 24) * Math.PI * 2 - 1.2) * 14;
+  const seed = server.id.split("").reduce((a, c) => a + c.charCodeAt(0), 0);
+  const jitter = ((Math.floor(now.getTime() / 600000) + seed) % 9) - 4;
+  const load = Math.max(4, Math.min(100, Math.round(server.baseLoad + hourWave + jitter)));
+  const queue = load >= 95 ? 18 + (seed % 22) : load >= 90 ? 3 + (seed % 9) : 0;
+  const label = load >= 90 ? "Voll" : load >= 70 ? "Hoch" : load >= 40 ? "Mittel" : "Niedrig";
+  return { load, queue, label };
+}
+export function serverDef(id: string): GameServerDef {
+  return GAME_SERVERS.find((srv) => srv.id === id) ?? GAME_SERVERS[0]!;
+}
+/** Charakterplätze pro Account (Vorbereitung auf das Backend). */
+export const CHARACTER_SLOTS = 5;
+
+/** Wöchentliche Gildenziele. */
+export const GUILD_QUESTS: ObjectiveDef[] = [
+  { id: "gq_kills", title: "Gemeinsam stark", desc: "Besiege diese Woche 40 Gegner für deine Gilde.", kind: "kill", target: "any", count: 40, xp: 500, gold: 220, tokens: 40 },
+  { id: "gq_dungeon", title: "Expeditions-Woche", desc: "Schließe 2 Expeditionen ab.", kind: "dungeon", target: "any", count: 2, xp: 650, gold: 300, item: "umbralsplitter", itemCount: 12 },
+  { id: "gq_gather", title: "Gildenlager füllen", desc: "Sammle 30 Rohstoffe.", kind: "gather", target: "any", count: 30, xp: 420, gold: 180 },
+  { id: "gq_pvp", title: "Ehre der Gilde", desc: "Gewinne 3 PvP-Kämpfe (simulierte Gegner).", kind: "pvp", target: "any", count: 3, xp: 600, gold: 260, tokens: 70 },
+  { id: "gq_piraten", title: "Piratenjagd der Gilde", desc: "Besiege diese Woche 12 Piraten in Sturmhafen (Schiff ab Salzhafen).", kind: "kill", target: "pirat", count: 12, xp: 900, gold: 480, item: "piratengold", itemCount: 3 },
+  { id: "gq_weltboss", title: "Riesenjagd der Gilde", desc: "Besiege diese Woche 1 Weltboss für deine Gilde.", kind: "boss", target: "any", count: 1, xp: 1000, gold: 550, item: "umbralsplitter", itemCount: 20 },
+  // Stufe 12: erweiterte Gildenquests & -ziele
+  { id: "gq_handwerk", title: "Werkstatt der Gilde", desc: "Stelle diese Woche 15 Gegenstände für deine Gilde her.", kind: "craft", target: "any", count: 15, xp: 700, gold: 380, item: "stahlbarren", itemCount: 3 },
+  { id: "gq_sammeln_gross", title: "Große Vorratskammer", desc: "Sammle diese Woche 60 Rohstoffe für die Gildenvorräte.", kind: "gather", target: "any", count: 60, xp: 750, gold: 420 },
+  { id: "gq_expedition_gross", title: "Tiefen der Gilde", desc: "Schließe diese Woche 3 Expeditionen ab.", kind: "dungeon", target: "any", count: 3, xp: 1100, gold: 650, item: "umbralsplitter", itemCount: 24 },
+  { id: "gq_kampf_gross", title: "Heerzug der Gilde", desc: "Besiege diese Woche 80 Gegner für deine Gilde.", kind: "kill", target: "any", count: 80, xp: 1000, gold: 600, tokens: 80 },
+];
+
+/** Stufe 10: Gildenränge – Gilden-XP gibt es für Gildenquests, Hallen-Events und Siege. */
+export interface GuildRankDef {
+  level: number;
+  name: string;
+  xpRequired: number;
+  perk: string;
+}
+export const GUILD_RANKS: GuildRankDef[] = [
+  { level: 0, name: "Gildenrekrut", xpRequired: 0, perk: "Zugang zu Gildenbank, Gildenhalle und Gildenquests." },
+  { level: 1, name: "Gildenmitglied", xpRequired: 150, perk: "+50 Gold Bonus bei jeder Gildenquest-Belohnung." },
+  { level: 2, name: "Gildenveteran", xpRequired: 450, perk: "+100 Gold Bonus bei Gildenquests und Hallen-Events." },
+  { level: 3, name: "Gildenoffizier", xpRequired: 1000, perk: "+150 Gold Bonus, Titel „Gildenoffizier“." },
+  { level: 4, name: "Gildenmeister", xpRequired: 2000, perk: "+250 Gold Bonus, Titel „Gildenmeister“." },
+  { level: 5, name: "Legende der Gilde", xpRequired: 4000, perk: "+400 Gold Bonus, Titel „Legende der Gilde“." },
+];
+export function guildRank(s: GameState): GuildRankDef {
+  let best = GUILD_RANKS[0]!;
+  for (const r of GUILD_RANKS) if ((s.guildXp ?? 0) >= r.xpRequired) best = r;
+  return best;
+}
+export function guildRankGoldBonus(s: GameState): number {
+  return [0, 50, 100, 150, 250, 400][guildRank(s).level] ?? 0;
+}
+
+/** Stufe 9: wöchentliche Gildenhallen-Events (Tafel in der Halle / Gildenmenü). */
+export const GUILD_HALL_EVENTS: ObjectiveDef[] = [
+  { id: "gh_training", title: "Hallentraining", desc: "Besiege diese Woche 25 Gegner für das Training deiner Gilde.", kind: "kill", target: "any", count: 25, xp: 650, gold: 260, tokens: 35 },
+  { id: "gh_vorratsfest", title: "Vorratsfest der Halle", desc: "Sammle 20 Rohstoffe für Küche und Lager der Gildenhalle.", kind: "gather", target: "any", count: 20, xp: 520, gold: 220, item: "festmahl", itemCount: 2 },
+  { id: "gh_werkstatt", title: "Werkstatt-Abend", desc: "Stelle 10 Gegenstände für die Gilde her.", kind: "craft", target: "any", count: 10, xp: 620, gold: 280, item: "umbralsplitter", itemCount: 8 },
+  { id: "gh_expedition", title: "Banner der Halle", desc: "Schließe 1 Expedition oder einen Raid für deine Gilde ab.", kind: "dungeon", target: "any", count: 1, xp: 900, gold: 420, item: "umbralsplitter", itemCount: 16 },
+];
+
+/** Stufe 9: Berufs-Meisterschaften mit Titeln und einmaligen Belohnungen. */
+export const PROFESSION_MASTERY_LEVELS = [10, 25, 50] as const;
+export function professionMasteryTitle(professionId: string, level: number): string {
+  const name = PROFESSIONS[professionId] ?? professionId;
+  if (professionId === "angeln") return level >= 50 ? "Großmeister der Angelkunst" : level >= 25 ? "Meisterangler von Auralis" : "Angel-Geselle";
+  return level >= 50 ? `Großmeister: ${name}` : level >= 25 ? `Meister: ${name}` : `Geselle: ${name}`;
+}
+export function professionMasteryReward(level: number): { gold: number; shards: number } {
+  return level >= 50 ? { gold: 2500, shards: 40 } : level >= 25 ? { gold: 1000, shards: 18 } : { gold: 300, shards: 5 };
+}
+export function professionMasteryLevel(s: GameState, professionId: string): number {
+  if (professionId === "angeln") return Math.max(s.professions.angeln?.level ?? 1, Math.floor(fishingLevelFromXp(s.fishingXp ?? 0).level / 4));
+  return s.professions[professionId]?.level ?? 1;
+}
+
+/**
+ * Stufe 11: Berufs-Meisterquests – je Beruf eine große Aufgabe mit
+ * Meister-Belohnung. Fortschritt läuft über dieselben Ereignisse wie alle
+ * Quests (Sammeln/Herstellen); abholen im Questlog → Aufträge.
+ * Erfordert Berufslevel 5 (wird in der UI geprüft/angezeigt).
+ */
+export interface ProfessionQuestDef extends ObjectiveDef {
+  profession: string;
+  requiredLevel: number;
+}
+export const PROFESSION_QUESTS: ProfessionQuestDef[] = [
+  { id: "pq_bergbau", profession: "bergbau", requiredLevel: 5, title: "Meisterquest: Tiefen der Eisenzähne", desc: "Baue 12× Eisenerz oder Silbererz ab. Die Schmieden von Grauwacht brauchen Nachschub.", kind: "gather", target: "erz", count: 12, xp: 700, gold: 420, item: "stahlbarren", itemCount: 2 },
+  { id: "pq_holzfaellen", profession: "holzfaellen", requiredLevel: 5, title: "Meisterquest: Holz für die Palisade", desc: "Fälle 12× Grünholz oder Hartholz für Baumeister Tobin.", kind: "gather", target: "holz", count: 12, xp: 700, gold: 420, item: "holzbrett", itemCount: 4 },
+  { id: "pq_ernten", profession: "ernten", requiredLevel: 5, title: "Meisterquest: Kräuter der Wildnis", desc: "Ernte 12× Heilkraut, Mondblumen oder Orchideen für die Alchemisten.", kind: "gather", target: "kraut", count: 12, xp: 700, gold: 420, item: "grossheiltrank", itemCount: 2 },
+  { id: "pq_haeuten", profession: "haeuten", requiredLevel: 5, title: "Meisterquest: Leder für die Wache", desc: "Häute 8× Rohleder oder dickes Leder von erlegten Tieren (Kadaver mit E häuten).", kind: "gather", target: "leder", count: 8, xp: 750, gold: 460, item: "lederriemen", itemCount: 3 },
+  { id: "pq_angeln", profession: "angeln", requiredLevel: 5, title: "Meisterquest: Fang des Tages", desc: "Fange 8 Fische (Angeln nur am Wasser, Taste Y). Die Gasthäuser zahlen gut!", kind: "gather", target: "fisch", count: 8, xp: 750, gold: 460, item: "festmahl", itemCount: 2 },
+  { id: "pq_schmieden", profession: "schmieden", requiredLevel: 5, title: "Meisterquest: Klingen für Grauwacht", desc: "Stelle 6 Gegenstände der Waffenschmiedekunst her (Crafting-Menü, Taste B).", kind: "craft", target: "schmieden", count: 6, xp: 850, gold: 540, gearQuality: 0.45 },
+  { id: "pq_ruestung", profession: "ruestung", requiredLevel: 5, title: "Meisterquest: Panzer der Stadtwache", desc: "Stelle 6 Gegenstände der Rüstungsschmiedekunst her.", kind: "craft", target: "ruestung", count: 6, xp: 850, gold: 540, gearQuality: 0.45 },
+  { id: "pq_alchemie", profession: "alchemie", requiredLevel: 5, title: "Meisterquest: Tränke für die Front", desc: "Braue 8 Gegenstände der Alchemie (Heil-/Manatränke und Elixier).", kind: "craft", target: "alchemie", count: 8, xp: 800, gold: 500, item: "grossheiltrank", itemCount: 3 },
+  { id: "pq_kochen", profession: "kochen", requiredLevel: 5, title: "Meisterquest: Fest für die Stadt", desc: "Bereite 8 Gerichte der Kochkunst zu – vom Bananenbrot bis zum Festmahl.", kind: "craft", target: "kochen", count: 8, xp: 800, gold: 500, item: "festmahl", itemCount: 3 },
+  { id: "pq_juwelen", profession: "juwelen", requiredLevel: 5, title: "Meisterquest: Glanz von Auralis", desc: "Fertige 4 Gegenstände des Juwelenschleifens (Splitter, Perlen- oder Jadeschmuck).", kind: "craft", target: "juwelen", count: 4, xp: 950, gold: 650, gearQuality: 0.55 },
+  { id: "pq_arkan", profession: "arkan", requiredLevel: 5, title: "Meisterquest: Arkane Werkstatt", desc: "Wirke 4 Gegenstände des arkanen Handwerks.", kind: "craft", target: "arkan", count: 4, xp: 950, gold: 650, item: "arkanessenz", itemCount: 2 },
+  { id: "pq_moebel", profession: "moebel", requiredLevel: 5, title: "Meisterquest: Häuser voller Leben", desc: "Baue 5 Möbel- oder Deko-Stücke für die Häuser von Auralis.", kind: "craft", target: "moebel", count: 5, xp: 850, gold: 560, item: "trophaee", itemCount: 1 },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 12: Berufe, Housing, Gilden und Wirtschaft vertieft
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Spezialisierungs-Effekt eines Berufs (ab Berufslevel 10 wählbar). */
+export type SpecEffect = "qualitaet" | "ertrag" | "xp" | "sparsam";
+export interface ProfessionSpecDef {
+  id: string;
+  name: string;
+  effect: SpecEffect;
+  desc: string;
+}
+const SPEC_DESC: Record<SpecEffect, string> = {
+  qualitaet: "+Qualität und +6 % Krit-Chance beim Herstellen, Signatur auf Ausrüstung.",
+  ertrag: "35 % Chance auf ein zusätzliches Stück (bzw. +Qualität bei Ausrüstung).",
+  xp: "+30 % Berufs-XP in diesem Beruf.",
+  sparsam: "30 % Chance, 1× Material zurückzuerhalten.",
+};
+function spec(id: string, name: string, effect: SpecEffect): ProfessionSpecDef {
+  return { id, name, effect, desc: SPEC_DESC[effect] };
+}
+/** Je Handwerks-/Veredelungsberuf zwei Spezialisierungen (Meistergrade). */
+export const PROFESSION_SPECS: Record<string, ProfessionSpecDef[]> = {
+  schmelzen: [spec("schmelzen_rein", "Reinschmelzer", "ertrag"), spec("schmelzen_spar", "Kohlesparer", "sparsam")],
+  holzarbeit: [spec("holz_praezision", "Präzisionssäger", "ertrag"), spec("holz_meister", "Sägemeister", "xp")],
+  lederarbeit: [spec("leder_fein", "Feingerber", "qualitaet"), spec("leder_spar", "Zuschnitt-Künstler", "sparsam")],
+  weberei: [spec("web_seide", "Seidenweber", "qualitaet"), spec("web_schnell", "Schnellweber", "ertrag")],
+  schmieden: [spec("schmied_klingen", "Klingenmeister", "qualitaet"), spec("schmied_werkzeug", "Werkzeugschmied", "sparsam")],
+  ruestung: [spec("ruestung_platte", "Plattenmeister", "qualitaet"), spec("ruestung_leicht", "Leichtbau-Schmied", "xp")],
+  ingenieur: [spec("ing_praezision", "Präzisionsmechaniker", "qualitaet"), spec("ing_tueftler", "Tüftler", "xp")],
+  juwelen: [spec("juwel_schliff", "Brillantschleifer", "qualitaet"), spec("juwel_fassung", "Fassungskünstler", "sparsam")],
+  arkan: [spec("arkan_runen", "Runenwirker", "qualitaet"), spec("arkan_essenz", "Essenzdestillierer", "ertrag")],
+  alchemie: [spec("alch_elixier", "Elixiermeister", "ertrag"), spec("alch_spar", "Kräutersparer", "sparsam")],
+  kochen: [spec("koch_fest", "Festmahl-Koch", "ertrag"), spec("koch_gewuerz", "Gewürzmeister", "xp")],
+  moebel: [spec("moebel_kunst", "Kunsttischler", "qualitaet"), spec("moebel_bau", "Baumeister", "xp")],
+};
+export function professionSpec(s: GameState, professionId: string): ProfessionSpecDef | null {
+  const id = s.professionSpecs?.[professionId];
+  if (!id) return null;
+  if ((s.professions[professionId]?.level ?? 1) < 10) return null;
+  return PROFESSION_SPECS[professionId]?.find((x) => x.id === id) ?? null;
+}
+
+/** Werkstatt-Upgrades: eigene Werkstatt mit Qualitäts- und XP-Bonus. */
+export interface WorkshopLevelDef {
+  level: number;
+  name: string;
+  desc: string;
+  /** Kosten für den Ausbau AUF diese Stufe. */
+  gold: number;
+  needs: Record<string, number>;
+  qualityBonus: number;
+  xpBonus: number;
+}
+export const WORKSHOP_LEVELS: WorkshopLevelDef[] = [
+  { level: 0, name: "Keine Werkstatt", desc: "Du arbeitest an öffentlichen Stationen.", gold: 0, needs: {}, qualityBonus: 0, xpBonus: 0 },
+  { level: 1, name: "Eigene Werkbank", desc: "+5 % Handwerksqualität, +10 % Berufs-XP beim Herstellen.", gold: 600, needs: { holzbrett: 10, eisenbarren: 4 }, qualityBonus: 0.05, xpBonus: 0.1 },
+  { level: 2, name: "Ausgebaute Werkstatt", desc: "+10 % Handwerksqualität, +20 % Berufs-XP, Signatur auf Ausrüstung.", gold: 1800, needs: { holzbrett: 20, stahlbarren: 6, zahnrad: 4 }, qualityBonus: 0.1, xpBonus: 0.2 },
+  { level: 3, name: "Meisterwerkstatt", desc: "+18 % Handwerksqualität, +35 % Berufs-XP, +5 % Krit-Chance, Signatur auf Ausrüstung.", gold: 4500, needs: { mahagoni: 8, stahlbarren: 10, silberbarren: 6, edelstein: 2 }, qualityBonus: 0.18, xpBonus: 0.35 },
+];
+export function workshopDef(s: GameState): WorkshopLevelDef {
+  return WORKSHOP_LEVELS[Math.max(0, Math.min(3, s.workshopLevel ?? 0))]!;
+}
+
+// ── Stufe 17/18: Persönliches Berufshaus & Grundstücke ────────────────────
+// Grundstück kaufen → Beruf wählen → in 4 Stufen ausbauen (kleine Werkstatt
+// bis Meisterwerkstatt) mit Lager, Verkaufsstand, Zugangsrechten,
+// Mitarbeitern (Lohn + Produktion), Aufträgen und Gestaltung.
+// Stufe 18: Besitz/Rechte/Shop/Aufträge laufen in der Hauptversion echt über
+// den Server (jedes Grundstück nur einmal, ein Grundstück pro Account);
+// Lager, Produktion und NPC-Kundschaft bleiben im Spielstand (simuliert
+// gekennzeichnet). Echte Echtzeit-Besucher im Haus braucht den Dedicated
+// Server – ehrlich markiert.
+export interface CraftStaffMember {
+  /** Kandidaten-ID aus CRAFT_STAFF_POOL. */
+  id: string;
+  name: string;
+  role: string;
+  /** Lohn in Gold pro Tag (echte Zeit). */
+  wage: number;
+  /** Produktions-Tempo-Multiplikator. */
+  speed: number;
+  hiredAt: number;
+}
+
+export interface CraftHouseState {
+  plotId: string;
+  profession: string;
+  /** 0 = nur Grundstück, 1..4 = Ausbaustufen. */
+  stage: number;
+  access: "privat" | "besucher" | "mitarbeiter";
+  storage: Record<string, number>;
+  shop: { itemId: string; price: number; qty: number }[];
+  /** Mitarbeiter-Anzahl (Spiegel von staffMembers.length, Stufe-17-Kompatibilität). */
+  staff: number;
+  // ── Stufe 18 ──
+  /** Eigener Name des Berufshauses (Schild über der Tür). */
+  name: string;
+  roofColor: string;
+  bannerColor: string;
+  staffMembers: CraftStaffMember[];
+  /** Laufende Produktion (Material aus dem Lager, Ergebnis ins Lager). */
+  production: { recipeId: string; startedAt: number; doneAt: number; batches: number } | null;
+  /** Mitarbeiter produzieren automatisch weiter, solange Material da ist. */
+  autoProduce: boolean;
+  /** Letzte Lohnabrechnung (Zeitstempel ms). */
+  lastWageAt: number;
+  /** Ruf des Hauses (wächst durch Verkäufe/Aufträge, senkt NPC-Preiswiderstand). */
+  reputation: number;
+  salesGold: number;
+  ordersDone: number;
+  /** Unterhalt/Steuern bezahlt bis (Zeitstempel ms). */
+  upkeepPaidUntil: number;
+  /** Grundstück ist auf dem Server registriert (Hauptversion). */
+  serverRegistered: boolean;
+}
+
+export function newCraftHouse(plotId: string, profession: string): CraftHouseState {
+  return {
+    plotId, profession, stage: 0, access: "privat", storage: {}, shop: [], staff: 0,
+    name: "", roofColor: "#7a3b2a", bannerColor: "#c9a24b",
+    staffMembers: [], production: null, autoProduce: false,
+    lastWageAt: Date.now(), reputation: 0, salesGold: 0, ordersDone: 0,
+    upkeepPaidUntil: Date.now() + 7 * 24 * 3600 * 1000, serverRegistered: false,
+  };
+}
+
+export interface CraftPlotDef {
+  id: string; name: string; city: string; x: number; z: number;
+  price: number; taxPerWeek: number; desc: string;
+}
+export const CRAFT_PLOTS: CraftPlotDef[] = [
+  { id: "grauwacht_viertel", name: "Grundstück im Handwerksviertel", city: "Grauwacht", x: 76, z: 118, price: 2500, taxPerWeek: 90, desc: "Im großen Handwerksviertel von Grauwacht, südlich des Viertelplatzes mit viel Abstand zu den Berufsgebäuden. Laufkundschaft inklusive." },
+  { id: "grauwacht_west", name: "Grundstück am Nordweg", city: "Grauwacht", x: -14, z: 20, price: 2100, taxPerWeek: 75, desc: "Am Nordweg von Grauwacht – Reisende und Händler kommen hier vorbei. (Stufe 19: freier Platz statt Überlappung)" },
+  { id: "grauwacht_ost", name: "Grundstück vor der Ostmauer", city: "Grauwacht", x: 114, z: 72, price: 1900, taxPerWeek: 70, desc: "Ruhiges Grundstück östlich des Handwerksviertels, nahe der Stadtmauer." },
+  { id: "gruenau_wiese", name: "Wiesengrundstück Grünau", city: "Grünau", x: -120, z: 30, price: 1800, taxPerWeek: 60, desc: "Ruhiges Grundstück am Dorfrand von Grünau, nahe Stillsee und Grünwald." },
+  { id: "gruenau_see", name: "Seegrundstück Grünau", city: "Grünau", x: -98, z: 74, price: 2300, taxPerWeek: 80, desc: "Mit Blick auf den Stillsee – Angler und Kräutersammler sind deine Nachbarn." },
+  { id: "salzhafen_kai", name: "Kaigrundstück Salzhafen", city: "Salzhafen", x: -152, z: 82, price: 3200, taxPerWeek: 120, desc: "Am Hafen von Salzhafen – Händler und Seeleute kaufen, was gut ist." },
+  { id: "salzhafen_werft", name: "Werftgrundstück Salzhafen", city: "Salzhafen", x: -202, z: 84, price: 2900, taxPerWeek: 110, desc: "Neben der Werft: Holz, Seile und Segel werden hier immer gebraucht." },
+  { id: "rebenhain_hang", name: "Hanggrundstück Rebenhain", city: "Rebenhain", x: -238, z: 82, price: 3600, taxPerWeek: 130, desc: "Sonniger Hang über den Weinbergen von Rebenhain." },
+  { id: "rebenhain_keller", name: "Kellergrundstück Rebenhain", city: "Rebenhain", x: -276, z: 34, price: 3100, taxPerWeek: 115, desc: "Über den alten Weinkellern – kühl, trocken und voller Geschichten." },
+  { id: "yumara_tempel", name: "Tempelgrundstück Yumara", city: "Yumara", x: 212, z: 228, price: 5200, taxPerWeek: 190, desc: "Nahe der Tempelstadt auf der Dschungelinsel – Mahagoni und Jade vor der Tür." },
+  { id: "blattheim_dorf", name: "Dorfgrundstück Blattheim", city: "Blattheim", x: 264, z: 180, price: 2400, taxPerWeek: 85, desc: "Im ruhigen Dorf Blattheim auf Yumara, zwischen Palmen und Gärten." },
+  { id: "sturmhafen_kai", name: "Kaigrundstück Sturmhafen", city: "Sturmhafen", x: -270, z: 254, price: 3400, taxPerWeek: 125, desc: "Auf der Pirateninsel: Rum, Perlen und Korallen gehen hier immer weg." },
+];
+
+export interface CraftHouseProfessionDef {
+  id: string; label: string; icon: string;
+  station: string; tools: string; chain: string; color: string;
+}
+export const CRAFT_HOUSE_PROFESSIONS: CraftHouseProfessionDef[] = [
+  { id: "schmieden", label: "Schmied", icon: "⚒️", station: "Esse & Amboss", tools: "Schmiedehammer, Zangen, Schleifstein", chain: "Erz → Eisenbarren → Stahlbarren → Zahnräder & Waffen", color: "#ff8a50" },
+  { id: "ruestung", label: "Waffenbauer", icon: "⚔️", station: "Waffenschmiede & Werkbank (auch Rüstungen)", tools: "Hämmer, Nieten, Schleifstein", chain: "Barren + Holzgriff → Klingen, Waffen & Rüstungsteile", color: "#90a4ae" },
+  { id: "holzarbeit", label: "Holzverarbeiter", icon: "🪚", station: "Sägemühle & Hobelbank", tools: "Sägen, Hobel, Stemmeisen", chain: "Grünholz/Hartholz → Bretter → Möbel & Schäfte", color: "#a1887f" },
+  { id: "lederarbeit", label: "Lederverarbeiter", icon: "🧥", station: "Gerberei & Trockengestelle", tools: "Gerbmesser, Spannrahmen, Ahlen", chain: "Rohleder → Lederriemen → Rüstung & Taschen", color: "#bcaaa4" },
+  { id: "alchemie", label: "Alchemist", icon: "⚗️", station: "Alchemielabor mit Kessel", tools: "Kolben, Mörser, Kräuterregale", chain: "Kräuter/Mondblumen → Tränke & arkane Essenz", color: "#81c784" },
+  { id: "kochen", label: "Koch", icon: "🍳", station: "Großküche mit Backofen", tools: "Kessel, Messer, Räucherkammer", chain: "Fleisch/Fisch/Trauben → Mahlzeiten, Festmähler, Wein & Rum", color: "#ffb74d" },
+  { id: "weberei", label: "Schneider", icon: "🧵", station: "Schneiderei mit Webstühlen", tools: "Webstuhl, Nadeln, Stofflager", chain: "Flachsfaser → Leinenstoff → Seidenstoff & Kleidung", color: "#ba68c8" },
+  { id: "juwelen", label: "Juwelier", icon: "💎", station: "Juwelierbank", tools: "Schleifräder, Lupen, Feinwaage", chain: "Silbererz/Splitter → Silberbarren → geschliffene Juwelen", color: "#4fc3f7" },
+];
+
+export const CRAFT_HOUSE_STAGES: {
+  stage: number; name: string; desc: string; gold: number;
+  needs: Record<string, number>; qualityBonus: number; xpBonus: number;
+  storageCap: number; shopSlots: number; maxStaff: number; unlocks: string;
+}[] = [
+  { stage: 0, name: "Leeres Grundstück", desc: "Dein Land. Baue eine kleine Werkstatt, um loszulegen.", gold: 0, needs: {}, qualityBonus: 0, xpBonus: 0, storageCap: 0, shopSlots: 0, maxStaff: 0, unlocks: "Grundstück & Schild" },
+  { stage: 1, name: "Kleine Werkstatt", desc: "Eigene Station, kleines Lager, Verkaufsstand und Produktion.", gold: 800, needs: { holzbrett: 20, eisenbarren: 4 }, qualityBonus: 0.04, xpBonus: 0.1, storageCap: 200, shopSlots: 3, maxStaff: 0, unlocks: "Station, Lager, Verkaufsstand, Produktion, Haus-Shop für echte Spieler" },
+  { stage: 2, name: "Erweiterte Werkstatt", desc: "Mehr Lager und Verkaufsplätze, erster Mitarbeiter, Aufträge.", gold: 2200, needs: { holzbrett: 30, stahlbarren: 6 }, qualityBonus: 0.08, xpBonus: 0.18, storageCap: 500, shopSlots: 6, maxStaff: 1, unlocks: "1 Mitarbeiter, Auto-Produktion, mehr Lager/Stand" },
+  { stage: 3, name: "Professioneller Betrieb", desc: "Großes Lager, zwei Mitarbeiter, Gestaltung und Kundschaft aus der ganzen Stadt.", gold: 5500, needs: { mahagoni: 10, stahlbarren: 10, silberbarren: 4 }, qualityBonus: 0.13, xpBonus: 0.28, storageCap: 1000, shopSlots: 10, maxStaff: 2, unlocks: "2 Mitarbeiter, Dach-/Bannerfarben, Namensschild" },
+  { stage: 4, name: "Meisterwerkstatt", desc: "Das größte Berufshaus der Stadt – Meisterqualität, Turm und drei Mitarbeiter.", gold: 12000, needs: { mahagoni: 16, silberbarren: 10, edelstein: 4 }, qualityBonus: 0.2, xpBonus: 0.4, storageCap: 2000, shopSlots: 16, maxStaff: 3, unlocks: "3 Mitarbeiter, Meisterproduktion, Turm" },
+];
+
+export function craftHouseStageDef(s: GameState) {
+  const stage = Math.max(0, Math.min(4, s.craftHouse?.stage ?? 0));
+  return CRAFT_HOUSE_STAGES[stage]!;
+}
+
+/** Bonus des Berufshauses: voller Bonus im eigenen Beruf, halber sonst. */
+export function craftHouseBonus(s: GameState, profession: string): { quality: number; xp: number } {
+  if (!s.craftHouse || s.craftHouse.stage < 1) return { quality: 0, xp: 0 };
+  const def = craftHouseStageDef(s);
+  const factor = s.craftHouse.profession === profession ? 1 : 0.5;
+  const staffBonus = (s.craftHouse.staffMembers?.length ?? s.craftHouse.staff ?? 0) * 0.02;
+  return {
+    quality: def.qualityBonus * factor + staffBonus,
+    xp: def.xpBonus * factor,
+  };
+}
+
+// ── Stufe 18: Mitarbeiter (Kandidaten mit Lohn & Tempo) ───────────────────
+export const CRAFT_STAFF_POOL: Omit<CraftStaffMember, "hiredAt">[] = [
+  { id: "geselle_tom", name: "Geselle Tom", role: "Geselle", wage: 60, speed: 1.0 },
+  { id: "gesellin_lena", name: "Gesellin Lena", role: "Gesellin", wage: 75, speed: 1.15 },
+  { id: "verkaeuferin_mia", name: "Verkäuferin Mia", role: "Verkauf", wage: 70, speed: 1.1 },
+  { id: "meister_bruno", name: "Meister Bruno", role: "Meister", wage: 160, speed: 1.5 },
+  { id: "meisterin_sana", name: "Meisterin Sana", role: "Meisterin", wage: 190, speed: 1.7 },
+  { id: "lehrling_piet", name: "Lehrling Piet", role: "Lehrling", wage: 30, speed: 0.8 },
+];
+export const STAFF_HIRE_FEE = 500;
+
+// ── Stufe 18: Produktionsketten je Beruf (Material aus dem Lager) ─────────
+// Keine unbegrenzten Ressourcen: Jede Produktion verbraucht echte Rohstoffe
+// aus dem Lager (gesammelt/gekauft) und dauert echte Zeit.
+export interface HouseProductionDef {
+  id: string; profession: string; name: string;
+  needs: Record<string, number>; gives: Record<string, number>;
+  minutes: number; minStage: number;
+}
+export const HOUSE_PRODUCTION: HouseProductionDef[] = [
+  { id: "prod_eisenbarren", profession: "schmieden", name: "Eisenbarren schmelzen", needs: { erz: 6 }, gives: { eisenbarren: 2 }, minutes: 4, minStage: 1 },
+  { id: "prod_stahlbarren", profession: "schmieden", name: "Stahlbarren schmieden", needs: { eisenbarren: 2, erz: 2 }, gives: { stahlbarren: 1 }, minutes: 10, minStage: 2 },
+  { id: "prod_klingenrohling", profession: "schmieden", name: "Klingenrohlinge schmieden", needs: { stahlbarren: 1, holzbrett: 1 }, gives: { klingenrohling: 1 }, minutes: 12, minStage: 2 },
+  { id: "prod_zahnrad", profession: "schmieden", name: "Zahnräder fertigen", needs: { eisenbarren: 2, holzbrett: 2 }, gives: { zahnrad: 2 }, minutes: 12, minStage: 3 },
+  { id: "prod_stahlplatte", profession: "ruestung", name: "Stahlplatten walzen", needs: { stahlbarren: 1, lederriemen: 2 }, gives: { stahlplatte: 1 }, minutes: 12, minStage: 1 },
+  { id: "prod_lederpanzer", profession: "ruestung", name: "Lederpanzer fertigen", needs: { lederriemen: 3, stoff: 1 }, gives: { lederpanzer: 1 }, minutes: 10, minStage: 2 },
+  { id: "prod_obsidianplatte", profession: "ruestung", name: "Obsidianplatten schmieden", needs: { obsidian: 2, stahlbarren: 1 }, gives: { stahlplatte: 2 }, minutes: 20, minStage: 4 },
+  { id: "prod_bretter", profession: "holzarbeit", name: "Holzbretter sägen", needs: { holz: 6 }, gives: { holzbrett: 4 }, minutes: 4, minStage: 1 },
+  { id: "prod_moebel", profession: "holzarbeit", name: "Möbel bauen", needs: { holzbrett: 4, hartholz: 1 }, gives: { moebel_stuhl: 1, moebel_tisch: 1 }, minutes: 15, minStage: 2 },
+  { id: "prod_mahagoni_moebel", profession: "holzarbeit", name: "Mahagoni-Möbel bauen", needs: { mahagoni: 3, holzbrett: 4 }, gives: { moebel_regal: 1, moebel_schrank: 1 }, minutes: 25, minStage: 4 },
+  { id: "prod_riemen", profession: "lederarbeit", name: "Leder gerben", needs: { leder: 4 }, gives: { lederriemen: 2 }, minutes: 5, minStage: 1 },
+  { id: "prod_dickriemen", profession: "lederarbeit", name: "Dickes Leder gerben", needs: { dickesleder: 1, leder: 2 }, gives: { lederriemen: 3 }, minutes: 10, minStage: 2 },
+  { id: "prod_jaguar", profession: "lederarbeit", name: "Jaguarfell veredeln", needs: { pantherfell: 1, lederriemen: 2 }, gives: { lederriemen: 4, stoff: 1 }, minutes: 20, minStage: 4 },
+  { id: "prod_heiltrank", profession: "alchemie", name: "Heiltränke brauen", needs: { kraut: 4 }, gives: { heiltrank: 2 }, minutes: 5, minStage: 1 },
+  { id: "prod_grossheiltrank", profession: "alchemie", name: "Große Heiltränke brauen", needs: { heiltrank: 2, mondblume: 1 }, gives: { grossheiltrank: 1 }, minutes: 12, minStage: 2 },
+  { id: "prod_essenz", profession: "alchemie", name: "Arkane Essenz destillieren", needs: { mondblume: 2, frostkristall: 1 }, gives: { arkanessenz: 1 }, minutes: 20, minStage: 4 },
+  { id: "prod_mahlzeit", profession: "kochen", name: "Mahlzeiten kochen", needs: { fleisch: 2, kraut: 2 }, gives: { mahlzeit: 2 }, minutes: 5, minStage: 1 },
+  { id: "prod_festmahl", profession: "kochen", name: "Festmähler zubereiten", needs: { fleisch: 2, karpfen: 1, kraut: 2 }, gives: { festmahl: 1 }, minutes: 12, minStage: 2 },
+  { id: "prod_wein", profession: "kochen", name: "Wein keltern", needs: { trauben: 8 }, gives: { wein: 2 }, minutes: 15, minStage: 3 },
+  { id: "prod_rum", profession: "kochen", name: "Rum brennen", needs: { kokosnuss: 4, honig: 2 }, gives: { rum: 2 }, minutes: 15, minStage: 3 },
+  { id: "prod_stoff", profession: "weberei", name: "Leinen weben", needs: { faser: 8 }, gives: { stoff: 2 }, minutes: 5, minStage: 1 },
+  { id: "prod_seide", profession: "weberei", name: "Seidenstoff weben", needs: { stoff: 2, mondblume: 1 }, gives: { seidenstoff: 1 }, minutes: 12, minStage: 2 },
+  { id: "prod_teppich", profession: "weberei", name: "Teppiche weben", needs: { stoff: 2, faser: 4 }, gives: { moebel_teppich: 1 }, minutes: 10, minStage: 2 },
+  { id: "prod_silberbarren", profession: "juwelen", name: "Silber schmelzen", needs: { silbererz: 6 }, gives: { silberbarren: 2 }, minutes: 8, minStage: 1 },
+  { id: "prod_splitter", profession: "juwelen", name: "Splitter schleifen", needs: { edelstein: 1 }, gives: { geschliffenersplitter: 1 }, minutes: 15, minStage: 2 },
+  { id: "prod_perlen", profession: "juwelen", name: "Perlen polieren", needs: { perle: 2, koralle: 1 }, gives: { geschliffenersplitter: 1 }, minutes: 25, minStage: 4 },
+];
+
+/**
+ * Stufe 18: Tages-Nachfrage je Ware (Angebot/Nachfrage, deterministisch pro
+ * Tag): 0,7 = wenig gefragt, 1,5 = sehr gefragt. Beeinflusst NPC-Kundschaft
+ * und die Preis-Empfehlung; echte Spieler-Preise entstehen am Markt/Shop.
+ */
+export function marketDemand(itemId: string, dayKey: string): number {
+  let seed = 7;
+  const text = `${dayKey}:${itemId}`;
+  for (let i = 0; i < text.length; i++) seed = (seed * 31 + text.charCodeAt(i)) >>> 0;
+  seed = (seed * 16807) % 2147483647;
+  return 0.7 + (seed / 2147483647) * 0.8;
+}
+export function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/** Gestaltung: wählbare Dach- und Bannerfarben (ab Stufe 3). */
+export const CRAFT_ROOF_COLORS = ["#7a3b2a", "#37474f", "#2a6b5e", "#5a3a6a", "#8a6a24", "#263238", "#6d1b1b", "#1a4a6b"];
+export const CRAFT_BANNER_COLORS = ["#c9a24b", "#b71c1c", "#2e7d32", "#1565c0", "#6a1b9a", "#ef6c00", "#00838f", "#e8dcc0"];
+
+/** Ist ein seltenes Rezept (Dungeon-/Weltboss-Beute) schon erlernt? */
+export function rareRecipeUnlocked(s: GameState, recipe: Recipe): boolean {
+  if (!recipe.rareUnlock) return true;
+  if (recipe.rareUnlock.kind === "dungeon") return (s.dungeonClearsById?.[recipe.rareUnlock.id] ?? 0) > 0;
+  return (s.worldBossKills?.[recipe.rareUnlock.id] ?? 0) > 0;
+}
+
+/** Auftragsbrett für Handwerker: tägliche NPC-Aufträge mit Belohnung. */
+export interface CraftOrderDef {
+  id: string;
+  npc: string;
+  profession: string;
+  item: string;
+  qty: number;
+  gold: number;
+  xp: number;
+}
+const CRAFT_ORDER_POOL: { npc: string; profession: string; item: string; qty: number }[] = [
+  { npc: "Schmiedin Edda (Grauwacht)", profession: "schmelzen", item: "eisenbarren", qty: 4 },
+  { npc: "Baumeister Tobin (Grauwacht)", profession: "holzarbeit", item: "holzbrett", qty: 6 },
+  { npc: "Hauptmannin Mara (Grauwacht)", profession: "lederarbeit", item: "lederriemen", qty: 4 },
+  { npc: "Wirtin Greta (Gasthaus)", profession: "kochen", item: "mahlzeit", qty: 3 },
+  { npc: "Alchemist Fenn (Grauwacht)", profession: "alchemie", item: "heiltrank", qty: 4 },
+  { npc: "Schneiderin Liora (Markthalle)", profession: "weberei", item: "stoff", qty: 4 },
+  { npc: "Hafenmeisterin Runa (Salzhafen)", profession: "holzarbeit", item: "holzbrett", qty: 8 },
+  { npc: "Kapitänin Sable (Sturmhafen)", profession: "kochen", item: "rum", qty: 2 },
+  { npc: "Priesterin Amara (Yumara)", profession: "kochen", item: "festmahl", qty: 2 },
+  { npc: "Juwelierin Mirabel (Markthalle)", profession: "juwelen", item: "geschliffenersplitter", qty: 1 },
+  { npc: "Ingenieur Dornfels (Grauwacht)", profession: "ingenieur", item: "zahnrad", qty: 3 },
+  { npc: "Seherin Ylva (Grauwacht)", profession: "arkan", item: "arkanessenz", qty: 2 },
+  { npc: "Stadtwache (Grauwacht)", profession: "schmelzen", item: "stahlbarren", qty: 2 },
+  { npc: "Weinbauer Rebenherz (Rebenhain)", profession: "kochen", item: "wein", qty: 2 },
+  { npc: "Tischler Bram (Grauwacht)", profession: "moebel", item: "moebel_stuhl", qty: 2 },
+  { npc: "Heilerin Sana (Grauwacht)", profession: "alchemie", item: "grossheiltrank", qty: 2 },
+];
+/** Die 4 Aufträge des Tages (deterministisch aus dem Tages-Schlüssel). */
+export function dailyCraftOrders(day: string): CraftOrderDef[] {
+  let seed = day.split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 17);
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const pool = [...CRAFT_ORDER_POOL];
+  const out: CraftOrderDef[] = [];
+  for (let i = 0; i < 4 && pool.length > 0; i++) {
+    const idx = Math.floor(rnd() * pool.length);
+    const base = pool.splice(idx, 1)[0]!;
+    const value = (ITEMS[base.item]?.value ?? 10) * base.qty;
+    out.push({
+      id: `${base.profession}_${base.item}`,
+      npc: base.npc,
+      profession: base.profession,
+      item: base.item,
+      qty: base.qty,
+      gold: Math.round(value * 1.7) + 25,
+      xp: 60 + base.qty * 18,
+    });
+  }
+  return out;
+}
+
+/** Garten: Pflanzen fürs eigene Grundstück (Anbau mit echter Wachstumszeit). */
+export interface CropDef {
+  id: string;
+  name: string;
+  icon: string;
+  /** Saatgut-Item, das beim Pflanzen verbraucht wird. */
+  seedItem: string;
+  seedCount: number;
+  /** Ernte-Item und Menge. */
+  yieldItem: string;
+  yieldCount: number;
+  growMinutes: number;
+}
+export const CROPS: CropDef[] = [
+  { id: "kraut", name: "Heilkraut-Beet", icon: "🌿", seedItem: "kraut", seedCount: 1, yieldItem: "kraut", yieldCount: 4, growMinutes: 10 },
+  { id: "faser", name: "Flachs-Beet", icon: "🌾", seedItem: "faser", seedCount: 2, yieldItem: "faser", yieldCount: 7, growMinutes: 12 },
+  { id: "trauben", name: "Weinreben", icon: "🍇", seedItem: "trauben", seedCount: 2, yieldItem: "trauben", yieldCount: 6, growMinutes: 20 },
+  { id: "banane", name: "Bananenstauden", icon: "🍌", seedItem: "banane", seedCount: 1, yieldItem: "banane", yieldCount: 5, growMinutes: 18 },
+  { id: "kakao", name: "Kakaobäume", icon: "🍫", seedItem: "kakao", seedCount: 1, yieldItem: "kakao", yieldCount: 4, growMinutes: 25 },
+  { id: "mondblume", name: "Mondblumen-Beet", icon: "🌸", seedItem: "mondblume", seedCount: 1, yieldItem: "mondblume", yieldCount: 3, growMinutes: 30 },
+  { id: "orchidee", name: "Orchideen-Beet", icon: "🌺", seedItem: "orchidee", seedCount: 1, yieldItem: "orchidee", yieldCount: 3, growMinutes: 35 },
+];
+export function cropDef(id: string): CropDef | null {
+  return CROPS.find((c) => c.id === id) ?? null;
+}
+
+/** Haus-Bewertung (Komfort, Einrichtung, Garten, Haustier, Besucher). */
+export function houseRating(s: GameState): { score: number; grade: string } {
+  if (!s.house) return { score: 0, grade: "Kein Haus" };
+  const score = Math.round(
+    houseComfort(s)
+    + s.placedFurniture.length * 2
+    + activeTrophies(s) * 8
+    + Object.keys(s.garden ?? {}).length * 4
+    + (s.housePet ? 10 : 0)
+    + Math.min(20, s.houseVisitors),
+  );
+  const grade = score >= 220 ? "🏆 Palast von Auralis"
+    : score >= 150 ? "⭐⭐⭐⭐ Prächtig"
+    : score >= 100 ? "⭐⭐⭐ Gemütlich & stilvoll"
+    : score >= 55 ? "⭐⭐ Wohnlich"
+    : "⭐ Bescheiden";
+  return { score, grade };
+}
+
+/** Gildenbanner-Muster (zweite Farbe + Muster, in der Halle sichtbar). */
+export const GUILD_BANNERS: { id: string; name: string; desc: string }[] = [
+  { id: "streifen", name: "Streifen", desc: "Waagerechter Streifen in der zweiten Gildenfarbe." },
+  { id: "kreuz", name: "Kreuz", desc: "Großes Kreuz in der zweiten Gildenfarbe." },
+  { id: "sonne", name: "Sonne", desc: "Leuchtende Scheibe in der zweiten Gildenfarbe." },
+  { id: "zacken", name: "Zacken", desc: "Zackiger Saum in der zweiten Gildenfarbe." },
+];
+
+/** Gildenhalle ausbauen: Räume/Stufen mit Kosten und Vorteilen. */
+export interface GuildHallLevelDef {
+  level: number;
+  name: string;
+  desc: string;
+  /** Kosten für den Ausbau AUF diese Stufe (aus der Gildenbank). */
+  gold: number;
+  needs: Record<string, number>;
+}
+export const GUILD_HALL_LEVELS: GuildHallLevelDef[] = [
+  { level: 0, name: "Versammlungshalle", desc: "Tisch, Banner, Gildenbank und Trophäenwand.", gold: 0, needs: {} },
+  { level: 1, name: "Werkstatt-Raum", desc: "+15 % Berufs-XP beim Herstellen für Gildenmitglieder (sichtbar in der Halle).", gold: 1500, needs: { holzbrett: 20, eisenbarren: 8 } },
+  { level: 2, name: "Bibliothek", desc: "+10 % Gold bei Gildenquest-Belohnungen (Bücherregale in der Halle).", gold: 3500, needs: { holzbrett: 24, stoff: 10, edelstein: 1 } },
+  { level: 3, name: "Schatzkammer", desc: "Hallen-Events geben 300 statt 150 Gold in die Gildenbank (Goldtruhen in der Halle).", gold: 7000, needs: { stahlbarren: 12, silberbarren: 8, edelstein: 3 } },
+];
+export function guildHallDef(s: GameState): GuildHallLevelDef {
+  return GUILD_HALL_LEVELS[Math.max(0, Math.min(3, s.guildHallLevel ?? 0))]!;
+}
+
+/** Waren-Kategorien für regionale Preise. */
+export type ItemCategory = "rohstoffe" | "veredelung" | "essen" | "traenke" | "selten" | "moebel";
+export const CATEGORY_NAMES: Record<ItemCategory, string> = {
+  rohstoffe: "Rohstoffe", veredelung: "Veredelung", essen: "Essen & Trinken",
+  traenke: "Tränke", selten: "Seltene Waren", moebel: "Möbel & Deko",
+};
+export function itemCategory(item: string): ItemCategory {
+  if (item.startsWith("moebel_") || item === "trophaee") return "moebel";
+  if (["heiltrank", "grossheiltrank", "manatrank"].includes(item)) return "traenke";
+  if (["mahlzeit", "festmahl", "wein", "rum", "banane", "kakao", "trauben", "honig", "kokosnuss", "ananas", "fleisch"].includes(item)
+    || ["fisch", "karpfen", "barsch", "hecht", "forelle", "aal", "makrele", "seebarsch", "thunfisch", "papageifisch", "piranhafisch"].includes(item)) return "essen";
+  if (["eisenbarren", "stahlbarren", "silberbarren", "holzbrett", "lederriemen", "stoff", "seidenstoff", "zahnrad"].includes(item)) return "veredelung";
+  if ((ITEMS[item]?.value ?? 0) >= 60) return "selten";
+  return "rohstoffe";
+}
+
+/**
+ * Regionale Märkte: Jede Region hat eigene Preise je Kategorie und eine
+ * eigene Handelssteuer. Wer Waren günstig einkauft und anderswo verkauft,
+ * verdient – wie beim Karawanenhandel.
+ */
+export const REGION_MARKETS: Record<string, { tax: number; mods: Partial<Record<ItemCategory, number>>; note: string }> = {
+  grauwacht: { tax: 0.05, mods: {}, note: "Hauptstadtmarkt: ausgeglichene Preise, 5 % Steuer." },
+  sturmwacht: { tax: 0.07, mods: { essen: 1.15, traenke: 1.15, rohstoffe: 0.95 }, note: "Festung: Essen und Tränke sind gefragt, 7 % Steuer." },
+  frostmark: { tax: 0.04, mods: { essen: 1.2, moebel: 1.15, selten: 0.9 }, note: "Frostmark: Essen ist knapp und teuer, 4 % Steuer." },
+  nebelmoor: { tax: 0.04, mods: { traenke: 0.85, selten: 1.1, essen: 1.1 }, note: "Nebelmoor: Kräuter und Tränke günstig, 4 % Steuer." },
+  sandmeer: { tax: 0.06, mods: { essen: 1.2, rohstoffe: 1.1, selten: 1.15 }, note: "Sandmeer: Karawanenpreise, alles etwas teurer, 6 % Steuer." },
+  windhoehe: { tax: 0.04, mods: { rohstoffe: 0.85, veredelung: 1.1 }, note: "Windhöhe: Erz und Holz günstig, 4 % Steuer." },
+  salzhafen: { tax: 0.03, mods: { essen: 0.85, selten: 1.1, moebel: 0.95 }, note: "Salzhafen: Fisch und Hafenwaren günstig, nur 3 % Steuer." },
+  aschenlande: { tax: 0.05, mods: { rohstoffe: 0.9, selten: 0.85, traenke: 1.15 }, note: "Aschenlande: Obsidian und Glutwaren günstig, 5 % Steuer." },
+  rebenhain: { tax: 0.04, mods: { essen: 0.8, moebel: 1.1, rohstoffe: 0.95 }, note: "Rebenhain: Wein, Trauben und Honig günstig, 4 % Steuer." },
+  pirateninsel: { tax: 0.02, mods: { selten: 0.85, essen: 1.1, traenke: 1.1 }, note: "Sturmhafen: Schmugglerpreise, fast keine Steuer (2 %). Piratenware günstig!" },
+  dschungel: { tax: 0.03, mods: { essen: 0.85, selten: 0.9, moebel: 1.15 }, note: "Yumara: Bananen, Kakao und Jade günstig, 3 % Steuer." },
+};
+export function regionTax(regionId: string): number {
+  return REGION_MARKETS[regionId]?.tax ?? 0.05;
+}
+/** Regionaler Marktpreis einer Ware (Grundkurs × Regions-Faktor). */
+export function regionalPriceFor(item: string, regionId: string, nowMs: number): number {
+  const mod = REGION_MARKETS[regionId]?.mods[itemCategory(item)] ?? 1;
+  return Math.max(1, Math.round(marketPriceFor(item, nowMs) * mod));
+}
+
+/** Karawanen-Handelsrouten: Ladung kaufen, Reise abwarten, Risiko & Belohnung. */
+export interface CaravanRouteDef {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  item: string;
+  qty: number;
+  /** Einsatz in Gold (Wagen, Wachen, Zoll). */
+  cargoGold: number;
+  durationSec: number;
+  /** Überfall-Risiko 0..1 (dann gibt es nur einen Teil zurück). */
+  risk: number;
+  /** Erlös bei sicherer Ankunft in Gold. */
+  rewardGold: number;
+  desc: string;
+}
+export const CARAVAN_ROUTES: CaravanRouteDef[] = [
+  { id: "kuestenstrasse", name: "Küstenstraße", from: "Salzhafen", to: "Grauwacht", item: "seebarsch", qty: 6, cargoGold: 120, durationSec: 150, risk: 0.15, rewardGold: 420, desc: "Fisch und Hafenwaren in die Hauptstadt. Kurze, recht sichere Route." },
+  { id: "weinroute", name: "Weinroute", from: "Rebenhain", to: "Grauwacht", item: "wein", qty: 4, cargoGold: 200, durationSec: 210, risk: 0.2, rewardGold: 720, desc: "Edler Rebenhain-Wein für die Gasthäuser der Hauptstadt." },
+  { id: "wuestenroute", name: "Wüstenroute", from: "Grauwacht", to: "Sandmeer-Oase", item: "festmahl", qty: 5, cargoGold: 350, durationSec: 300, risk: 0.35, rewardGold: 1350, desc: "Proviant für die Oase – Räuber lauern in den Dünen. Hohes Risiko, hoher Gewinn." },
+  { id: "schmuggelroute", name: "Schmuggelroute", from: "Sturmhafen", to: "Salzhafen", item: "rum", qty: 5, cargoGold: 300, durationSec: 270, risk: 0.3, rewardGold: 1150, desc: "Piratenrum am Zoll vorbei – wenn die Wachen nichts merken." },
+  { id: "dschungelroute", name: "Dschungelroute", from: "Yumara", to: "Salzhafen", item: "kakao", qty: 8, cargoGold: 400, durationSec: 330, risk: 0.3, rewardGold: 1500, desc: "Kakao und Jade von der Dschungelinsel – der weite Weg übers Südmeer." },
+];
+export function caravanRouteDef(id: string): CaravanRouteDef | null {
+  return CARAVAN_ROUTES.find((r) => r.id === id) ?? null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 13: PvP, Kriege und Endgame vertieft
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Arena-Modi: Teamgröße je Seite. Mitspieler & Gegner sind simuliert. */
+export interface ArenaModeDef {
+  id: "1v1" | "3v3" | "5v5";
+  name: string;
+  teamSize: number;
+  desc: string;
+  /** Belohnung bei Sieg. */
+  rating: number;
+  honor: number;
+  gold: number;
+  tokens: number;
+  seasonPoints: number;
+}
+export const ARENA_MODES: ArenaModeDef[] = [
+  { id: "1v1", name: "Arena 1v1", teamSize: 1, desc: "Du gegen einen Rivalen in der Arena von Grauwacht. Bring ihn unter 20 % Leben – wie im Duell, aber gewertet.", rating: 22, honor: 12, gold: 120, tokens: 45, seasonPoints: 30 },
+  { id: "3v3", name: "Arena 3v3", teamSize: 3, desc: "Du plus zwei simulierte Mitspieler (Tank/Heilerin) gegen drei Rivalen. Teamkampf mit Heilung und Fokus.", rating: 28, honor: 18, gold: 180, tokens: 65, seasonPoints: 45 },
+  { id: "5v5", name: "Arena 5v5", teamSize: 5, desc: "Großer Teamkampf: du plus vier simulierte Mitspieler gegen fünf Rivalen. Die Königsdisziplin der Arena.", rating: 36, honor: 26, gold: 260, tokens: 90, seasonPoints: 65 },
+];
+export function arenaModeDef(id: string): ArenaModeDef {
+  return ARENA_MODES.find((m) => m.id === id) ?? ARENA_MODES[0]!;
+}
+
+/** PvP-Saison: monatlich, Punkte aus Arena/Duell/Rush/Krieg/Kopfgeld. */
+export interface PvpSeasonRankDef {
+  name: string;
+  points: number;
+  rewardGold: number;
+  rewardHonor: number;
+  title?: string;
+}
+export const PVP_SEASON_RANKS: PvpSeasonRankDef[] = [
+  { name: "Bronze", points: 60, rewardGold: 300, rewardHonor: 15 },
+  { name: "Silber", points: 180, rewardGold: 700, rewardHonor: 35 },
+  { name: "Gold", points: 400, rewardGold: 1400, rewardHonor: 70, title: "Arena-Gold" },
+  { name: "Platin", points: 750, rewardGold: 2400, rewardHonor: 120, title: "Arena-Platin" },
+  { name: "Diamant", points: 1200, rewardGold: 4000, rewardHonor: 200, title: "Arena-Diamant" },
+];
+export function pvpSeasonRank(points: number): PvpSeasonRankDef | null {
+  let best: PvpSeasonRankDef | null = null;
+  for (const r of PVP_SEASON_RANKS) if (points >= r.points) best = r;
+  return best;
+}
+/** Saison-Schlüssel: Jahr-Monat (Saison wechselt monatlich). */
+export function pvpSeasonKey(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Kopfgeld-Ziele: geflaggte Rivalen (simuliert) in den Regionen. */
+export interface BountyTargetDef {
+  name: string;
+  regionId: string;
+  amount: number;
+  desc: string;
+}
+export const BOUNTY_TARGETS: BountyTargetDef[] = [
+  { name: "Dornfels", regionId: "sturmwacht", amount: 450, desc: "Geflaggter Kämpfer, der Reisende an der Festung überfällt." },
+  { name: "Nyxara", regionId: "nebelmoor", amount: 600, desc: "Leerenkultistin – im Nebelmoor gesichtet, PvP-geflaggt." },
+  { name: "Sturmbart", regionId: "sandmeer", amount: 750, desc: "Freier Kompanie-Kapitän, der Karawanen im Sandmeer plündert." },
+  { name: "Elowen", regionId: "windhoehe", amount: 550, desc: "Scharfschützin der Windhöhe – greift geflaggte Spieler an." },
+  { name: "Kaelith", regionId: "grauwacht", amount: 400, desc: "Arena-Rivale, der vor Grauwacht Duelle erzwingt." },
+];
+
+/** Duell-Turnier: 4 Runden (Viertelfinale → Finale), wöchentlich. */
+export const TOURNAMENT_ROUNDS = ["Viertelfinale", "Halbfinale", "Finale", "Champion"] as const;
+
+/** Belagerungsgeräte für den Gebietskrieg (kaufbar, wirken im Krieg). */
+export interface SiegeEngineDef {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  gold: number;
+  material: number;
+  /** Wirkung im Gebietskrieg (wird in der Engine ausgewertet). */
+  effect: string;
+}
+export const SIEGE_ENGINES: SiegeEngineDef[] = [
+  { id: "katapult", name: "Katapult", icon: "🪨", desc: "Schleudert Felsbrocken auf die Verteidiger der Festung.", gold: 500, material: 6, effect: "Verteidiger starten mit −25 % Leben, gelegentliche Felsbrocken-Treffer im Krieg." },
+  { id: "rammbock", name: "Rammbock", icon: "🐏", desc: "Bricht das Festungstor schneller auf.", gold: 650, material: 8, effect: "Festung einnehmen geht 60 % schneller (Eroberungsbalken)." },
+  { id: "balliste", name: "Balliste", icon: "🏹", desc: "Große Armbrust gegen den Festungshauptmann.", gold: 800, material: 10, effect: "Hauptmann startet mit −35 % Leben und wird gelegentlich von Bolzen getroffen." },
+  { id: "palisade", name: "Verteidigungspalisade", icon: "🛡️", desc: "Schützt deine Fraktion beim Halten der Festung.", gold: 450, material: 5, effect: "Du erleidest im Gebietskrieg 20 % weniger Schaden." },
+];
+export function siegeEngineDef(id: string): SiegeEngineDef | null {
+  return SIEGE_ENGINES.find((e) => e.id === id) ?? null;
+}
+
+/** Festungs-Upgrades der eigenen Fraktion (Sturmwacht). */
+export interface FortressLevelDef {
+  level: number;
+  name: string;
+  desc: string;
+  /** Kosten für den Ausbau AUF diese Stufe. */
+  gold: number;
+  seals: number;
+  perk: string;
+}
+export const FORTRESS_LEVELS: FortressLevelDef[] = [
+  { level: 0, name: "Festung Sturmwacht", desc: "Die Festung, wie sie ist – Mauern, Bergfried, Ostturm.", gold: 0, seals: 0, perk: "Gebietskrieg und Außenposten-Rush verfügbar." },
+  { level: 1, name: "Verstärkte Mauern", desc: "Neue Palisaden und Wachfeuer rund um die Festung.", gold: 1200, seals: 2, perk: "+10 % Fraktionsmarken aus PvP-Siegen, Tribut +50 %." },
+  { level: 2, name: "Wachturm & Ballisten", desc: "Ballisten auf den Türmen, Wachpatrouillen der eigenen Fraktion.", gold: 2800, seals: 5, perk: "+20 % Marken aus PvP, Verteidiger im Krieg −10 % Leben." },
+  { level: 3, name: "Zitadelle von Auralis", desc: "Die Festung wird zur Zitadelle – Banner deiner Fraktion wehen über Sturmwacht.", gold: 5500, seals: 10, perk: "+30 % Marken aus PvP, Tribut doppelt, Titel „Hüter der Zitadelle“." },
+];
+export function fortressDef(s: GameState): FortressLevelDef {
+  return FORTRESS_LEVELS[Math.max(0, Math.min(FORTRESS_LEVELS.length - 1, s.fortressLevel ?? 0))] ?? FORTRESS_LEVELS[0]!;
+}
+/** Marken-Bonus aus Festungsausbau (0 / 0,1 / 0,2 / 0,3). */
+export function fortressTokenBonus(s: GameState): number {
+  return [0, 0.1, 0.2, 0.3][Math.max(0, Math.min(3, s.fortressLevel ?? 0))] ?? 0;
+}
+
+/**
+ * Mutations-Affixe (Stufe 13): zusätzlich zur Wochen-Mutation wirken je
+ * Stufe (1–3) mehr Affixe – deterministisch aus der Woche gewählt.
+ */
+export interface MutationAffixDef {
+  id: string;
+  name: string;
+  desc: string;
+  color: string;
+}
+export const MUTATION_AFFIXES: MutationAffixDef[] = [
+  { id: "wut", name: "Wut", desc: "Gegner verursachen +25 % Schaden.", color: "#ef5350" },
+  { id: "panzer", name: "Panzerung", desc: "Gegner haben +45 % Leben.", color: "#90a4ae" },
+  { id: "giftnebel", name: "Giftnebel", desc: "Treffer vergiften dich (Gift über Zeit).", color: "#9ccc65" },
+  { id: "frostgriff", name: "Frostgriff", desc: "Treffer verlangsamen dich stark.", color: "#81d4fa" },
+  { id: "blutdurst", name: "Blutdurst", desc: "Treffer verursachen Blutungen.", color: "#e53935" },
+  { id: "sturmtempo", name: "Sturmtempo", desc: "Gegner bewegen sich 35 % schneller.", color: "#ffb74d" },
+];
+/** Affixe der Woche für eine Mutationsstufe (1 = 1 Affix, 2 = 2, 3 = 3). */
+export function mutationAffixes(tier: number, now = new Date()): MutationAffixDef[] {
+  const week = Math.floor(now.getTime() / (7 * 24 * 3600 * 1000));
+  const count = Math.max(1, Math.min(3, tier));
+  const out: MutationAffixDef[] = [];
+  for (let i = 0; i < count; i++) {
+    const def = MUTATION_AFFIXES[Math.abs(week * 3 + i * 2 + tier) % MUTATION_AFFIXES.length]!;
+    if (!out.some((a) => a.id === def.id)) out.push(def);
+  }
+  return out;
+}
+/** Belohnungs-Faktor je Mutationsstufe. */
+export function mutationTierFactor(tier: number): number {
+  return [1, 1, 1.6, 2.4][Math.max(1, Math.min(3, tier))] ?? 1;
+}
+
+/** Wöchentliche Raid-Herausforderung (wechselt mit der Woche). */
+export function weeklyRaidChallenge(now = new Date()): ObjectiveDef {
+  const week = Math.floor(now.getTime() / (7 * 24 * 3600 * 1000));
+  const pool: ObjectiveDef[] = [
+    { id: "raidchallenge_thron", title: "Raid-Herausforderung: Thron der Leere", desc: "Schließe diese Woche den Raid „Thron der Leere“ ab (10er-Gruppe simuliert).", kind: "raid", target: "thron", count: 1, xp: 2200, gold: 1600, tokens: 220, item: "umbralsplitter", itemCount: 70 },
+    { id: "raidchallenge_sturm", title: "Raid-Herausforderung: Sturmthron", desc: "Schließe diese Woche den Raid „Sturmthron von Veyra“ ab (10er-Gruppe simuliert).", kind: "raid", target: "sturmthron", count: 1, xp: 2400, gold: 1800, tokens: 240, item: "umbralsplitter", itemCount: 80 },
+    { id: "raidchallenge_beide", title: "Raid-Herausforderung: Doppelschlag", desc: "Schließe diese Woche 2 Raids ab (beliebige, Gruppe simuliert).", kind: "raid", target: "any", count: 2, xp: 3200, gold: 2600, tokens: 320, item: "umbralsplitter", itemCount: 110 },
+  ];
+  return pool[Math.abs(week) % pool.length] ?? pool[0]!;
+}
+
+/** Legendäre Waffenquests: je eine besondere Waffe mit eigener Aufgabe. */
+export interface LegendaryQuestDef extends ObjectiveDef {
+  weapon: WeaponId;
+  weaponName: string;
+  icon: string;
+  giver: string;
+  requiredLevel: number;
+  essenceCost: number;
+}
+export const LEGENDARY_QUESTS: LegendaryQuestDef[] = [
+  { id: "leg_klinge", weapon: "schwert", weaponName: "Klinge der Morgenröte", icon: "🌅", giver: "Hauptmannin Mara", requiredLevel: 25, essenceCost: 3, title: "Legendär: Klinge der Morgenröte", desc: "Mara schmiedet dir die Klinge der Morgenröte – wenn du 3 Weltbosse besiegt hast. Danach bei Mara mit 3 Leerenessenz abgeben.", kind: "boss", target: "any", count: 3, xp: 3000, gold: 2000, tokens: 250, rewardTitle: "Träger der Morgenröte" },
+  { id: "leg_bogen", weapon: "bogen", weaponName: "Bogen des Sturmwinds", icon: "🌪️", giver: "Kapitänin Runa", requiredLevel: 25, essenceCost: 3, title: "Legendär: Bogen des Sturmwinds", desc: "Runa verlangt den Beweis deiner Treffsicherheit: Gewinne 5 PvP-Kämpfe (simulierte Gegner). Danach bei Runa mit 3 Leerenessenz abgeben.", kind: "pvp", target: "any", count: 5, xp: 3000, gold: 2000, tokens: 300, rewardTitle: "Sturmwind-Schütze" },
+  { id: "leg_stab", weapon: "feuerstab", weaponName: "Stab der Leerenflamme", icon: "🔥", giver: "Seherin Ylva", requiredLevel: 28, essenceCost: 5, title: "Legendär: Stab der Leerenflamme", desc: "Ylva bindet die Leerenflamme an einen Stab – schließe dafür 2 mutierte Expeditionen ab. Danach bei Ylva mit 5 Leerenessenz abgeben.", kind: "dungeon", target: "mutiert", count: 2, xp: 3800, gold: 2600, tokens: 300, rewardTitle: "Hüter der Leerenflamme" },
+  { id: "leg_hammer", weapon: "hammer", weaponName: "Hammer der Zitadelle", icon: "🏰", giver: "Festungshauptmann Brann", requiredLevel: 28, essenceCost: 4, title: "Legendär: Hammer der Zitadelle", desc: "Brann gibt den Hammer der Zitadelle nur an Kriegsherren: Gewinne 3 PvP-Kämpfe für die Fraktion (simuliert). Danach bei Brann mit 4 Leerenessenz abgeben.", kind: "pvp", target: "any", count: 3, xp: 3400, gold: 2300, tokens: 320, rewardTitle: "Hammer der Zitadelle" },
+];
+
+/** Endgame-Händler: Waren gegen Ehrenmarken / Leerenessenz / Kriegssiegel. */
+export interface EndgameVendorItem {
+  id: string;
+  name: string;
+  desc: string;
+  icon: string;
+  currency: "honor" | "essence" | "seals";
+  cost: number;
+  item?: string;
+  itemCount?: number;
+  gearQuality?: number;
+  title?: string;
+}
+export const ENDGAME_VENDOR: EndgameVendorItem[] = [
+  { id: "vendor_umbral", name: "25× Umbral-Splitter", desc: "Für die Aufwertung seltener Ausrüstung.", icon: "🌑", currency: "honor", cost: 40, item: "umbralsplitter", itemCount: 25 },
+  { id: "vendor_gear_honor", name: "Arena-Ausrüstung", desc: "Hochwertiges Ausrüstungsteil aus der Arena (epische Chance).", icon: "⚔️", currency: "honor", cost: 90, gearQuality: 0.75 },
+  { id: "vendor_gear_essence", name: "Leeren-Ausrüstung", desc: "Fast legendäre Ausrüstung aus der Leere.", icon: "🌌", currency: "essence", cost: 4, gearQuality: 0.92 },
+  { id: "vendor_gear_seals", name: "Zitadellen-Ausrüstung", desc: "Festungs-Ausrüstung mit hoher Qualität.", icon: "🏰", currency: "seals", cost: 3, gearQuality: 0.82 },
+  { id: "vendor_feast", name: "3× Festmahl", desc: "+15 % Schaden und +10 % XP für 6 Minuten.", icon: "🍽️", currency: "honor", cost: 18, item: "festmahl", itemCount: 3 },
+  { id: "vendor_material", name: "10× Belagerungsmaterial", desc: "Für Katapulte, Rammböcke und Palisaden.", icon: "🪵", currency: "seals", cost: 1, item: "belagerungsmaterial", itemCount: 10 },
+  { id: "vendor_title", name: "Titel „Legende von Auralis“", desc: "Ein Titel für alle, die alles gesehen haben.", icon: "👑", currency: "essence", cost: 8, title: "Legende von Auralis" },
+];
+export const CURRENCY_NAMES: Record<EndgameVendorItem["currency"], string> = {
+  honor: "Ehrenmarken",
+  essence: "Leerenessenz",
+  seals: "Kriegssiegel",
+};
+
+/** Expertise-Meilensteine mit einmaligen Belohnungen. */
+export const EXPERTISE_MILESTONES: { expertise: number; gold: number; shards: number; title?: string }[] = [
+  { expertise: 250, gold: 800, shards: 15 },
+  { expertise: 350, gold: 1600, shards: 30, title: "Meister der Ausrüstung" },
+  { expertise: 450, gold: 3000, shards: 55 },
+  { expertise: 550, gold: 5000, shards: 90, title: "Legende der Expertise" },
+];
+
+export interface StoryQuestDef extends ObjectiveDef {
+  chapter: number;
+  chapterTitle: string;
+  giver: string;
+  region: string;
+  x: number;
+  z: number;
+  dialogue: string[];
+  recommendedLevel: number;
+}
+
+/**
+ * Hauptgeschichte in 8 Kapiteln / 28 Hauptquests (Kapitel 8 = Stufe-15-Finale).
+ * Antagonist: Malachar, der Leerenkönig, der durch die Verderbnis spricht.
+ */
+export const STORY_QUESTS: StoryQuestDef[] = [
+  {
+    id: "story1", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 3,
+    title: "Eine Stimme im Traum", desc: "Sprich mit Hauptmannin Mara in Grauwacht. Seit Tagen träumen die Wachen von einer Stimme, die ihren Namen kennt.",
+    kind: "visit", target: "stadt", count: 1, xp: 160, gold: 60,
+    dialogue: ["Ylva: „Du hast sie auch gehört, nicht wahr? Die Stimme, die aus den Ruinen kommt.“", "Mara: „Drei Wachen sind desertiert. Sie sagten, der Leerenkönig habe sie gerufen.“"],
+  },
+  {
+    id: "story2", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 6,
+    title: "Verdorbene von Karath", desc: "Vernichte 6 Verdorbene in den Ruinen von Karath und bringe Ylva ihre Siegel.",
+    kind: "kill", target: "verdorben", count: 6, xp: 320, gold: 110, tokens: 30,
+    dialogue: ["Ylva: „Die Verdorbenen tragen Malachars Siegel. Er sammelt Seelen wie Münzen.“"],
+  },
+  {
+    id: "story3", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Hauptmannin Mara", region: "Grab von Karath", x: -84, z: -72, recommendedLevel: 8,
+    title: "Das Grab schweigt nicht", desc: "Betritt die Expedition „Grab von Karath“ und besiege den Grabwächter.",
+    kind: "dungeon", target: "karath", count: 1, xp: 650, gold: 240, tokens: 60, gearQuality: 0.35,
+    dialogue: ["Mara: „Unter Karath liegt die erste Kammer der Leere. Schließe sie – oder stirb beim Versuch.“"],
+  },
+  {
+    id: "story4", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -150, z: -185, recommendedLevel: 10,
+    title: "Kristalle des Frosts", desc: "Sammle 4 Frostkristalle in der Frostmark. Freya will daraus ein Siegel gegen die Stimme schmieden.",
+    kind: "gather", target: "frostkristall", count: 4, xp: 520, gold: 200, tokens: 40,
+    dialogue: ["Freya: „Die Kälte hält die Stimme fern. Aber das Eis schmilzt von innen, Reisender.“"],
+  },
+  {
+    id: "story5", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -168, z: -218, recommendedLevel: 12,
+    title: "Skarns Erwachen", desc: "Besiege Skarn, den Frostriesen, in der Frosthöhle der Frostmark.",
+    kind: "dungeon", target: "frosthoehle", count: 1, xp: 850, gold: 330, tokens: 80, item: "umbralsplitter", itemCount: 10,
+    dialogue: ["Freya: „Skarn war einst unser Wächter. Jetzt spricht Malachar durch sein Eis.“"],
+  },
+  {
+    id: "story6", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 175, z: 70, recommendedLevel: 11,
+    title: "Mondblumen des Moores", desc: "Sammle 3 Mondblumen im Nebelmoor (seltene Kräuter-Knoten). Morla braut daraus einen Trank gegen die Stimme.",
+    kind: "gather", target: "mondblume", count: 3, xp: 560, gold: 220, tokens: 45,
+    dialogue: ["Morla: „Trink, wenn die Stimme deinen Namen sagt. Dann antwortet dein Blut statt deiner Seele.“"],
+  },
+  {
+    id: "story7", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 204, z: 92, recommendedLevel: 12,
+    title: "Die Moorkönigin", desc: "Besiege Vess, die Moorkönigin, in der Versunkenen Ruine im Nebelmoor.",
+    kind: "dungeon", target: "moorruine", count: 1, xp: 820, gold: 320, tokens: 80, gearQuality: 0.45,
+    dialogue: ["Morla: „Vess hat der Stimme ihr Herz gegeben. Nimm es ihr wieder ab.“"],
+  },
+  {
+    id: "story8", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Kapitänin Runa", region: "Sandmeer", x: 232, z: -58, recommendedLevel: 14,
+    title: "Räuber der Oase", desc: "Vertreibe 5 Banditen/Wüstenräuber. Malachars Kult bezahlt sie, die Karawanen zu stoppen.",
+    kind: "kill", target: "bandit", count: 5, xp: 700, gold: 300, tokens: 60,
+    dialogue: ["Runa: „Kein König, keine Ketten – und erst recht kein Leerenkönig in meiner Wüste!“"],
+  },
+  {
+    id: "story9", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Seherin Ylva", region: "Windhöhe", x: -198, z: -32, recommendedLevel: 15,
+    title: "Schamanen der Leere", desc: "Besiege 3 Verdorbenen-Schamanen. Ihre Rituale öffnen Risse in die Leere.",
+    kind: "kill", target: "schamane", count: 3, xp: 800, gold: 340, tokens: 70,
+    dialogue: ["Ylva: „Jeder Riss macht seine Stimme lauter. Schließe sie, bevor Auralis antwortet.“"],
+  },
+  {
+    id: "story10", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Hauptmannin Mara", region: "Auralis", x: 34, z: -118, recommendedLevel: 16,
+    title: "Der Weltenbrecher", desc: "Besiege einen Weltboss. Malachar nährt sich von ihrem Zorn.",
+    kind: "boss", target: "any", count: 1, xp: 1100, gold: 500, tokens: 120, item: "umbralsplitter", itemCount: 16,
+    dialogue: ["Mara: „Gorath, Hrimnir, Morghul oder Kharun – einer von ihnen trägt sein Mal. Brich es.“"],
+  },
+  {
+    id: "story11", chapter: 4, chapterTitle: "Kapitel 4 · Die Stimme der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 17,
+    title: "Das Siegel von Auralis", desc: "Stelle 6 Gegenstände her – Ylva webt daraus das Siegel, das Malachar bindet. An Stationen in Grauwacht geht es schneller.",
+    kind: "craft", target: "any", count: 6, xp: 900, gold: 400, tokens: 90, rewardTitle: "Siegelträger",
+    dialogue: ["Ylva: „Das Siegel braucht die Arbeit vieler Hände. Deine genügen – wenn dein Herz standhält.“"],
+  },
+  {
+    id: "story12", chapter: 4, chapterTitle: "Kapitel 4 · Die Stimme der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 18,
+    title: "Finale: Malachar, der Leerenkönig", desc: "Stelle dich Malachar in den Ruinen von Karath. Starte das Finale bei Seherin Ylva – Warnzonen, Phasen und Wutphase erwarten dich.",
+    kind: "kill", target: "malachar", count: 1, xp: 2400, gold: 1200, tokens: 250, gearQuality: 0.85, item: "umbralsplitter", itemCount: 30, rewardTitle: "Bezwinger der Leere",
+    dialogue: ["Malachar: „Komm, kleine Seele. Ich kenne deinen Namen schon lange.“", "Ylva: „Antworte ihm nicht. Kämpfe.“"],
+  },
+  // ── Stufe 10: Kapitel 5 · Die Pirateninsel ───────────────────────────────
+  {
+    id: "story13", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Hafenmeisterin Runa", region: "Sturmhafen (Pirateninsel)", x: -285, z: 228, recommendedLevel: 19,
+    title: "Segel nach Sturmhafen", desc: "Die Stimme ist verstummt – doch aus dem Südmeer kommt ein neues Gerücht: Piraten von Sturmhafen überfallen unsere Schiffe. Nimm das Schiff ab Salzhafen (Kai, Taste E) und sieh dir die Pirateninsel an.",
+    kind: "visit", target: "pirateninsel", count: 1, xp: 900, gold: 450, tokens: 80,
+    dialogue: ["Runa: „Sturmhafen, die Piratenstadt im Südmeer. Wer dorthin segelt, kommt als Held zurück – oder gar nicht.“", "Kapitänin Sable: „Ahoi, Landratte! In Sturmhafen gilt nur ein Gesetz: das des Krakenkapitäns.“"],
+  },
+  {
+    id: "story14", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Kapitänin Sable", region: "Sturmhafen", x: -330, z: 215, recommendedLevel: 20,
+    title: "Meuterei im Piratenlager", desc: "Die Mannschaft des Krakenkapitäns meutert und plündert Sturmhafen. Besiege 6 Piraten im Lager westlich der Stadt.",
+    kind: "kill", target: "pirat", count: 6, xp: 1300, gold: 650, tokens: 110, item: "piratengold", itemCount: 3,
+    dialogue: ["Sable: „Die Meuterer stehlen sogar unsere Dublonen! Zeig ihnen, wer hier das Sagen hat.“"],
+  },
+  {
+    id: "story15", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Tierhändlerin Marla", region: "Sturmhafen", x: -262, z: 196, recommendedLevel: 20,
+    title: "Perlen für den Frieden", desc: "Sammle 3 Südseeperlen an den Perlenbänken vor der Insel (Taste E am Ufer). Marla will damit den Krakenkapitän besänftigen.",
+    kind: "gather", target: "perle", count: 3, xp: 1200, gold: 600, tokens: 100,
+    dialogue: ["Marla: „Perlen besänftigen selbst den Krakenkapitän. Hoffe ich. Sonst hilft nur deine Klinge.“"],
+  },
+  {
+    id: "story16", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Kapitänin Sable", region: "Sturmhafen", x: -238, z: 248, recommendedLevel: 22,
+    title: "Finale: Der Krakenkapitän", desc: "Stelle dich dem Krakenkapitän, dem Weltboss der Pirateninsel, in seiner Arena östlich von Sturmhafen. Warnzonen und Phasen erwarten dich!",
+    kind: "boss", target: "kraken", count: 1, xp: 3200, gold: 1800, tokens: 300, gearQuality: 0.9, item: "krakenzahn", itemCount: 1, rewardTitle: "Schrecken der Südsee",
+    dialogue: ["Krakenkapitän: „Arrr! Wer mein Gold will, füttert die Fische!“", "Sable: „Jetzt gilt's, Held von Auralis. Für Sturmhafen!“"],
+  },
+  // ── Stufe 11: Kapitel 6 · Die Dschungelinsel ─────────────────────────────
+  {
+    id: "story17", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Hafenmeisterin Runa", region: "Yumara (Dschungelinsel)", x: 235, z: 222, recommendedLevel: 23,
+    title: "Segel nach Yumara", desc: "Von der Dschungelinsel Yumara im Südostmeer kommt ein Hilferuf: Die Tempelwächter haben sich gegen die Stadt erhoben. Nimm das Schiff ab Salzhafen (Kai, Taste E, 60 Gold) und sieh dir Yumara an.",
+    kind: "visit", target: "dschungel", count: 1, xp: 1100, gold: 550, tokens: 90,
+    dialogue: ["Runa: „Yumara, die Tempelstadt im Dschungel. Ein uralter Ort – und seit dem Neumond ein gefährlicher.“", "Priesterin Amara: „Willkommen in Yumara, Reisender. Die Sonne hat dich zu uns geschickt – oder das Schicksal.“"],
+  },
+  {
+    id: "story18", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Tempelruinen von Yumara", x: 200, z: 240, recommendedLevel: 24,
+    title: "Die Wächter sind erwacht", desc: "Die Tempelwächter der Ruinen greifen jeden an, der sich nähert. Besiege 6 von ihnen westlich von Yumara, damit wir den Sonnentempel betreten können.",
+    kind: "kill", target: "tempelwaechter", count: 6, xp: 1600, gold: 800, tokens: 130, item: "jade", itemCount: 2,
+    dialogue: ["Amara: „Sie waren einst unsere Beschützer. Jetzt hören sie auf eine Stimme aus dem Tempelinneren.“"],
+  },
+  {
+    id: "story19", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Sonnentempel von Yumara", x: 196, z: 252, recommendedLevel: 25,
+    title: "Tiefen des Sonnentempels", desc: "Betritt die Expedition „Sonnentempel von Yumara“ in den Tempelruinen und besiege den Hohepriester der Sonne. Die Stimme aus der Tiefe muss verstummen.",
+    kind: "dungeon", target: "sonnentempel", count: 1, xp: 2200, gold: 1100, tokens: 180, gearQuality: 0.7, item: "tempelrelikt", itemCount: 1,
+    dialogue: ["Amara: „Im Tempel brennt ein Feuer, das nie erlischt. Bring es zum Schweigen – oder es frisst die ganze Insel.“"],
+  },
+  {
+    id: "story20", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Sonnenarena von Yumara", x: 278, z: 262, recommendedLevel: 27,
+    title: "Finale: Der Sonnenjaguar", desc: "Der Sonnenjaguar, Weltboss der Dschungelinsel, ist aus der Arena im Südosten erwacht. Stelle dich ihm – Warnzonen und Phasen erwarten dich!",
+    kind: "boss", target: "sonnenjaguar", count: 1, xp: 4200, gold: 2400, tokens: 380, gearQuality: 0.95, item: "sonnenscheibe", itemCount: 1, rewardTitle: "Kind der Sonne",
+    dialogue: ["Amara: „Er trägt die Sonnenscheibe und den Zorn der alten Götter. Yumara zählt auf dich, Held von Auralis.“"],
+  },
+  // ── Stufe 13: Kapitel 7 · Krieg der Fraktionen ───────────────────────────
+  {
+    id: "story21", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Hauptmannin Mara", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 28,
+    title: "Kriegsrat in Grauwacht", desc: "Die drei Fraktionen rüsten zum Krieg um die Festung Sturmwacht. Sprich mit Mara in Grauwacht und nimm am Kriegsrat teil.",
+    kind: "visit", target: "stadt", count: 1, xp: 1800, gold: 900, tokens: 150,
+    dialogue: ["Mara: „Sonnenbund, Nachtwacht, Sturmklinge – alle wollen die Festung. Wenn wir nicht handeln, brennt Auralis.“", "Ylva: „Die Leere schweigt. Jetzt sprechen die Banner der Menschen.“"],
+  },
+  {
+    id: "story22", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Hauptmannin Mara", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 29,
+    title: "Banner im Wind", desc: "Beweise dich im PvP für deine Fraktion: Gewinne 3 PvP-Kämpfe (Arena, Duell, Außenposten-Rush oder Krieg – Gegner simuliert).",
+    kind: "pvp", target: "any", count: 3, xp: 2600, gold: 1300, tokens: 220, item: "ehrenmarke", itemCount: 10,
+    dialogue: ["Mara: „Die Arena entscheidet, wessen Banner über Sturmwacht weht. Zeig ihnen, wer du bist.“"],
+  },
+  {
+    id: "story23", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Festungshauptmann Brann", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 30,
+    title: "Belagerung von Sturmwacht", desc: "Der Krieg beginnt: Erkläre im Fraktions-Menü (PvP & Krieg) den Krieg oder starte den Gebietskrieg und erobere die Festung Sturmwacht für deine Fraktion (Verteidiger simuliert).",
+    kind: "pvp", target: "any", count: 1, xp: 3200, gold: 1800, tokens: 300, item: "kriegssiegel", itemCount: 1,
+    dialogue: ["Brann: „Katapulte bereit, Rammbock vor dem Tor. Heute entscheidet sich der Krieg der Fraktionen!“"],
+  },
+  {
+    id: "story24", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 32,
+    title: "Finale: Das Herz der Leere", desc: "Unter Karath schlägt noch immer das Herz der Leere – eine mutierte Expedition ist der einzige Weg hinein. Schließe 1 mutierte Expedition ab (Endgame-Fenster, Taste N).",
+    kind: "dungeon", target: "mutiert", count: 1, xp: 5200, gold: 3200, tokens: 450, gearQuality: 0.95, item: "leerenessenz", itemCount: 2, rewardTitle: "Herzbezwinger",
+    dialogue: ["Ylva: „Malachar ist fort, doch sein Herz schlägt weiter. Nur die Mutation öffnet den Weg – und nur du kannst ihn gehen.“"],
+  },
+  // ── Stufe 15: Kapitel 8 · Das Tor von Auralis (Finale der Browser-Stufen) ──
+  {
+    id: "story25", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 34,
+    title: "Nach dem Krieg", desc: "Der Krieg der Fraktionen ist entschieden, das Herz der Leere verstummt. Doch Ylva sieht ein neues Zeichen: ein Tor aus Licht über Grauwacht. Sprich mit Hauptmannin Mara in Grauwacht.",
+    kind: "visit", target: "stadt", count: 1, xp: 2400, gold: 1200, tokens: 200,
+    dialogue: ["Ylva: „Die Leere schweigt, der Krieg ruht – und über Grauwacht öffnet sich ein Tor, das es nicht geben dürfte.“", "Mara: „Kein Feind, keine Armee. Nur Licht. Und alle drei Fraktionen schauen zu dir.“"],
+  },
+  {
+    id: "story26", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Hauptmannin Mara", region: "Auralis", x: 34, z: -118, recommendedLevel: 36,
+    title: "Die Wächter des Tors", desc: "Aus dem Tor treten uralte Wächter, die jeden Herausforderer prüfen. Besiege 2 Weltbosse (Standorte auf der Weltkarte, Taste M) und beweise, dass Auralis bereit ist.",
+    kind: "boss", target: "any", count: 2, xp: 5200, gold: 2800, tokens: 400, item: "leerenessenz", itemCount: 2,
+    dialogue: ["Mara: „Die Wächter wollen keinen Krieg. Sie wollen einen Beweis. Gib ihn ihnen.“"],
+  },
+  {
+    id: "story27", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 38,
+    title: "Der letzte Abstieg", desc: "Unter Karath liegt der Schlüssel des Tors. Schließe 2 Expeditionen ab (beliebige Dungeons, Taste L) und bringe die Splitter des Siegels zurück.",
+    kind: "dungeon", target: "any", count: 2, xp: 5800, gold: 3200, tokens: 450, item: "umbralsplitter", itemCount: 40,
+    dialogue: ["Ylva: „Karath hat uns die Leere gebracht. Karath wird uns auch den Weg hinaus zeigen.“"],
+  },
+  {
+    id: "story28", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 40,
+    title: "Finale: Das Tor von Auralis", desc: "Das Tor steht offen. Gewinne 3 PvP-Kämpfe (Arena, Duell oder Krieg – Gegner simuliert) als letzter Beweis vor den Wächtern und tritt hindurch: Auralis wartet auf seine nächste Welt.",
+    kind: "pvp", target: "any", count: 3, xp: 9000, gold: 6000, tokens: 700, gearQuality: 0.98, item: "leerenessenz", itemCount: 3, rewardTitle: "Torwächter von Auralis",
+    dialogue: ["Ylva: „Du hast die Stimme der Leere zum Schweigen gebracht, den Krieg beendet und das Tor geöffnet. Was dahinter liegt, Held, wird größer sein als alles bisher.“", "Mara: „Grauwacht, Sturmhafen, Yumara – ganz Auralis steht hinter dir. Geh voran.“"],
+  },
+];
+
+/** Tages- und Wochenaufträge (wiederholbar). */
+export const CONTRACTS: (ObjectiveDef & { period: "daily" | "weekly" })[] = [
+  { id: "daily_hunt", period: "daily", title: "Tagesjagd", desc: "Besiege heute 12 Gegner.", kind: "kill", target: "any", count: 12, xp: 300, gold: 110, tokens: 25 },
+  { id: "daily_gather", period: "daily", title: "Tägliche Ernte", desc: "Sammle heute 14 Rohstoffe.", kind: "gather", target: "any", count: 14, xp: 260, gold: 95 },
+  { id: "daily_craft", period: "daily", title: "Handwerk des Tages", desc: "Stelle heute 6 Gegenstände her.", kind: "craft", target: "any", count: 6, xp: 280, gold: 100 },
+  { id: "weekly_dungeon", period: "weekly", title: "Expeditions-Woche", desc: "Schließe diese Woche 3 Expeditionen ab.", kind: "dungeon", target: "any", count: 3, xp: 1200, gold: 550, item: "umbralsplitter", itemCount: 24 },
+  { id: "weekly_boss", period: "weekly", title: "Weltboss-Woche", desc: "Besiege diese Woche 2 Weltbosse.", kind: "boss", target: "any", count: 2, xp: 1400, gold: 650, tokens: 140 },
+  { id: "weekly_pvp", period: "weekly", title: "Kriegswoche", desc: "Gewinne diese Woche 5 PvP-Kämpfe (simulierte Gegner).", kind: "pvp", target: "any", count: 5, xp: 1100, gold: 500, tokens: 160 },
+  // Stufe 8: Jagd- und Sammelaufträge für die neuen Regionen
+  { id: "daily_hunt_wolves", period: "daily", title: "Jagdauftrag: Wölfe", desc: "Erlege heute 5 Wölfe – jede Wolfsart in Auralis zählt (Grau-, Frost-, Hügel- und Glutwölfe).", kind: "kill", target: "wolf", count: 5, xp: 320, gold: 130, tokens: 25 },
+  { id: "daily_harvest", period: "daily", title: "Sammelauftrag: Ernte", desc: "Sammle heute 8× Trauben, Honig oder Kräuter in Rebenhain und der Wildnis.", kind: "gather", target: "trauben", count: 8, xp: 300, gold: 140, item: "wein", itemCount: 1 },
+  { id: "weekly_obsidian", period: "weekly", title: "Sammelauftrag: Obsidian", desc: "Baue diese Woche 8× Obsidian in den Aschenlanden ab.", kind: "gather", target: "obsidian", count: 8, xp: 1100, gold: 520, tokens: 90 },
+  { id: "weekly_glutjagd", period: "weekly", title: "Jagdauftrag: Glutkult", desc: "Besiege diese Woche 6 Glutkultisten oder Aschenskelette in den Aschenlanden.", kind: "kill", target: "glutkultist", count: 6, xp: 1200, gold: 560, item: "schwefel", itemCount: 4 },
+  // Stufe 11: Dschungelinsel Yumara
+  { id: "daily_dschungel", period: "daily", title: "Sammelauftrag: Dschungelernte", desc: "Ernte heute 6× Bananen an den Stauden der Dschungelinsel Yumara (Schiff ab Salzhafen).", kind: "gather", target: "banane", count: 6, xp: 380, gold: 190, item: "kakao", itemCount: 2 },
+  { id: "weekly_tempeljagd", period: "weekly", title: "Jagdauftrag: Tempelwächter", desc: "Besiege diese Woche 8 Tempelwächter oder Jaguare auf der Dschungelinsel Yumara.", kind: "kill", target: "tempelwaechter", count: 8, xp: 1500, gold: 720, item: "jade", itemCount: 2 },
+];
+
+/** Wöchentliche Endgame-Herausforderungen. */
+export const WEEKLY_CHALLENGES: ObjectiveDef[] = [
+  { id: "wc_mutated", title: "Mutation meistern", desc: "Schließe 1 mutierte Expedition ab (Endgame-Fenster / Dungeonfinder).", kind: "dungeon", target: "mutiert", count: 1, xp: 1500, gold: 700, item: "umbralsplitter", itemCount: 35 },
+  { id: "wc_elite", title: "Elite-Jagd", desc: "Besiege 6 Elitegegner in Elitegebieten und Expeditionen.", kind: "kill", target: "elite", count: 6, xp: 1000, gold: 450, item: "umbralsplitter", itemCount: 18 },
+  { id: "wc_weltevent", title: "Held der Wege", desc: "Schließe 1 Welt-Event ab (Karawane, Invasion, Angel-Turnier, Handwerks-Fest oder Saison-Event).", kind: "kill", target: "weltevent", count: 1, xp: 1100, gold: 520, item: "umbralsplitter", itemCount: 20 },
+  { id: "wc_faction", title: "Für die Fraktion", desc: "Gewinne 4 PvP-Kämpfe für deine Fraktion (simuliert).", kind: "pvp", target: "any", count: 4, xp: 900, gold: 420, tokens: 150 },
+  // Stufe 13
+  { id: "wc_arena", title: "Arena-Woche", desc: "Gewinne diese Woche 3 PvP-Kämpfe in Arena, Duell oder Rush (simulierte Gegner).", kind: "pvp", target: "any", count: 3, xp: 1200, gold: 600, tokens: 160, item: "ehrenmarke", itemCount: 12 },
+  { id: "wc_raid", title: "Raid-Woche", desc: "Schließe diese Woche 1 Raid ab (Thron der Leere oder Sturmthron, Gruppe simuliert).", kind: "raid", target: "any", count: 1, xp: 2000, gold: 1200, item: "umbralsplitter", itemCount: 60 },
+];
+
+export interface MutationDef {
+  id: string;
+  name: string;
+  desc: string;
+  hpMult: number;
+  dmgMult: number;
+  color: string;
+}
+
+export const MUTATIONS: MutationDef[] = [
+  { id: "frostbrand", name: "Frostbrand", desc: "Gegner haben +90 % Leben und verlangsamen dich mit ihren Treffern (Frost).", hpMult: 1.9, dmgMult: 1.35, color: "#81d4fa" },
+  { id: "leerenfluch", name: "Leerenfluch", desc: "Gegner haben +75 % Leben, +55 % Schaden und wirken öfter Zauber.", hpMult: 1.75, dmgMult: 1.55, color: "#ba68c8" },
+  { id: "blutmond", name: "Blutmond", desc: "Gegner haben +110 % Leben und verursachen Blutungen.", hpMult: 2.1, dmgMult: 1.3, color: "#ef5350" },
+  { id: "sturmwut", name: "Sturmwut", desc: "Gegner sind schneller, haben +80 % Leben und +45 % Schaden.", hpMult: 1.8, dmgMult: 1.45, color: "#ffb74d" },
+];
+
+export function currentMutation(now = new Date()): MutationDef {
+  const week = Math.floor(now.getTime() / (7 * 24 * 3600 * 1000));
+  return MUTATIONS[Math.abs(week) % MUTATIONS.length] ?? MUTATIONS[0]!;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  desc: string;
+  metric: string;
+  target: number;
+  gold: number;
+  title?: string;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: "ach_level10", name: "Aufsteiger", desc: "Erreiche Level 10.", metric: "level", target: 10, gold: 200 },
+  { id: "ach_level25", name: "Held von Auralis", desc: "Erreiche Level 25.", metric: "level", target: 25, gold: 800, title: "Held von Auralis" },
+  { id: "ach_kills100", name: "Monsterjäger", desc: "Besiege 100 Gegner.", metric: "kills", target: 100, gold: 300 },
+  { id: "ach_kills500", name: "Schrecken der Wildnis", desc: "Besiege 500 Gegner.", metric: "kills", target: 500, gold: 1200, title: "Schrecken der Wildnis" },
+  { id: "ach_dungeon5", name: "Expeditions-Veteran", desc: "Schließe 5 Expeditionen ab.", metric: "dungeons", target: 5, gold: 500 },
+  { id: "ach_mutated1", name: "Mutations-Meister", desc: "Schließe 1 mutierte Expedition ab.", metric: "mutated", target: 1, gold: 700, title: "Mutations-Meister" },
+  { id: "ach_boss5", name: "Weltboss-Bezwinger", desc: "Besiege 5 Weltbosse.", metric: "bosses", target: 5, gold: 900, title: "Weltboss-Bezwinger" },
+  { id: "ach_pvp10", name: "Duellant", desc: "Gewinne 10 PvP-Kämpfe (simuliert).", metric: "pvp", target: 10, gold: 600 },
+  { id: "ach_craft100", name: "Meisterhandwerker", desc: "Stelle 100 Gegenstände her.", metric: "crafted", target: 100, gold: 700, title: "Meisterhandwerker" },
+  { id: "ach_gather250", name: "Sammler", desc: "Sammle 250 Rohstoffe.", metric: "gathered", target: 250, gold: 600 },
+  { id: "ach_story", name: "Die Stimme verstummt", desc: "Besiege Malachar, den Leerenkönig (Hauptgeschichte).", metric: "finale", target: 1, gold: 2000, title: "Bezwinger der Leere" },
+  { id: "ach_gear400", name: "Gut gerüstet", desc: "Erreiche Ausrüstungswert 400.", metric: "gearscore", target: 400, gold: 800 },
+  { id: "ach_faction", name: "Kriegsfürst", desc: "Erreiche den höchsten Fraktionsrang.", metric: "factionrank", target: 5, gold: 1500, title: "Kriegsfürst" },
+  { id: "ach_guildwar", name: "Gildenkrieger", desc: "Gewinne 1 Gildenkrieg (simulierte Gilde).", metric: "guildwars", target: 1, gold: 600 },
+  { id: "ach_mount", name: "Beritten", desc: "Kaufe dein erstes Reittier im Stall (Grauwacht oder Salzhafen).", metric: "mounts", target: 1, gold: 250 },
+  { id: "ach_events5", name: "Retter der Außenposten", desc: "Schließe 5 dynamische Welt-Events ab.", metric: "events", target: 5, gold: 900, title: "Retter der Außenposten" },
+  { id: "ach_raid1", name: "Raid-Pionier", desc: "Schließe den Raid „Thron der Leere“ 1× ab (simulierte Raidgruppe).", metric: "raids", target: 1, gold: 1500, title: "Thronstürmer" },
+  { id: "ach_raid5", name: "Leerenbezwinger", desc: "Schließe den Raid „Thron der Leere“ 5× ab.", metric: "raids", target: 5, gold: 3000, title: "Leerenbezwinger" },
+  { id: "ach_fish50", name: "Petri Heil", desc: "Fange 50 Fische.", metric: "fishcatches", target: 50, gold: 400 },
+  { id: "ach_fishspecies", name: "Fischkenner", desc: "Fange 8 verschiedene Fischarten.", metric: "fishspecies", target: 8, gold: 800, title: "Fischkenner" },
+  { id: "ach_fishlvl50", name: "Meisterangler", desc: "Erreiche Angel-Level 50.", metric: "fishlevel", target: 50, gold: 1500, title: "Meisterangler" },
+  // Stufe 8: neue Regionen, Schätze, Aussichtspunkte, Sets
+  { id: "ach_pyrothar", name: "Herz des Vulkans", desc: "Besiege Pyrothar, den Weltboss der Aschenlande.", metric: "pyrothar", target: 1, gold: 1800, title: "Bezwinger des Vulkans" },
+  { id: "ach_treasure3", name: "Schatzjäger", desc: "Öffne 3 versteckte Schatztruhen (Schatzkarten von Elitegegnern und Bossen).", metric: "treasures", target: 3, gold: 900, title: "Schatzjäger" },
+  { id: "ach_treasure6", name: "Meister der Karten", desc: "Öffne alle 8 Schatztruhen von Auralis.", metric: "treasures", target: 8, gold: 2500, title: "Meister der Karten" },
+  { id: "ach_views4", name: "Weitblick", desc: "Entdecke 4 Aussichtspunkte in Auralis.", metric: "viewpoints", target: 4, gold: 700 },
+  { id: "ach_views8", name: "Kenner aller Horizonte", desc: "Entdecke alle 10 Aussichtspunkte.", metric: "viewpoints", target: 10, gold: 1600, title: "Kenner aller Horizonte" },
+  { id: "ach_stars6", name: "Sternensammler", desc: "Sammle 6 verborgene Sternensteine.", metric: "starstones", target: 6, gold: 800 },
+  { id: "ach_stars12", name: "Hüter der Sterne", desc: "Sammle alle 16 Sternensteine.", metric: "starstones", target: 16, gold: 2000, title: "Hüter der Sterne" },
+  { id: "ach_sidequests", name: "Freund der Regionen", desc: "Schließe 8 Nebenquests der Regions-Reihen ab.", metric: "sidequests", target: 8, gold: 1000, title: "Freund der Regionen" },
+  { id: "ach_set4", name: "Set-Meister", desc: "Trage 4 Teile eines Ausrüstungs-Sets gleichzeitig.", metric: "setpieces", target: 4, gold: 1200, title: "Set-Meister" },
+  // Stufe 9
+  { id: "ach_glutkammer", name: "Tief im Vulkan", desc: "Schließe die Glutkammer in den Aschenlanden ab.", metric: "dungeon:glutkammer", target: 1, gold: 1600, title: "Glutbezwinger" },
+  { id: "ach_weinkeller", name: "Keller der Ahnen", desc: "Schließe die Weinkeller-Katakomben unter Rebenhain ab.", metric: "dungeon:weinkeller", target: 1, gold: 1200, title: "Kellerwächter" },
+  { id: "ach_sturmthron", name: "Sturmthron-Stürmer", desc: "Schließe den Raid „Sturmthron von Veyra“ ab (simulierte Raidgruppe).", metric: "raid:sturmthron", target: 1, gold: 2200, title: "Sturmbezwinger" },
+  { id: "ach_guildhall", name: "Zuhause der Gilde", desc: "Betritt die Gildenhalle in Grauwacht.", metric: "guildhall", target: 1, gold: 400 },
+  { id: "ach_guildevent", name: "Bannerträger", desc: "Hole 3 Gildenhallen-Event-Belohnungen ab.", metric: "guildevents", target: 3, gold: 1000, title: "Bannerträger" },
+  { id: "ach_escort", name: "Karawanenwächter", desc: "Bringe 1 Karawane sicher ans Ziel.", metric: "event:eskorte", target: 1, gold: 900, title: "Karawanenwächter" },
+  { id: "ach_fishingcup", name: "Turnierangler", desc: "Gewinne 1 Angel-Turnier.", metric: "event:angelturnier", target: 1, gold: 900, title: "Turnierangler" },
+  { id: "ach_craftfest", name: "Festhandwerker", desc: "Schließe 1 Handwerks-Fest ab.", metric: "event:handwerksfest", target: 1, gold: 900, title: "Festhandwerker" },
+  { id: "ach_setcomplete", name: "Vollständig gerüstet", desc: "Besitze alle 5 Teile eines Ausrüstungs-Sets.", metric: "setcomplete", target: 1, gold: 1800, title: "Set-Vollender" },
+  { id: "ach_mastery", name: "Meister seines Fachs", desc: "Hole 3 Berufs-Meisterschaftsbelohnungen ab.", metric: "masteries", target: 3, gold: 1200, title: "Meister seines Fachs" },
+  { id: "ach_collection", name: "Sammler von Auralis", desc: "Hole 3 Sammlungsbelohnungen ab (Fische, Schätze, Aussichtspunkte, Sternensteine).", metric: "collections", target: 3, gold: 1200, title: "Sammler von Auralis" },
+  // Stufe 10
+  { id: "ach_level40", name: "Legende von Auralis", desc: "Erreiche Level 40.", metric: "level", target: 40, gold: 2500, title: "Legende von Auralis" },
+  { id: "ach_kills1000", name: "Albtraum der Wildnis", desc: "Besiege 1000 Gegner.", metric: "kills", target: 1000, gold: 3000, title: "Albtraum der Wildnis" },
+  { id: "ach_island", name: "Seefahrer", desc: "Segle mit dem Schiff von Salzhafen zur Pirateninsel Sturmhafen.", metric: "shiptrips", target: 1, gold: 800, title: "Seefahrer" },
+  { id: "ach_kraken", name: "Krakenbezwinger", desc: "Besiege den Krakenkapitän, den Weltboss der Pirateninsel.", metric: "kraken", target: 1, gold: 2500, title: "Krakenbezwinger" },
+  { id: "ach_pirates25", name: "Piratenjäger", desc: "Besiege 25 Piraten in Sturmhafen.", metric: "pirates", target: 25, gold: 1500, title: "Piratenjäger" },
+  { id: "ach_companion", name: "Tierfreund", desc: "Adoptiere deinen ersten Begleiter (Menü → Begleiter).", metric: "companions", target: 1, gold: 500 },
+  { id: "ach_companion3", name: "Rudel-Anführer", desc: "Besitze 3 Begleiter.", metric: "companions", target: 3, gold: 1500, title: "Rudel-Anführer" },
+  { id: "ach_companionlvl", name: "Beste Freunde", desc: "Bringe einen Begleiter auf Level 10.", metric: "companionlevel", target: 10, gold: 1800, title: "Beste Freunde" },
+  { id: "ach_guildrank", name: "Gildenoffizier", desc: "Erreiche Gildenrang 3 (Gildenoffizier) über Gildenquests und Events.", metric: "guildrank", target: 3, gold: 1600, title: "Gildenoffizier" },
+  { id: "ach_watchlist", name: "Marktkenner", desc: "Setze 3 Waren auf deine Markt-Merkliste.", metric: "watchlist", target: 3, gold: 600, title: "Marktkenner" },
+  { id: "ach_decor", name: "Innenarchitekt", desc: "Platziere 10 Möbel- oder Deko-Stücke in deinem Haus.", metric: "decor", target: 10, gold: 1200, title: "Innenarchitekt" },
+  // Stufe 11
+  { id: "ach_jungle", name: "Dschungelforscher", desc: "Segle mit dem Schiff von Salzhafen zur Dschungelinsel Yumara.", metric: "jungle", target: 1, gold: 900, title: "Dschungelforscher" },
+  { id: "ach_sonnenjaguar", name: "Kind der Sonne", desc: "Besiege den Sonnenjaguar, den Weltboss der Dschungelinsel.", metric: "sonnenjaguar", target: 1, gold: 2800, title: "Kind der Sonne" },
+  { id: "ach_sonnentempel", name: "Tiefen des Tempels", desc: "Schließe die Expedition „Sonnentempel von Yumara“ ab.", metric: "dungeon:sonnentempel", target: 1, gold: 2000, title: "Tempelwächter" },
+  { id: "ach_mounts4", name: "Stallmeister", desc: "Besitze 4 verschiedene Reittiere (Pferde, Eber, Hirsch, Wolf, Panther).", metric: "mounts", target: 4, gold: 1200, title: "Stallmeister" },
+  { id: "ach_race1", name: "Rennreiter", desc: "Schließe 1 Reitrennen ab (Menü → Reittiere).", metric: "races", target: 1, gold: 600 },
+  { id: "ach_race5", name: "Champion der Wege", desc: "Schließe 5 Reitrennen ab.", metric: "races", target: 5, gold: 1800, title: "Champion der Wege" },
+  { id: "ach_profquests", name: "Meister aller Hände", desc: "Schließe 5 Berufs-Meisterquests ab (Questlog → Aufträge).", metric: "profquests", target: 5, gold: 1600, title: "Meister aller Hände" },
+  // Stufe 13
+  { id: "ach_arena10", name: "Arena-Kämpfer", desc: "Gewinne 10 Arena-Kämpfe (1v1/3v3/5v5, simuliert).", metric: "arenawins", target: 10, gold: 1800, title: "Arena-Kämpfer" },
+  { id: "ach_bounty5", name: "Kopfgeldjäger", desc: "Schließe 5 Kopfgelder auf geflaggte Rivalen ab (simuliert).", metric: "bounties", target: 5, gold: 2000, title: "Kopfgeldjäger" },
+  { id: "ach_tournament", name: "Turnier-Champion", desc: "Gewinne ein Duell-Turnier (4 Runden, simulierte Gegner).", metric: "tournaments", target: 1, gold: 2500, title: "Turnier-Champion" },
+  { id: "ach_siege", name: "Belagerungsmeister", desc: "Gewinne 3 Gebietskriege um die Festung Sturmwacht.", metric: "sieges", target: 3, gold: 2400, title: "Belagerungsmeister" },
+  { id: "ach_fortress", name: "Hüter der Zitadelle", desc: "Baue die Festung Sturmwacht zur Zitadelle aus (Stufe 3).", metric: "fortress", target: 3, gold: 3500, title: "Hüter der Zitadelle" },
+  { id: "ach_mutation3", name: "Mutations-Legende", desc: "Schließe eine mutierte Expedition auf Stufe 3 ab (3 Affixe).", metric: "mutationtier", target: 3, gold: 3000, title: "Mutations-Legende" },
+  { id: "ach_legendary", name: "Legendärer Waffenträger", desc: "Vollende 1 legendäre Waffenquest (Endgame-Fenster).", metric: "legendary", target: 1, gold: 3000, title: "Legendärer Waffenträger" },
+  // Stufe 15: Abschluss der Browser-Stufen
+  { id: "ach_level50", name: "Meister von Auralis", desc: "Erreiche Level 50 – ab hier droppen legendäre Sachen.", metric: "level", target: 50, gold: 4000, title: "Meister von Auralis" },
+  { id: "ach_level60", name: "Vollendeter Held", desc: "Erreiche Level 60, die Levelgrenze von Auralis.", metric: "level", target: 60, gold: 8000, title: "Vollendeter Held" },
+  { id: "ach_story8", name: "Torwächter von Auralis", desc: "Schließe Story-Kapitel 8 „Das Tor von Auralis“ ab (Finale der Browser-Stufen).", metric: "story8", target: 4, gold: 5000, title: "Torwächter von Auralis" },
+  { id: "ach_storyall", name: "Chronist von Auralis", desc: "Schließe alle 28 Hauptstory-Quests (Kapitel 1–8) ab.", metric: "storyall", target: 28, gold: 6000, title: "Chronist von Auralis" },
+  { id: "ach_achievements25", name: "Erfolgsjäger", desc: "Hole 25 Erfolge ab.", metric: "achievements", target: 25, gold: 2500, title: "Erfolgsjäger" },
+  { id: "ach_achievements50", name: "Legende der Chronik", desc: "Hole 50 Erfolge ab.", metric: "achievements", target: 50, gold: 6000, title: "Legende der Chronik" },
+  { id: "ach_kills2500", name: "Sturm von Auralis", desc: "Besiege 2500 Gegner.", metric: "kills", target: 2500, gold: 5000, title: "Sturm von Auralis" },
+  { id: "ach_dungeon25", name: "Tiefenbezwinger", desc: "Schließe 25 Expeditionen ab.", metric: "dungeons", target: 25, gold: 4000, title: "Tiefenbezwinger" },
+];
+
+export function achievementValue(s: GameState, metric: string): number {
+  if (metric.startsWith("dungeon:")) return s.dungeonClearsById?.[metric.slice(8)] ?? 0;
+  if (metric.startsWith("raid:")) return s.raidClearsById?.[metric.slice(5)] ?? 0;
+  if (metric.startsWith("event:")) return s.worldEventClearsById?.[metric.slice(6)] ?? 0;
+  switch (metric) {
+    case "level": return s.level;
+    case "kills": return s.kills;
+    case "dungeons": return s.dungeonClears;
+    case "mutated": return s.mutatedClears;
+    case "bosses": return s.bossKills;
+    case "pvp": return s.pvpKills;
+    case "crafted": return s.crafted;
+    case "gathered": return s.gathered;
+    case "finale": return s.storyFinaleKills;
+    case "gearscore": return gearScore(s);
+    case "factionrank": return s.factionRankLevel;
+    case "guildwars": return s.guildWarWins;
+    case "mounts": return s.ownedMounts?.length ?? 0;
+    case "events": return s.eventsCompleted ?? 0;
+    case "raids": return s.raidClears ?? 0;
+    case "fishcatches": return s.fishingCatches ?? 0;
+    case "fishspecies": return Object.keys(s.fishingSpecies ?? {}).length;
+    case "fishlevel": return fishingLevelFromXp(s.fishingXp ?? 0).level;
+    case "pyrothar": return s.worldBossKills?.["pyrothar"] ?? 0;
+    case "treasures": return s.treasuresDug?.length ?? 0;
+    case "viewpoints": return s.viewpointsFound?.length ?? 0;
+    case "starstones": return s.starstonesFound?.length ?? 0;
+    case "sidequests": return Object.values(s.sideQuestProgress ?? {}).filter((q) => q.claimed).length;
+    case "setpieces": return Math.max(0, ...activeSetBonuses(s).map((b) => b.pieces));
+    case "guildhall": return s.guildHallVisits ?? 0;
+    case "guildevents": return s.guildEventsDone ?? 0;
+    case "setcomplete": return GEAR_SETS.filter((set) => setProgress(s, set.id).complete).length;
+    case "masteries": return s.professionMasteryClaimed?.length ?? 0;
+    case "collections": return s.collectionRewardsClaimed?.length ?? 0;
+    case "shiptrips": return s.shipTrips ?? 0;
+    case "kraken": return s.worldBossKills?.["kraken"] ?? 0;
+    case "pirates": return s.worldBossKills?.["piratenBesiegt"] ?? 0;
+    case "companions": return s.ownedCompanions?.length ?? 0;
+    case "companionlevel": return Math.max(0, ...Object.values(s.companionXp ?? {}).map((xp) => companionLevel(xp)));
+    case "guildrank": return guildRank(s).level;
+    case "watchlist": return s.marketWatchlist?.length ?? 0;
+    case "decor": return s.placedFurniture?.length ?? 0;
+    case "jungle": return s.jungleDiscovered ? 1 : 0;
+    case "sonnenjaguar": return s.worldBossKills?.["sonnenjaguar"] ?? 0;
+    case "races": return s.mountRacesDone ?? 0;
+    case "profquests": return s.professionQuestsDone ?? 0;
+    case "arenawins": return Object.values(s.arenaStats ?? {}).reduce((a, x) => a + (x?.wins ?? 0), 0);
+    case "bounties": return s.bountiesDone ?? 0;
+    case "tournaments": return s.tournamentTitles ?? 0;
+    case "sieges": return s.siegeWins ?? 0;
+    case "fortress": return s.fortressLevel ?? 0;
+    case "mutationtier": return s.highestMutationTier ?? 0;
+    case "legendary": return s.legendaryQuestsDone ?? 0;
+    case "story8":
+      return STORY_QUESTS.filter(
+        (q) => q.chapter === 8 && s.storyProgress[q.id]?.claimed,
+      ).length;
+    case "storyall":
+      return STORY_QUESTS.filter((q) => s.storyProgress[q.id]?.claimed).length;
+    case "achievements": return s.achievementsClaimed?.length ?? 0;
+    default: return 0;
+  }
+}
+
+export interface SeasonEventDef {
+  id: string;
+  name: string;
+  region: string;
+  desc: string;
+  objectives: ObjectiveDef[];
+}
+
+/** Saisonales Ereignis je Jahreszeit; im Winter das Frostfest in der Frostmark. */
+export function currentSeasonEvent(now = new Date()): SeasonEventDef {
+  const month = now.getMonth() + 1;
+  if (month === 12 || month <= 2) {
+    return {
+      id: "frostfest", name: "❄️ Frostfest", region: "Frostmark",
+      desc: "Die Frostmark feiert das Frostfest: Laternen im Schnee, Frostkristall-Jagd und heiße Mahlzeiten am Lager. Schließe die Festziele ab und hole dir die Belohnungen. Als Welt-Event verteidigst du das Frostfest gegen Frostwölfe.",
+      objectives: [
+        { id: "season_frost_crystals", title: "Kristalle für die Laternen", desc: "Sammle 6 Frostkristalle in der Frostmark.", kind: "gather", target: "frostkristall", count: 6, xp: 600, gold: 300, item: "festmahl", itemCount: 2 },
+        { id: "season_frost_wolves", title: "Wölfe vom Fest fernhalten", desc: "Besiege 5 Frostwölfe.", kind: "kill", target: "frostwolf", count: 5, xp: 700, gold: 350, tokens: 60 },
+        { id: "season_frost_dungeon", title: "Die Frosthöhle läutern", desc: "Schließe die Frosthöhle ab.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 1000, gold: 500, item: "umbralsplitter", itemCount: 20, rewardTitle: "Freund des Frostfests" },
+      ],
+    };
+  }
+  if (month <= 5) {
+    return {
+      id: "bluetenfest", name: "🌸 Blütenfest", region: "Grünwald & Grauwacht",
+      desc: "Grauwacht feiert das Blütenfest. Sammle Kräuter, koche für das Fest und halte die Wege sicher. Als Welt-Event läuft das Blüten-Handwerksfest in Rebenhain.",
+      objectives: [
+        { id: "season_spring_herbs", title: "Blüten sammeln", desc: "Sammle 12 Heilkräuter.", kind: "gather", target: "kraut", count: 12, xp: 500, gold: 260 },
+        { id: "season_spring_craft", title: "Festmahl vorbereiten", desc: "Stelle 8 Gegenstände her.", kind: "craft", target: "any", count: 8, xp: 550, gold: 300, item: "festmahl", itemCount: 2 },
+        { id: "season_spring_kills", title: "Wege sichern", desc: "Besiege 15 Gegner.", kind: "kill", target: "any", count: 15, xp: 700, gold: 380, rewardTitle: "Freund des Blütenfests" },
+      ],
+    };
+  }
+  if (month <= 8) {
+    return {
+      id: "sonnenwendfest", name: "☀️ Sonnenwendfest", region: "Grauwacht & Sandmeer",
+      desc: "Das Sonnenwendfest ehrt den längsten Tag. Duelle, Jagd und Handwerk unter freiem Himmel. Als Welt-Event findet das Sonnenwend-Angelturnier in Salzhafen statt.",
+      objectives: [
+        { id: "season_summer_pvp", title: "Fest-Duelle", desc: "Gewinne 3 PvP-Kämpfe (simuliert).", kind: "pvp", target: "any", count: 3, xp: 700, gold: 400, tokens: 80 },
+        { id: "season_summer_kills", title: "Sommerjagd", desc: "Besiege 18 Gegner.", kind: "kill", target: "any", count: 18, xp: 750, gold: 420 },
+        { id: "season_summer_dungeon", title: "Expedition zum Fest", desc: "Schließe 1 Expedition ab.", kind: "dungeon", target: "any", count: 1, xp: 900, gold: 500, rewardTitle: "Freund des Sonnenwendfests" },
+      ],
+    };
+  }
+  return {
+    id: "erntefest", name: "🍂 Erntefest", region: "Grauwacht & Nebelmoor",
+    desc: "Das Erntefest füllt die Lagerhäuser von Grauwacht. Sammeln, Kochen und die Straßen sichern. Als Welt-Event eskortierst du die Erntekarawane von Rebenhain nach Grauwacht.",
+    objectives: [
+      { id: "season_autumn_gather", title: "Ernte einbringen", desc: "Sammle 20 Rohstoffe.", kind: "gather", target: "any", count: 20, xp: 600, gold: 340 },
+      { id: "season_autumn_craft", title: "Vorratskammer", desc: "Stelle 10 Gegenstände her.", kind: "craft", target: "any", count: 10, xp: 650, gold: 380, item: "festmahl", itemCount: 3 },
+      { id: "season_autumn_boss", title: "Festwache", desc: "Besiege 1 Weltboss.", kind: "boss", target: "any", count: 1, xp: 1100, gold: 600, rewardTitle: "Freund des Erntefests" },
+    ],
+  };
+}
+
+/** Tages-Schlüssel (lokal) und Wochen-Schlüssel (Montag) für Wiederholbares. */
+export function dayKey(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+export function weekKey(now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = (d.getDay() + 6) % 7; // Montag = 0
+  d.setDate(d.getDate() - day);
+  return `w-${dayKey(d)}`;
+}
+export function seasonKey(now = new Date()): string {
+  const ev = currentSeasonEvent(now);
+  const year = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+  return `${ev.id}-${year}`;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 8: Nebenquest-Reihen je Region, Schatzkarten, Aussichtspunkte,
+// Sternensteine, Wetter & Jahreszeiten
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SideQuestDef extends ObjectiveDef {
+  /** Regions-Reihe (Ketten laufen je Region nacheinander, Regionen parallel). */
+  chain: string;
+  chainName: string;
+  giver: string;
+  /** Wegpunkt-Ziel für Minimap/Weltkarte. */
+  x: number;
+  z: number;
+  recommendedLevel: number;
+}
+
+/** Nebenquest-Reihen je Region (Stufe 8). Reihenfolge = Kettenreihenfolge. */
+export const SIDE_QUESTS: SideQuestDef[] = [
+  // Rebenhain – Hügelland mit Weinbergen (ab Lv. 7)
+  { id: "sq_reben1", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Willkommen in Rebenhain", desc: "Reise ins Hügelland westlich von Salzhafen und sieh dir das Winzerdorf Rebenhain an. Der Weg führt von Salzhafen nach Westen.", kind: "visit", target: "rebenhain", count: 1, xp: 260, gold: 120, x: -258, z: 52, recommendedLevel: 7 },
+  { id: "sq_reben2", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Traubenlese", desc: "Die Weinlese steht an! Ernte 6× Rebenhain-Trauben an den Weinbergen rund ums Dorf (Taste E).", kind: "gather", target: "trauben", count: 6, xp: 340, gold: 170, item: "wein", itemCount: 1, x: -272, z: 34, recommendedLevel: 7 },
+  { id: "sq_reben3", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Räuber in den Reben", desc: "Rebenräuber stehlen unsere Ernte und überfallen Karren auf dem Hügelweg. Vertreibe 4 von ihnen.", kind: "kill", target: "rebenraeuber", count: 4, xp: 480, gold: 240, tokens: 30, x: -246, z: 20, recommendedLevel: 8 },
+  { id: "sq_reben4", chain: "rebenhain", chainName: "Rebenhain", giver: "Imkerin Sanna", title: "Honig fürs Erntefest", desc: "Sammle 4× Hügelhonig an den Bienenstöcken südlich von Rebenhain. Vorsicht, die Bienen sind fleißig – und stolz.", kind: "gather", target: "honig", count: 4, xp: 420, gold: 260, item: "festmahl", itemCount: 2, x: -266, z: 84, recommendedLevel: 8 },
+  { id: "sq_reben5", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Der beste Jahrgang", desc: "Koche und keltere für das Dorffest: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben).", kind: "craft", target: "kochen", count: 3, xp: 520, gold: 340, gearQuality: 0.35, rewardTitle: "Freund von Rebenhain", x: -258, z: 52, recommendedLevel: 9 },
+  { id: "sq_reben6", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Die Katakomben unter dem Keller", desc: "Unter dem alten Weinkeller von Rebenhain regt sich etwas Uraltes. Betritt die Weinkeller-Katakomben und besiege den Kellerfürsten.", kind: "dungeon", target: "weinkeller", count: 1, xp: 1100, gold: 620, item: "kellerrelikt", itemCount: 1, gearQuality: 0.5, rewardTitle: "Retter von Rebenhain", x: -248, z: 30, recommendedLevel: 12 },
+  // Aschenlande – Vulkanland (ab Lv. 15)
+  { id: "sq_asche1", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Der Weg in die Asche", desc: "Nördlich des Sandmeers glüht der Vulkan. Reise nach Aschenwacht, dem Außenposten am Fuß des Berges – und pass auf die Lavaflüsse auf!", kind: "visit", target: "aschenlande", count: 1, xp: 700, gold: 350, x: 208, z: -188, recommendedLevel: 15 },
+  { id: "sq_asche2", chain: "aschenlande", chainName: "Aschenlande", giver: "Schmied Rurik", title: "Schwarzes Glas", desc: "Baue 5× Obsidian an den schwarzen Felsen der Aschenlande ab. Daraus schmiede ich die Aschenwacht-Rüstung.", kind: "gather", target: "obsidian", count: 5, xp: 800, gold: 420, item: "schwefel", itemCount: 3, x: 196, z: -206, recommendedLevel: 15 },
+  { id: "sq_asche3", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Glutwölfe", desc: "Glutwölfe mit brennendem Fell jagen unsere Sammler. Erlege 4 von ihnen in den Lavafeldern.", kind: "kill", target: "glutwolf", count: 4, xp: 950, gold: 480, tokens: 60, x: 214, z: -220, recommendedLevel: 16 },
+  { id: "sq_asche4", chain: "aschenlande", chainName: "Aschenlande", giver: "Seherin Ylva", title: "Der Glutkult", desc: "Ein Kult betet das Herz des Vulkans an und opfert ihm Reisende. Beende das Treiben von 3 Glutkultisten.", kind: "kill", target: "glutkultist", count: 3, xp: 1150, gold: 600, tokens: 80, x: 232, z: -234, recommendedLevel: 17 },
+  { id: "sq_asche5", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Herz des Vulkans", desc: "Pyrothar, das Herz des Vulkans, erwacht am Lavafluss. Stelle dich dem Weltboss der Aschenlande – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "pyrothar", count: 1, xp: 1800, gold: 1000, tokens: 160, gearQuality: 0.65, rewardTitle: "Aschenwächter", x: 242, z: -220, recommendedLevel: 19 },
+  { id: "sq_asche6", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Die Glutkammer", desc: "Tief im Vulkan hat der Glutkult eine Kammer in den Fels geschlagen. Betritt die Glutkammer und lösche die Flamme ihres Hohepriesters.", kind: "dungeon", target: "glutkammer", count: 1, xp: 1700, gold: 950, item: "glutkern", itemCount: 1, gearQuality: 0.65, rewardTitle: "Flammenlöscher", x: 226, z: -206, recommendedLevel: 18 },
+  // Frostmark – Zusatzreihe
+  { id: "sq_frost1", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Knochen im Schnee", desc: "Frostskelette erheben sich nördlich des Lagers. Zerschlage 4 von ihnen, bevor der Schneesturm sie verbirgt.", kind: "kill", target: "frostskelett", count: 4, xp: 620, gold: 320, tokens: 40, x: -146, z: -224, recommendedLevel: 13 },
+  { id: "sq_frost2", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Kristalle für die Wache", desc: "Sammle 6 Frostkristalle für die Laternen des Lagers – im Schneesturm leuchten sie am hellsten.", kind: "gather", target: "frostkristall", count: 6, xp: 680, gold: 380, item: "frostessenz", itemCount: 1, x: -144, z: -208, recommendedLevel: 13 },
+  // Salzhafen – Zusatzreihe
+  { id: "sq_hafen1", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenmeisterin Runa", title: "Fisch für die Flotte", desc: "Die Schiffe brauchen Proviant: Fange oder sammle 4× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y).", kind: "gather", target: "makrele", count: 4, xp: 420, gold: 260, x: -165, z: 100, recommendedLevel: 8 },
+  { id: "sq_hafen2", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenmeisterin Runa", title: "Piraten an der Küste", desc: "Küstenbanditen überfallen unsere Salzkarren östlich von Grauwacht. Vertreibe 5 von ihnen.", kind: "kill", target: "bandit", count: 5, xp: 560, gold: 340, tokens: 45, gearQuality: 0.3, x: 46, z: 92, recommendedLevel: 9 },
+  // ── Stufe 10: Sturmhafen (Pirateninsel, ab Lv. 16, Schiff ab Salzhafen) ──
+  { id: "sq_pirat1", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Hafenmeisterin Runa", title: "Überfahrt nach Sturmhafen", desc: "Am Kai von Salzhafen wartet das Schiff zur Pirateninsel (Taste E, Überfahrt kostet Gold). Reise nach Sturmhafen und sieh dich um.", kind: "visit", target: "pirateninsel", count: 1, xp: 700, gold: 350, x: -285, z: 228, recommendedLevel: 16 },
+  { id: "sq_pirat2", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Wirtin Coco", title: "Kokosnüsse für die Taverne", desc: "Die Taverne „Zum goldenen Anker“ braucht Nachschub: Sammle 6 Kokosnüsse an den Palmen der Insel (Taste E).", kind: "gather", target: "kokosnuss", count: 6, xp: 800, gold: 420, item: "rum", itemCount: 1, x: -300, z: 200, recommendedLevel: 16 },
+  { id: "sq_pirat3", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Kapitänin Sable", title: "Meuterer vertreiben", desc: "Meuterer des Krakenkapitäns lagern westlich von Sturmhafen und plündern die Stadt. Vertreibe 5 Piraten.", kind: "kill", target: "pirat", count: 5, xp: 1100, gold: 580, tokens: 70, item: "piratengold", itemCount: 2, x: -330, z: 215, recommendedLevel: 17 },
+  { id: "sq_pirat4", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Tierhändlerin Marla", title: "Perlenbänke", desc: "Sammle 3 Südseeperlen an den Perlenbänken rund um die Insel (Taste E am Ufer). Vorsicht vor den Piraten!", kind: "gather", target: "perle", count: 3, xp: 1000, gold: 650, x: -262, z: 196, recommendedLevel: 17 },
+  { id: "sq_pirat5", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Wirtin Coco", title: "Rum für die Mannschaft", desc: "Brenne oder koche 3× für die Mannschaft (z. B. Piratenrum aus Kokosnüssen und Honig).", kind: "craft", target: "kochen", count: 3, xp: 950, gold: 520, gearQuality: 0.5, rewardTitle: "Freund von Sturmhafen", x: -285, z: 228, recommendedLevel: 18 },
+  { id: "sq_pirat6", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Kapitänin Sable", title: "Der Krakenkapitän", desc: "Der Krakenkapitän, Weltboss der Pirateninsel, haust in der Arena östlich von Sturmhafen. Besiege ihn – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "kraken", count: 1, xp: 2400, gold: 1400, tokens: 200, gearQuality: 0.8, rewardTitle: "Krakenbezwinger", x: -238, z: 248, recommendedLevel: 20 },
+  // ── Stufe 11: Yumara (Dschungelinsel, ab Lv. 20, Schiff ab Salzhafen) ────
+  { id: "sq_dschungel1", chain: "dschungel", chainName: "Yumara", giver: "Hafenmeisterin Runa", title: "Überfahrt nach Yumara", desc: "Am Kai von Salzhafen wartet das Schiff zur Dschungelinsel (Taste E, Überfahrt 60 Gold). Reise nach Yumara und sieh dich in der Tempelstadt um.", kind: "visit", target: "dschungel", count: 1, xp: 850, gold: 420, x: 235, z: 222, recommendedLevel: 20 },
+  { id: "sq_dschungel2", chain: "dschungel", chainName: "Yumara", giver: "Händler Tavo", title: "Bananen für den Markt", desc: "Der Markt von Yumara braucht Nachschub: Ernte 6 Bananen an den Stauden rund um die Stadt (Taste E).", kind: "gather", target: "banane", count: 6, xp: 950, gold: 500, item: "kakao", itemCount: 2, x: 248, z: 238, recommendedLevel: 20 },
+  { id: "sq_dschungel3", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Jaguare vor den Toren", desc: "Dschungeljaguare jagen unsere Sammler südlich der Stadt. Erlege 4 von ihnen.", kind: "kill", target: "jaguar", count: 4, xp: 1250, gold: 650, tokens: 80, item: "pantherfell", itemCount: 1, x: 235, z: 258, recommendedLevel: 21 },
+  { id: "sq_dschungel4", chain: "dschungel", chainName: "Yumara", giver: "Händler Tavo", title: "Jade aus den Ruinen", desc: "Sammle 3× Yumara-Jade an den Jadesteinen bei den Tempelruinen im Westen (Taste E). Vorsicht vor den Tempelwächtern!", kind: "gather", target: "jade", count: 3, xp: 1200, gold: 780, x: 204, z: 232, recommendedLevel: 22 },
+  { id: "sq_dschungel5", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Opfer für die Sonne", desc: "Bereite ein Opfermahl für das Sonnenfest: Stelle 3 Gegenstände der Kochkunst her (z. B. heiße Schokolade aus Kakao).", kind: "craft", target: "kochen", count: 3, xp: 1100, gold: 620, gearQuality: 0.55, rewardTitle: "Freund von Yumara", x: 235, z: 222, recommendedLevel: 22 },
+  { id: "sq_dschungel6", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Der Sonnentempel", desc: "Tief in den Ruinen wartet die Expedition „Sonnentempel von Yumara“. Besiege den Hohepriester der Sonne und bringe das Tempelrelikt zurück.", kind: "dungeon", target: "sonnentempel", count: 1, xp: 2100, gold: 1200, item: "tempelrelikt", itemCount: 1, gearQuality: 0.7, rewardTitle: "Tempelwächter von Yumara", x: 196, z: 252, recommendedLevel: 24 },
+  // Stufe 13: Krieg der Fraktionen (PvP/Krieg-Nebenquests)
+  { id: "sq_krieg1", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Arena-Ruf", desc: "Mara sucht Kämpfer für die Arena: Gewinne 2 PvP-Kämpfe (Arena/Duell/Rush, Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 1400, gold: 700, tokens: 120, item: "ehrenmarke", itemCount: 8, x: 4, z: 84, recommendedLevel: 20 },
+  { id: "sq_krieg2", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Material für die Belagerung", desc: "Brann braucht Holz für Katapulte und Palisaden: Sammle 12× Grünholz oder Hartholz.", kind: "gather", target: "holz", count: 12, xp: 1500, gold: 750, item: "belagerungsmaterial", itemCount: 6, x: 88, z: 14, recommendedLevel: 22 },
+  { id: "sq_krieg3", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Kopfgeld der Fraktion", desc: "Ein geflaggter Rivale terrorisiert die Wege: Gewinne 3 PvP-Kämpfe und schließe ein Kopfgeld ab (Fraktions-Menü → PvP & Krieg).", kind: "pvp", target: "any", count: 3, xp: 1900, gold: 1000, tokens: 180, item: "ehrenmarke", itemCount: 12, x: 0, z: 72, recommendedLevel: 24 },
+  { id: "sq_krieg4", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Sturm auf die Festung", desc: "Der große Schlag: Gewinne 2 PvP-Kämpfe im Gebietskrieg oder Außenposten-Rush um Sturmwacht (simuliert).", kind: "pvp", target: "any", count: 2, xp: 2400, gold: 1400, tokens: 240, item: "kriegssiegel", itemCount: 1, gearQuality: 0.7, rewardTitle: "Kriegsheld von Sturmwacht", x: 88, z: 14, recommendedLevel: 26 },
+];
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 17: Quest-Marker über NPC-Köpfen, auf Minimap und Weltkarte.
+//   available = Quest kann angenommen/gestartet werden  → goldenes „!“
+//   ready     = Ziel erreicht, Belohnung abgabebereit   → goldenes „?“
+//   active    = Quest läuft bereits                     → graues „?“
+// Nur die jeweils aktuelle Quest einer Kette zählt (Story, Nebenquest-Kette,
+// Regions-Reihen parallel, legendäre Quest) – nichts wird vorgespammt.
+// ─────────────────────────────────────────────────────────────────────────────
+export type QuestMarkerState = "available" | "ready" | "active";
+export interface QuestMarker {
+  giver: string;
+  state: QuestMarkerState;
+  title: string;
+  /** Woher die Quest stammt (für Karten-Tooltip/Dialog). */
+  source: string;
+  /** Stufe 17: Annahme/Abgabe direkt beim NPC (Dialog mit E). */
+  id: string;
+  kind: "story" | "side" | "region" | "legendary";
+  desc: string;
+  progress: number;
+  count: number;
+  xp: number;
+  gold: number;
+  tokens?: number;
+  rep?: number;
+  influence?: number;
+  regionId?: string;
+  item?: string;
+  itemCount?: number;
+  gearQuality?: number;
+  rewardTitle?: string;
+}
+
+export function questMarkersFor(s: GameState): Map<string, QuestMarker> {
+  const out = new Map<string, QuestMarker>();
+  const rank: Record<QuestMarkerState, number> = { active: 1, available: 2, ready: 3 };
+  const add = (marker: QuestMarker) => {
+    if (!marker.giver) return;
+    const prev = out.get(marker.giver);
+    if (!prev || rank[marker.state] > rank[prev.state]) out.set(marker.giver, marker);
+  };
+  const fromDef = (
+    def: ObjectiveDef & { giver: string },
+    state: QuestMarkerState,
+    source: string,
+    kind: QuestMarker["kind"],
+    progress: number,
+  ): QuestMarker => ({
+    giver: def.giver, state, title: def.title, source,
+    id: def.id, kind, desc: def.desc, progress, count: def.count,
+    xp: def.xp, gold: def.gold, tokens: def.tokens, rep: def.rep,
+    influence: def.influence, regionId: def.regionId, item: def.item,
+    itemCount: def.itemCount, gearQuality: def.gearQuality,
+    rewardTitle: def.rewardTitle,
+  });
+  // Stufe 19: Quests nur beim NPC annehmen/abgeben; Questlog (J) ist reine Übersicht.
+  const story = STORY_QUESTS.find((q) => !s.storyProgress[q.id]?.claimed);
+  if (story) {
+    const st = s.storyProgress[story.id];
+    const accepted = st?.periodKey === "accepted";
+    add(fromDef(story,
+      !accepted ? "available" : (st?.progress ?? 0) >= story.count ? "ready" : "active",
+      "Hauptgeschichte", "story", st?.progress ?? 0));
+  }
+  // Nebenquest-Kette (QUESTS): aktuelle = erste nicht abgeholte Quest.
+  const side = QUESTS.find((q) => !s.quests[q.id]?.claimed);
+  if (side) {
+    const progress = s.quests[side.id]?.progress ?? 0;
+    const accepted = s.quests[side.id]?.periodKey === "accepted";
+    add(fromDef(side,
+      !accepted ? "available" : progress >= side.count ? "ready" : "active",
+      "Nebenquest", "side", progress));
+  }
+  // Regions-Reihen laufen parallel, je Reihe die aktuelle Quest.
+  const chains = new Map<string, SideQuestDef[]>();
+  for (const q of SIDE_QUESTS) {
+    const list = chains.get(q.chain) ?? [];
+    list.push(q);
+    chains.set(q.chain, list);
+  }
+  for (const list of chains.values()) {
+    const q = list.find((x) => !s.sideQuestProgress[x.id]?.claimed);
+    if (!q) continue;
+    const progress = s.sideQuestProgress[q.id]?.progress ?? 0;
+    const accepted = s.sideQuestProgress[q.id]?.periodKey === "accepted";
+    add(fromDef(q,
+      !accepted ? "available" : progress >= q.count ? "ready" : "active",
+      `Nebenquest · ${q.chainName}`, "region", progress));
+  }
+  // Legendäre Waffenquest: erst ab dem geforderten Level verfügbar.
+  const leg = LEGENDARY_QUESTS.find((q) => !s.legendaryQuestProgress[q.id]?.claimed);
+  if (leg && s.level >= leg.requiredLevel) {
+    const st = s.legendaryQuestProgress[leg.id];
+    const accepted = st?.periodKey === "accepted";
+    add(fromDef(leg,
+      !accepted ? "available" : (st?.progress ?? 0) >= leg.count ? "ready" : "active",
+      "Legendäre Quest", "legendary", st?.progress ?? 0));
+  }
+  return out;
+}
+
+export interface TreasureMapDef {
+  id: string;
+  title: string;
+  region: string;
+  /** Rätselhinweis statt genauer Markierung – der Wegpunkt zeigt nur die Region. */
+  hint: string;
+  /** Ungefähre Region für den Wegpunkt (nicht die Truhe selbst). */
+  hintX: number;
+  hintZ: number;
+  /** Tatsächliche Truhenposition in der Welt. */
+  x: number;
+  z: number;
+  gold: number;
+  gearQuality: number;
+  item: string;
+  itemCount: number;
+}
+
+/**
+ * Schatzkarten (Stufe 8): fallen von Elitegegnern und Bossen. Die Karte
+ * verrät nur Region + Rätsel – die Truhe musst du selbst finden (E).
+ */
+export const TREASURE_MAPS: TreasureMapDef[] = [
+  { id: "schatz_gruenwald", title: "Karte des Grünwalds", region: "Grünwald", hint: "„Wo die Wölfe heulen und das Moos die Steine küsst, westlich der Stadt, ruht mein Gold unter Wurzeln.“", hintX: -72, hintZ: 6, x: -88, z: 22, gold: 450, gearQuality: 0.3, item: "edelstein", itemCount: 2 },
+  { id: "schatz_stillsee", title: "Karte des Stillsees", region: "Stillsee", hint: "„Am stillen Wasser, wo der Silberfisch springt, liegt die Truhe am westlichen Ufer im Schilf.“", hintX: -34, hintZ: -42, x: -52, z: -30, gold: 550, gearQuality: 0.35, item: "goldkarpfen", itemCount: 1 },
+  { id: "schatz_karath", title: "Karte von Karath", region: "Ruinen von Karath", hint: "„Zwischen toten Säulen, südlich der Ruinen, bewachen die Verdorbenen, was ich vergrub.“", hintX: -84, hintZ: -84, x: -70, z: -102, gold: 800, gearQuality: 0.45, item: "karathrelikt", itemCount: 1 },
+  { id: "schatz_frostmark", title: "Karte der Frostmark", region: "Frostmark", hint: "„Östlich des Lagers, wo der Schnee nie schmilzt, glitzert mehr als nur Eis.“", hintX: -150, hintZ: -185, x: -132, z: -196, gold: 950, gearQuality: 0.5, item: "frostessenz", itemCount: 1 },
+  { id: "schatz_sandmeer", title: "Karte des Sandmeers", region: "Sandmeer", hint: "„Südlich der Oase, wo die Dünen wandern, schläft der Schatz der Karawane.“", hintX: 232, hintZ: -58, x: 252, z: -72, gold: 1050, gearQuality: 0.55, item: "edelstein", itemCount: 3 },
+  { id: "schatz_aschenlande", title: "Karte der Aschenlande", region: "Aschenlande", hint: "„Westlich des Lavaflusses, im Schatten des Vulkans, liegt, was der Glutkult nie fand.“", hintX: 208, hintZ: -188, x: 214, z: -226, gold: 1500, gearQuality: 0.7, item: "glutkern", itemCount: 1 },
+  { id: "schatz_pirateninsel", title: "Karte des Krakenkapitäns", region: "Sturmhafen (Pirateninsel)", hint: "„Wo die Palme sich neigt und der Papagei krächzt, südlich von Sturmhafen, ruht mein Gold im Sand.“", hintX: -285, hintZ: 228, x: -306, z: 272, gold: 2000, gearQuality: 0.8, item: "piratengold", itemCount: 5 },
+  { id: "schatz_dschungel", title: "Karte des Sonnentempels", region: "Yumara (Dschungelinsel)", hint: "„Wo die Orchideen blühen und der Jaguar schläft, östlich der Tempelruinen, ruht das Gold der Sonne.“", hintX: 235, hintZ: 240, x: 258, z: 272, gold: 2400, gearQuality: 0.85, item: "jade", itemCount: 3 },
+];
+
+export interface ViewpointDef {
+  id: string;
+  name: string;
+  desc: string;
+  x: number;
+  z: number;
+}
+
+/** Aussichtspunkte (Stufe 8): entdecken mit E, +XP und Erfolg. */
+export const VIEWPOINTS: ViewpointDef[] = [
+  { id: "aussicht_stillsee", name: "Stillsee-Ufer", desc: "Der See glitzert, Grauwacht raucht in der Ferne.", x: -20, z: -58 },
+  { id: "aussicht_eisenzaehne", name: "Eisenzähne", desc: "Von den Bergen siehst du bis zur Festung Sturmwacht.", x: 84, z: -76 },
+  { id: "aussicht_frostmark", name: "Frostmark-Höhe", desc: "Schnee, so weit das Auge reicht – und das Lagerfeuer unten.", x: -160, z: -170 },
+  { id: "aussicht_salzhafen", name: "Kai von Salzhafen", desc: "Schiffe, Möwen und das weite Südmeer.", x: -165, z: 108 },
+  { id: "aussicht_windhoehe", name: "Windhöhe-Gipfel", desc: "Der Wind pfeift, das Hochland liegt dir zu Füßen.", x: -210, z: -52 },
+  { id: "aussicht_oase", name: "Oase des Sandmeers", desc: "Grünes Wasser mitten in goldenem Sand.", x: 214, z: -32 },
+  { id: "aussicht_rebenhain", name: "Rebenhain-Hügel", desc: "Weinberge, Bauernhöfe und der Weg nach Salzhafen.", x: -270, z: 22 },
+  { id: "aussicht_aschenlande", name: "Aschenlande-Rand", desc: "Der Vulkan glüht – Aschenwacht hält die Stellung.", x: 196, z: -168 },
+  { id: "aussicht_pirateninsel", name: "Hügel von Sturmhafen", desc: "Palmen, Piratenschiffe und das weite Südmeer – Sturmhafen liegt dir zu Füßen.", x: -318, z: 258 },
+  { id: "aussicht_dschungel", name: "Tempelhöhe von Yumara", desc: "Dschungel, Tempelstadt und das glitzernde Südostmeer – Yumara liegt dir zu Füßen.", x: 210, z: 206 },
+];
+
+/** Sternensteine (Stufe 8): 12 verborgene Sammelobjekte in der Welt. */
+export const STARSTONES: { id: string; x: number; z: number; hint: string }[] = [
+  { id: "stern1", x: -72, z: -20, hint: "Grünwald, nördlich der Wölfe" },
+  { id: "stern2", x: 46, z: -60, hint: "Weg zu den Eisenzähnen" },
+  { id: "stern3", x: -110, z: -110, hint: "Westlich der Ruinen von Karath" },
+  { id: "stern4", x: 120, z: 60, hint: "Südlich von Sturmblick" },
+  { id: "stern5", x: -40, z: 110, hint: "Südküste bei Grauwacht" },
+  { id: "stern6", x: 200, z: -20, hint: "Zwischen Moor und Sandmeer" },
+  { id: "stern7", x: -230, z: -90, hint: "Westlich der Windhöhe" },
+  { id: "stern8", x: 90, z: 110, hint: "Banditenküste, östliches Ufer" },
+  { id: "stern9", x: -290, z: 80, hint: "Hügelland westlich von Rebenhain" },
+  { id: "stern10", x: 180, z: -160, hint: "Auf dem Weg in die Aschenlande" },
+  { id: "stern11", x: -150, z: -230, hint: "Tief in der Frostmark" },
+  { id: "stern12", x: 260, z: 20, hint: "Östlich des Nebelmoors" },
+  { id: "stern13", x: -252, z: 208, hint: "Oststrand der Pirateninsel" },
+  { id: "stern14", x: -336, z: 248, hint: "Westlich von Sturmhafen" },
+  { id: "stern15", x: 262, z: 200, hint: "Dorf Blattheim auf der Dschungelinsel" },
+  { id: "stern16", x: 206, z: 268, hint: "Südlich der Tempelruinen von Yumara" },
+];
+
+/** Jahreszeiten (Stufe 8) – folgen dem echten Kalender wie die Saison-Events. */
+export type SeasonId = "fruehling" | "sommer" | "herbst" | "winter";
+export const SEASON_LABELS: Record<SeasonId, string> = {
+  fruehling: "🌸 Frühling",
+  sommer: "☀️ Sommer",
+  herbst: "🍂 Herbst",
+  winter: "❄️ Winter",
+};
+export function currentSeason(now = new Date()): SeasonId {
+  const month = now.getMonth() + 1;
+  if (month === 12 || month <= 2) return "winter";
+  if (month <= 5) return "fruehling";
+  if (month <= 8) return "sommer";
+  return "herbst";
+}
+
+/** Wetterarten (Stufe 8) inkl. regionaler Wetterlagen. */
+export const WEATHER_TYPES = [
+  "Klar", "Bewölkt", "Regen", "Gewitter", "Sturm", "Nebel",
+  "Schneefall", "Schneesturm", "Hitze", "Ascheregen",
+] as const;
+export type WeatherType = (typeof WEATHER_TYPES)[number];
+
+/** Fortschritt eines wiederholbaren Ziels, bei Periodenwechsel zurückgesetzt. */
+export function periodProgress(
+  record: Record<string, ObjectiveProgress>,
+  id: string,
+  key: string,
+): ObjectiveProgress {
+  const existing = record[id];
+  if (!existing || existing.periodKey !== key) {
+    const fresh: ObjectiveProgress = { progress: 0, claimed: false, periodKey: key };
+    record[id] = fresh;
+    return fresh;
+  }
+  return existing;
+}
+
+/** Passt ein Spielereignis auf ein Ziel? (kind/target wie in questEvent) */
+export function objectiveMatches(def: ObjectiveDef, kind: string, target: string): boolean {
+  if (def.kind === "pvp") return kind === "pvp";
+  if (def.kind === "boss") return kind === "boss" && (def.target === "any" || def.target === target);
+  if (def.kind === "dungeon") return kind === "dungeon" && (def.target === "any" || def.target === target);
+  if (def.kind === "raid") return kind === "raid" && (def.target === "any" || def.target === target);
+  if (def.kind !== kind) return false;
+  return def.target === "any" || def.target === target;
+}
+
+/** Umbral-Aufwertung: Kosten und Obergrenze je Seltenheit. */
+export function gearUpgradeCap(gear: GearItem): number {
+  return [3, 5, 7, 9, 10][gear.rarity] ?? 5;
+}
+/** Expertise merken: höchster je erhaltener Ausrüstungswert (Endgame). */
+export function noteExpertise(s: GameState, gear: GearItem): boolean {
+  if (gear.score > (s.expertise ?? 0)) {
+    s.expertise = gear.score;
+    return true;
+  }
+  return false;
+}
+
+export function gearUpgradeCost(gear: GearItem): number {
+  const lvl = gear.upgradeLevel ?? 0;
+  return Math.round((6 + lvl * 5) * (1 + gear.rarity * 0.45));
+}
+
+
+export function createCharacter(init: {
+  name: string;
+  gender: "m" | "w";
+  skin: number;
+  hair: number;
+  hairColor: number;
+  faction: FactionId;
+  primary: WeaponId;
+  secondary: WeaponId;
+  faceShape?: number;
+  eyeColor?: number;
+  beard?: number;
+  build?: number;
+  heightScale?: number;
+  marking?: number;
+  outfit?: number;
+}): GameState {
+  const weapons = {} as Record<WeaponId, { xp: number; level: number }>;
+  const weaponSkills = {} as Record<WeaponId, string[]>;
+  for (const id of WEAPON_IDS) {
+    weapons[id] = { xp: 0, level: 1 };
+    weaponSkills[id] = [];
+  }
+  const professions: Record<string, { xp: number; level: number }> = {};
+  for (const id of Object.keys(PROFESSIONS)) professions[id] = { xp: 0, level: 1 };
+  const quests: GameState["quests"] = {};
+  for (const q of QUESTS) quests[q.id] = { progress: 0, claimed: false };
+  const startGear = rollGear(1, -0.4);
+  startGear.slot = "brust";
+  startGear.name = "Reisender Brustpanzer";
+  const s: GameState = {
+    version: 1,
+    id: `c${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
+    name: init.name,
+    gender: init.gender,
+    skin: init.skin,
+    hair: init.hair,
+    hairColor: init.hairColor,
+    faceShape: init.faceShape ?? 0,
+    eyeColor: init.eyeColor ?? 0,
+    beard: init.beard ?? 0,
+    build: init.build ?? 1,
+    heightScale: init.heightScale ?? 1,
+    marking: init.marking ?? 0,
+    outfit: init.outfit ?? 0,
+    faction: init.faction,
+    level: 1,
+    xp: 0,
+    gold: 60,
+    factionTokens: 0,
+    factionRep: 0,
+    pvp: false,
+    attrs: { str: 5, dex: 5, int: 5, foc: 5, con: 5 },
+    attrPoints: 0,
+    hp: 1,
+    mana: 1,
+    weapons,
+    weaponSkills,
+    ownedWeapons: [init.primary, init.secondary],
+    activeWeapon: init.primary,
+    secondaryWeapon: init.secondary,
+    inventory: { heiltrank: 3, manatrank: 2, holz: 2 },
+    gear: [startGear],
+    equipped: { brust: startGear.id },
+    professions,
+    quests,
+    pos: { x: 0, z: 79 },
+    shrines: ["stadt"],
+    house: false,
+    houseOpen: false,
+    minimapZoom: 2,
+    furniture: 0,
+    tools: {},
+    marketOrders: [],
+    storage: {},
+    houseChest: {},
+    ownedHouses: [],
+    activeHouse: "westtor",
+    placedFurniture: [],
+    houseTaxPaidUntil: 0,
+    goldEarned: 0,
+    goldSpent: 0,
+    feesPaid: 0,
+    tradesDone: 0,
+    houseVisitors: 0,
+    simTradesDone: [],
+    guild: "",
+    territory: "sonnenbund",
+    kills: 0,
+    gathered: 0,
+    crafted: 0,
+    deaths: 0,
+    bossKills: 0,
+    dungeonClears: 0,
+    dungeonClearsById: {},
+    worldBossKills: {},
+    pvpKills: 0,
+    pvpDeaths: 0,
+    duelWins: 0,
+    duelLosses: 0,
+    warWins: 0,
+    outpostWins: 0,
+    outpostLosses: 0,
+    pvpRating: 1000,
+    playSeconds: 0,
+    buffSeconds: 0,
+    factionRankLevel: 0,
+    regionInfluence: defaultRegionInfluence(),
+    regionControl: defaultRegionControl(),
+    factionChangeCooldownUntil: 0,
+    factionQuestProgress: {},
+    factionQuestsDone: 0,
+    territoryTributeDay: "",
+    guildEmblem: "🛡️",
+    guildColor: "#c9a24b",
+    guildRole: "",
+    guildMembers: [],
+    guildBankGold: 0,
+    guildBankItems: {},
+    guildQuestProgress: {},
+    guildQuestsDone: 0,
+    guildWarTarget: "",
+    guildWarScore: 0,
+    guildWarEnemyScore: 0,
+    guildWarEndsAt: 0,
+    guildWarWins: 0,
+    guildWarLosses: 0,
+    friends: [],
+    partyMembers: [],
+    storyProgress: {},
+    storyFinaleKills: 0,
+    contractProgress: {},
+    contractsDone: 0,
+    expertise: 100,
+    mutatedClears: 0,
+    mutatedClearsById: {},
+    weeklyChallengeProgress: {},
+    weeklyChallengesDone: 0,
+    seasonProgress: {},
+    seasonRewardsClaimed: [],
+    achievementsClaimed: [],
+    titles: [],
+    title: "",
+    settings: defaultSettings(),
+    ownedMounts: [],
+    mountId: "",
+    mountName: "",
+    mountSaddle: 0,
+    eventsCompleted: 0,
+    adminCode: "",
+    accountName: "",
+    accountId: "",
+    homeServer: "grauwacht",
+    raidClears: 0,
+    raidBossKills: 0,
+    raidWeeklyWeek: "",
+    raidBestMinutes: 0,
+    fishingXp: 0,
+    fishingCatches: 0,
+    fishingSpecies: {},
+    fishingRecords: {},
+    fishingBait: "keiner",
+    sideQuestProgress: {},
+    treasureMaps: [],
+    treasuresDug: [],
+    viewpointsFound: [],
+    starstonesFound: [],
+    unlockedSkins: ["standard"],
+    activeSkin: "standard",
+    trackedQuest: "",
+    raidClearsById: {},
+    raidBossKillsById: {},
+    raidWeeklyWeeks: {},
+    raidBestMinutesById: {},
+    guildHallVisits: 0,
+    guildEventsDone: 0,
+    guildEventProgress: {},
+    worldEventClearsById: {},
+    fishingTournamentBest: 0,
+    craftingFestBest: 0,
+    mutationClearWeek: "",
+    mutationRewardClaimedWeek: "",
+    professionMasteryClaimed: [],
+    collectionRewardsClaimed: [],
+    setRewardsClaimed: [],
+    ownedCompanions: [],
+    activeCompanion: "",
+    companionXp: {},
+    companionNames: {},
+    companionAssists: 0,
+    shipTrips: 0,
+    pirateIslandDiscovered: false,
+    pirateRep: 0,
+    guildXp: 0,
+    marketWatchlist: [],
+    marketAlerts: {},
+    jungleDiscovered: false,
+    jungleRep: 0,
+    mountCare: {},
+    mountCareAt: {},
+    mountRaceBest: {},
+    mountRacesDone: 0,
+    professionQuestProgress: {},
+    professionQuestsDone: 0,
+    professionSpecs: {},
+    workshopLevel: 0,
+    craftHouse: null,
+    craftOrdersDelivered: [],
+    craftOrdersDone: 0,
+    signatureItems: 0,
+    garden: {},
+    housePet: "",
+    houseVisitorRule: "geschlossen",
+    houseContestWeek: "",
+    houseContestBest: 0,
+    houseContestsDone: 0,
+    guildColor2: "#e8dcc0",
+    guildBanner: "streifen",
+    guildBankRule: "alle",
+    guildHallLevel: 0,
+    guildRankRewardsClaimed: [],
+    caravan: null,
+    caravansDone: 0,
+    caravanProfit: 0,
+    shopStall: null,
+    shopStallSales: 0,
+    arenaStats: {},
+    arenaSeasonPoints: 0,
+    pvpSeasonKey: "",
+    pvpSeasonRewardClaimed: "",
+    honorMarks: 0,
+    bounty: null,
+    bountiesDone: 0,
+    bountyGoldEarned: 0,
+    tournamentWeek: "",
+    tournamentRound: 0,
+    tournamentWins: 0,
+    tournamentTitles: 0,
+    warDeclaration: null,
+    warsDeclared: 0,
+    siegeWins: 0,
+    fortressLevel: 0,
+    siegeEngines: {},
+    strategyOrdersDone: 0,
+    mutationTier: 1,
+    highestMutationTier: 0,
+    mutationAffixClears: {},
+    raidChallengeWeek: "",
+    raidChallengeClaimedWeek: "",
+    raidChallengeClears: 0,
+    legendaryQuestProgress: {},
+    legendaryWeapons: [],
+    legendaryQuestsDone: 0,
+    voidEssence: 0,
+    warSeals: 0,
+    endgameVendorPurchases: 0,
+    expertiseMilestonesClaimed: [],
+    tutorialStep: 0,
+  };
+  s.hp = maxHp(s);
+  s.mana = maxMana(s);
+  return s;
+}
+
+/** Repariert/ergänzt ältere Spielstände defensiv. */
+export function normalizeState(raw: unknown): GameState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const s = raw as GameState;
+  if (s.version !== 1 || typeof s.name !== "string") return null;
+  for (const id of WEAPON_IDS) {
+    s.weapons[id] ??= { xp: 0, level: 1 };
+    s.weaponSkills[id] ??= [];
+  }
+  for (const id of Object.keys(PROFESSIONS)) s.professions[id] ??= { xp: 0, level: 1 };
+  for (const q of QUESTS) s.quests[q.id] ??= { progress: 0, claimed: false };
+  // Stufe-2-Migration: Bestehende Charaktere behalten alle 6 Waffen aus
+  // Stufe 1; die 8 neuen gibt es über Markt, Crafting und Beute.
+  if (!Array.isArray(s.ownedWeapons)) {
+    s.ownedWeapons = ["schwert", "axt", "hammer", "bogen", "feuerstab", "lebensstab"];
+  }
+  s.ownedWeapons = s.ownedWeapons.filter((id) => WEAPON_IDS.includes(id));
+  for (const id of [s.activeWeapon, s.secondaryWeapon]) {
+    if (WEAPON_IDS.includes(id) && !s.ownedWeapons.includes(id)) s.ownedWeapons.push(id);
+  }
+  // Stufe-3-Migration: neue Statistiken defensiv ergänzen, nichts zurücksetzen.
+  s.dungeonClearsById ??= {};
+  s.worldBossKills ??= {};
+  s.pvpKills ??= 0;
+  s.pvpDeaths ??= 0;
+  s.duelWins ??= 0;
+  s.duelLosses ??= 0;
+  s.warWins ??= 0;
+  s.outpostWins ??= 0;
+  s.outpostLosses ??= 0;
+  s.pvpRating ??= 1000;
+  s.shrines ??= ["stadt"];
+  s.buffSeconds ??= 0;
+  s.houseOpen ??= false;
+  // Stufe-4-Migration: Berufe/Werkzeuge/Markt/Housing defensiv ergänzen.
+  s.tools ??= {};
+  s.marketOrders ??= [];
+  s.storage ??= {};
+  s.houseChest ??= {};
+  s.placedFurniture ??= [];
+  s.houseTaxPaidUntil ??= 0;
+  s.goldEarned ??= 0;
+  s.goldSpent ??= 0;
+  s.feesPaid ??= 0;
+  s.tradesDone ??= 0;
+  s.houseVisitors ??= 0;
+  s.simTradesDone ??= [];
+  if (!Array.isArray(s.ownedHouses)) s.ownedHouses = s.house ? ["westtor"] : [];
+  s.ownedHouses = s.ownedHouses.filter((id) => HOUSES.some((h) => h.id === id));
+  if (s.house && s.ownedHouses.length === 0) s.ownedHouses = ["westtor"];
+  s.activeHouse = s.ownedHouses.includes(s.activeHouse) ? s.activeHouse : (s.ownedHouses[0] ?? "westtor");
+  s.house = s.ownedHouses.length > 0;
+  // Stufe-5-Migration: Fraktionen/Gilden/Story/Endgame defensiv ergänzen.
+  // Bestehender Fortschritt (Level, Ruf, Marken, Gilde, Gebiet) bleibt erhalten.
+  if (typeof s.factionRankLevel !== "number") {
+    // Rang aus vorhandenem Ruf ableiten, damit niemand zurückgestuft wird.
+    s.factionRankLevel = FACTION_RANKS.reduce(
+      (best, r) => ((s.factionRep ?? 0) >= r.repRequired ? r.level : best),
+      0,
+    );
+  }
+  s.factionRankLevel = Math.max(0, Math.min(FACTION_RANKS.length - 1, Math.round(s.factionRankLevel)));
+  if (!s.regionInfluence || typeof s.regionInfluence !== "object") s.regionInfluence = defaultRegionInfluence();
+  if (!s.regionControl || typeof s.regionControl !== "object") s.regionControl = defaultRegionControl();
+  for (const region of REGIONS) {
+    const inf = s.regionInfluence[region.id];
+    if (!inf || typeof inf !== "object") {
+      s.regionInfluence[region.id] = defaultRegionInfluence()[region.id]!;
+    } else {
+      for (const fid of Object.keys(FACTIONS) as FactionId[]) inf[fid] = Math.max(0, inf[fid] ?? 20);
+    }
+    if (!FACTIONS[s.regionControl[region.id] as FactionId]) {
+      s.regionControl[region.id] = region.initialHolder;
+    }
+  }
+  // Festung: bisheriges Gebiet (territory) hat Vorrang.
+  if (FACTIONS[s.territory as FactionId]) {
+    s.regionControl.sturmwacht = s.territory as FactionId;
+    const inf = s.regionInfluence.sturmwacht!;
+    const holder = s.territory as FactionId;
+    inf[holder] = Math.max(inf[holder] ?? 0, ...Object.values(inf), 65);
+  } else {
+    s.territory = s.regionControl.sturmwacht ?? "sonnenbund";
+  }
+  s.factionChangeCooldownUntil ??= 0;
+  s.factionQuestProgress ??= {};
+  s.factionQuestsDone ??= 0;
+  s.territoryTributeDay ??= "";
+  s.guildEmblem ||= "🛡️";
+  s.guildColor ||= FACTIONS[s.faction]?.color ?? "#c9a24b";
+  s.guildBankGold ??= 0;
+  s.guildBankItems ??= {};
+  s.guildQuestProgress ??= {};
+  s.guildQuestsDone ??= 0;
+  s.guildWarTarget ??= "";
+  s.guildWarScore ??= 0;
+  s.guildWarEnemyScore ??= 0;
+  s.guildWarEndsAt ??= 0;
+  s.guildWarWins ??= 0;
+  s.guildWarLosses ??= 0;
+  if (!Array.isArray(s.friends)) s.friends = [];
+  if (!Array.isArray(s.partyMembers)) s.partyMembers = [];
+  if (!Array.isArray(s.guildMembers)) s.guildMembers = [];
+  if (s.guild && s.guildMembers.length === 0) {
+    const simGuild = SIM_GUILDS.find((g) => g.name === s.guild);
+    if (simGuild) {
+      s.guildMembers = simGuild.members.map((m) => ({ ...m }));
+      s.guildEmblem = simGuild.emblem;
+      s.guildColor = simGuild.color;
+      s.guildRole = s.guildRole || "Mitglied";
+    } else {
+      // Eigene Gilde aus früheren Stufen: Spieler bleibt Anführer,
+      // simulierte Rekruten füllen die Mitgliederliste (ehrlich gekennzeichnet).
+      s.guildRole = s.guildRole || "Anführer";
+      s.guildMembers = [
+        simMember("Kaelith", "Offizier", 18, "Frostmark"),
+        simMember("Mirabel", "Mitglied", 16, "Grauwacht"),
+        simMember("Dornfels", "Mitglied", 15, "Eisenzähne"),
+        simMember("Liora", "Mitglied", 20, "Grauwacht"),
+      ];
+    }
+  }
+  if (!s.guild) s.guildRole = "";
+  s.storyProgress ??= {};
+  s.storyFinaleKills ??= 0;
+  s.contractProgress ??= {};
+  s.contractsDone ??= 0;
+  s.expertise = Math.max(s.expertise ?? 0, gearScore(s));
+  s.mutatedClears ??= 0;
+  s.mutatedClearsById ??= {};
+  s.weeklyChallengeProgress ??= {};
+  s.weeklyChallengesDone ??= 0;
+  s.seasonProgress ??= {};
+  if (!Array.isArray(s.seasonRewardsClaimed)) s.seasonRewardsClaimed = [];
+  if (!Array.isArray(s.achievementsClaimed)) s.achievementsClaimed = [];
+  if (!Array.isArray(s.titles)) s.titles = [];
+  s.title ??= "";
+  if (s.title && !s.titles.includes(s.title)) s.titles.push(s.title);
+  // Stufe-6-Migration: Einstellungen/Reittiere/Events defensiv ergänzen.
+  const defSet = defaultSettings();
+  if (!s.settings || typeof s.settings !== "object") s.settings = defSet;
+  if (!["niedrig", "mittel", "hoch", "ultra"].includes(s.settings.quality)) s.settings.quality = defSet.quality;
+  s.settings.musicVolume = Math.max(0, Math.min(1, s.settings.musicVolume ?? defSet.musicVolume));
+  s.settings.soundVolume = Math.max(0, Math.min(1, s.settings.soundVolume ?? defSet.soundVolume));
+  s.settings.muted = !!s.settings.muted;
+  s.settings.sensitivity = Math.max(0.4, Math.min(2, s.settings.sensitivity ?? 1));
+  s.settings.dayLengthMin = Math.max(45, Math.min(120, s.settings.dayLengthMin ?? 75));
+  // Stufe 11: deutsche Sprachausgabe (Standard an, nur bei Dialogstart).
+  s.settings.voiceEnabled = s.settings.voiceEnabled !== false;
+  s.settings.voiceVolume = Math.max(0, Math.min(1, s.settings.voiceVolume ?? defSet.voiceVolume));
+  s.settings.voiceRate = Math.max(0.7, Math.min(1.3, s.settings.voiceRate ?? defSet.voiceRate));
+  s.settings.voiceName = typeof s.settings.voiceName === "string" ? s.settings.voiceName.slice(0, 120) : "";
+  // Stufe 14: Komfort/Barrierefreiheit defensiv ergänzen (Altstände bleiben).
+  s.settings.uiScale = Math.max(0.85, Math.min(1.45, s.settings.uiScale ?? 1));
+  s.settings.highContrast = !!s.settings.highContrast;
+  s.settings.reduceMotion = !!s.settings.reduceMotion;
+  s.settings.showFps = !!s.settings.showFps;
+  s.settings.autoQuality = s.settings.autoQuality !== false;
+  s.settings.invertY = !!s.settings.invertY;
+  s.settings.minimapRotate = !!s.settings.minimapRotate;
+  s.settings.keybinds = sanitizeKeybinds(s.settings.keybinds);
+  s.settings.hudLayout = sanitizeHudLayout(s.settings.hudLayout);
+  s.tutorialStep = Math.max(0, Math.min(5, Math.floor(s.tutorialStep ?? (s.level > 3 ? 5 : 0))));
+  if (!Array.isArray(s.ownedMounts)) s.ownedMounts = [];
+  s.ownedMounts = s.ownedMounts.filter((id) => MOUNTS.some((m) => m.id === id));
+  if (!s.ownedMounts.includes(s.mountId)) s.mountId = s.ownedMounts[0] ?? "";
+  s.mountName = typeof s.mountName === "string" ? s.mountName.slice(0, 24) : "";
+  s.mountSaddle = Math.max(0, Math.min(SADDLE_COLORS.length - 1, Math.round(s.mountSaddle ?? 0)));
+  s.eventsCompleted ??= 0;
+  s.adminCode = typeof s.adminCode === "string" ? s.adminCode.slice(0, 96) : ""; // Hash, kein Klartext
+  // Stufe-7-Migration: Account/Server (Vorbereitung) und Raid-Statistik ergänzen.
+  s.accountName = typeof s.accountName === "string" ? s.accountName.slice(0, 32) : "";
+  s.accountId = typeof s.accountId === "string" ? s.accountId.slice(0, 64) : "";
+  s.homeServer = GAME_SERVERS.some((srv) => srv.id === s.homeServer) ? s.homeServer : "grauwacht";
+  s.raidClears ??= 0;
+  s.raidBossKills ??= 0;
+  s.raidWeeklyWeek = typeof s.raidWeeklyWeek === "string" ? s.raidWeeklyWeek : "";
+  s.raidBestMinutes ??= 0;
+  s.fishingXp ??= 0;
+  s.fishingCatches ??= 0;
+  if (!s.fishingSpecies || typeof s.fishingSpecies !== "object") s.fishingSpecies = {};
+  if (!s.fishingRecords || typeof s.fishingRecords !== "object") s.fishingRecords = {};
+  if (typeof s.fishingBait !== "string") s.fishingBait = "keiner";
+  // Stufe-8-Migration: Nebenquests/Schätze/Skins defensiv ergänzen.
+  if (!s.sideQuestProgress || typeof s.sideQuestProgress !== "object") s.sideQuestProgress = {};
+  for (const q of SIDE_QUESTS) s.sideQuestProgress[q.id] ??= { progress: 0, claimed: false };
+  const validIds = (list: unknown, defs: { id: string }[]): string[] =>
+    Array.isArray(list) ? list.filter((id) => typeof id === "string" && defs.some((d) => d.id === id)) : [];
+  s.treasureMaps = validIds(s.treasureMaps, TREASURE_MAPS);
+  s.treasuresDug = validIds(s.treasuresDug, TREASURE_MAPS);
+  s.viewpointsFound = validIds(s.viewpointsFound, VIEWPOINTS);
+  s.starstonesFound = validIds(s.starstonesFound, STARSTONES);
+  s.unlockedSkins = validIds(s.unlockedSkins, WEAPON_SKINS);
+  if (!s.unlockedSkins.includes("standard")) s.unlockedSkins.unshift("standard");
+  s.activeSkin = s.unlockedSkins.includes(s.activeSkin) ? s.activeSkin : "standard";
+  s.trackedQuest = typeof s.trackedQuest === "string" ? s.trackedQuest.slice(0, 64) : "";
+  // Stufe-9-Migration: alte Raidwerte gehören zum „Thron der Leere“.
+  const numRecord = (v: unknown): Record<string, number> => {
+    if (!v || typeof v !== "object") return {};
+    const out: Record<string, number> = {};
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof n === "number" && Number.isFinite(n)) out[k.slice(0, 64)] = Math.max(0, Math.floor(n));
+    }
+    return out;
+  };
+  const strRecord = (v: unknown): Record<string, string> => {
+    if (!v || typeof v !== "object") return {};
+    const out: Record<string, string> = {};
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof n === "string") out[k.slice(0, 64)] = n.slice(0, 64);
+    }
+    return out;
+  };
+  const strList = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 96)))] : [];
+  s.raidClearsById = numRecord(s.raidClearsById);
+  s.raidBossKillsById = numRecord(s.raidBossKillsById);
+  s.raidWeeklyWeeks = strRecord(s.raidWeeklyWeeks);
+  s.raidBestMinutesById = numRecord(s.raidBestMinutesById);
+  if ((s.raidClears ?? 0) > 0 && !s.raidClearsById.thron) s.raidClearsById.thron = s.raidClears;
+  if ((s.raidBossKills ?? 0) > 0 && !s.raidBossKillsById.thron) s.raidBossKillsById.thron = s.raidBossKills;
+  if (s.raidWeeklyWeek && !s.raidWeeklyWeeks.thron) s.raidWeeklyWeeks.thron = s.raidWeeklyWeek;
+  if ((s.raidBestMinutes ?? 0) > 0 && !s.raidBestMinutesById.thron) s.raidBestMinutesById.thron = s.raidBestMinutes;
+  s.guildHallVisits = Math.max(0, Math.floor(s.guildHallVisits ?? 0));
+  s.guildEventsDone = Math.max(0, Math.floor(s.guildEventsDone ?? 0));
+  if (!s.guildEventProgress || typeof s.guildEventProgress !== "object") s.guildEventProgress = {};
+  for (const def of GUILD_HALL_EVENTS) s.guildEventProgress[def.id] ??= { progress: 0, claimed: false, periodKey: "" };
+  s.worldEventClearsById = numRecord(s.worldEventClearsById);
+  s.fishingTournamentBest = Math.max(0, Math.floor(s.fishingTournamentBest ?? 0));
+  s.craftingFestBest = Math.max(0, Math.floor(s.craftingFestBest ?? 0));
+  s.mutationClearWeek = typeof s.mutationClearWeek === "string" ? s.mutationClearWeek : "";
+  s.mutationRewardClaimedWeek = typeof s.mutationRewardClaimedWeek === "string" ? s.mutationRewardClaimedWeek : "";
+  s.professionMasteryClaimed = strList(s.professionMasteryClaimed);
+  s.collectionRewardsClaimed = strList(s.collectionRewardsClaimed);
+  s.setRewardsClaimed = strList(s.setRewardsClaimed);
+  // Stufe-10-Migration: Begleiter/Insel/Gildenränge/Markt defensiv ergänzen,
+  // bestehender Fortschritt bleibt vollständig erhalten.
+  s.ownedCompanions = validIds(s.ownedCompanions, COMPANIONS);
+  s.activeCompanion = s.ownedCompanions.includes(s.activeCompanion) ? s.activeCompanion : (s.ownedCompanions[0] ?? "");
+  s.companionXp = numRecord(s.companionXp);
+  s.companionNames = strRecord(s.companionNames);
+  s.companionAssists = Math.max(0, Math.floor(s.companionAssists ?? 0));
+  s.shipTrips = Math.max(0, Math.floor(s.shipTrips ?? 0));
+  s.pirateIslandDiscovered = !!s.pirateIslandDiscovered;
+  s.pirateRep = Math.max(0, Math.floor(s.pirateRep ?? 0));
+  s.guildXp = Math.max(0, Math.floor(s.guildXp ?? 0));
+  s.marketWatchlist = strList(s.marketWatchlist).filter((id) => TRADABLE.includes(id));
+  s.marketAlerts = numRecord(s.marketAlerts);
+  // Stufe-11-Migration: Dschungel/Reittier-Pflege/Meisterquests defensiv ergänzen.
+  s.jungleDiscovered = !!s.jungleDiscovered;
+  s.jungleRep = Math.max(0, Math.floor(s.jungleRep ?? 0));
+  s.mountCare = numRecord(s.mountCare);
+  for (const id of Object.keys(s.mountCare)) s.mountCare[id] = Math.max(0, Math.min(100, s.mountCare[id] ?? 50));
+  s.mountCareAt = numRecord(s.mountCareAt);
+  s.mountRaceBest = numRecord(s.mountRaceBest);
+  s.mountRacesDone = Math.max(0, Math.floor(s.mountRacesDone ?? 0));
+  if (!s.professionQuestProgress || typeof s.professionQuestProgress !== "object") s.professionQuestProgress = {};
+  for (const def of PROFESSION_QUESTS) s.professionQuestProgress[def.id] ??= { progress: 0, claimed: false, periodKey: "" };
+  s.professionQuestsDone = Math.max(0, Math.floor(s.professionQuestsDone ?? 0));
+  // Stufe-12-Migration: Berufe/Housing/Gilden/Wirtschaft defensiv ergänzen,
+  // bestehender Fortschritt (Häuser, Gilde, Gold, Berufe) bleibt erhalten.
+  s.professionSpecs = strRecord(s.professionSpecs);
+  for (const [prof, specId] of Object.entries(s.professionSpecs)) {
+    if (!PROFESSION_SPECS[prof]?.some((x) => x.id === specId)) delete s.professionSpecs[prof];
+  }
+  s.workshopLevel = Math.max(0, Math.min(3, Math.floor(s.workshopLevel ?? 0)));
+  // Stufe 17: Berufshaus defensiv normalisieren (alte Spielstände ohne Feld).
+  if (s.craftHouse && typeof s.craftHouse === "object"
+    && CRAFT_PLOTS.some((pl) => pl.id === s.craftHouse!.plotId)
+    && CRAFT_HOUSE_PROFESSIONS.some((pr) => pr.id === s.craftHouse!.profession)) {
+    const ch = s.craftHouse;
+    ch.stage = Math.max(0, Math.min(4, Math.floor(ch.stage ?? 0)));
+    if (!["privat", "besucher", "mitarbeiter"].includes(ch.access)) ch.access = "privat";
+    if (!ch.storage || typeof ch.storage !== "object") ch.storage = {};
+    for (const k of Object.keys(ch.storage)) {
+      if (!ITEMS[k] || !(ch.storage[k]! > 0)) delete ch.storage[k];
+    }
+    if (!Array.isArray(ch.shop)) ch.shop = [];
+    ch.shop = ch.shop.filter((o) => o && ITEMS[o.itemId] && o.qty > 0 && o.price > 0).slice(0, 16);
+    ch.staff = Math.max(0, Math.min(3, Math.floor(ch.staff ?? 0)));
+    // Stufe 18: neue Felder defensiv ergänzen (Stufe-17-Spielstände behalten
+    // Grundstück, Stufe, Lager, Stand und Mitarbeiter).
+    ch.name = typeof ch.name === "string" ? ch.name.slice(0, 40) : "";
+    ch.roofColor = /^#[0-9a-fA-F]{6}$/.test(ch.roofColor ?? "") ? ch.roofColor : "#7a3b2a";
+    ch.bannerColor = /^#[0-9a-fA-F]{6}$/.test(ch.bannerColor ?? "") ? ch.bannerColor : "#c9a24b";
+    if (!Array.isArray(ch.staffMembers)) ch.staffMembers = [];
+    ch.staffMembers = ch.staffMembers
+      .filter((m) => m && CRAFT_STAFF_POOL.some((c) => c.id === m.id))
+      .slice(0, 3)
+      .map((m) => {
+        const def = CRAFT_STAFF_POOL.find((c) => c.id === m.id)!;
+        return { ...def, hiredAt: typeof m.hiredAt === "number" ? m.hiredAt : Date.now() };
+      });
+    // Stufe-17-Mitarbeiter (nur Anzahl) in echte Mitglieder überführen.
+    while (ch.staffMembers.length < ch.staff) {
+      const next = CRAFT_STAFF_POOL.find((c) => !ch.staffMembers.some((m) => m.id === c.id));
+      if (!next) break;
+      ch.staffMembers.push({ ...next, hiredAt: Date.now() });
+    }
+    ch.staff = ch.staffMembers.length;
+    if (!ch.production || !HOUSE_PRODUCTION.some((r) => r.id === ch.production!.recipeId)
+      || typeof ch.production.doneAt !== "number") ch.production = null;
+    ch.autoProduce = ch.autoProduce === true;
+    ch.lastWageAt = typeof ch.lastWageAt === "number" ? ch.lastWageAt : Date.now();
+    ch.reputation = Math.max(0, Math.floor(ch.reputation ?? 0));
+    ch.salesGold = Math.max(0, Math.floor(ch.salesGold ?? 0));
+    ch.ordersDone = Math.max(0, Math.floor(ch.ordersDone ?? 0));
+    ch.upkeepPaidUntil = typeof ch.upkeepPaidUntil === "number"
+      ? ch.upkeepPaidUntil : Date.now() + 7 * 24 * 3600 * 1000;
+    ch.serverRegistered = ch.serverRegistered === true;
+  } else {
+    s.craftHouse = null;
+  }
+  s.craftOrdersDelivered = strList(s.craftOrdersDelivered).slice(-120);
+  s.craftOrdersDone = Math.max(0, Math.floor(s.craftOrdersDone ?? 0));
+  s.signatureItems = Math.max(0, Math.floor(s.signatureItems ?? 0));
+  if (!s.garden || typeof s.garden !== "object") s.garden = {};
+  for (const [plot, g] of Object.entries(s.garden)) {
+    if (!g || typeof g !== "object" || !cropDef((g as { crop: string }).crop)
+      || typeof (g as { readyAt: number }).readyAt !== "number") delete s.garden[plot];
+  }
+  s.housePet = s.ownedCompanions.includes(s.housePet) ? s.housePet : "";
+  if (!["offen", "freunde", "gilde", "geschlossen"].includes(s.houseVisitorRule)) {
+    s.houseVisitorRule = s.houseOpen ? "offen" : "geschlossen";
+  }
+  s.houseOpen = s.houseVisitorRule !== "geschlossen";
+  s.houseContestWeek = typeof s.houseContestWeek === "string" ? s.houseContestWeek : "";
+  s.houseContestBest = Math.max(0, Math.floor(s.houseContestBest ?? 0));
+  s.houseContestsDone = Math.max(0, Math.floor(s.houseContestsDone ?? 0));
+  s.guildColor2 = typeof s.guildColor2 === "string" && /^#[0-9a-fA-F]{6}$/.test(s.guildColor2) ? s.guildColor2 : "#e8dcc0";
+  s.guildBanner = GUILD_BANNERS.some((b) => b.id === s.guildBanner) ? s.guildBanner : "streifen";
+  if (!["alle", "offiziere", "anfuehrer"].includes(s.guildBankRule)) s.guildBankRule = "alle";
+  s.guildHallLevel = Math.max(0, Math.min(3, Math.floor(s.guildHallLevel ?? 0)));
+  s.guildRankRewardsClaimed = Array.isArray(s.guildRankRewardsClaimed)
+    ? [...new Set(s.guildRankRewardsClaimed.filter((n) => typeof n === "number" && n >= 0 && n <= 5))]
+    : [];
+  if (!s.caravan || typeof s.caravan !== "object" || !caravanRouteDef(s.caravan.routeId)
+    || typeof s.caravan.endsAt !== "number") {
+    s.caravan = null;
+  } else {
+    s.caravan.cargoGold = Math.max(0, Math.floor(s.caravan.cargoGold ?? 0));
+    s.caravan.notified = !!s.caravan.notified;
+  }
+  s.caravansDone = Math.max(0, Math.floor(s.caravansDone ?? 0));
+  s.caravanProfit = Math.floor(s.caravanProfit ?? 0);
+  if (!s.shopStall || typeof s.shopStall !== "object" || !TRADABLE.includes(s.shopStall.item)
+    || !(s.shopStall.qty > 0) || !(s.shopStall.price > 0)) {
+    s.shopStall = null;
+  } else {
+    s.shopStall.qty = Math.min(999, Math.floor(s.shopStall.qty));
+    s.shopStall.price = Math.min(99999, Math.floor(s.shopStall.price));
+  }
+  s.shopStallSales = Math.max(0, Math.floor(s.shopStallSales ?? 0));
+  // Stufe-13-Migration: PvP/Krieg/Endgame defensiv ergänzen, Fortschritt bleibt.
+  if (!s.arenaStats || typeof s.arenaStats !== "object") s.arenaStats = {};
+  for (const mode of ARENA_MODES) {
+    const st = s.arenaStats[mode.id];
+    s.arenaStats[mode.id] = {
+      wins: Math.max(0, Math.floor(st?.wins ?? 0)),
+      losses: Math.max(0, Math.floor(st?.losses ?? 0)),
+    };
+  }
+  s.arenaSeasonPoints = Math.max(0, Math.floor(s.arenaSeasonPoints ?? 0));
+  s.pvpSeasonKey = typeof s.pvpSeasonKey === "string" ? s.pvpSeasonKey.slice(0, 16) : "";
+  s.pvpSeasonRewardClaimed = typeof s.pvpSeasonRewardClaimed === "string" ? s.pvpSeasonRewardClaimed.slice(0, 32) : "";
+  // Saisonwechsel: Punkte der alten Saison verfallen (Belohnung vorher abholen).
+  if (s.pvpSeasonKey && s.pvpSeasonKey !== pvpSeasonKey()) s.arenaSeasonPoints = 0;
+  s.pvpSeasonKey = pvpSeasonKey();
+  s.honorMarks = Math.max(0, Math.floor(s.honorMarks ?? 0));
+  if (!s.bounty || typeof s.bounty !== "object" || typeof s.bounty.target !== "string"
+    || typeof s.bounty.endsAt !== "number" || s.bounty.endsAt < Date.now()) {
+    s.bounty = null;
+  } else {
+    s.bounty.amount = Math.max(0, Math.floor(s.bounty.amount ?? 0));
+    s.bounty.faction = typeof s.bounty.faction === "string" ? s.bounty.faction.slice(0, 40) : "";
+    s.bounty.regionId = REGIONS.some((r) => r.id === s.bounty!.regionId) ? s.bounty.regionId : "sturmwacht";
+  }
+  s.bountiesDone = Math.max(0, Math.floor(s.bountiesDone ?? 0));
+  s.bountyGoldEarned = Math.max(0, Math.floor(s.bountyGoldEarned ?? 0));
+  s.tournamentWeek = typeof s.tournamentWeek === "string" ? s.tournamentWeek.slice(0, 16) : "";
+  s.tournamentRound = s.tournamentWeek === weekKey()
+    ? Math.max(0, Math.min(4, Math.floor(s.tournamentRound ?? 0))) : 0;
+  s.tournamentWins = Math.max(0, Math.floor(s.tournamentWins ?? 0));
+  s.tournamentTitles = Math.max(0, Math.floor(s.tournamentTitles ?? 0));
+  if (!s.warDeclaration || typeof s.warDeclaration !== "object"
+    || !REGIONS.some((r) => r.id === s.warDeclaration!.regionId)
+    || typeof s.warDeclaration.endsAt !== "number" || s.warDeclaration.endsAt < Date.now()) {
+    s.warDeclaration = null;
+  }
+  s.warsDeclared = Math.max(0, Math.floor(s.warsDeclared ?? 0));
+  s.siegeWins = Math.max(0, Math.floor(s.siegeWins ?? (s.warWins ?? 0)));
+  s.fortressLevel = Math.max(0, Math.min(3, Math.floor(s.fortressLevel ?? 0)));
+  s.siegeEngines = numRecord(s.siegeEngines);
+  for (const id of Object.keys(s.siegeEngines)) {
+    if (!siegeEngineDef(id)) delete s.siegeEngines[id];
+    else s.siegeEngines[id] = Math.min(3, s.siegeEngines[id] ?? 0);
+  }
+  s.strategyOrdersDone = Math.max(0, Math.floor(s.strategyOrdersDone ?? 0));
+  s.mutationTier = Math.max(1, Math.min(3, Math.floor(s.mutationTier ?? 1)));
+  s.highestMutationTier = Math.max(0, Math.min(3, Math.floor(s.highestMutationTier ?? 0)));
+  s.mutationAffixClears = numRecord(s.mutationAffixClears);
+  s.raidChallengeWeek = typeof s.raidChallengeWeek === "string" ? s.raidChallengeWeek.slice(0, 16) : "";
+  s.raidChallengeClaimedWeek = typeof s.raidChallengeClaimedWeek === "string" ? s.raidChallengeClaimedWeek.slice(0, 16) : "";
+  s.raidChallengeClears = Math.max(0, Math.floor(s.raidChallengeClears ?? 0));
+  if (!s.legendaryQuestProgress || typeof s.legendaryQuestProgress !== "object") s.legendaryQuestProgress = {};
+  for (const def of LEGENDARY_QUESTS) s.legendaryQuestProgress[def.id] ??= { progress: 0, claimed: false, periodKey: "" };
+  s.legendaryWeapons = strList(s.legendaryWeapons).filter((id) => LEGENDARY_QUESTS.some((q) => q.id === id));
+  s.legendaryQuestsDone = Math.max(s.legendaryWeapons.length, Math.floor(s.legendaryQuestsDone ?? 0));
+  s.voidEssence = Math.max(0, Math.floor(s.voidEssence ?? 0));
+  s.warSeals = Math.max(0, Math.floor(s.warSeals ?? 0));
+  s.endgameVendorPurchases = Math.max(0, Math.floor(s.endgameVendorPurchases ?? 0));
+  s.expertiseMilestonesClaimed = Array.isArray(s.expertiseMilestonesClaimed)
+    ? [...new Set(s.expertiseMilestonesClaimed.filter((n) => typeof n === "number" && EXPERTISE_MILESTONES.some((m) => m.expertise === n)))]
+    : [];
+  // Instanz-Koordinaten nie als Weltposition laden (sonst Einsinken/Clamp).
+  if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z) || s.pos.x > 340 || s.pos.x < -380 || s.pos.z < -340 || s.pos.z > 335) {
+    s.pos = { x: 0, z: 79 };
+  }
+  s.faceShape = Math.max(0, Math.min(3, s.faceShape ?? 0));
+  s.eyeColor = Math.max(0, Math.min(5, s.eyeColor ?? 0));
+  s.beard = Math.max(0, Math.min(3, s.beard ?? 0));
+  s.build = Math.max(0, Math.min(2, s.build ?? 1));
+  s.heightScale = Math.max(0.92, Math.min(1.08, s.heightScale ?? 1));
+  s.marking = Math.max(0, Math.min(2, s.marking ?? 0));
+  s.outfit = Math.max(0, Math.min(5, s.outfit ?? 0));
+  s.level = Math.max(1, Math.min(LEVEL_CAP, s.level || 1));
+  s.minimapZoom = Math.max(0, Math.min(4, Math.round(s.minimapZoom ?? 2)));
+  return s;
+}

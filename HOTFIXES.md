@@ -205,3 +205,30 @@ tausende Einzel-Meshes ohne Distanz-Culling.
 - Voice-Pipeline/Cache (476 Zeilen) bleiben für den Schluss-Einbau erhalten.
 - Außerdem Ronnys Dauer-Freigabe: neue Stufen ohne Rückfrage verarbeiten und live
   stellen.
+
+## 2026-12-14 – Quellcode als Module ins Repo (deinemama677 + Muse)
+
+- Rainer: „Lade den Quellcode als Module ins Repo, nicht nur das Bundle.“
+- Neuer Ordner `quellcode/` mit dem vollständigen Quellcode von Stufe 22/23
+  (v2.3) als einzelne Module: `src/App.tsx` (UI), `src/game/engine.ts`
+  (3D-Welt), `src/game/state.ts` (Daten/Regeln), `src/game/CraftHouseSection.tsx`,
+  `src/game/MaklerPanel.tsx`, `src/game/firebase.ts`, `src/game/speech.ts`,
+  `src/game/sponsors.ts`, `src/api.ts`, `src/fields.ts`, `src/theme.css`,
+  dazu `server/src/` (Server-Aktionen + Schema, Referenz) und `drizzle/`
+  (SQL-Migrationen). Anleitung in `quellcode/README.md`.
+- Bauen: `cd quellcode && bun install && bun run build:einzeldatei`
+  erzeugt `dist/auralis-einzeldatei.html` (~2,1 MB) aus den Modulen.
+  Getestet: Typecheck grün, Build + Einzeldatei ok, `node --check` ok,
+  lokaler Server liefert index/main.js/main.css (HTTP 200),
+  Marker „Produktion von Boses“, HUD-Editor, Maklerin Freya vorhanden.
+- **Live-`index.html` nicht verändert.** Die gebaute Einzeldatei ist noch
+  nicht die Live-Version: Vor Veröffentlichung weiterhin Cloud-Overlay
+  (`__auralisCloud`, genau einmal) und Performance-Patches anwenden,
+  Tests aus der Checkliste fahren. Sprachausgabe bleibt pausiert;
+  die Browser-Stimme in `src/game/speech.ts` (`speechSynthesis`) ist nur
+  Fallback der Hauptversion und bleibt live für NPC-/Quest-Sprache aus.
+- Keine Geheimnisse im Quellcode: Passwörter nur als Hash, kein fester
+  Admin-Code; die Firebase-Web-Konfiguration ist die öffentliche
+  Client-Konfiguration (Schutz über Firestore-Regeln, nicht ändern).
+- Ab jetzt: Neue Stufen in den Modulen bauen und `quellcode/` bei jeder
+  Stufe mit aktualisieren, damit beide KIs denselben lesbaren Stand haben.

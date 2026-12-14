@@ -1,0 +1,142 @@
+# Auralis – Quellcode als Module
+
+**Auralis v2.3 – Stufe 22/23** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+Produktion von Boses
+
+Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
+nicht nur das gebündelte `stufe-<N>.html` / die Live-`index.html`.
+Beide KIs (Ronnys und deinemama677s) arbeiten ab hier an diesen Modulen
+und bauen die Einzeldatei daraus neu, statt ein Bundle zu patchen.
+
+> **Vor jeder Arbeit:** `KI-ANLEITUNG.md` und `HOTFIXES.md` im Repo-Root lesen,
+> aktuellen `main`-Stand holen, Basis-SHA notieren und unmittelbar vor dem
+> Upload erneut prüfen (Schutzregel gegen gegenseitiges Überschreiben).
+> Die Live-`index.html` im Root wird **niemals blind überschrieben**.
+
+## Aufbau
+
+```text
+quellcode/
+├── index.html              Build-Vorlage (Platzhalter für JS/CSS)
+├── package.json            Abhängigkeiten + Skripte
+├── build.mjs               Bun-Bundler + Tailwind → dist/
+├── scripts/serve.mjs       Lokaler Test-Server (dist/ auf Port 4173)
+├── src/
+│   ├── main.tsx            Einstiegspunkt (React + QueryClient)
+│   ├── App.tsx             Gesamte Spiel-UI: Menüs, HUD, Fenster, Kampf-UI
+│   ├── api.ts              Client für die Server-Aktionen (POST ./actions)
+│   ├── fields.ts           Formular-Limits (= Server-Schemas, synchron halten!)
+│   ├── theme.css           Tailwind + Spiel-Theme (Platten, Buttons, Animationen)
+│   ├── globals.d.ts        Typ-Deklarationen (CSS/PNG-Importe)
+│   └── game/
+│       ├── engine.ts       3D-Welt (Three.js): Gelände, Städte, Wege, Häuser,
+│       │                   NPCs/Wegfindung, Dungeons, Raids, Kampf, Wetter …
+│       ├── state.ts        Spielstand + alle Spieldaten (Items, Quests, Waffen,
+│       │                   Berufe, Fraktionen, Gilden, Endgame …) und Regeln
+│       ├── CraftHouseSection.tsx  Persönliches Berufshaus (UI + Server-Anbindung)
+│       ├── MaklerPanel.tsx        Maklerhaus „Häuser kaufen“ (Freya, Besichtigung)
+│       ├── firebase.ts     Firebase-Spiegel (Auth + Firestore, Projekt auralis-de4e4)
+│       ├── speech.ts       Deutsche Sprachausgabe der NPC-Dialoge (Browser-Stimmen
+│       │                   als Fallback; vertonte Stimme ist pausiert, s. u.)
+│       ├── sponsors.ts     Sponsoren, Version, Lade-Tipps
+│       └── geforce008Logo.ts  Sponsor-Logo GeForce008 (als Data-URI eingebettet)
+├── server/src/
+│   ├── actions.ts          Server-Aktionen der Hauptversion (Referenz, s. u.)
+│   └── schema.ts           Datenbank-Schema (Drizzle/SQLite)
+└── drizzle/                SQL-Migrationen der Server-Datenbank
+```
+
+Die zwei großen Module sind bewusst so geschnitten wie bisher:
+`engine.ts` = Welt/Rendering, `state.ts` = Daten/Regeln, `App.tsx` = UI.
+Wer sie weiter aufteilt, trägt das in `HOTFIXES.md` ein.
+
+## Bauen und testen
+
+Voraussetzung: [Bun](https://bun.sh) (Version siehe `packageManager` in
+`package.json`).
+
+```bash
+cd quellcode
+bun install
+bun run typecheck          # TypeScript-Prüfung (nur Client, src/)
+bun run dev                # bauen + lokal spielen: http://localhost:4173
+bun run build              # dist/index.html + main.js + main.css
+bun run build:einzeldatei  # dist/auralis-einzeldatei.html (eine Datei, ~3 MB)
+```
+
+## Neue Stufe veröffentlichen (aus den Modulen)
+
+1. `KI-ANLEITUNG.md` + `HOTFIXES.md` lesen, `main`-Head notieren.
+2. Änderung in den Modulen unter `quellcode/src/` machen,
+   `GAME_VERSION` in `src/game/sponsors.ts` und `version` in
+   `package.json` erhöhen.
+3. `bun run typecheck` und `bun run build:einzeldatei` – die
+   Einzeldatei lokal im Browser durchspielen (Login, Charakter,
+   Stadt, Kampf), nicht nur den Build ansehen.
+4. Auf der Einzeldatei wieder anwenden (wie bisher):
+   - **Cloud-Overlay** aus `tools/cloud-overlay.js` vor `</body>`
+     anhängen (Marker `__auralisCloud`, genau einmal),
+   - **Performance-Patches** aus `tools/perf-patch.mjs` anwenden
+     (jeder Anker muss exakt einmal greifen),
+   - **Sprachausgabe nicht einbauen** – pausiert seit 2026-12-14,
+     Stufe 22/23 ist die letzte mit vertonter Stimme; der
+     Schluss-Einbau kommt erst beim fertigen Spiel. Die
+     Browser-Stimme in `src/game/speech.ts` (`speechSynthesis`)
+     ist nur der Fallback der Hauptversion und muss in der
+     Live-Version für NPC-/Quest-Sprache deaktiviert bleiben,
+     wie bisher per Patch.
+5. Tests aus der Checkliste in `KI-ANLEITUNG.md` fahren
+   (`node --check`, `tools/test-cloud.mjs`, `tools/smoke.mjs`).
+6. Head auf GitHub erneut prüfen; hat er sich verändert, nicht
+   hochladen, sondern auf dem neuen Stand neu bauen.
+7. Als `stufe-<N>.html` bereitstellen oder – wenn alle Hotfixes
+   angewendet und Tests grün sind – direkt als Live-`index.html`
+   auf `main` veröffentlichen. `HOTFIXES.md` aktualisieren und
+   danach die Live-Seite prüfen.
+
+Die Quellcode-Module selbst gehören bei jeder Stufe mit ins Repo
+(Ordner `quellcode/` aktualisieren), damit beide KIs denselben
+lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
+
+## Was echt ist und was simuliert (ehrlich)
+
+- **Hauptversion (Muse-Space):** Accounts, Charaktere, Freunde,
+  Gilden, Gruppenfinder, Markt, Chat, Rangliste, Berufshaus-Besitz
+  und sichtbare Mitspieler (Position per Abruf alle 2,5 s) laufen
+  über echte Server-Aktionen (`server/src/actions.ts`).
+- **GitHub Pages / Download:** Kein eigener Server. Accounts und
+  Charaktere liegen lokal im Browser, dazu Firebase-Spiegel
+  (`src/game/firebase.ts`) und Cloud-Overlay
+  (`tools/cloud-overlay.js`, Firestore `accounts`/`cloudSaves`).
+  Der Client erkennt das automatisch (`serverReachable()` in
+  `App.tsx`): Schlägt `POST ./actions` fehl, gilt der lokale Modus.
+- **Simuliert:** Kampfgegner, Raid-/Gruppen-Mates, NPC-Kundschaft
+  und Markt-Gegenpartei in der Download-Version. Echtzeit-Kampf
+  mit anderen Spielern braucht den Dedicated Server (spätere Stufe,
+  ebenso UE5-Produktion).
+
+## Sicherheit
+
+- Keine Passwörter im Klartext – nirgends (Code, Firestore, Logs).
+  Server: gesalzener PBKDF2-Hash; Cloud-Overlay: gesalzener Hash;
+  PINs nur als SHA-256-Hash; Sitzungstokens nur gehasht gespeichert.
+- Die Firebase-Web-Konfiguration in `src/game/firebase.ts` ist die
+  öffentliche Client-Konfiguration des Projekts `auralis-de4e4`
+  (kein Geheimnis). Der Schutz läuft über die Firestore-Regeln –
+  diese **nicht** durch ein pauschales `allow read, write` ersetzen
+  (siehe `KI-ANLEITUNG.md`).
+- Der Admin-Code wird vom Spieler selbst festgelegt und nur als
+  Hash im Spielstand gespeichert; im Code steht kein fester Code.
+
+## Stand dieser Module
+
+- Stufe 22 (v2.3): Wege ohne Überlappung mit Rampen, Häuser weiter
+  auseinander, größere/schärfere Schrift, Tasten 5/6 aus der
+  Aktionsleiste entfernt (Blocken = rechte Maustaste, Ausweichen =
+  Leertaste), neue Heil-/Mana-Icons, keine NPCs in Wänden,
+  Raid-Wegfindung um Wände.
+- Stufe 23: HUD-Editor (verschieben, skalieren, ein-/ausblenden,
+  gespeichert) und Inventar mit Taste I wie in New World.
+- Bekannt offen (Stufe 24, vorgemerkt): Namensschilder/Ladefehler
+  auf der Live-Version prüfen (riesige Schilder, Schatten-NPCs,
+  grauer Zylinder auf dem Platz).

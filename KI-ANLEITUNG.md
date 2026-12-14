@@ -13,7 +13,16 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
    eine alte Originaldatei – nicht anfassen.
 3. **Jede Änderung** in `HOTFIXES.md` eintragen (Datum, wer/welche KI, was, warum) und mit
    aussagekräftiger Commit-Nachricht veröffentlichen.
-4. Spielinhalte (Quests, Werte, NPCs) nicht ungefragt verändern, wenn nur ein Hotfix gefragt ist.
+5. **Schutzregel gegen gegenseitiges Überschreiben (seit 2026-12-14):** Notiere bei
+   Arbeitsbeginn den aktuellen Head-Commit (SHA) von `main`, auf dem deine Arbeit basiert.
+   **Unmittelbar vor jedem Upload** den Head auf GitHub erneut prüfen. Hat er sich seit
+   Arbeitsbeginn verändert (die andere KI / der andere Mitarbeiter hat etwas hochgeladen),
+   **NICHT hochladen** – sonst überschreibst du deren Arbeit (so ging Stufe 19 live verloren).
+   Stattdessen: neuen Stand holen, `KI-ANLEITUNG.md`/`HOTFIXES.md` erneut lesen, deine Änderung
+   auf dem neuen Stand neu bauen/anwenden, Tests wiederholen, erst dann hochladen.
+   Eine Live-Datei (`index.html`) für alle; kein Zwei-Dateien-System und kein täglicher Merge
+   (die komprimierte Einzeldatei ist nicht sauber mergebar).
+6. Spielinhalte (Quests, Werte, NPCs) nicht ungefragt verändern, wenn nur ein Hotfix gefragt ist.
 
 ## Was in `index.html` erhalten bleiben MUSS
 

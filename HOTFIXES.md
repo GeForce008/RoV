@@ -159,3 +159,10 @@ tausende Einzel-Meshes ohne Distanz-Culling.
   wenn die Checkliste erfüllt ist; Bereitstellung als `stufe-<N>.html` ist der
   normale Weg, wenn eine KI einen Hotfix nicht selbst anwenden kann – kein Blocker,
   niemand wartet auf Freigabe der anderen KI.
+
+## 2026-12-14 – Schutzregel gegen Überschreiben (Ronny + Muse)
+
+- Neue goldene Regel 5 in `KI-ANLEITUNG.md`: Basis-SHA bei Arbeitsbeginn notieren,
+  Head unmittelbar vor jedem Upload erneut prüfen, bei Änderung nicht hochladen,
+  sondern auf neuem Stand neu bauen. Grund: Stufe 19 wurde durch einen Upload auf
+  älterem Stand live überschrieben. Eine Live-Datei bleibt; kein täglicher Merge.

@@ -140,3 +140,14 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
 - Bekannt offen (Stufe 24, vorgemerkt): Namensschilder/Ladefehler
   auf der Live-Version prüfen (riesige Schilder, Schatten-NPCs,
   grauer Zylinder auf dem Platz).
+
+## Texturen
+
+Alle Texturen liegen an einem Ort: `assets/texturen/` mit den
+Kategorien `boden/`, `natur/`, `gebaeude/` und einem Datei-Index in
+`assets/texturen/README.md` (welche Textur wofür, Namensregel,
+Quelle/Lizenz, Anleitung zum Hinzufügen). Das Modul
+`src/game/texturen.ts` kennt das Manifest und lädt die Sets
+(Three.js, sRGB, RepeatWrapping); es ist noch nicht in `engine.ts`
+verdrahtet – der Einbau kommt in einer nächsten Stufe, dann werden
+die Texturen beim Einzeldatei-Build eingebettet.

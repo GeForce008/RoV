@@ -22,31 +22,32 @@ patch('function he(e,t){',
 
 // 2) Kollision Pz(): räumliches Raster statt 2x alle Collider pro Entität/Frame.
 //    Kandidaten behalten Originalreihenfolge; Raster wird bei Längenänderung neu gebaut.
-patch('function Qz(e,t,n){for(let a=0;a<2;a++)for(let i of e){',
-  'function Qz(e,t,n){let _cand=e;try{if(!e._grid||e._gridLen!==e.length){let _g=new Map;for(let _i of e){let _ext=(_i.kind==="circle"?_i.r:Math.max(_i.hw,_i.hd))+2,_x0=Math.floor((_i.x-_ext)/16),_x1=Math.floor((_i.x+_ext)/16),_z0=Math.floor((_i.z-_ext)/16),_z1=Math.floor((_i.z+_ext)/16);for(let _x=_x0;_x<=_x1;_x++)for(let _z=_z0;_z<=_z1;_z++){let _k=_x+","+_z,_arr=_g.get(_k);if(!_arr)_g.set(_k,_arr=[]);_arr.push(_i)}}e._grid=_g,e._gridLen=e.length}_cand=e._grid.get(Math.floor(t.x/16)+","+Math.floor(t.z/16))||[]}catch(_e){_cand=e}for(let a=0;a<2;a++)for(let i of _cand){',
+patch('function aF(e,t,n){for(let a=0;a<2;a++)for(let i of e){',
+  'function aF(e,t,n){let _cand=e;try{if(!e._grid||e._gridLen!==e.length){let _g=new Map;for(let _i of e){let _ext=(_i.kind==="circle"?_i.r:Math.max(_i.hw,_i.hd))+2,_x0=Math.floor((_i.x-_ext)/16),_x1=Math.floor((_i.x+_ext)/16),_z0=Math.floor((_i.z-_ext)/16),_z1=Math.floor((_i.z+_ext)/16);for(let _x=_x0;_x<=_x1;_x++)for(let _z=_z0;_z<=_z1;_z++){let _k=_x+","+_z,_arr=_g.get(_k);if(!_arr)_g.set(_k,_arr=[]);_arr.push(_i)}}e._grid=_g,e._gridLen=e.length}_cand=e._grid.get(Math.floor(t.x/16)+","+Math.floor(t.z/16))||[]}catch(_e){_cand=e}for(let a=0;a<2;a++)for(let i of _cand){',
   'collision-grid');
 // cos/sin der Box-Collider cachen (rot ist konstant)
-patch('let u=Math.cos(i.rot),d=Math.sin(i.rot),l=s*u-r*d,c=s*d+r*u',
-  'let u=i._c??(i._c=Math.cos(i.rot)),d=i._s??(i._s=Math.sin(i.rot)),l=s*u-r*d,c=s*d+r*u',
+patch('let d=Math.cos(i.rot),u=Math.sin(i.rot),l=s*d-r*u,c=s*u+r*d',
+  'let d=i._c??(i._c=Math.cos(i.rot)),u=i._s??(i._s=Math.sin(i.rot)),l=s*d-r*u,c=s*u+r*d',
   'pz-cossin-cache');
 
 // 3) segmentBlockedAt: Radius cachen + Bounding-Box-Vorfilter + cos/sin-Cache
 patch('segmentBlockedAt(e,t){let n=t.x-e.x,a=t.z-e.z,i=n*n+a*a;if(i<0.0001)return null;let s=1/0;for(let r of this.colliders){if(r.active&&!r.active())continue;let o=(r.kind==="circle"?r.r:Math.hypot(r.hw,r.hd))+0.1,',
   'segmentBlockedAt(e,t){let n=t.x-e.x,a=t.z-e.z,i=n*n+a*a;if(i<0.0001)return null;let s=1/0,_mnx=Math.min(e.x,t.x)-24,_mxx=Math.max(e.x,t.x)+24,_mnz=Math.min(e.z,t.z)-24,_mxz=Math.max(e.z,t.z)+24;for(let r of this.colliders){if(r.x<_mnx||r.x>_mxx||r.z<_mnz||r.z>_mxz)continue;if(r.active&&!r.active())continue;let o=(r._o??(r._o=(r.kind==="circle"?r.r:Math.hypot(r.hw,r.hd))+0.1)),',
   'segment-bbox-radius');
-patch('let b=Math.cos(r.rot),g=Math.sin(r.rot),S=e.x-r.x,m=e.z-r.z',
-  'let b=r._c??(r._c=Math.cos(r.rot)),g=r._s??(r._s=Math.sin(r.rot)),S=e.x-r.x,m=e.z-r.z',
+patch('let b=Math.cos(r.rot),g=Math.sin(r.rot),y=e.x-r.x,m=e.z-r.z',
+  'let b=r._c??(r._c=Math.cos(r.rot)),g=r._s??(r._s=Math.sin(r.rot)),y=e.x-r.x,m=e.z-r.z',
   'segment-cossin-cache');
 
 // 4) Kamera: Collider per Segment-Bounding-Box vorfiltern + cos/sin-Cache
-patch('{let s=t,r=a.clone(),o=1,u=14;for(let l=2;l<=u;l++){',
-  '{let s=t,r=a.clone(),o=1,u=14,_mnx=Math.min(s.x,r.x)-32,_mxx=Math.max(s.x,r.x)+32,_mnz=Math.min(s.z,r.z)-32,_mxz=Math.max(s.z,r.z)+32;for(let l=2;l<=u;l++){',
+patch('{let r=t,o=i.clone(),d=1,u=28;for(let b=2;b<=u;b++){',
+  '{let r=t,o=i.clone(),d=1,u=28,_mnx=Math.min(r.x,o.x)-32,_mxx=Math.max(r.x,o.x)+32,_mnz=Math.min(r.z,o.z)-32,_mxz=Math.max(r.z,o.z)+32;for(let b=2;b<=u;b++){',
+  '{let r=t,o=i.clone(),d=1,u=28,_mnx=Math.min(r.x,o.x)-32,_mxx=Math.max(r.x,o.x)+32,_mnz=Math.min(r.z,o.z)-32,_mxz=Math.max(r.z,o.z)+32;for(let b=2;b<=u;b++){',
   'camera-bbox-vars');
-patch('for(let m of this.colliders){if(m.active&&!m.active())continue;let E=h-m.x,v=b-m.z;',
-  'for(let m of this.colliders){if(m.x<_mnx||m.x>_mxx||m.z<_mnz||m.z>_mxz)continue;if(m.active&&!m.active())continue;let E=h-m.x,v=b-m.z;',
+patch('for(let R of this.colliders){if(R.active&&!R.active())continue;let v=y-R.x,w=k-R.z;',
+  'for(let R of this.colliders){if(R.x<_mnx||R.x>_mxx||R.z<_mnz||R.z>_mxz)continue;if(R.active&&!R.active())continue;let v=y-R.x,w=k-R.z;',
   'camera-bbox-filter');
-patch('let w=Math.cos(m.rot),M=Math.sin(m.rot),y=E*w-v*M,',
-  'let w=m._c??(m._c=Math.cos(m.rot)),M=m._s??(m._s=Math.sin(m.rot)),y=E*w-v*M,',
+patch('let T=Math.cos(R.rot),A=Math.sin(R.rot),M=v*T-w*A,',
+  'let T=R._c??(R._c=Math.cos(R.rot)),A=R._s??(R._s=Math.sin(R.rot)),M=v*T-w*A,',
   'camera-cossin-cache');
 
 // 5) Effekte: softSprite-Textur cachen (vorher Canvas+GPU-Upload pro Burst),
@@ -54,8 +55,8 @@ patch('let w=Math.cos(m.rot),M=Math.sin(m.rot),y=E*w-v*M,',
 patch('map:this.softSprite(),transparent:!0,depthWrite:!1,opacity:0.95',
   'map:this._softTex??(this._softTex=this.softSprite()),transparent:!0,depthWrite:!1,opacity:0.95',
   'burst-softtex-cache');
-patch('ring(e,t,n){let a=new L(new Tr(0.7,1,36),',
-  'ring(e,t,n){let a=new L(this._ringGeo??(this._ringGeo=new Tr(0.7,1,36)),',
+patch('ring(e,t,n){let a=new C(new Tr(0.7,1,36),',
+  'ring(e,t,n){let a=new C(this._ringGeo??(this._ringGeo=new Tr(0.7,1,36)),',
   'ring-geo-shared');
 patch('if(a.needsUpdate=!0,n.points.material.opacity=0.95*(1-n.life/n.maxLife),n.life>=n.maxLife)this.scene.remove(n.points),this.bursts.splice(t,1)',
   'if(a.needsUpdate=!0,n.points.material.opacity=0.95*(1-n.life/n.maxLife),n.life>=n.maxLife)this.scene.remove(n.points),n.points.geometry.dispose(),n.points.material.dispose(),this.bursts.splice(t,1)',
@@ -68,15 +69,15 @@ patch('this.scene.remove(n.mesh),this.projectiles.splice(t,1)',
   'projectile-dispose');
 
 // 6) Projektil-Treffer: Quadratdistanz statt clone()+distanceTo pro Gegner
-patch('if(s.distanceTo(r.group.position.clone().add(new z(0,1.1,0)))<o){',
+patch('if(s.distanceTo(r.group.position.clone().add(new F(0,1.1,0)))<o){',
   'if((s.x-r.group.position.x)**2+(s.y-r.group.position.y-1.1)**2+(s.z-r.group.position.z)**2<o*o){',
   'projectile-hit-squared');
 
 // 7) getMapData: Quest-Marker nf() einmal statt pro NPC (Minimap alle 200 ms)
 patch('getMapData(){return{',
-  'getMapData(){let _qm=hf(this.state);return{',
+  'getMapData(){let _qm=cf(this.state);return{',
   'mapdata-nf-once-decl');
-patch('let t=e.simulatedPlayer?void 0:hf(this.state).get(e.name);',
+patch('let t=e.simulatedPlayer?void 0:cf(this.state).get(e.name);',
   'let t=e.simulatedPlayer?void 0:_qm.get(e.name);',
   'mapdata-nf-once-use');
 
@@ -110,28 +111,28 @@ patch('o=a.kind==="hase"?4.6:a.kind==="reh"?3.8:2.6;if(!n(i.x,i.z)){',
   'wildlife-far-gate');
 
 // 12) Wachen-Zielscan höchstens alle 0,3 s statt jeden Frame über alle Gegner
-patch('if(!d.target&&this.now>=d.retreatUntil){let c=null,h=10;',
-  'if(!d.target&&this.now>=d.retreatUntil&&this.now>=(d.scanAt??0)){d.scanAt=this.now+0.3;let c=null,h=10;',
+patch('if(!u.target&&this.now>=u.retreatUntil){let c=null,h=10;',
+  'if(!u.target&&this.now>=u.retreatUntil&&this.now>=(u.scanAt??0)){u.scanAt=this.now+0.3;let c=null,h=10;',
   'guard-scan-throttle');
 
 // 13) updateSky: Wolken-/Fackel-Werte nur bei Wetter-/Tag-Nacht-Wechsel setzen,
 //     Jahreszeit nur minütlich (ml() erzeugt ein Date)
-patch('for(let w of this.torchLights)w.intensity=s?3.5:22;',
-  'if(this._td!==s){this._td=s;for(let w of this.torchLights)w.intensity=s?3.5:22}',
+patch('for(let E of this.torchLights)E.intensity=s?3.5:22;',
+  'if(this._td!==s){this._td=s;for(let E of this.torchLights)E.intensity=s?3.5:22}',
   'torch-intensity-on-change');
-patch('w.traverse((M)=>{if(M instanceof L)M.material.opacity=this.weather==="Klar"?0.42:0.8,M.material.color.set(this.weather==="Klar"?16777215:9082782)})',
-  'this._cw!==this.weather&&w.traverse((M)=>{if(M instanceof L)M.material.opacity=this.weather==="Klar"?0.42:0.8,M.material.color.set(this.weather==="Klar"?16777215:9082782)})',
+patch('E.traverse((R)=>{if(R instanceof C)R.material.opacity=this.weather==="Klar"?0.42:0.8,R.material.color.set(this.weather==="Klar"?16777215:9082782)})',
+  'this._cw!==this.weather&&E.traverse((R)=>{if(R instanceof C)R.material.opacity=this.weather==="Klar"?0.42:0.8,R.material.color.set(this.weather==="Klar"?16777215:9082782)})',
   'cloud-material-on-change');
-patch('{let w=this.sun.position.clone().sub(o).normalize();for(let M of this.waterMats)',
-  '{this._cw=this.weather;let w=this.sun.position.clone().sub(o).normalize();for(let M of this.waterMats)',
+patch('{let E=this.sun.position.clone().sub(o).normalize();for(let R of this.waterMats)',
+  '{this._cw=this.weather;let E=this.sun.position.clone().sub(o).normalize();for(let R of this.waterMats)',
   'cloud-weather-cache-set');
-patch('if(!this.adminSeason)this.season=El();',
-  'if(!this.adminSeason&&this.now>(this._seasonAt??0))this._seasonAt=this.now+60,this.season=El();',
+patch('if(!this.adminSeason)this.season=wl();',
+  'if(!this.adminSeason&&this.now>(this._seasonAt??0))this._seasonAt=this.now+60,this.season=wl();',
   'season-minute-cache');
 
 // 14) Flash-Traverse: Mesh-Liste cachen statt Baum-Scan pro Frame
-patch('if(n.flash>0)n.flash-=e,n.group.traverse((h)=>{if(h instanceof L){let p=h.material;if(p.emissive)p.emissive.setHex(n.flash>0?8002066:0)}});',
-  'if(n.flash>0){n.flash-=e;let _fm=n._flashMats;if(!_fm){_fm=n._flashMats=[];n.group.traverse((h)=>{if(h instanceof L&&h.material.emissive)_fm.push(h.material)})}for(let p of _fm)p.emissive.setHex(n.flash>0?8002066:0)}',
+patch('if(n.flash>0)n.flash-=e,n.group.traverse((h)=>{if(h instanceof C){let p=h.material;if(p.emissive)p.emissive.setHex(n.flash>0?8002066:0)}});',
+  'if(n.flash>0){n.flash-=e;let _fm=n._flashMats;if(!_fm){_fm=n._flashMats=[];n.group.traverse((h)=>{if(h instanceof C&&h.material.emissive)_fm.push(h.material)})}for(let p of _fm)p.emissive.setHex(n.flash>0?8002066:0)}',
   'flash-mats-cache');
 
 // ===== Runde 2: GPU (Dorf-FPS) =====
@@ -139,8 +140,8 @@ patch('if(n.flash>0)n.flash-=e,n.group.traverse((h)=>{if(h instanceof L){let p=h
 //     Quellen (emissive Meshes bleiben). Pool immer in Szene = keine
 //     Shader-Neukompilierung. Naechste Quellen werden sanft eingeblendet.
 const gpuMethods = `
-_gpuCollect(){let src=this._lightSrc||(this._lightSrc=[]),found=[];this.scene.traverse((o)=>{if(o.isPointLight&&!o.userData._pool)found.push(o)});for(let o of found){let p=new z;o.getWorldPosition(p);let ex=null;for(let s of src)if(Math.abs(s.x-p.x)<0.6&&Math.abs(s.y-p.y)<0.6&&Math.abs(s.z-p.z)<0.6&&s.color===o.color.getHex()){ex=s;break}if(ex)ex.light=o,ex.torch=this.torchLights.includes(o);else src.push({x:p.x,y:p.y,z:p.z,color:o.color.getHex(),distance:o.distance||20,decay:o.decay,light:o,torch:this.torchLights.includes(o)});if(o.parent)o.parent.remove(o)}return found.length}
-_gpuInit(){this._gpu=1;this._lightSrc=[];this._gpuCollect();this._pool=[];for(let i=0;i<14;i++){let l=new In(16777215,0,20,1.6);l.userData._pool=1;l.position.set(0,-200,0);this.scene.add(l);this._pool.push({l:l,src:null})}this._poolAt=0;this._rescanAt=this.now+1;this._cullAt=0;this._gpuFrame=0;
+_gpuCollect(){let src=this._lightSrc||(this._lightSrc=[]),found=[];this.scene.traverse((o)=>{if(o.isPointLight&&!o.userData._pool)found.push(o)});for(let o of found){let p=new F;o.getWorldPosition(p);let ex=null;for(let s of src)if(Math.abs(s.x-p.x)<0.6&&Math.abs(s.y-p.y)<0.6&&Math.abs(s.z-p.z)<0.6&&s.color===o.color.getHex()){ex=s;break}if(ex)ex.light=o,ex.torch=this.torchLights.includes(o);else src.push({x:p.x,y:p.y,z:p.z,color:o.color.getHex(),distance:o.distance||20,decay:o.decay,light:o,torch:this.torchLights.includes(o)});if(o.parent)o.parent.remove(o)}return found.length}
+_gpuInit(){this._gpu=1;this._lightSrc=[];this._gpuCollect();this._pool=[];for(let i=0;i<14;i++){let l=new Ln(16777215,0,20,1.6);l.userData._pool=1;l.position.set(0,-200,0);this.scene.add(l);this._pool.push({l:l,src:null})}this._poolAt=0;this._rescanAt=this.now+1;this._cullAt=0;this._gpuFrame=0;
 let ex=new Set([this.player,this.sun,this.hemi,this.sun.target,this.skyDome,this.stars,this.water,this.extraVeg,this.lightShafts,this.leafFall,this.pollen,this.rain]);for(let c of this.clouds||[])ex.add(c);for(let c of this.animated||[])ex.add(c);for(let l of[this.npcs,this.enemies,this.wildlife,this.nodes])for(let e of l||[])if(e.group)ex.add(e.group);
 this._cull=[];for(let o of this.scene.children){if(ex.has(o)||o.isLight||o===this.camera||o.name||!o.visible)continue;let r=0;if(o.isMesh&&o.geometry){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();let b=o.geometry.boundingSphere;if(b)r=b.radius*Math.max(o.scale.x,o.scale.y,o.scale.z)}else if(o.children)for(let c of o.children){if(c.isMesh&&c.geometry){if(!c.geometry.boundingSphere)c.geometry.computeBoundingSphere();let b=c.geometry.boundingSphere;if(b)r=Math.max(r,Math.hypot(c.position.x,c.position.z)+b.radius)}}if(r>0&&r<160)this._cull.push({o:o,x:o.position.x,z:o.position.z,r:r,culled:!1})}
 this.scene.traverse((o)=>{if(o.isMesh&&o.castShadow&&o.geometry){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();let b=o.geometry.boundingSphere;if(b&&b.radius*Math.max(o.scale.x,o.scale.y,o.scale.z)<0.3)o.castShadow=!1}})}
@@ -199,11 +200,11 @@ patch('this.stars.material.opacity=s?0:0.9,this.stars.position.set(o.x,0,o.z);',
 // 21) Sonne/Mond: Distanz min(720, far*0.78), Sprite-Skala proportional
 //     (210 bzw. 120 bei 720), damit sie gleich gross wirken und inkl.
 //     Sprite-Ecken + Kamera-Offset innerhalb der Far-Plane bleiben
-patch('this.sunSprite.position.copy(o).add(w.multiplyScalar(720)),this.sunSprite.material.opacity=',
-  'let _sd=Math.min(720,this.camera.far*0.78);this.sunSprite.position.copy(o).add(w.multiplyScalar(_sd)),this.sunSprite.scale.set(210*_sd/720,210*_sd/720,1),this.sunSprite.material.opacity=',
+patch('this.sunSprite.position.copy(o).add(E.multiplyScalar(720)),this.sunSprite.material.opacity=',
+  'let _sd=Math.min(720,this.camera.far*0.78);this.sunSprite.position.copy(o).add(E.multiplyScalar(_sd)),this.sunSprite.scale.set(210*_sd/720,210*_sd/720,1),this.sunSprite.material.opacity=',
   'sun-distance-far');
-patch('this.moonSprite.position.copy(o).add(M.multiplyScalar(720)),this.moonSprite.material.opacity=',
-  'let _md=Math.min(720,this.camera.far*0.78);this.moonSprite.position.copy(o).add(M.multiplyScalar(_md)),this.moonSprite.scale.set(120*_md/720,120*_md/720,1),this.moonSprite.material.opacity=',
+patch('this.moonSprite.position.copy(o).add(R.multiplyScalar(720)),this.moonSprite.material.opacity=',
+  'let _md=Math.min(720,this.camera.far*0.78);this.moonSprite.position.copy(o).add(R.multiplyScalar(_md)),this.moonSprite.scale.set(120*_md/720,120*_md/720,1),this.moonSprite.material.opacity=',
   'moon-distance-far');
 // Frustum-Culling (Ronnys Wunsch "nur rendern, wohin man schaut"): bereits
 // aktiv, kein Patch noetig. Three.js-Default frustumCulled=true pro
@@ -217,25 +218,14 @@ fs.mkdirSync(work + 'publish', { recursive: true });
 fs.writeFileSync(work + 'publish/bundle-perf.js', js);
 console.log('bundle bytes', before, '->', js.length);
 
-// index.html zusammenbauen: Repo-index, Bundle ersetzen, Cloud-Overlay ersetzen
-const repoIndex = fs.readFileSync(work + 'publish/index-voice.html', 'utf8');
-const m = repoIndex.match(/<script async src="data:application\/javascript;base64,([^"]+)"><\/script>/);
-if (!m) throw new Error('bundle script not found in repo index');
-const b64 = Buffer.from(js, 'utf8').toString('base64');
-let html = repoIndex.replace(m[0], '<script async src="data:application/javascript;base64,' + b64 + '"></script>');
-
-// Cloud-Overlay durch aktuelle Quelle ersetzen (gedrosselter Sync, s. cloud-overlay.js)
+// index.html zusammenbauen (Stufe 24): Einzeldatei-Vorlage, Bundle inline
+// ersetzen, Cloud-Overlay anhaengen. Keine Sprachausgabe (pausiert).
+const vorlage = fs.readFileSync(work + '../quellcode/dist/auralis-einzeldatei.html', 'utf8');
+const m = vorlage.match(/<script type="module">[\s\S]*?<\/script>/);
+if (!m) throw new Error('inline bundle not found');
+let html = vorlage.replace(m[0], '<script type="module">\n' + js.replaceAll('</script>', '<\\/script>') + '\n</script>');
 const overlay = fs.readFileSync(work + 'cloud-overlay.js', 'utf8');
-const startMarker = '/* Auralis Cloud-Spielstände';
-const si = html.indexOf(startMarker);
-if (si >= 0) {
-  const ei = html.indexOf('</script>', si);
-  if (ei < 0) throw new Error('cloud overlay end not found');
-  html = html.slice(0, si) + overlay.trim() + '\n' + html.slice(ei);
-} else {
-  html = html.replace('</body>', '<script>\n' + overlay.trim() + '\n</script>\n</body>');
-}
-
+html = html.replace('</body>', '<script>\n' + overlay.trim() + '\n</script>\n</body>');
 fs.writeFileSync(work + 'publish/index.html', html);
 console.log('publish/index.html bytes', Buffer.byteLength(html));
-console.log('voice marker', html.includes('__auralisVoice'), 'cloud marker', html.includes('__auralisCloud'));
+console.log('voice marker', html.includes('__auralisVoice'), 'cloud marker count', html.split('__auralisCloud').length - 1);

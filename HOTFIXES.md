@@ -488,3 +488,33 @@ laut Ronnys Screenshot nicht angefasst.
 - Version v2.8 Stufe 28 (`sponsors.ts`, `package.json`).
 - Sichtprüfung (Fade-Gefühl, Wasserfall, Dungeon-Stimmung/FPS) durch
   Ronny offen – kein Headless-WebGL hier.
+
+## 2026-12-14 – Hotfix 28.1 (v2.8.1): Update-Button ohne App-Neustart (Ronny + Muse)
+
+Basis-SHA `ebf628b` (Stufe 28). Ronnys Wunsch: Knopf, um eine neue
+Version direkt zu starten, statt die Desktop-App laufend neu zu
+starten. Umsetzung im Cloud-Overlay (`tools/cloud-overlay.js`, damit
+er bei jeder Stufe automatisch mitkommt), keine Sprachausgabe.
+
+- **🔄-Update-Button** unten rechts über dem Cloud-Button (Marker
+  `__auralisUpdate`). Klick prüft die Live-`index.html` auf GitHub
+  Pages per HEAD (`cache: no-store`), vergleicht Größe/Last-Modified
+  mit dem Stand beim Laden der Seite und zusätzlich die
+  Versionsnummer im Spiel mit der Live-Version (fängt auch eine alte
+  gecachte Seite ab).
+- **Neue Version da:** Bestätigung → ausstehende Cloud-Uploads werden
+  geflusht (`__auralisCloud.flush`), Spielstand liegt persistent im
+  localStorage → Browser lädt mit Cache-Buster neu; PC-App lädt über
+  den neuen Launcher-Endpoint die Datei lokal herunter und lädt dann
+  neu. **Kein App-Neustart nötig.**
+- **Alle 5 Minuten** dezenter Check im Hintergrund: nur roter Punkt
+  am Button, kein Popup. Keine neue Version → kurzer Hinweis
+  „Du hast schon die neueste Version“.
+- **Launcher v4** (`pc-v4`): lokaler Server mit
+  `POST /__auralis/update` (Update-Check + Download wie beim Start,
+  serialisiert per Mutex, alte Version bleibt bei Fehlern) und
+  `GET /__auralis/version`. Ehrlich: Mit Launcher ≤v3 geht der
+  Button noch nicht – er sagt dann, dass die App einmal neu
+  gestartet werden muss (dabei kommt v4 per Selbst-Update).
+- Cloud-Panel/PC-Download-Button eine Stufe höher gerückt, damit
+  nichts überlappt. Version v2.8.1 (`sponsors.ts`, `package.json`).

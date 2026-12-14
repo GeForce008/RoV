@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.8 – Stufe 28** (Nameplates faden nah/fern weich aus, Stillsee-Wasserfall neu modelliert ohne blaue Scheiben, Dungeons/Raids mit Decke und Höhlen-Stimmung)
+Aktuelle Version: **Auralis v2.8.1 – Hotfix 28.1** (🔄-Update-Button: neue Version direkt laden ohne App-Neustart, dezenter Update-Punkt alle 5 Minuten; Stufe 28: Nameplates faden, Wasserfall neu, Dungeon-Decken)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

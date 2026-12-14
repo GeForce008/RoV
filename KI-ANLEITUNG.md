@@ -53,6 +53,11 @@ Prüfe vor jedem Upload, ob die Marker vorhanden sind:
     aus der Cloud importiert (Benutzername oder E-Mail); das Passwort prüft weiterhin das Spiel per
     Hash – falsches Passwort muss scheitern.
   - `cloudSaves/{name}` per Cloud-Name + PIN (PIN nur als SHA-256-Hash).
+  - **Update-Button** „🔄 Update“ (Hotfix 28.1, Marker `__auralisUpdate`, Teil von
+    `tools/cloud-overlay.js`): prüft die Live-Datei (HEAD, no-store), lädt eine neue
+    Version nach Bestätigung direkt (Browser: Reload mit Cache-Buster; PC-App ab
+    Launcher v4: POST `/__auralis/update` lädt lokal herunter, dann Reload – kein
+    App-Neustart). Alle 5 Min. dezenter Check mit rotem Punkt am Button, kein Popup.
   - **PC-Download-Button** „⬇️ PC-Download“ (in der PC-App, Origin 127.0.0.1/localhost, ausgeblendet),
     Link: https://github.com/GeForce008/RoV/releases/latest/download/Auralis-PC-Windows.zip
   - Cloud-Uploads gedrosselt (max. alle 60 s, Flush beim Schließen) – sonst Frame-Einbrüche.
@@ -91,6 +96,10 @@ Größe (HTTP 413).
 - Windows-Launcher (Go + WebView2), Releases als Tag **`pc-v<N>`** (z. B. `pc-v3`), Asset exakt
   **`Auralis-PC-Windows.zip`**. Der Download-Button im Spiel zeigt auf `releases/latest/...`,
   deshalb muss das neueste Release immer der aktuelle Launcher sein.
+- **Update-Endpoint ab v4:** Der lokale Server bietet `POST /__auralis/update` an
+  (Update-Check + Download der neuen Spieldatei im laufenden Spiel, für den
+  🔄-Update-Button) und `GET /__auralis/version`. Ältere Launcher (≤v3) kennen den
+  Endpoint nicht – der Button sagt dann ehrlich, dass einmal neu gestartet werden muss.
 - **Selbst-Update ab v3:** Der Launcher prüft bei jedem Start auf eine neuere Launcher-Version
   (Tag `pc-v<N>` höher als eingebaute Version), lädt sie mit Fortschrittsbalken, tauscht sich
   selbst aus und startet neu. Niemand muss den Launcher erneut herunterladen.

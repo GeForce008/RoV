@@ -123,3 +123,17 @@ tausende Einzel-Meshes ohne Distanz-Culling.
 - Tests: `node --check` Bundle/Overlay ok, `test-voice.mjs` Coverage 469 / 455 Zeilen,
   `test-cloud.mjs` ALL PASSED, Smoke gegen `publish/index.html` 0 Fehler.
   `publish/index.html` 21.473.151 Bytes. **Noch nicht veröffentlicht** (Stand Vorbereitung).
+
+## 2026-12-14 – Stufe 20/21 bereitgestellt (deinemama677 + Muse)
+
+- **Stufe 20 (v2.1):** Kein Turm vor Häusern, Leben/Mana/Ausdauer/XP unten mittig,
+  Attributpunkte im Menü, Sprung ohne Unter-die-Map, strukturierte Stadtwege,
+  keine unsichtbaren Gegner in sicheren Zonen, Charakteransicht mit Item-/Set-Icons.
+- **Stufe 21 (v2.2):** Grauwacht größer, Häuser weiter auseinander und detaillierter,
+  Maklerhaus „HÄUSER KAUFEN“ mit Maklerin Freya, Besichtigung per Hinzoomen/Hinlaufen,
+  Kauf/Abbruch mit Rück-Teleport zum Makler, Rollback ohne Goldverlust.
+- Bereitgestellt als `stufe-21.html`, **Live-`index.html` nicht überschrieben**.
+  Vor Veröffentlichung auf `main` bitte Hotfixes wieder anwenden: vertonte Sprachausgabe
+  (`__auralisVoice`, neue NPCs inkl. Freya vertonen, kein `speechSynthesis`),
+  Cloud-Overlay (`__auralisCloud`), Performance-Patches, Tests und Checkliste aus
+  `KI-ANLEITUNG.md`.

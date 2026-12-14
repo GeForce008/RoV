@@ -292,3 +292,32 @@ Sprachausgabe** (pausiert, Browser-TTS in `speech.ts` deaktiviert).
   `test-cloud.mjs` ALL PASSED, Smoke (jsdom) 0 Fehler, Cloud-Overlay
   genau einmal, kein `__auralisVoice`. Screenshot headless nicht
   möglich (kein Browser/WebGL hier) – Sichtprüfung offen.
+
+## 2026-12-14 – Hotfix 24.1 (v2.4.1): Gelbe Kreise weg, Wegtextur scharf, Nameplates (Ronny + Muse)
+
+Basis-SHA `bdddb6a` (Stufe 24 live). Ronnys Screenshot-Feedback umgesetzt,
+aus den Modulen gebaut, Cloud-Overlay + Performance-Patches (alle 42 Anker)
+angewendet, **keine Sprachausgabe** (pausiert, Browser-TTS bleibt aus).
+
+- **Gelbe Kreise/Ringe weg:** Ursache war der Goldring am Platzrand in
+  `pavedPlaza()` (`engine.ts`, geländefolgendes Band 0xc9a24b um jeden
+  gepflasterten Platz). Ring-Darstellung komplett entfernt; Platz endet
+  jetzt mit der Schotter-Schulter ins Gras. Quest-/HUD-Marker, Besichtigungs-
+  Marker (Makler) und Renn-Ringe sind Spiellogik und bleiben.
+- **Weg-/Straßentextur verwaschen/gestreckt:** Ursache: `streetStrip()`
+  nutzte die Plane-UVs 0..1 über die ganze Straßenlänge – eine einzige
+  512er-Kachel wurde auf z. B. 30 m Länge gezogen. Jetzt UVs in
+  Weltkoordinaten (2,6 m pro Kachel, proportional zur Länge, keine
+  Streckung, bündig zu Platz-Scheiben). `groundDisc()`-Kachel 4 m → 2,6 m
+  (Platz/Kopfstein feiner). Anisotropie: Texturen starten mit 8,
+  `applySettings` hebt Hoch/Ultra auf bis 16 (Mittel 8) und setzt sie
+  jetzt auch auf Normal-/Roughness-Maps, nicht nur auf die Farbkarte.
+- **Nameplates bei Nähe:** Weltbreite enger gedeckelt (max. 5,2 m statt
+  6,4 m) und unter ~9 m Kameraabstand wird das Schild proportional
+  verkleinert (min. Faktor 0,32), damit es nicht bildfüllend wird.
+  Ab 9 m normale Größe; Sichtweite/Render-Order unverändert.
+- Version v2.4.1 Stufe 24 (`sponsors.ts`, `package.json`).
+- Tests: typecheck grün, Build ok, `node --check` Bundle/Overlay ok,
+  `test-cloud.mjs` ALL PASSED, Smoke (jsdom) 0 Fehler, Cloud-Overlay
+  genau einmal, kein `__auralisVoice`. Sichtprüfung (Kamera-Gefühl,
+  Textur-Nähte) durch Ronny offen – kein Headless-WebGL hier.

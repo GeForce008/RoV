@@ -1324,8 +1324,10 @@ function terrainHeightRaw(x: number, z: number): number {
     h += Math.max(0, ph - d * 0.42);
   }
   const frostCamp = Math.hypot(x + 150, z + 185);
-  if (frostCamp < 34) {
-    const t = Math.max(0, (frostCamp - 18) / 16);
+  if (frostCamp < 46) {
+    // Stufe 26: Plateau groß genug für alle Lagerhäuser (vorher hingen
+    // Hausecken 5–11 m im Berghang)
+    const t = Math.max(0, (frostCamp - 26) / 20);
     h = 5.5 * (1 - t) + h * t;
   }
   // Windhöhe: Hochland-Plateau im Westen
@@ -1477,14 +1479,15 @@ function terrainHeightRaw(x: number, z: number): number {
     jh += Math.max(0, 12.5 - jHill * 0.4);
     // Stadtplateau Yumara glätten
     const jTown = Math.hypot(x - 235, z - 222);
-    if (jTown < 36) {
-      const t = Math.max(0, (jTown - 22) / 14);
+    if (jTown < 46) {
+      // Stufe 26: Plateau deckt Markt/Tempel/Häuser ab (kein Hang-Glitch)
+      const t = Math.max(0, (jTown - 31) / 15);
       jh = 2.6 * (1 - t) + jh * t;
     }
     // Dorf Blattheim glätten
     const jVillage = Math.hypot(x - 264, z - 202);
-    if (jVillage < 24) {
-      const t = Math.max(0, (jVillage - 14) / 10);
+    if (jVillage < 32) {
+      const t = Math.max(0, (jVillage - 20) / 12);
       jh = 2.7 * (1 - t) + jh * t;
     }
     // Tempelruinen-Plateau glätten
@@ -1712,6 +1715,318 @@ function mergedMesh(parts: THREE.BufferGeometry[], rough = 0.85, metal = 0): THR
   );
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  return mesh;
+}
+
+// ── Stufe 26: Dächer passgenau + durchsichtige Fenster mit Innenraum ────────
+// Gemeinsame, geteilte Materialien: Glas (transparent, leichter Glanz),
+// Innenraum-Deko (unbeleuchtet/Vertexfarben = immer sichtbar, keine
+// PointLights pro Haus) und Deko (Vertexfarben, beleuchtet). Tageszeit
+// steuert updateHouseWindowFx() aus updateSky() – nur 2 Materialien,
+// kein Shader-Wechsel, kein FPS-Problem.
+let houseWindowFxCache: {
+  glass: THREE.MeshPhysicalMaterial;
+  interior: THREE.MeshBasicMaterial;
+  deco: THREE.MeshStandardMaterial;
+} | null = null;
+function houseWindowFx() {
+  if (!houseWindowFxCache) {
+    houseWindowFxCache = {
+      glass: new THREE.MeshPhysicalMaterial({
+        color: 0xbcd6e2, transparent: true, opacity: 0.32,
+        roughness: 0.06, metalness: 0, specularIntensity: 1.2,
+        emissive: 0xff9d3c, emissiveIntensity: 0.03, depthWrite: false,
+      }),
+      interior: new THREE.MeshBasicMaterial({ vertexColors: true }),
+      deco: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
+    };
+  }
+  return houseWindowFxCache;
+}
+/** Nacht: Glas + Innenraum warm leuchtend; Tag: Glas klar, Innenraum neutral. */
+function updateHouseWindowFx(clock: number) {
+  if (!houseWindowFxCache) return;
+  // Dunkelheit 0 (Tag) … 1 (Nacht), weiche Dämmerungs-Rampen.
+  const ramp = (a: number, b: number, v: number) => {
+    const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const dark = clock >= 12 ? ramp(18.1, 20.1, clock) : 1 - ramp(4.9, 6.4, clock);
+  const fx = houseWindowFxCache;
+  fx.glass.opacity = 0.3 + dark * 0.16;
+  fx.glass.emissiveIntensity = 0.03 + dark * 0.85;
+  fx.glass.color.setHex(0xbcd6e2).lerp(new THREE.Color(0xffc98a), dark * 0.85);
+  // Innenraum: tags leicht gedämpft-kühl, nachts warm und heller (Kerzenlicht).
+  fx.interior.color.setRGB(
+    0.72 + dark * 0.5, 0.74 + dark * 0.16, 0.78 - dark * 0.3,
+  );
+}
+
+/**
+ * Echtes Walmdach als eine Geometrie: Traufe exakt Grundfläche + Überstand
+ * (o je Seite), First entlang der längeren Seite, Firstenden so eingerückt,
+ * dass alle Flächen gleiche Neigung haben (Firsthöhe ∝ kleinere Seite).
+ * Ersetzt die alte 4-seitige ConeGeometry-Pyramide, deren Grundfläche
+ * rechnerisch ~13 % zu breit war und bei langen Häusern eine Spitze statt
+ * eines Firsts hatte. Basis (Traufe) bei y=0, First bei y=h.
+ */
+function hipRoofGeometry(w: number, d: number, h: number, o: number): THREE.BufferGeometry {
+  const long = Math.max(w, d);
+  const short = Math.min(w, d);
+  const ex = long / 2 + o; // halbe Trauflänge (lange Achse a)
+  const ez = short / 2 + o; // halbe Traufbreite (kurze Achse b)
+  const rh = (long - short) / 2; // halbe Firstlänge
+  const slopeV = Math.hypot(h, ez) / 2.4;
+  const swap = d > w; // lange Achse ist z statt x
+  const P = (a: number, y: number, b: number): [number, number, number] =>
+    swap ? [b, y, a] : [a, y, b];
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const tri = (
+    p1: [number, number, number], p2: [number, number, number], p3: [number, number, number],
+    u1: [number, number], u2: [number, number], u3: [number, number],
+  ) => {
+    // Achsen-Tausch (x↔z) dreht die Wicklung um → Reihenfolge spiegeln.
+    const pts = swap ? [p1, p3, p2] : [p1, p2, p3];
+    const uvs = swap ? [u1, u3, u2] : [u1, u2, u3];
+    for (const p of pts) pos.push(p[0], p[1], p[2]);
+    for (const u of uvs) uv.push(u[0], u[1]);
+  };
+  const quad = (
+    p1: [number, number, number], p2: [number, number, number],
+    p3: [number, number, number], p4: [number, number, number],
+    u1: [number, number], u2: [number, number], u3: [number, number], u4: [number, number],
+  ) => { tri(p1, p2, p3, u1, u2, u3); tri(p1, p3, p4, u1, u3, u4); };
+  // Lange Seiten (Trapez): b = ±ez → First
+  quad(P(-ex, 0, ez), P(ex, 0, ez), P(rh, h, 0), P(-rh, h, 0),
+    [-ex / 2.4, 0], [ex / 2.4, 0], [rh / 2.4, slopeV], [-rh / 2.4, slopeV]);
+  quad(P(ex, 0, -ez), P(-ex, 0, -ez), P(-rh, h, 0), P(rh, h, 0),
+    [ex / 2.4, 0], [-ex / 2.4, 0], [-rh / 2.4, slopeV], [rh / 2.4, slopeV]);
+  // Kurze Seiten (Walm-Dreiecke)
+  tri(P(ex, 0, ez), P(ex, 0, -ez), P(rh, h, 0),
+    [-ez / 2.4, 0], [ez / 2.4, 0], [0, slopeV]);
+  tri(P(-ex, 0, -ez), P(-ex, 0, ez), P(-rh, h, 0),
+    [-ez / 2.4, 0], [ez / 2.4, 0], [0, slopeV]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Trauf-Brett (Fascia) + Untersicht (Soffit) als Deko-Teile unter der Traufe. */
+function eaveTrimParts(w: number, d: number, o: number, y: number, color: number): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    // Fascia senkrecht an der Traufkante
+    parts.push(colored(boxGeometry(w + o * 2 + 0.06, 0.2, 0.07), color, 0, y - 0.08, s * (d / 2 + o)));
+    parts.push(colored(boxGeometry(0.07, 0.2, d + o * 2 + 0.06), color, s * (w / 2 + o), y - 0.08, 0));
+    // Soffit waagerecht von der Wand zur Traufkante (kein Blick ins Dach)
+    parts.push(colored(boxGeometry(w + o * 2, 0.05, o + 0.14), color, 0, y - 0.03, s * (d / 2 + o / 2 - 0.03)));
+    parts.push(colored(boxGeometry(o + 0.14, 0.05, d + o * 2), color, s * (w / 2 + o / 2 - 0.03), y - 0.03, 0));
+  }
+  return parts;
+}
+
+interface WallHole { u: number; y: number; w: number; h: number }
+/**
+ * Wand als ein gemergtes Mesh mit echten Öffnungen (Fenster/Tür): Die Wand
+ * wird in waagerechte Streifen an den Öffnungskanten zerlegt und jeder
+ * Streifen um die Öffnungen herum gefüllt. Lokale Achsen: x = entlang der
+ * Wand (zentriert), y = 0…h ab Basis, z = Wandstärke (zentriert).
+ * UVs laufen in Welt-Metern durch (Textur reißt an Teilstücken nicht).
+ */
+function wallPanelGeometry(len: number, h: number, thick: number, holes: WallHole[]): THREE.BufferGeometry {
+  const ys = new Set<number>([0, h]);
+  for (const hole of holes) {
+    ys.add(Math.max(0, hole.y - hole.h / 2));
+    ys.add(Math.min(h, hole.y + hole.h / 2));
+  }
+  const sorted = [...ys].sort((a, b) => a - b);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const y0 = sorted[i]!;
+    const y1 = sorted[i + 1]!;
+    if (y1 - y0 < 0.01) continue;
+    const midY = (y0 + y1) / 2;
+    const cuts = holes
+      .filter((hole) => midY > hole.y - hole.h / 2 && midY < hole.y + hole.h / 2)
+      .map((hole) => [hole.u - hole.w / 2, hole.u + hole.w / 2] as [number, number])
+      .sort((a, b) => a[0] - b[0]);
+    let cursor = -len / 2;
+    const spans: [number, number][] = [];
+    for (const [c0, c1] of cuts) {
+      if (c0 > cursor) spans.push([cursor, Math.min(c0, len / 2)]);
+      cursor = Math.max(cursor, c1);
+    }
+    if (cursor < len / 2) spans.push([cursor, len / 2]);
+    for (const [s0, s1] of spans) {
+      if (s1 - s0 < 0.01) continue;
+      const pw = s1 - s0;
+      const ph = y1 - y0;
+      const cx = (s0 + s1) / 2;
+      const geo = new THREE.BoxGeometry(pw, ph, thick);
+      // UV in Metern (geteilt durch Mustergröße), damit Fachwerk/Putz über
+      // alle Teilstücke hinweg gleich groß und ohne Versatz weiterläuft.
+      const p = geo.attributes.position as THREE.BufferAttribute;
+      const n = geo.attributes.normal as THREE.BufferAttribute;
+      const uvAttr = geo.attributes.uv as THREE.BufferAttribute;
+      for (let v = 0; v < p.count; v++) {
+        const vx = p.getX(v) + cx;
+        const vy = p.getY(v) + midY;
+        const vz = p.getZ(v);
+        if (Math.abs(n.getZ(v)) > 0.5) uvAttr.setXY(v, vx / 6, vy / 6);
+        else if (Math.abs(n.getX(v)) > 0.5) uvAttr.setXY(v, vz / 6, vy / 6);
+        else uvAttr.setXY(v, vx / 6, vz / 6);
+      }
+      geo.translate(cx, midY, 0);
+      parts.push(geo.index ? geo.toNonIndexed() : geo);
+    }
+  }
+  return mergeGeometries(parts, false) ?? new THREE.BoxGeometry(len, h, thick);
+}
+
+/**
+ * Ein Fenster als Teile für die gemergten Deko-/Glas-Meshes eines Hauses:
+ * Rahmen (4 Leisten), Sprossen (Kreuz), Fensterbank, optional Läden +
+ * Blumenkasten, Glas exakt in der Wandöffnung (cx/cy/cz = Öffnungsmitte
+ * auf der Wandebene, ry = Wandrichtung, Außenseite = +z lokal).
+ */
+function windowUnitParts(
+  deco: THREE.BufferGeometry[], glass: THREE.BufferGeometry[],
+  cx: number, cy: number, cz: number, ry: number,
+  winW: number, winH: number, frameColor: number,
+  shutterColor: number | null, flowerBox: boolean,
+  flowerPick: () => number,
+) {
+  const cos = Math.cos(ry);
+  const sin = Math.sin(ry);
+  const off = (lx: number, lz: number): [number, number] =>
+    [cx + lx * cos + lz * sin, cz - lx * sin + lz * cos];
+  const part = (geo: THREE.BufferGeometry, color: number, lx: number, ly: number, lz: number) => {
+    const [px, pz] = off(lx, lz);
+    deco.push(colored(geo, color, px, ly, pz, 0, ry, 0));
+  };
+  // Glas in der Öffnung (leicht nach innen versetzt, kein Z-Fighting)
+  {
+    const [px, pz] = off(0, -0.02);
+    glass.push(colored(boxGeometry(winW, winH, 0.04), 0xffffff, px, cy, pz, 0, ry, 0));
+  }
+  const fw = 0.11; // Rahmenleisten-Breite
+  part(boxGeometry(winW + fw * 2, fw, 0.2), frameColor, 0, cy + winH / 2 + fw / 2, 0.02);
+  part(boxGeometry(winW + fw * 2, fw, 0.2), frameColor, 0, cy - winH / 2 - fw / 2, 0.02);
+  part(boxGeometry(fw, winH, 0.2), frameColor, -winW / 2 - fw / 2, cy, 0.02);
+  part(boxGeometry(fw, winH, 0.2), frameColor, winW / 2 + fw / 2, cy, 0.02);
+  // Sprossen-Kreuz vor dem Glas
+  part(boxGeometry(0.055, winH, 0.06), frameColor, 0, cy, 0.03);
+  part(boxGeometry(winW, 0.055, 0.06), frameColor, 0, cy, 0.03);
+  // Fensterbank
+  part(boxGeometry(winW + 0.34, 0.09, 0.3), frameColor, 0, cy - winH / 2 - fw - 0.03, 0.08);
+  if (shutterColor !== null) {
+    for (const side of [-1, 1])
+      part(boxGeometry(0.42, winH + 0.14, 0.06), shutterColor, side * (winW / 2 + 0.34), cy, 0.06);
+  }
+  if (flowerBox) {
+    part(boxGeometry(winW + 0.16, 0.24, 0.3), 0x6b4a2a, 0, cy - winH / 2 - 0.3, 0.2);
+    for (let i = 0; i < 3; i++)
+      part(new THREE.SphereGeometry(0.11, 7, 6), flowerPick(),
+        -winW / 3 + i * (winW / 3), cy - winH / 2 - 0.12, 0.22);
+  }
+}
+
+/**
+ * Sparsame Inneneinrichtung für geschlossene Häuser (durch die Fenster
+ * sichtbar): Boden, Teppich, Tisch+Stühle+Kerze, Regal mit Büchern, Bett,
+ * Kisten/Fass, Kamin mit Glut, Hängelampe; optional Zwischendecke mit
+ * Obergeschoss (Bett/Kiste/Kerze) und Decke unter dem Dach. Alles als
+ * Teile für EIN gemergtes Mesh mit dem geteilten Innen-Material
+ * (unbeleuchtet, Vertexfarben, nachts warm – keine PointLights).
+ * Koordinaten: Hausmitte 0/0, Boden bei floorY, Decke bei ceilY.
+ */
+function houseInteriorParts(
+  w: number, d: number, floorY: number, ceilY: number,
+  splitY: number, rng: () => number,
+): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const box = (bw: number, bh: number, bd: number, color: number, x: number, y: number, z: number, ry = 0) =>
+    parts.push(colored(boxGeometry(bw, bh, bd), color, x, y, z, 0, ry, 0));
+  const mirror = rng() < 0.5 ? -1 : 1;
+  const wood = 0x7a5636;
+  const woodDark = 0x5d4023;
+  // Boden + Teppich + Decke (schließt den Blick ins Dach / durchs Haus)
+  box(w - 0.16, 0.1, d - 0.16, 0x8a6a44, 0, floorY + 0.05, 0);
+  box(w * 0.46, 0.04, d * 0.42, rng() < 0.5 ? 0x7a2e2e : 0x2e4a6b, mirror * w * 0.08, floorY + 0.12, d * 0.06);
+  box(w - 0.16, 0.14, d - 0.16, 0x9a8468, 0, ceilY - 0.07, 0);
+  const furnish = (baseY: number, topY: number, upper: boolean) => {
+    // Tisch mit Kerze (Silhouette nahe der Frontfenster)
+    const tx = mirror * w * 0.2;
+    const tz = d * 0.16;
+    box(1.7, 0.09, 1.0, wood, tx, baseY + 0.76, tz);
+    for (const [ox, oz] of [[-0.72, -0.38], [0.72, -0.38], [-0.72, 0.38], [0.72, 0.38]] as const)
+      box(0.09, 0.72, 0.09, woodDark, tx + ox, baseY + 0.36, tz + oz);
+    box(0.07, 0.22, 0.07, 0xf2e8d0, tx + 0.3, baseY + 0.92, tz);
+    parts.push(colored(new THREE.SphereGeometry(0.07, 7, 6), 0xffd27a, tx + 0.3, baseY + 1.1, tz));
+    box(0.5, 0.08, 0.36, 0xb84a32, tx - 0.35, baseY + 0.85, tz + 0.1); // Buch/Schale
+    // Zwei Stühle
+    for (const s of [-1, 1]) {
+      box(0.46, 0.07, 0.44, wood, tx + s * 0.45, baseY + 0.46, tz + s * 0.78);
+      box(0.46, 0.62, 0.07, woodDark, tx + s * 0.45, baseY + 0.8, tz + s * 0.98);
+    }
+    // Regal an der Rückwand mit farbigen Büchern/Flaschen
+    const sx = -mirror * w * 0.26;
+    box(1.9, 1.95, 0.34, woodDark, sx, baseY + 0.98, -d / 2 + 0.38);
+    const bookCols = [0xb84a32, 0x2a6b5e, 0xc9a24b, 0x5a4a8a, 0x7a3b2a, 0x4a6b8a];
+    for (let r = 0; r < 3; r++)
+      for (let i = 0; i < 6; i++)
+        box(0.16, 0.42, 0.1, bookCols[(i + r * 2) % bookCols.length]!,
+          sx - 0.72 + i * 0.29, baseY + 0.52 + r * 0.6, -d / 2 + 0.58);
+    // Bett an der Seitenwand
+    const bx = mirror * (w / 2 - 0.85);
+    box(1.25, 0.42, 2.3, woodDark, bx, baseY + 0.24, -d * 0.18);
+    box(1.12, 0.22, 2.16, upper ? 0x4a5a8a : 0x6b7a4a, bx, baseY + 0.55, -d * 0.18);
+    box(0.72, 0.16, 0.44, 0xf0e6d2, bx, baseY + 0.68, -d * 0.18 - 0.78);
+    // Kisten + Fass in der Ecke
+    box(0.72, 0.72, 0.72, 0xa9743f, -mirror * (w / 2 - 0.62), baseY + 0.36, d / 2 - 0.68);
+    box(0.56, 0.56, 0.56, 0x8a6238, -mirror * (w / 2 - 0.66), baseY + 1.0, d / 2 - 0.72, 0.4);
+    parts.push(colored(new THREE.CylinderGeometry(0.34, 0.3, 0.82, 10), wood,
+      -mirror * (w / 2 - 1.5), baseY + 0.41, d / 2 - 0.6));
+    if (!upper) {
+      // Kamin an der Rückwand mit Glut (emissive-Look ohne Licht)
+      const fx = mirror * w * 0.3;
+      box(1.5, 1.7, 0.55, 0x7d7668, fx, baseY + 0.85, -d / 2 + 0.48);
+      box(0.85, 0.8, 0.2, 0x2a1c12, fx, baseY + 0.48, -d / 2 + 0.72);
+      parts.push(colored(new THREE.SphereGeometry(0.3, 8, 7), 0xff8f3c, fx, baseY + 0.42, -d / 2 + 0.78));
+    }
+    // Hängelampe unter der Decke (heller Punkt, kein echtes Licht)
+    box(0.05, Math.max(0.3, topY - baseY - 2.05), 0.05, 0x3a2e1e, 0, (topY + baseY + 2.05) / 2, 0);
+    parts.push(colored(new THREE.SphereGeometry(0.17, 8, 7), 0xffe2a8, 0, baseY + 2.0, 0));
+  };
+  if (splitY > 0) {
+    // Zwischendecke (Obergeschoss-Boden) + einfache Treppenstufen an der Wand
+    box(w - 0.16, 0.14, d - 0.16, 0x8a6a44, 0, splitY - 0.07, 0);
+    for (let i = 0; i < 5; i++)
+      box(0.85, 0.16, 0.34, wood, -mirror * (w / 2 - 0.65),
+        floorY + ((splitY - floorY) * (i + 1)) / 6, d * 0.28 - i * 0.36);
+    furnish(floorY + 0.1, splitY, false);
+    furnish(splitY, ceilY, true);
+  } else {
+    furnish(floorY + 0.1, ceilY, false);
+  }
+  return parts;
+}
+
+/** Gemergtes Mesh aus Deko-/Innen-/Glas-Teilen mit geteiltem Material. */
+function mergedPartsMesh(
+  parts: THREE.BufferGeometry[],
+  material: THREE.Material,
+  shadow = true,
+): THREE.Mesh | null {
+  if (!parts.length) return null;
+  const geo = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
+  if (!geo) return null;
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = shadow;
   return mesh;
 }
 
@@ -2421,6 +2736,80 @@ export class Engine {
   }
   private registerFootprint(x: number, z: number, w: number, d: number, rot: number) {
     this.buildingFootprints.push({ x, z, hw: w / 2, hd: d / 2, rot });
+  }
+  /**
+   * Stufe 26: Haus-Platzierung prüfen – keine Überlappung mit anderen
+   * Gebäuden/Berufshaus-Grundstücken (SAT-Test), kein Wasser/Flussbett
+   * unter den Ecken, kein extremer Hang. Deterministisch.
+   */
+  private placementOk(x: number, z: number, w: number, d: number, rot: number, margin = 0.7): boolean {
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    let minH = Infinity;
+    let maxH = -Infinity;
+    for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2],
+      [0, -d / 2], [0, d / 2], [-w / 2, 0], [w / 2, 0], [0, 0]] as const) {
+      const wx = x + lx * cos + lz * sin;
+      const wz = z - lx * sin + lz * cos;
+      const h = terrainHeight(wx, wz);
+      minH = Math.min(minH, h);
+      maxH = Math.max(maxH, h);
+      if (distToRiver(wx, wz) < 5.2) return false; // Flussbett + Böschung frei
+    }
+    if (minH < -0.12) return false; // Wasser unter einer Ecke
+    if (maxH - minH > 3.0) return false; // zu steiler Hang (Haus versinkt/schwebt)
+    const rects: { x: number; z: number; hw: number; hd: number; rot: number }[] = [
+      ...this.buildingFootprints,
+      // Berufshaus-Häuser (max. Stufe) auch vor deren Registrierung meiden
+      ...CRAFT_PLOTS.map((pl) => ({ x: pl.x, z: pl.z + 1.5, hw: 7.6, hd: 6.5, rot: 0 })),
+    ];
+    const cand = { x, z, hw: w / 2 + margin, hd: d / 2 + margin, rot };
+    const cornersOf = (r: typeof cand): [number, number][] => {
+      const c = Math.cos(r.rot);
+      const sn = Math.sin(r.rot);
+      return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([sx, sz]) => {
+        const lx = sx * r.hw;
+        const lz = sz * r.hd;
+        return [r.x + lx * c + lz * sn, r.z - lx * sn + lz * c] as [number, number];
+      });
+    };
+    const candCorners = cornersOf(cand);
+    for (const r of rects) {
+      if (Math.hypot(x - r.x, z - r.z) > Math.max(w, d) + Math.max(r.hw, r.hd) * 2 + 4) continue;
+      const other = cornersOf(r);
+      const axes: [number, number][] = [
+        [Math.cos(rot), -Math.sin(rot)], [Math.sin(rot), Math.cos(rot)],
+        [Math.cos(r.rot), -Math.sin(r.rot)], [Math.sin(r.rot), Math.cos(r.rot)],
+      ];
+      let separated = false;
+      for (const [ax, az] of axes) {
+        const pa = candCorners.map(([px, pz]) => px * ax + pz * az);
+        const pb = other.map(([px, pz]) => px * ax + pz * az);
+        if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) {
+          separated = true;
+          break;
+        }
+      }
+      if (!separated) return false;
+    }
+    return true;
+  }
+  /** Nächsten gültigen Platz in deterministischen Ringen suchen (oder null). */
+  private findPlacement(
+    x: number, z: number, w: number, d: number, rot: number, maxRing = 19, margin = 0.7,
+  ): [number, number] | null {
+    if (this.placementOk(x, z, w, d, rot, margin)) return [x, z];
+    const startAngle = seededRng(x, z, 26)() * Math.PI * 2;
+    for (const r of [3, 5, 8, 11, 15, 19]) {
+      if (r > maxRing) break;
+      for (let i = 0; i < 16; i++) {
+        const a = startAngle + (i / 16) * Math.PI * 2;
+        const nx = x + Math.sin(a) * r;
+        const nz = z + Math.cos(a) * r;
+        if (this.placementOk(nx, nz, w, d, rot, margin)) return [nx, nz];
+      }
+    }
+    return null;
   }
   isClearOfBuildings(x: number, z: number, margin: number): boolean {
     for (const b of this.buildingFootprints) {
@@ -3557,15 +3946,16 @@ export class Engine {
           return noise(p) * 0.55 + noise(p * 2.13 + 7.3) * 0.3 + noise(p * 4.41 + 13.7) * 0.15;
         }
         float waveH(vec2 p) {
-          return fbm(p * 0.55 + vec2(uTime * 0.16, uTime * 0.11)) * 1.5
-               + fbm(p * 1.7 - vec2(uTime * 0.23, uTime * 0.17)) * 0.55;
+          // Stufe 26: ruhiger/realistischer – größere, langsamere Wellen
+          return fbm(p * 0.34 + vec2(uTime * 0.045, uTime * 0.032)) * 1.25
+               + fbm(p * 1.05 - vec2(uTime * 0.065, uTime * 0.05)) * 0.42;
         }
         void main() {
           vec2 p = vWorld.xz + uFlow * uTime;
           float e = 0.55;
           float h = waveH(p);
-          vec3 n = normalize(vec3((waveH(p + vec2(e, 0.0)) - h) * 0.5, 1.0,
-                                  (waveH(p + vec2(0.0, e)) - h) * 0.5));
+          vec3 n = normalize(vec3((waveH(p + vec2(e, 0.0)) - h) * 0.34, 1.0,
+                                  (waveH(p + vec2(0.0, e)) - h) * 0.34));
           vec3 viewDir = normalize(cameraPosition - vWorld);
           float fres = pow(1.0 - max(dot(viewDir, n), 0.0), 2.6);
           // Tiefe-Anmutung: Mitte dunkel/tief, Ufer hell/flach (Modus 1 = See/Oase)
@@ -3613,6 +4003,19 @@ export class Engine {
             // Stufe 25: generische Wasserflächen (Tümpel/Brunnen/Quellbecken)
             // blenden an der echten Geländehöhe aus statt als Scheibe zu clippen.
             shoreFade *= smoothstep(-0.38, 0.16, vWorld.y - terrainH(vWorld.xz));
+          } else if (uFoamMode > 3.5) {
+            // Stufe 26: EIN Wasserspiegel für Meer/See/Fluss. Die Ebene
+            // liegt unter der Map; wo das Gelände tiefer ist, kommt Wasser
+            // zum Vorschein (echte Schnittlinie Ebene↔Gelände, keine
+            // Scheiben-Kanten). Farbe/Schaum aus der echten Wassertiefe.
+            float tH4 = terrainH(vWorld.xz);
+            float depth4 = vWorld.y - tH4;
+            if (depth4 < -0.35) discard; // sicher über Land: gar nicht zeichnen
+            shoreFade = smoothstep(-0.22, 0.16, depth4);
+            depthMix = mix(0.14, 0.94, smoothstep(0.12, 2.4, depth4));
+            float lap4 = fbm(vWorld.xz * 0.85 + vec2(uTime * 0.05, -uTime * 0.09));
+            float foamBand = smoothstep(0.42, 0.1, depth4) * smoothstep(-0.05, 0.12, depth4);
+            foam = foamBand * smoothstep(0.52, 0.9, lap4) * 0.55;
           } else if (uFoamMode > 2.5) {
             // Fluss: Ränder weich auslaufen lassen, leichte Strömungsflecken
             float edge = min(vUv.x, 1.0 - vUv.x);
@@ -3636,16 +4039,17 @@ export class Engine {
     return mat;
   }
 
-  /** Wasserstand an einer Position (See, Meer/Hafen, Oase, Fluss) oder null. */
+  /**
+   * Wasserstand an einer Position oder null (Stufe 26: ein Spiegel).
+   * Meer/Stillsee/Silberfluss teilen sich -0,55 – Wasser ist genau dort,
+   * wo das Gelände darunter liegt. Nur Oase (+1,0) und Moor-Teich liegen
+   * erhöht und behalten eigene Stände.
+   */
   waterLevelAt(x: number, z: number): number | null {
     if (x > 340) return null;
-    if (Math.hypot(x + 34, z + 42) < 23.4) return -0.5; // Stillsee
     if (Math.hypot(x - 214, z + 40) < 8.2) return 1.0; // Oase (Becken-Wasserlinie)
-    if (distToRiver(x, z) < 3.0) return riverWaterHeight(z); // Silberfluss (Profil, Stufe 19)
     if (Math.hypot(x - 182, z - 84) < 7.5) return terrainHeight(182, 84) + 0.12; // Moor-Teich
-    // Südmeer + Hafenbecken + Inseln – aber trockenes Stadt-/Straßengelände
-    // über dem Meeresspiegel ist kein Wasser (Stufe 16).
-    if (z > 96 && x > -390 && x < 340 && terrainHeight(x, z) < -0.15) return -0.55;
+    if (terrainHeight(x, z) < -0.62) return -0.55;
     return null;
   }
 
@@ -3738,9 +4142,9 @@ export class Engine {
   /** Fluss vom Stillsee zur Küste, Wasserfall, Fischschwärme, neue Angelplätze. */
   private buildWaterExtras() {
     const s = this.scene;
-    // Fluss: Band entlang Gelände mit Strömungs-Shader
-    // Stufe 17: Pfad fein unterteilen, damit das Wasserband dem Kanalbett
-    // folgt (keine geraden Platten über Ufer und Wiesen).
+    // Stufe 26: Kein Fluss-Wasserband mehr – die eine Wasser-Ebene
+    // (-0,55) füllt das eingeschnittene Kanalbett (Sohle -0,92…-1,55)
+    // von selbst, Uferlinie = echte Schnittlinie mit dem Gelände.
     const rawPath = RIVER_PATH;
     const path: [number, number][] = [];
     for (let i = 0; i < rawPath.length - 1; i++) {
@@ -3750,35 +4154,6 @@ export class Engine {
       for (let k = 0; k < steps; k++) path.push([x1 + (x2 - x1) * (k / steps), z1 + (z2 - z1) * (k / steps)]);
     }
     path.push(rawPath[rawPath.length - 1]!);
-    const posArr: number[] = [];
-    const uvArr: number[] = [];
-    const idx: number[] = [];
-    path.forEach(([x, z], i) => {
-      const [nx, nz] = path[Math.min(i + 1, path.length - 1)]!;
-      const [px, pz] = path[Math.max(i - 1, 0)]!;
-      let dx = nx - px; let dz = nz - pz;
-      const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
-      const w = 2.75;
-      // Stufe 19: Wasser folgt dem Flussprofil (Quelle=See, Mündung=Meer)
-      const wy = riverWaterHeight(z);
-      for (const side of [-1, 1]) {
-        const vx = x + -dz * w * side;
-        const vz = z + dx * w * side;
-        posArr.push(vx, wy, vz);
-        uvArr.push(side < 0 ? 0 : 1, i / (path.length - 1));
-      }
-      if (i > 0) {
-        const a = (i - 1) * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
-    });
-    const riverGeo = new THREE.BufferGeometry();
-    riverGeo.setAttribute("position", new THREE.Float32BufferAttribute(posArr, 3));
-    riverGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvArr, 2));
-    riverGeo.setIndex(idx);
-    const river = new THREE.Mesh(riverGeo, this.makeWaterMaterial({ foamMode: 3, flow: [0, -2.2], opacity: 0.78, waveAmp: 0.03, shallow: 0x4db3c9 }));
-    river.renderOrder = 2;
-    s.add(river);
     // Stufe 19: Flussbett-Band (Sand/Kies/Böschung) liegt bündig über dem
     // groben Gelände-Mesh – keine blauen Flecken/Löcher mehr im Flusslauf.
     {
@@ -3887,7 +4262,7 @@ export class Engine {
       const bx = -52; const bz = 78;
       const endA = terrainHeight(bx - 5.4 * Math.cos(0.35), bz + 5.4 * Math.sin(0.35));
       const endB = terrainHeight(bx + 5.4 * Math.cos(0.35), bz - 5.4 * Math.sin(0.35));
-      const by = Math.max(endA, endB, riverWaterHeight(bz) + 1.1);
+      const by = Math.max(endA, endB, 0.55); // Stufe 26: Wasserspiegel -0,55 + 1,1
       const bridge = new THREE.Group();
       bridge.position.set(bx, by, bz);
       bridge.rotation.y = 0.35;
@@ -4270,32 +4645,22 @@ export class Engine {
     ground.receiveShadow = true;
     s.add(ground);
 
-    // Meer + See: Shader-Wasser mit Wellen, Reflexion und Uferschaum (Stufe 7)
+    // Stufe 26: EIN Wasser als eine Ebene auf Wasserspiegel-Höhe (-0,55)
+    // unter der ganzen Map (Ronnys Idee). Meer, Stillsee und Silberfluss
+    // liegen alle auf diesem Niveau (Flussbett/Seegrund/Küste sind darunter
+    // eingeschnitten), also erscheint Wasser genau dort, wo das Gelände
+    // tiefer liegt – keine separaten Fluss-/See-/Meer-Stücke mit Kanten
+    // oder Scheiben über Land mehr. Nur die erhöhte Oase (+1,0) und der
+    // Moor-Teich behalten eigene kleine Flächen.
     this.water = new THREE.Mesh(
-      new THREE.PlaneGeometry(900, 272, this.lowPower ? 40 : 96, this.lowPower ? 16 : 36),
-      this.makeWaterMaterial({ foamMode: 2, opacity: 0.84, waveAmp: 0.07 }),
+      new THREE.PlaneGeometry(1900, 1900, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
+      this.makeWaterMaterial({ foamMode: 4, opacity: 0.84, waveAmp: 0.035 }),
     );
     this.water.rotation.x = -Math.PI / 2;
-    this.water.position.set(0, -0.55, 233);
-    // Ozean rund um die ganze Insel, damit nirgends eine Geländekante im Nichts endet
-    const ocean = new THREE.Mesh(
-      new THREE.CircleGeometry(950, 48),
-      this.makeWaterMaterial({ foamMode: 2, opacity: 0.9, waveAmp: 0.07 }),
-    );
-    ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(0, -0.62, -40);
-    ocean.renderOrder = 1;
-    s.add(ocean);
+    this.water.position.set(0, -0.55, -40);
     this.water.renderOrder = 2;
     s.add(this.water);
-    this.lake = new THREE.Mesh(
-      new THREE.PlaneGeometry(50, 50, this.lowPower ? 24 : 48, this.lowPower ? 24 : 48),
-      this.makeWaterMaterial({ foamMode: 1, center: [-34, -42], radius: 23.6, opacity: 0.8, waveAmp: 0.06, shallow: 0x46b3c4 }),
-    );
-    this.lake.rotation.x = -Math.PI / 2;
-    this.lake.position.set(-34, -0.5, -42);
-    this.lake.renderOrder = 2;
-    s.add(this.lake);
+    this.lake = this.water; // Kompatibilität (Sichtbarkeits-Listen)
     this.buildWaterExtras();
 
     this.buildTown();
@@ -4327,33 +4692,53 @@ export class Engine {
   }
 
   /**
-   * Stufe 25: Wohnhaus mit deterministischer Variation aus der Position
-   * (Seed = x/z): Breite/Tiefe/Höhe/Stockwerke, Dachform (Sattel/Walm/Pult),
-   * Dachneigung/-farbe, Fachwerk-/Putz-/Ziegel-/Stein-/Plankenwand,
-   * Fensterzahl/-lage, Türlage, Balkon oder Seitenanbau, Schornstein.
+   * Stufe 25/26: Wohnhaus mit deterministischer Variation aus der Position
+   * (Seed = x/z): Breite/Tiefe/Stockwerke, Dachform (Sattel/Walm/Pult),
+   * Fachwerk-/Putz-/Ziegel-/Stein-/Plankenwand, Fenster, Tür, Balkon oder
+   * Seitenanbau, Schornstein, Gauben.
+   * Stufe 26: Echte Maße in Metern (kein scaleY-Strecken mehr, das Dächer,
+   * Türen und Fenster vertikal verzerrt hat), Dach exakt auf der Grundfläche
+   * mit 0,42–0,54 m Überstand und Firsthöhe proportional zur kleineren
+   * Seite, Wände mit echten Fensteröffnungen, transparentes Glas und
+   * sparsame Inneneinrichtung dahinter (ein gemergtes Mesh, keine Lichter).
    * Kollision/Fußabdruck folgen der echten (variierten) Grundfläche,
    * Materialien sind geteilt (Palette in materials()).
    */
-  private house(x: number, z: number, rot: number, w0: number, d0: number, wall: number, roof: number) {
+  private house(
+    x: number, z: number, rot: number, w0: number, d0: number,
+    _wall: number, roof: number, signText?: string, // _wall: Wandfarbe kommt seit Stufe 25 aus dem Seed
+  ) {
     const rng = seededRng(x, z, 25);
     const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)]!;
-    const w = w0 * 1.12 * (0.92 + rng() * 0.16);
-    const d = d0 * 1.12 * (0.92 + rng() * 0.16);
+    const w = w0 * 1.04 * (0.94 + rng() * 0.12);
+    const d = d0 * 1.04 * (0.94 + rng() * 0.12);
     const floors = rng() < 0.45 ? 2 : 1;
-    const scaleY = (floors === 2 ? 1.78 : 1.58) + rng() * 0.22;
-    const wallH = floors === 2 ? 3.55 : 3.0; // lokale Einheiten (× scaleY = Welt)
-    const wallTop = 0.6 + wallH;
-    const roofH = (floors === 2 ? 2.1 : 2.5) + rng() * 1.15; // Neigung variiert
+    const baseY = 0.45; // Sockel-Oberkante / Erdgeschoss-Boden
+    const groundH = 2.9;
+    const upperH = 2.65;
+    const wallH = floors === 2 ? groundH + upperH : groundH + 0.25;
+    const wallTop = baseY + wallH;
+    const splitY = floors === 2 ? baseY + groundH : 0;
+    const eaveY = wallTop + 0.14; // Traufe über dem Traufbalken
     const roofForm = rng() < 0.52 ? "sattel" : rng() < 0.82 ? "walm" : "pult";
-    const ridgeAlongX = rng() < 0.72;
+    const ridgeAlongX = w >= d ? rng() < 0.85 : rng() < 0.15;
+    const across = ridgeAlongX ? d : w;
+    const roofH = roofForm === "sattel"
+      ? Math.max(1.9, Math.min(3.6, across * (0.44 + rng() * 0.1)))
+      : roofForm === "walm"
+        ? Math.max(1.9, Math.min(3.4, Math.min(w, d) * (0.42 + rng() * 0.1)))
+        : Math.max(1.5, Math.min(2.7, d * (0.3 + rng() * 0.06)));
+    const eave = 0.42 + rng() * 0.12; // einheitlicher, moderater Überstand
     const annexSide = rng() < 0.34 ? (rng() < 0.5 ? -1 : 1) : 0;
     const annexW = annexSide ? 2.2 + rng() * 0.9 : 0;
+    const annexD = d * (0.54 + rng() * 0.14);
+    const annexH = 2.45;
     const balcony = !annexSide && floors === 2 && rng() < 0.65;
     const doorX = pick([-w / 4, 0, 0, w / 4] as const);
+    const jetty = floors === 2 ? 0.12 + rng() * 0.12 : 0;
     const mats = this.materials();
     const timber = pick([0x4a3520, 0x3d2c1c, 0x5a4030, 0x4a3226] as const);
     const shutterColor = pick([0x2a6b5e, 0x7a3b2a, 0x4a5a6a, 0x5a4a8a, 0x6b7a3a, 0x8a5a2a] as const);
-    // Wandstil: Fachwerk-Varianten, Putzfarben, Ziegel, Stein oder Planken.
     const wallStyle = rng();
     const wallMat = wallStyle < 0.42
       ? pick([mats.fachwerk!, mats.fachwerkB!, mats.fachwerkC!])
@@ -4365,7 +4750,6 @@ export class Engine {
     const upperMat = floors === 2 && rng() < 0.5
       ? pick([mats.fachwerk!, mats.fachwerkB!, mats.fachwerkC!, mats.planksDark!])
       : wallMat;
-    // Dachfarbe: meist Familie des übergebenen Tons, sonst Palette.
     const roofFamily = roof === 0x2a6b5e || roof === 0x2e7a35
       ? [mats.shingleTeal!, mats.shingleGreen!, mats.shingleDark!]
       : roof === 0x4a5a6a
@@ -4375,66 +4759,185 @@ export class Engine {
       ? pick(roofFamily)
       : pick([mats.shingleRed!, mats.shingleTerra!, mats.shingleTeal!, mats.shingleSlate!, mats.shingleBrown!, mats.shingleGreen!, mats.shingleDark!, mats.shinglePlum!]);
 
+    // Stufe 26: Platzierung sichern (Überlappung/Wasser/Fluss/Hang) –
+    // notfalls deterministisch versetzen, sonst Haus auslassen.
+    {
+      const placed = this.findPlacement(
+        x + annexSide * annexW * 0.5, z, w + annexW, d, rot);
+      if (!placed) return new THREE.Group();
+      x = placed[0] - annexSide * annexW * 0.5;
+      z = placed[1];
+    }
     this.registerFootprint(x, z, w + annexW + 1.6, d + 2.2, rot);
-    this.addBoxCollider(x, z, w, d, rot, undefined, (wallTop + roofH) * scaleY);
+    this.addBoxCollider(x, z, w, d, rot, undefined, eaveY + roofH);
     const g = new THREE.Group();
     const y = terrainHeight(x, z);
     g.position.set(x, y, z);
     g.rotation.y = rot;
-    g.scale.y = scaleY;
-    // Steinsockel bis unter die tiefste Gelände-Ecke (kein Schweben am Hang)
     const hCos = Math.cos(rot);
     const hSin = Math.sin(rot);
     let hMin = y;
     for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, d / 2 + 1.3],
       [annexSide * (w / 2 + annexW), 0]] as const)
       hMin = Math.min(hMin, terrainHeight(x + lx * hCos + lz * hSin, z - lx * hSin + lz * hCos));
-    const hFoundH = Math.max(1.9, (y + 0.55 - (hMin - 0.9)) / scaleY);
-    this.boxMat(g, w + 0.7, hFoundH, d + 0.7, 0, 0.55 / scaleY - hFoundH / 2 + 0.28, 0, mats.stone!);
-    // Erdgeschoss + ggf. Obergeschoss mit leichtem Überhang (Fachwerk-Jetty)
-    const groundH = floors === 2 ? wallH * 0.54 : wallH;
-    this.boxMat(g, w, groundH, d, 0, 0.6 + groundH / 2, 0, wallMat);
-    if (floors === 2) {
-      const jetty = 0.14 + rng() * 0.14;
-      this.boxMat(g, w + jetty * 2, wallH - groundH, d + jetty * 2, 0, 0.6 + groundH + (wallH - groundH) / 2, 0, upperMat);
-      this.addBox(g, w + jetty * 2 + 0.3, 0.22, d + jetty * 2 + 0.3, 0, 0.6 + groundH, 0, timber);
-    }
-    this.addBox(g, w + 0.45, 0.3, d + 0.45, 0, wallTop + 0.08, 0, timber);
+    const hFoundH = Math.max(1.7, y + 0.5 - (hMin - 0.9));
+    this.boxMat(g, w + 0.65, hFoundH, d + 0.65, 0, 0.5 - hFoundH / 2, 0, mats.stone!);
 
     const deco: THREE.BufferGeometry[] = [];
     const glassParts: THREE.BufferGeometry[] = [];
-    // Fachwerk-Balken als Geometrie (Ecken, Schwellen, Diagonalen) – auch auf Putz.
-    const beamDensity = wallStyle < 0.42 ? 0.5 : 1;
-    if (rng() < beamDensity) {
-      for (const sx of [-1, 1]) for (const sz of [-1, 1])
-        deco.push(colored(boxGeometry(0.24, wallH, 0.24), timber, sx * (w / 2 + 0.02), 0.6 + wallH / 2, sz * (d / 2 + 0.02)));
-      const diag = (cx: number, cy: number, cz: number, ry: number, flip: number) =>
-        deco.push(colored(boxGeometry(0.16, wallH * 0.52, 0.1), timber, cx, cy, cz, 0, ry, flip * 0.62));
-      if (rng() < 0.8) diag(-w / 4, 0.6 + wallH * 0.3, d / 2 + 0.05, 0, rng() < 0.5 ? 1 : -1);
-      if (rng() < 0.8) diag(w / 4, 0.6 + wallH * 0.3, d / 2 + 0.05, 0, rng() < 0.5 ? 1 : -1);
-      if (rng() < 0.6) diag(-w / 2 - 0.05, 0.6 + wallH * 0.3, 0, Math.PI / 2, 1);
-      if (rng() < 0.6) diag(w / 2 + 0.05, 0.6 + wallH * 0.3, 0, Math.PI / 2, -1);
+    const flowerPick = () => pick([0xe57373, 0xf2a7c3, 0xffe082, 0xba68c8] as const);
+
+    // ── Fensterplan (vor den Wänden, damit Öffnungen exakt passen) ────────
+    const winW = 0.82 + rng() * 0.16;
+    const winH = 1.08 + rng() * 0.18;
+    type Win = { wall: "front" | "back" | "left" | "right"; u: number; cy: number; upper: boolean };
+    const windows: Win[] = [];
+    const frontRow = (cy: number, upper: boolean) => {
+      const count = w > 10 ? 4 : 3;
+      for (let i = 0; i < count; i++) {
+        const wx = -w / 2 + ((i + 0.5) / count) * w + (rng() - 0.5) * 0.4;
+        if (!upper && Math.abs(wx - doorX) < 1.4) continue;
+        if (upper && balcony && Math.abs(wx - doorX) < 1.55) continue;
+        windows.push({ wall: "front", u: wx, cy, upper });
+      }
+    };
+    frontRow(baseY + 1.62, false);
+    if (floors === 2) frontRow(splitY + 1.5, true);
+    const backRow = (cy: number, upper: boolean) => {
+      const count = upper ? 3 : 3;
+      for (let i = 0; i < count; i++)
+        windows.push({ wall: "back", u: -w / 2 + ((i + 0.5) / count) * w + (rng() - 0.5) * 0.4, cy, upper });
+    };
+    backRow(baseY + 1.62, false);
+    if (floors === 2) backRow(splitY + 1.5, true);
+    for (const side of [-1, 1] as const) {
+      const count = d > 8.6 ? 3 : 2;
+      for (let i = 0; i < count; i++) {
+        const wz = -d / 2 + ((i + 0.5) / count) * d + (rng() - 0.5) * 0.4;
+        if (annexSide === side && Math.abs(wz + d * 0.08) < annexD / 2 + 0.55) {
+          // Anbau verdeckt Erdgeschoss; Obergeschoss-Fenster bleibt möglich
+          if (floors === 2) windows.push({ wall: side < 0 ? "left" : "right", u: wz, cy: splitY + 1.5, upper: true });
+          continue;
+        }
+        windows.push({ wall: side < 0 ? "left" : "right", u: wz, cy: baseY + 1.62, upper: false });
+        if (floors === 2 && rng() < 0.75)
+          windows.push({ wall: side < 0 ? "left" : "right", u: wz, cy: splitY + 1.5, upper: true });
+      }
     }
 
-    // ── Dach ──────────────────────────────────────────────────────────────
-    const eave = 0.55 + rng() * 0.35;
+    // ── Wände mit echten Öffnungen (je Geschoss ein gemergtes Mesh) ───────
+    const thick = 0.24;
+    const buildWalls = (ww: number, dd: number, base: number, hh: number, upper: boolean, material: THREE.Material) => {
+      const holesFor = (wallName: Win["wall"]): WallHole[] => {
+        const holes = windows
+          .filter((win) => win.wall === wallName && win.upper === upper)
+          .map((win) => ({ u: win.u, y: win.cy - base, w: winW, h: winH }));
+        if (wallName === "front" && !upper)
+          holes.push({ u: doorX, y: 1.1, w: 1.16, h: 2.2 }); // Türöffnung
+        if (wallName === "front" && upper && balcony)
+          holes.push({ u: doorX, y: 1.05, w: 1.05, h: 2.1 }); // Balkontür
+        return holes;
+      };
+      const panels: THREE.BufferGeometry[] = [];
+      const panel = (len: number, holes: WallHole[], px: number, pz: number, ry: number) => {
+        const geo = wallPanelGeometry(len, hh, thick, holes);
+        const m = new THREE.Matrix4().makeRotationY(ry).setPosition(px, base, pz);
+        geo.applyMatrix4(m);
+        panels.push(geo);
+      };
+      panel(ww, holesFor("front"), 0, dd / 2 - thick / 2, 0);
+      panel(ww, holesFor("back"), 0, -dd / 2 + thick / 2, 0);
+      panel(dd - thick * 2, holesFor("left"), -ww / 2 + thick / 2, 0, -Math.PI / 2);
+      panel(dd - thick * 2, holesFor("right"), ww / 2 - thick / 2, 0, -Math.PI / 2);
+      const geo = mergeGeometries(panels.map((p) => (p.index ? p.toNonIndexed() : p)), false);
+      if (geo) {
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        g.add(mesh);
+      }
+    };
+    buildWalls(w, d, baseY, floors === 2 ? groundH : wallH, false, wallMat);
+    if (floors === 2) {
+      buildWalls(w + jetty * 2, d + jetty * 2, splitY, upperH, true, upperMat);
+      this.addBox(g, w + jetty * 2 + 0.24, 0.24, d + jetty * 2 + 0.24, 0, splitY, 0, timber);
+    }
+    // Traufbalken rundum (Dach sitzt darauf, eaveY = Oberkante)
+    this.addBox(g, w + jetty * 2 + 0.3, 0.28, d + jetty * 2 + 0.3, 0, wallTop, 0, timber);
+
+    // Fenster-Einheiten (Rahmen/Sprossen/Läden/Glas) in die Merge-Listen
+    for (const win of windows) {
+      const ww = win.upper ? w + jetty * 2 : w;
+      const dd = win.upper ? d + jetty * 2 : d;
+      const shutters = win.wall === "back" ? rng() < 0.35 : rng() < 0.7;
+      const flowers = win.wall === "front" && rng() < 0.45;
+      if (win.wall === "front")
+        windowUnitParts(deco, glassParts, win.u, win.cy, dd / 2, 0, winW, winH, timber, shutters ? shutterColor : null, flowers, flowerPick);
+      else if (win.wall === "back")
+        windowUnitParts(deco, glassParts, win.u, win.cy, -dd / 2, Math.PI, winW, winH, timber, shutters ? shutterColor : null, false, flowerPick);
+      else if (win.wall === "left")
+        windowUnitParts(deco, glassParts, -ww / 2, win.cy, win.u, -Math.PI / 2, winW, winH, timber, shutters ? shutterColor : null, false, flowerPick);
+      else
+        windowUnitParts(deco, glassParts, ww / 2, win.cy, win.u, Math.PI / 2, winW, winH, timber, shutters ? shutterColor : null, false, flowerPick);
+    }
+    if (balcony) // Balkontür als verglaste Tür in der Öffnung
+      windowUnitParts(deco, glassParts, doorX, splitY + 1.05, (d + jetty * 2) / 2, 0, 1.05, 2.1, timber, null, false, flowerPick);
+
+    // Fachwerk-Eckpfosten + Schwellen (auch auf Putz, sparsam)
+    if (rng() < (wallStyle < 0.42 ? 0.55 : 1)) {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        deco.push(colored(boxGeometry(0.26, wallH, 0.26), timber, sx * (w / 2 - 0.02), baseY + wallH / 2, sz * (d / 2 - 0.02)));
+      for (const sz of [-1, 1])
+        deco.push(colored(boxGeometry(w + 0.06, 0.2, 0.1), timber, 0, baseY + 0.14, sz * (d / 2 + 0.01)));
+    }
+
+    // ── Dach: exakt Grundfläche + Überstand, First ∝ kleinere Seite ──────
+    const ridgeY = eaveY + roofH;
     if (roofForm === "walm") {
-      const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.8, roofH, 4), roofMat);
-      roofMesh.position.y = wallTop + roofH / 2;
-      roofMesh.rotation.y = Math.PI / 4;
-      roofMesh.scale.set((w + eave) / Math.max(w, d), 1, (d + eave) / Math.max(w, d));
+      const roofMesh = new THREE.Mesh(hipRoofGeometry(w + jetty * 2, d + jetty * 2, roofH, eave), roofMat);
+      roofMesh.position.y = eaveY;
       roofMesh.castShadow = true;
       roofMesh.receiveShadow = true;
       g.add(roofMesh);
+      deco.push(...eaveTrimParts(w + jetty * 2, d + jetty * 2, eave, eaveY, timber));
+      // Firstbalken auf dem kurzen First
+      const rh = Math.abs(w - d) / 2;
+      if (rh > 0.4)
+        deco.push(colored(
+          boxGeometry(w >= d ? rh * 2 + 0.3 : 0.26, 0.16, w >= d ? 0.26 : rh * 2 + 0.3),
+          timber, 0, ridgeY + 0.04, 0));
     } else if (roofForm === "pult") {
-      const slab = this.boxMat(g, w + eave * 2, 0.18, d + eave * 2 + roofH * 0.55, 0, wallTop + roofH * 0.42, 0, roofMat);
-      slab.rotation.x = Math.atan2(roofH * 0.85, d + eave * 2);
-      // Keilwand unter der hohen Seite
-      deco.push(colored(boxGeometry(w, roofH * 0.8, 0.24), wall, 0, wallTop + roofH * 0.36, -d / 2 + 0.12));
+      // Pultdach: eine Schräge, hohe Seite hinten, Keilwände an den Seiten
+      const run = d + eave * 2;
+      const slabLen = Math.hypot(run, roofH);
+      const slab = this.boxMat(g, w + eave * 2, 0.16, slabLen, 0, eaveY + roofH / 2, 0, roofMat);
+      slab.rotation.x = Math.atan2(roofH, run);
+      for (const side of [-1, 1]) {
+        const shape = new THREE.Shape();
+        shape.moveTo(-d / 2, 0);
+        shape.lineTo(d / 2, 0);
+        shape.lineTo(d / 2, roofH + 0.14);
+        shape.closePath();
+        const wedge = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(shape, { depth: 0.22, bevelEnabled: false }), wallMat);
+        wedge.rotation.y = Math.PI / 2;
+        wedge.position.set(side * (w / 2) - 0.11, wallTop, 0);
+        wedge.castShadow = true;
+        wedge.receiveShadow = true;
+        g.add(wedge);
+      }
+      this.boxMat(g, w, roofH + 0.14, 0.24, 0, wallTop + (roofH + 0.14) / 2, -d / 2 + 0.12, wallMat);
+      if (roofH > 1.9) { // kleines Fenster in der hohen Rückwand
+        deco.push(colored(boxGeometry(0.78, 0.95, 0.06), 0x4a3421, -w * 0.22, wallTop + roofH * 0.52, -d / 2 - 0.03));
+        windowUnitParts(deco, glassParts, -w * 0.22, wallTop + roofH * 0.52, -d / 2 - 0.12, Math.PI, 0.6, 0.78, timber, null, false, flowerPick);
+      }
+      deco.push(
+        colored(boxGeometry(w + eave * 2 + 0.06, 0.2, 0.07), timber, 0, eaveY - 0.08, d / 2 + eave),
+        colored(boxGeometry(w + eave * 2, 0.05, eave + 0.14), timber, 0, eaveY - 0.03, d / 2 + eave / 2 - 0.03),
+      );
     } else {
-      // Satteldach: zwei Schrägen (Textur) + Giebel-Dreiecke (Wandmaterial)
+      // Satteldach: zwei Schrägen + Giebel bündig an den Stirnwänden
       const along = ridgeAlongX ? w : d;
-      const across = ridgeAlongX ? d : w;
       const half = across / 2 + eave;
       const slopeLen = Math.hypot(half, roofH);
       const ang = Math.atan2(roofH, half);
@@ -4442,215 +4945,223 @@ export class Engine {
         const slope = this.boxMat(g,
           ridgeAlongX ? along + eave * 2 : slopeLen, 0.16,
           ridgeAlongX ? slopeLen : along + eave * 2,
-          ridgeAlongX ? 0 : side * half / 2, wallTop + roofH / 2, ridgeAlongX ? side * half / 2 : 0,
+          ridgeAlongX ? 0 : side * half / 2, eaveY + roofH / 2, ridgeAlongX ? side * half / 2 : 0,
           roofMat);
         if (ridgeAlongX) slope.rotation.x = side * ang;
         else slope.rotation.z = -side * ang;
       }
-      // Firstbalken
       deco.push(colored(
-        boxGeometry(ridgeAlongX ? along + eave * 2 : 0.3, 0.22, ridgeAlongX ? 0.3 : along + eave * 2),
-        timber, 0, wallTop + roofH + 0.05, 0));
-      // Giebel
+        boxGeometry(ridgeAlongX ? along + eave * 2 : 0.28, 0.2, ridgeAlongX ? 0.28 : along + eave * 2),
+        timber, 0, ridgeY + 0.05, 0));
+      // Traufleisten an den beiden Traufseiten
+      for (const side of [-1, 1]) {
+        if (ridgeAlongX)
+          deco.push(colored(boxGeometry(along + eave * 2, 0.18, 0.07), timber, 0, eaveY - 0.07, side * half));
+        else
+          deco.push(colored(boxGeometry(0.07, 0.18, along + eave * 2), timber, side * half, eaveY - 0.07, 0));
+      }
       for (const end of [-1, 1]) {
         const shape = new THREE.Shape();
         shape.moveTo(-across / 2, 0);
         shape.lineTo(across / 2, 0);
-        shape.lineTo(0, roofH);
+        shape.lineTo(0, roofH + 0.14);
         shape.closePath();
-        const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.22, bevelEnabled: false }), wallMat);
+        const gable = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(shape, { depth: 0.24, bevelEnabled: false }), wallMat);
         gable.castShadow = true;
         gable.receiveShadow = true;
         if (ridgeAlongX) {
           gable.rotation.y = Math.PI / 2;
-          gable.position.set(end * (w / 2) - end * 0.11, wallTop, 0);
+          gable.position.set(end * (w / 2) - 0.12, wallTop, 0);
         } else {
-          gable.position.set(0, wallTop, end * (d / 2) - end * 0.11 - (end > 0 ? 0.22 : 0));
+          gable.position.set(0, wallTop, end * (d / 2) - 0.12);
         }
         g.add(gable);
-        // Giebelfenster
-        if (rng() < 0.75) {
-          const gx = ridgeAlongX ? end * (w / 2 + 0.06) : 0;
-          const gz = ridgeAlongX ? 0 : end * (d / 2 + 0.06);
-          glassParts.push(colored(boxGeometry(0.55, 0.7, 0.09), 0xffd9a0, gx, wallTop + roofH * 0.38, gz, 0, ridgeAlongX ? Math.PI / 2 : 0, 0));
+        // Giebelfenster mit dunkler Rückwand (Dachboden), bündig im Giebel
+        if (roofH > 2.15 && rng() < 0.8) {
+          const gy = wallTop + roofH * 0.4;
+          if (ridgeAlongX) {
+            deco.push(colored(boxGeometry(0.06, 0.92, 0.74), 0x4a3421, end * (w / 2 + 0.04), gy, 0));
+            windowUnitParts(deco, glassParts, end * (w / 2 + 0.14), gy, 0, end * Math.PI / 2, 0.55, 0.75, timber, null, false, flowerPick);
+          } else {
+            deco.push(colored(boxGeometry(0.74, 0.92, 0.06), 0x4a3421, 0, gy, end * (d / 2 + 0.04)));
+            windowUnitParts(deco, glassParts, 0, gy, end * (d / 2 + 0.14), end > 0 ? 0 : Math.PI, 0.55, 0.75, timber, null, false, flowerPick);
+          }
         }
       }
     }
-    // Schornstein(e)
-    const chimneys = rng() < 0.72 ? 1 : rng() < 0.3 ? 2 : 0;
+
+    // ── Schornstein(e) auf dem First (Pult: an der hohen Seite) ──────────
+    const chimneys = rng() < 0.75 ? 1 : rng() < 0.3 ? 2 : 0;
     for (let i = 0; i < chimneys; i++) {
-      const cx = (rng() - 0.5) * w * 0.55;
-      const cz = (rng() - 0.5) * d * 0.4;
-      this.boxMat(g, 0.62, 1.9, 0.62, cx, wallTop + roofH * 0.72, cz, mats.stone!);
-      this.addBox(g, 0.8, 0.18, 0.8, cx, wallTop + roofH * 0.72 + 1.0, cz, 0x5a544c);
-    }
-    // Dachgauben bei Sattel-/Walmdach
-    const dormers = roofForm !== "pult" && rng() < 0.55 ? (rng() < 0.3 ? 2 : 1) : 0;
-    for (let i = 0; i < dormers; i++) {
-      const dx = dormers === 1 ? (rng() - 0.5) * w * 0.4 : (i === 0 ? -w * 0.24 : w * 0.24);
-      const dy = wallTop + roofH * 0.34;
-      const dz = d * 0.24;
-      deco.push(
-        colored(boxGeometry(1.25, 1.15, 1.0), wall, dx, dy, dz),
-        colored(boxGeometry(0.66, 0.82, 0.09), 0xffd9a0, dx, dy + 0.03, dz + 0.54),
-        colored(new THREE.ConeGeometry(1.05, 0.7, 4), roof, dx, dy + 0.9, dz, 0, Math.PI / 4, 0),
-      );
+      let cx = 0;
+      let cz = 0;
+      let topY = ridgeY + 0.78;
+      if (roofForm === "pult") {
+        cx = (i === 0 ? 1 : -1) * w * 0.26;
+        cz = -d / 2 + 0.55;
+        topY = ridgeY + 0.65;
+      } else if (roofForm === "walm") {
+        const rh = Math.abs(w - d) / 2;
+        const t = (i === 0 ? 1 : -1) * Math.min(rh * 0.65, w * 0.22);
+        if (w >= d) cx = t; else cz = t;
+      } else {
+        const t = (i === 0 ? 1 : -1) * (ridgeAlongX ? w : d) * 0.24;
+        if (ridgeAlongX) cx = t; else cz = t;
+      }
+      const chH = 2.1;
+      this.boxMat(g, 0.56, chH, 0.56, cx, topY - chH / 2, cz, mats.stone!);
+      this.addBox(g, 0.74, 0.16, 0.74, cx, topY + 0.06, cz, 0x5a544c);
+      deco.push(colored(boxGeometry(0.34, 0.3, 0.34), 0x6b6257, cx, topY + 0.28, cz));
     }
 
-    // ── Tür, Vorbau, Stufe ────────────────────────────────────────────────
-    this.boxMat(g, 1.6, 2.5, 0.14, doorX, 1.5, d / 2 + 0.05, mats.woodPlanks!);
+    // ── Dachgauben bündig auf der Frontschräge (Sattel längs / Walm) ─────
+    const dormerOk = roofForm === "walm" || (roofForm === "sattel" && ridgeAlongX);
+    const dormers = dormerOk && rng() < 0.6 ? (rng() < 0.3 ? 2 : 1) : 0;
+    for (let i = 0; i < dormers; i++) {
+      const maxDx = Math.max(0.9, w / 2 - 1.55);
+      const dx = dormers === 1 ? (rng() - 0.5) * maxDx : (i === 0 ? -maxDx * 0.66 : maxDx * 0.66);
+      const zF = d / 2 - 0.5; // Gaubenfront knapp hinter der Fassade
+      const bodyBase = eaveY - 0.28;
+      const bodyTop = bodyBase + 1.32;
+      this.boxMat(g, 1.16, 1.32, 1.35, dx, bodyBase + 0.66, zF - 0.67, wallMat);
+      deco.push(colored(boxGeometry(0.8, 1.02, 0.05), 0x4a3421, dx, bodyBase + 0.7, zF - 0.01));
+      windowUnitParts(deco, glassParts, dx, bodyBase + 0.7, zF + 0.07, 0, 0.62, 0.86, timber, null, false, flowerPick);
+      // Eigenes kleines Satteldach, hinten in die Hauptschräge laufend
+      for (const side of [-1, 1]) {
+        const slab = this.boxMat(g, 0.8, 0.09, 1.6, dx + side * 0.32, bodyTop + 0.2, zF - 0.55, roofMat);
+        slab.rotation.z = -side * 0.6;
+      }
+      deco.push(colored(boxGeometry(0.14, 0.1, 1.6), timber, dx, bodyTop + 0.42, zF - 0.55));
+      const tri = new THREE.Shape();
+      tri.moveTo(-0.58, 0);
+      tri.lineTo(0.58, 0);
+      tri.lineTo(0, 0.44);
+      tri.closePath();
+      const dormerGable = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(tri, { depth: 0.1, bevelEnabled: false }), wallMat);
+      dormerGable.position.set(dx, bodyTop, zF - 0.08);
+      dormerGable.castShadow = true;
+      g.add(dormerGable);
+    }
+
+    // ── Tür, Vorbau, Stufe, Laterne ───────────────────────────────────────
+    this.boxMat(g, 1.16, 2.2, 0.1, doorX, baseY + 1.1, d / 2 + 0.02, mats.woodPlanks!);
     deco.push(
-      colored(boxGeometry(1.95, 0.2, 0.22), timber, doorX, 2.85, d / 2 + 0.06),
-      colored(boxGeometry(0.2, 2.7, 0.22), timber, doorX - 0.9, 1.55, d / 2 + 0.06),
-      colored(boxGeometry(0.2, 2.7, 0.22), timber, doorX + 0.9, 1.55, d / 2 + 0.06),
+      colored(boxGeometry(1.5, 0.18, 0.2), timber, doorX, baseY + 2.32, d / 2 + 0.04),
+      colored(boxGeometry(0.18, 2.35, 0.2), timber, doorX - 0.68, baseY + 1.17, d / 2 + 0.04),
+      colored(boxGeometry(0.18, 2.35, 0.2), timber, doorX + 0.68, baseY + 1.17, d / 2 + 0.04),
     );
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), mat(0xc9a24b, 0.3, 0.85));
-    knob.position.set(doorX + 0.6, 1.5, d / 2 + 0.16);
+    knob.position.set(doorX + 0.42, baseY + 1.05, d / 2 + 0.13);
     g.add(knob);
-    this.boxMat(g, 2.3, 0.22, 1.1, doorX, 0.12, d / 2 + 0.55, mats.stone!);
-    if (rng() < 0.8) { // Vorbau mit Pfosten
-      for (const px of [doorX - 1.55, doorX + 1.55])
-        deco.push(colored(boxGeometry(0.16, 1.85, 0.16), timber, px, 0.92, d / 2 + 1.25));
-      const porchRoof = this.addBox(g, 3.6, 0.12, 1.7, doorX, 1.92, d / 2 + 0.7, roof);
-      porchRoof.rotation.x = 0.18;
-    } else { // Markise
-      const awning = this.addBox(g, 2.7, 0.09, 1.3, doorX, 3.05, d / 2 + 0.6, shutterColor);
-      awning.rotation.x = 0.32;
+    this.boxMat(g, 2.0, 0.22, 1.05, doorX, 0.16, d / 2 + 0.55, mats.stone!);
+    if (rng() < 0.8) { // Vorbau: Dach über der Tür (nicht durch sie hindurch)
+      for (const px of [doorX - 1.5, doorX + 1.5])
+        deco.push(colored(boxGeometry(0.16, 2.85, 0.16), timber, px, 1.42, d / 2 + 1.28));
+      const porchRoof = this.addBox(g, 3.45, 0.12, 1.8, doorX, 3.04, d / 2 + 0.72, roof);
+      porchRoof.rotation.x = 0.16;
+    } else {
+      const awning = this.addBox(g, 2.5, 0.09, 1.25, doorX, baseY + 2.62, d / 2 + 0.58, shutterColor);
+      awning.rotation.x = 0.3;
     }
-    // Laterne neben der Tür
-    deco.push(colored(boxGeometry(0.07, 0.5, 0.07), timber, doorX + 1.15, 2.6, d / 2 + 0.3));
+    deco.push(colored(boxGeometry(0.07, 0.44, 0.07), timber, doorX + 1.05, baseY + 2.35, d / 2 + 0.28));
     const lantern = new THREE.Mesh(
       new THREE.SphereGeometry(0.15, 9, 8),
       new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 1.9 }),
     );
-    lantern.position.set(doorX + 1.15, 2.28, d / 2 + 0.3);
+    lantern.position.set(doorX + 1.05, baseY + 2.05, d / 2 + 0.28);
     g.add(lantern);
-    // Pflanzkästen / Fässer / Kisten (Tür bleibt frei)
     for (const px of [-w / 2 + 1.1, w / 2 - 1.1]) {
-      if (Math.abs(px - doorX) < 1.6 || rng() < 0.25) continue;
+      if (Math.abs(px - doorX) < 1.7 || rng() < 0.25) continue;
       deco.push(colored(boxGeometry(1.5, 0.5, 0.7), 0x6b4a2a, px, 0.25, d / 2 + 0.85));
       for (let i = 0; i < 4; i++)
-        deco.push(colored(boxGeometry(0.28, 0.34, 0.28), pick([0xe57373, 0xffe082, 0x7a9a4a, 0xf2a7c3] as const),
-          px - 0.5 + i * 0.34, 0.66, d / 2 + 0.85));
+        deco.push(colored(boxGeometry(0.28, 0.34, 0.28), flowerPick(), px - 0.5 + i * 0.34, 0.66, d / 2 + 0.85));
     }
     if (rng() < 0.6) {
-      const bx = (rng() < 0.5 ? -1 : 1) * (w / 2 - 0.8);
-      if (Math.abs(bx - doorX) > 1.8) {
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.37, 0.95, 12), mats.woodPlanks!);
-        barrel.position.set(bx, 0.48, d / 2 + 0.75);
+      const bx = (rng() < 0.5 ? -1 : 1) * (w / 2 - 0.85);
+      if (Math.abs(bx - doorX) > 1.9) {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.35, 0.92, 12), mats.woodPlanks!);
+        barrel.position.set(bx, 0.46, d / 2 + 0.78);
         barrel.castShadow = true;
         g.add(barrel);
-        this.boxMat(g, 0.85, 0.85, 0.85, bx - Math.sign(bx) * 1.0, 0.43, d / 2 + 0.7, mats.woodPlanks!);
+        this.boxMat(g, 0.82, 0.82, 0.82, bx - Math.sign(bx) * 1.0, 0.41, d / 2 + 0.72, mats.woodPlanks!);
       }
-    }
-
-    // ── Fenster: Zahl/Lage je Wand + Stockwerk ────────────────────────────
-    const winW = 0.72 + rng() * 0.22;
-    const winH = 0.9 + rng() * 0.3;
-    const windowAt = (wx: number, wy: number, wz: number, ry: number, shutters: boolean) => {
-      glassParts.push(colored(boxGeometry(winW, winH, 0.09), 0xffd9a0, wx, wy, wz, 0, ry, 0));
-      const cos = Math.cos(ry);
-      const sin = Math.sin(ry);
-      const off = (lx: number, lz: number): [number, number] => [wx + lx * cos + lz * sin, wz - lx * sin + lz * cos];
-      const [tx, tz] = off(0, 0.03);
-      deco.push(
-        colored(boxGeometry(winW + 0.22, 0.13, 0.13), timber, tx, wy + winH / 2 + 0.07, tz, 0, ry, 0),
-        colored(boxGeometry(winW + 0.22, 0.13, 0.13), timber, tx, wy - winH / 2 - 0.07, tz, 0, ry, 0),
-        colored(boxGeometry(0.07, winH, 0.1), timber, tx, wy, tz, 0, ry, 0),
-      );
-      if (shutters) {
-        for (const side of [-1, 1]) {
-          const [sx, sz] = off(side * (winW / 2 + 0.26), 0.01);
-          deco.push(colored(boxGeometry(0.4, winH + 0.1, 0.07), shutterColor, sx, wy, sz, 0, ry, 0));
-        }
-      }
-      if (rng() < 0.45) { // Blumenkasten
-        const [fx, fz] = off(0, 0.2);
-        deco.push(colored(boxGeometry(winW + 0.2, 0.24, 0.3), 0x6b4a2a, fx, wy - winH / 2 - 0.24, fz, 0, ry, 0));
-        for (let i = 0; i < 3; i++) {
-          const [px2, pz2] = off(-winW / 3 + i * (winW / 3), 0.22);
-          deco.push(colored(new THREE.SphereGeometry(0.11, 7, 6),
-            pick([0xe57373, 0xf2a7c3, 0xffe082, 0xba68c8] as const), px2, wy - winH / 2 - 0.06, pz2));
-        }
-      }
-    };
-    const frontRow = (wy: number, count: number) => {
-      const slots: number[] = [];
-      for (let i = 0; i < count; i++) slots.push(-w / 2 + ((i + 0.5) / count) * w + (rng() - 0.5) * 0.5);
-      for (const wx of slots) {
-        if (wy < 3 && Math.abs(wx - doorX) < 1.55) continue; // Tür frei
-        if (balcony && wy > 3 && Math.abs(wx - doorX) < 1.9) continue; // Balkontür statt Fenster
-        windowAt(wx, wy, d / 2 + 0.05, 0, rng() < 0.75);
-      }
-    };
-    frontRow(0.6 + groundH * 0.58, w > 10.5 ? 4 : 3);
-    if (floors === 2) frontRow(0.6 + groundH + (wallH - groundH) * 0.55, w > 10.5 ? 4 : 3);
-    // Seiten + Rückseite: 1–3 Fenster, zufällige Lage
-    const sideWindows = (side: number) => {
-      const count = 1 + Math.floor(rng() * 3);
-      for (let i = 0; i < count; i++) {
-        const wz = -d / 2 + ((i + 0.5) / count) * d + (rng() - 0.5) * 0.6;
-        const wy = floors === 2 && rng() < 0.45
-          ? 0.6 + groundH + (wallH - groundH) * 0.55
-          : 0.6 + groundH * 0.58;
-        if (annexSide === side && Math.abs(wz) < 1.9) continue; // Anbau verdeckt
-        windowAt(side * (w / 2 + 0.05), wy, wz, Math.PI / 2, rng() < 0.4);
-      }
-    };
-    sideWindows(-1);
-    sideWindows(1);
-    const backCount = 1 + Math.floor(rng() * 3);
-    for (let i = 0; i < backCount; i++) {
-      const wx = -w / 2 + ((i + 0.5) / backCount) * w + (rng() - 0.5) * 0.5;
-      windowAt(wx, 0.6 + groundH * 0.58, -d / 2 - 0.05, Math.PI, rng() < 0.35);
     }
 
     // ── Balkon oder Seitenanbau ───────────────────────────────────────────
     if (balcony) {
-      const balW = 2.8 + rng() * 1.4;
-      const balY = 0.6 + groundH + 0.12;
+      const balW = 2.9 + rng() * 1.2;
+      const balY = splitY + 0.02;
+      const frontZ = (d + jetty * 2) / 2;
       deco.push(
-        colored(boxGeometry(balW, 0.14, 1.15), timber, doorX, balY, d / 2 + 0.62),
-        colored(boxGeometry(balW, 0.09, 0.09), timber, doorX, balY + 0.68, d / 2 + 1.15),
-        colored(boxGeometry(1.1, 1.7, 0.1), 0x5d4023, doorX, balY + 0.85, d / 2 + 0.06),
+        colored(boxGeometry(balW, 0.14, 1.18), timber, doorX, balY, frontZ + 0.62),
+        colored(boxGeometry(balW, 0.09, 0.09), timber, doorX, balY + 0.82, frontZ + 1.18),
       );
       const posts = Math.max(4, Math.round(balW / 0.55));
       for (let i = 0; i <= posts; i++)
-        deco.push(colored(boxGeometry(0.08, 0.68, 0.08), timber, doorX - balW / 2 + (i / posts) * balW, balY + 0.34, d / 2 + 1.15));
+        deco.push(colored(boxGeometry(0.08, 0.82, 0.08), timber,
+          doorX - balW / 2 + (i / posts) * balW, balY + 0.41, frontZ + 1.18));
+      for (const px of [doorX - balW / 2 + 0.2, doorX + balW / 2 - 0.2])
+        deco.push(colored(boxGeometry(0.14, balY, 0.14), timber, px, balY / 2, frontZ + 1.12));
       for (let i = 0; i < 3; i++)
-        deco.push(colored(new THREE.SphereGeometry(0.12, 7, 6),
-          pick([0xe85d75, 0xf2c14e, 0xffffff, 0xb388eb] as const), doorX - balW / 3 + i * (balW / 3), balY + 0.78, d / 2 + 1.12));
+        deco.push(colored(new THREE.SphereGeometry(0.12, 7, 6), flowerPick(),
+          doorX - balW / 3 + i * (balW / 3), balY + 0.92, frontZ + 1.14));
     }
     if (annexSide) {
       const ax = annexSide * (w / 2 + annexW / 2);
-      const annexH = 1.9 + rng() * 0.5;
-      const annexD = d * (0.52 + rng() * 0.2);
-      this.boxMat(g, annexW, annexH, annexD, ax, 0.45 + annexH / 2, -d * 0.08, rng() < 0.5 ? mats.planksDark! : wallMat);
-      const annexRoof = this.boxMat(g, annexW + 0.7, 0.16, annexD + 0.6, ax, 0.45 + annexH + 0.32, -d * 0.08, roofMat);
-      annexRoof.rotation.z = -annexSide * 0.34;
-      windowAt(annexSide * (w / 2 + annexW + 0.05), 0.45 + annexH * 0.55, -d * 0.08, Math.PI / 2, false);
-      // Anbau-Kollision in Weltkoordinaten
+      const annexBase = 0.35;
+      const annexTop = annexBase + annexH;
+      this.boxMat(g, annexW, annexH, annexD, ax, annexBase + annexH / 2, -d * 0.08,
+        rng() < 0.5 ? mats.planksDark! : wallMat);
+      // Pultdach des Anbaus: hoch an der Hauswand, tief außen, Keil gefüllt
+      this.boxMat(g, 0.26, 0.85, annexD, annexSide * (w / 2 + 0.13), annexTop + 0.32, -d * 0.08, wallMat);
+      const annexRoof = this.boxMat(g, annexW + 0.72, 0.14, annexD + 0.66,
+        ax, annexTop + 0.3, -d * 0.08, roofMat);
+      annexRoof.rotation.z = -annexSide * 0.3;
+      // Fenster mit Innen-Diorama (Anbau ist massiv): dunkle Rückwand +
+      // Tisch-/Kerzen-Silhouette zwischen Rückwand und Glas.
+      const faceX = annexSide * (w / 2 + annexW);
+      const winY = annexBase + annexH * 0.58;
+      deco.push(
+        colored(boxGeometry(0.05, 1.0, 0.84), 0x4a3421, faceX + annexSide * 0.03, winY, -d * 0.08),
+        colored(boxGeometry(0.05, 0.34, 0.62), 0x7a5636, faceX + annexSide * 0.06, winY - 0.3, -d * 0.08),
+        colored(new THREE.SphereGeometry(0.06, 7, 6), 0xffd27a, faceX + annexSide * 0.07, winY - 0.02, -d * 0.08),
+      );
+      windowUnitParts(deco, glassParts, faceX + annexSide * 0.14, winY, -d * 0.08,
+        annexSide * Math.PI / 2, 0.68, 0.9, timber, null, false, flowerPick);
       const wx = x + ax * hCos + (-d * 0.08) * hSin;
       const wz = z - ax * hSin + (-d * 0.08) * hCos;
-      this.addBoxCollider(wx, wz, annexW, annexD, rot, undefined, (0.45 + annexH + 0.6) * scaleY);
+      this.addBoxCollider(wx, wz, annexW, annexD, rot, undefined, annexTop + 0.85);
     }
 
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0xffd9a0, emissive: 0xff9d3c, emissiveIntensity: 0.5 + rng() * 0.25, roughness: 0.25, metalness: 0.2,
-    });
-    const glassGeo = mergeGeometries(glassParts.map((geo) => (geo.index ? geo.toNonIndexed() : geo)), false);
-    if (glassGeo) g.add(new THREE.Mesh(glassGeo, glassMat));
-    const decoGeo = mergeGeometries(deco.map((geo) => (geo.index ? geo.toNonIndexed() : geo)), false);
-    if (decoGeo) {
-      const decoMesh = new THREE.Mesh(decoGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
-      decoMesh.castShadow = true;
-      decoMesh.receiveShadow = true;
-      g.add(decoMesh);
+    // ── Innenraum (durch die Fenster sichtbar) + Glas + Deko mergen ──────
+    const interiorMesh = mergedPartsMesh(
+      houseInteriorParts(w - 0.1, d - 0.1, baseY, wallTop, splitY, rng),
+      houseWindowFx().interior, false);
+    if (interiorMesh) g.add(interiorMesh);
+    const glassMesh = mergedPartsMesh(glassParts, houseWindowFx().glass, false);
+    if (glassMesh) {
+      glassMesh.renderOrder = 5; // nach Wasser (1–3), vor Nameplates (10)
+      g.add(glassMesh);
+    }
+    const decoMesh = mergedPartsMesh(deco, houseWindowFx().deco);
+    if (decoMesh) g.add(decoMesh);
+
+    // Verkaufsschild am Pfosten im Vorgarten (nicht mehr im/überm Dach)
+    if (signText) {
+      const sx = doorX + (doorX <= 0 ? 2.7 : -2.7);
+      const sz = d / 2 + 2.3;
+      this.addBox(g, 0.16, 2.6, 0.16, sx, 1.3, sz, timber);
+      this.addBox(g, 1.9, 0.85, 0.09, sx, 2.15, sz, 0x6b4a2a);
+      const spr = nameSprite(signText, "#ffe9b0", 0.95);
+      spr.position.set(sx, 2.9, sz);
+      spr.visible = true;
+      g.add(spr);
     }
     this.scene.add(g);
     return g;
   }
-
 
   private torch(x: number, z: number, withLight = false) {
     const y = terrainHeight(x, z);
@@ -5509,51 +6020,83 @@ export class Engine {
     const g = new THREE.Group();
     g.position.set(cx, y, cz);
     this.registerFootprint(cx, cz, 8.5, 9.5, 0);
+    this.addFloor(cx, cz, 6.3, 7.3, 0, y + 0.15); // Stufe 26: Füße auf Boden/Teppich
     // Grundriss: x −33…−27 (6 m), z 66,5…73,5 (7 m), Wandstärke 0,3
     this.boxMat(g, 7.0, 1.8, 8.0, 0, -0.7, 0, this.materials().stone!); // Fundament
     // Boden & Teppich
     this.addBox(g, 6.3, 0.14, 7.3, 0, 0.02, 0, 0x6b4a2a);
     this.addBox(g, 3.4, 0.05, 4.4, 0.2, 0.11, 0, 0x7a2e2e);
     this.addBox(g, 3.0, 0.06, 4.0, 0.2, 0.12, 0, 0x8a6a3a);
-    // Wände: West, Nord, Süd komplett; Ost mit Türöffnung (z −0,6…0,6)
+    // Wände als Panels mit echten Öffnungen (Stufe 26): Tür Ost (1,8 m)
+    // und Fenster – transparentes Glas, dahinter die Einrichtung.
     const fw = this.materials().fachwerk!;
     void wallC;
-    this.boxMat(g, 0.3, 4.1, 7, -3, 2.05, 0, fw);
-    this.boxMat(g, 6, 4.1, 0.3, 0, 2.05, -3.5, fw);
-    this.boxMat(g, 6, 4.1, 0.3, 0, 2.05, 3.5, fw);
-    this.boxMat(g, 0.3, 4.1, 2.6, 3, 2.05, -2.2, fw);
-    this.boxMat(g, 0.3, 4.1, 2.6, 3, 2.05, 2.2, fw);
-    this.boxMat(g, 0.3, 1.3, 1.8, 3, 3.45, 0, fw); // Sturz über der großen Tür (1,8 m)
+    {
+      const winHole = (u: number): WallHole => ({ u, y: 2.05, w: 0.82, h: 1.0 });
+      const panels: THREE.BufferGeometry[] = [];
+      const panel = (len: number, holes: WallHole[], px: number, pz: number, ry: number) => {
+        const geo = wallPanelGeometry(len, 4.1, 0.3, holes);
+        geo.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(px, 0, pz));
+        panels.push(geo);
+      };
+      panel(7.3, [winHole(0)], -3, 0, -Math.PI / 2); // West
+      panel(5.7, [winHole(-1.2)], 0, -3.5, 0); // Nord
+      panel(5.7, [winHole(1.2)], 0, 3.5, 0); // Süd
+      panel(7.3, [
+        { u: 0, y: 1.4, w: 1.8, h: 2.8 },
+        winHole(-2.05), winHole(2.05),
+      ], 3, 0, -Math.PI / 2); // Ost mit Tür
+      const wallGeo = mergeGeometries(panels.map((pp) => (pp.index ? pp.toNonIndexed() : pp)), false);
+      if (wallGeo) {
+        const wallMesh = new THREE.Mesh(wallGeo, fw);
+        wallMesh.castShadow = true;
+        wallMesh.receiveShadow = true;
+        g.add(wallMesh);
+      }
+    }
     // Fachwerk-Balken außen
     for (const [bx, bz] of [[3.08, -3.4], [3.08, 3.4], [-3.08, -3.4], [-3.08, 3.4], [3.08, -0.75], [3.08, 0.75]] as [number, number][]) {
       this.addBox(g, 0.26, 3.4, 0.26, bx, 1.7, bz, timber);
     }
     this.addBox(g, 6.5, 0.35, 7.5, 0, 4.25, 0, timber);
-    // Fenster (leuchtend) in Ost-, Nord- und Südwand
-    const winMat = new THREE.MeshStandardMaterial({
-      color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 0.55, roughness: 0.4,
-    });
-    for (const [wx, wz, ry] of [[3.1, -2.05, Math.PI / 2], [3.1, 2.05, Math.PI / 2], [-1.2, -3.55, 0], [1.2, 3.55, 0], [-3.1, 0, Math.PI / 2]] as [number, number, number][]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.9, 0.1), winMat);
-      win.position.set(wx, 2.05, wz);
-      win.rotation.y = ry;
-      g.add(win);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.04, 0.06), mat(timber));
-      frame.position.set(wx, 2.05, wz);
-      frame.rotation.y = ry;
-      frame.translateZ(-0.03);
-      g.add(frame);
+    // Fenster: Rahmen/Sprossen + transparentes Glas (nachts warm)
+    {
+      const deco: THREE.BufferGeometry[] = [];
+      const glass: THREE.BufferGeometry[] = [];
+      const noFlowers = () => 0xe57373;
+      windowUnitParts(deco, glass, 3.15, 2.05, -2.05, Math.PI / 2, 0.82, 1.0, timber, 0x2a6b5e, false, noFlowers);
+      windowUnitParts(deco, glass, 3.15, 2.05, 2.05, Math.PI / 2, 0.82, 1.0, timber, 0x2a6b5e, false, noFlowers);
+      windowUnitParts(deco, glass, -1.2, 2.05, -3.65, Math.PI, 0.82, 1.0, timber, null, false, noFlowers);
+      windowUnitParts(deco, glass, 1.2, 2.05, 3.65, 0, 0.82, 1.0, timber, 0x2a6b5e, true, noFlowers);
+      windowUnitParts(deco, glass, -3.15, 2.05, 0, -Math.PI / 2, 0.82, 1.0, timber, null, false, noFlowers);
+      const decoMesh = mergedPartsMesh(deco, houseWindowFx().deco);
+      if (decoMesh) g.add(decoMesh);
+      const glassMesh = mergedPartsMesh(glass, houseWindowFx().glass, false);
+      if (glassMesh) {
+        glassMesh.renderOrder = 5;
+        g.add(glassMesh);
+      }
+      // Einrichtung hinter den Fenstern (ein Mesh, keine Lichter);
+      // Möbel stehen an den Wänden, Türweg bleibt frei.
+      const interiorMesh = mergedPartsMesh(
+        houseInteriorParts(5.7, 6.7, 0.0, 4.1, 0, seededRng(cx, cz, 26)),
+        houseWindowFx().interior, false);
+      if (interiorMesh) g.add(interiorMesh);
     }
     // Dach als eigene Gruppe: wird ausgeblendet, wenn man drinnen ist
     const roof = new THREE.Group();
-    const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(5.4, 2.6, 4), this.materials().shingleTeal!);
-    roofMesh.position.y = 5.7;
-    roofMesh.rotation.y = Math.PI / 4;
-    roofMesh.scale.set(0.86, 1, 1);
+    // Echtes Walmdach auf der 6×7-m-Grundfläche, 0,45 m Überstand,
+    // First längs (z), Schornstein auf dem First (Stufe 26).
+    const roofMesh = new THREE.Mesh(hipRoofGeometry(6.3, 7.3, 2.45, 0.45), this.materials().shingleTeal!);
+    roofMesh.position.y = 4.42;
     roofMesh.castShadow = true;
+    roofMesh.receiveShadow = true;
     roof.add(roofMesh);
-    const chimney = this.addBox(roof, 0.55, 1.5, 0.55, -1.9, 5.9, 1.9, 0x7d7668);
+    const trimMesh = mergedPartsMesh(eaveTrimParts(6.3, 7.3, 0.45, 4.42, timber), houseWindowFx().deco);
+    if (trimMesh) roof.add(trimMesh);
+    const chimney = this.addBox(roof, 0.55, 1.9, 0.55, 0, 6.55, 0.3, 0x7d7668);
     chimney.castShadow = true;
+    this.addBox(roof, 0.72, 0.16, 0.72, 0, 7.55, 0.3, 0x5a544c);
     g.add(roof);
     // Türflügel an der Nordkante der Öffnung, schwingt nach innen auf
     const door = new THREE.Group();
@@ -5578,9 +6121,9 @@ export class Engine {
     this.addBox(g, 0.08, 0.08, 0.5, 3.2, 3.32, 0, timber);
     // Schilder (je nach Besitz sichtbar)
     const sale = nameSprite("🏠 HAUS ZU VERKAUFEN", "#ffd54f", 1.15);
-    sale.position.set(3.6, 3.95, 0);
+    sale.position.set(3.55, 3.62, 0); // unter der Traufe an der Ostfassade
     const owned = nameSprite("🏠 DEIN HAUS", "#a5d6a7", 1.15);
-    owned.position.set(3.6, 3.95, 0);
+    owned.position.set(3.55, 3.62, 0);
     g.add(sale, owned);
     this.houseSignSale = sale;
     this.houseSignOwned = owned;
@@ -6041,6 +6584,15 @@ export class Engine {
     const w = w0 * 1.1 * (0.96 + brng() * 0.08);
     const d = d0 * 1.1 * (0.96 + brng() * 0.08);
     const height = height0 * 1.18 * (0.94 + brng() * 0.13);
+    // Stufe 26: Funktionsgebäude nie auslassen, aber bei Überlappung/
+    // Wasser/Hang deterministisch in die Nähe versetzen (max. 11 m).
+    {
+      const placed = this.findPlacement(x, z, w, d, rot, 11, -0.6); // Footprints sind schon gepolstert
+      if (placed) {
+        x = placed[0];
+        z = placed[1];
+      }
+    }
     this.registerFootprint(x, z, w + 2.4, d + 3.4, rot);
     const y = terrainHeight(x, z);
     const g = new THREE.Group();
@@ -6060,8 +6612,18 @@ export class Engine {
       x + lx * cos + lz * sin,
       z - lx * sin + lz * cos,
     ];
-    const wallSeg = (lx: number, lz: number, ww: number, dd: number) => {
-      this.boxMat(g, ww, height, dd, lx, height / 2, lz, wallMat);
+    // Stufe 26: Fensterplan vor den Wänden (echte Öffnungen + Glas),
+    // obere Reihe tiefer, damit das Hausschild unter die Traufe passt.
+    const winW = 0.92;
+    const winH = 1.3;
+    const winLowY = 2.4;
+    const winUpY = height - 1.85;
+    const galY0 = height * 0.54;
+    const frontXs = [-w / 2 + 1.8, -w / 4, w / 4, w / 2 - 1.8]
+      .map((wx) => wx + (brng() - 0.5) * 0.7)
+      .filter((wx) => Math.abs(wx) > 2.6 && brng() > 0.12);
+    const sideZs = brng() < 0.4 ? [-d / 3, 0, d / 3] : [-d / 4, d / 4];
+    const wallCollider = (lx: number, lz: number, ww: number, dd: number) => {
       const [wx, wz] = toWorld(lx, lz);
       this.addBoxCollider(wx, wz, ww, dd, rot, undefined, height);
     };
@@ -6075,22 +6637,52 @@ export class Engine {
       const [wx, wz] = toWorld(lx, lz);
       bMin = Math.min(bMin, terrainHeight(wx, wz));
     }
-    const bFoundH = Math.max(2.0, y + 0.65 - (bMin - 0.9));
-    this.boxMat(g, w + 0.9, bFoundH, d + 0.9, 0, 0.65 - bFoundH / 2, 0, this.materials().stone!);
-    this.boxMat(g, w, 0.16, d, 0, 0.1, 0, this.materials().woodPlanks!);
-    this.addFloor(x, z, w, d, rot, y + 0.2); // Füße auf dem Holzboden, nicht im Gelände
-    this.addBox(g, w * 0.62, 0.06, d * 0.55, 0, 0.21, 0.4, kind === "rathaus" ? 0x5a2e4a : 0x7a2e2e);
-    this.addBox(g, w * 0.54, 0.07, d * 0.47, 0, 0.22, 0.4, 0x8a6a3a);
-    // Wände mit großer Doppeltür-Öffnung (3,2 m × 3,6 m) in der Front
-    wallSeg(0, -d / 2, w, 0.35);
-    wallSeg(-w / 2, 0, 0.35, d);
-    wallSeg(w / 2, 0, 0.35, d);
+    const bFoundH = Math.max(2.0, y - 0.04 - (bMin - 0.9));
+    this.boxMat(g, w + 0.9, bFoundH, d + 0.9, 0, -0.04 - bFoundH / 2, 0, this.materials().stone!);
+    this.boxMat(g, w, 0.16, d, 0, -0.06, 0, this.materials().woodPlanks!); // Boden-Oberkante 0,02
+    this.addFloor(x, z, w, d, rot, y + 0.06); // Füße auf Boden/Teppich, kein Einsinken
+    this.addBox(g, w * 0.62, 0.04, d * 0.55, 0, 0.035, 0.4, kind === "rathaus" ? 0x5a2e4a : 0x7a2e2e);
+    this.addBox(g, w * 0.54, 0.03, d * 0.47, 0, 0.05, 0.4, 0x8a6a3a);
+    // Wände als Panels mit echten Öffnungen: Doppeltür (3,2 × 3,6 m),
+    // Balkontür zur Galerie und alle Fenster (Innenraum sichtbar).
+    // Kollision bleibt als volle Wandsegmente (Türöffnung ausgespart).
+    wallCollider(0, -d / 2, w, 0.35);
+    wallCollider(-w / 2, 0, 0.35, d);
+    wallCollider(w / 2, 0, 0.35, d);
     const segW = (w - 3.2) / 2;
-    wallSeg(-(1.6 + segW / 2), d / 2, segW, 0.35);
-    wallSeg(1.6 + segW / 2, d / 2, segW, 0.35);
-    this.boxMat(g, 3.2, height - 3.6, 0.35, 0, 3.6 + (height - 3.6) / 2, d / 2, wallMat); // Sturz
+    wallCollider(-(1.6 + segW / 2), d / 2, segW, 0.35);
+    wallCollider(1.6 + segW / 2, d / 2, segW, 0.35);
+    {
+      const thick = 0.35;
+      const winHoles = (us: number[]): WallHole[] =>
+        us.flatMap((u) => [
+          { u, y: winLowY, w: winW, h: winH },
+          { u, y: winUpY, w: winW, h: winH },
+        ]);
+      const panels: THREE.BufferGeometry[] = [];
+      const panel = (len: number, holes: WallHole[], px: number, pz: number, ry: number) => {
+        const geo = wallPanelGeometry(len, height, thick, holes);
+        geo.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(px, 0, pz));
+        panels.push(geo);
+      };
+      panel(w, [
+        { u: 0, y: 1.8, w: 3.2, h: 3.6 },
+        { u: 0, y: galY0 + 1.05, w: 1.1, h: 2.1 },
+        ...winHoles(frontXs),
+      ], 0, d / 2 - thick / 2, 0);
+      panel(w, winHoles(frontXs), 0, -d / 2 + thick / 2, 0);
+      panel(d - thick * 2, winHoles(sideZs), -w / 2 + thick / 2, 0, -Math.PI / 2);
+      panel(d - thick * 2, winHoles(sideZs), w / 2 - thick / 2, 0, -Math.PI / 2);
+      const wallGeo = mergeGeometries(panels.map((pp) => (pp.index ? pp.toNonIndexed() : pp)), false);
+      if (wallGeo) {
+        const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+        wallMesh.castShadow = true;
+        wallMesh.receiveShadow = true;
+        g.add(wallMesh);
+      }
+    }
     // Eingang: Stufe, Vorbau-Pfosten, Vordach, Pflanzkästen
-    this.boxMat(g, 4.4, 0.24, 1.6, 0, 0.1, d / 2 + 0.9, this.materials().stone!);
+    this.boxMat(g, 4.4, 0.24, 1.6, 0, -0.02, d / 2 + 0.9, this.materials().stone!);
     for (const px of [-2.0, 2.0]) this.addBox(g, 0.2, 3.9, 0.2, px, 1.95, d / 2 + 1.55, timber);
     const porch = this.addBox(g, 4.9, 0.16, 2.1, 0, 4.05, d / 2 + 0.85, roofColor);
     porch.rotation.x = 0.16;
@@ -6113,45 +6705,46 @@ export class Engine {
       door.add(knob);
       g.add(door);
     }
-    // Fachwerk-Balken + Fenster auf zwei Ebenen (Front, Seiten, Rückwand)
-    const winMat = new THREE.MeshStandardMaterial({
-      color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 0.55, roughness: 0.35,
-    });
-    const windowAt = (lx: number, ly: number, lz: number, ry: number) => {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.42, 0.1), mat(timber));
-      frame.position.set(lx, ly, lz);
-      frame.rotation.y = ry;
-      g.add(frame);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.24, 0.12), winMat);
-      win.position.set(lx, ly, lz);
-      win.rotation.y = ry;
-      win.translateZ(0.03);
-      g.add(win);
-      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.24, 0.13), mat(timber));
-      cross.position.copy(win.position);
-      cross.rotation.y = ry;
-      g.add(cross);
-    };
-    const frontXs = [-w / 2 + 1.8, -w / 4, w / 4, w / 2 - 1.8]
-      .map((wx) => wx + (brng() - 0.5) * 0.7)
-      .filter((wx) => Math.abs(wx) > 2.6 && brng() > 0.12);
-    for (const wx of frontXs) {
-      windowAt(wx, 2.4, d / 2 + 0.1, 0);
-      windowAt(wx, height - 1.5, d / 2 + 0.1, 0);
-      windowAt(wx, 2.4, -d / 2 - 0.1, Math.PI);
+    // Fenster auf zwei Ebenen (Front, Seiten, Rückwand): Rahmen, Sprossen,
+    // Läden, Blumenkästen und transparentes Glas – je ein gemergtes Mesh
+    // statt früher 3 Einzel-Meshes pro Fenster. Dahinter der echte,
+    // eingerichtete Innenraum (Galerie, Tische, Kamin …).
+    {
+      const facadeDeco: THREE.BufferGeometry[] = [];
+      const facadeGlass: THREE.BufferGeometry[] = [];
+      const shutter = kind === "makler" ? 0x2a6b5e
+        : bpick([hashKindColor(kind), 0x2a6b5e, 0x7a3b2a, 0x4a5a6a, 0x6b7a3a] as const);
+      const flowerPick = () => bpick([0xe85d75, 0xf2c14e, 0xffffff, 0xb388eb] as const);
+      for (const wx of frontXs) {
+        windowUnitParts(facadeDeco, facadeGlass, wx, winLowY, d / 2, 0, winW, winH, timber, shutter, true, flowerPick);
+        windowUnitParts(facadeDeco, facadeGlass, wx, winUpY, d / 2, 0, winW, winH, timber, shutter, false, flowerPick);
+        windowUnitParts(facadeDeco, facadeGlass, wx, winLowY, -d / 2, Math.PI, winW, winH, timber, null, false, flowerPick);
+        windowUnitParts(facadeDeco, facadeGlass, wx, winUpY, -d / 2, Math.PI, winW, winH, timber, null, false, flowerPick);
+      }
+      for (const wz of sideZs) {
+        windowUnitParts(facadeDeco, facadeGlass, -w / 2, winLowY, wz, -Math.PI / 2, winW, winH, timber, shutter, false, flowerPick);
+        windowUnitParts(facadeDeco, facadeGlass, w / 2, winLowY, wz, Math.PI / 2, winW, winH, timber, shutter, false, flowerPick);
+        windowUnitParts(facadeDeco, facadeGlass, -w / 2, winUpY, wz, -Math.PI / 2, winW, winH, timber, null, false, flowerPick);
+        windowUnitParts(facadeDeco, facadeGlass, w / 2, winUpY, wz, Math.PI / 2, winW, winH, timber, null, false, flowerPick);
+      }
+      // Verglaste Balkontür zur Galerie
+      windowUnitParts(facadeDeco, facadeGlass, 0, galY0 + 1.05, d / 2, 0, 1.1, 2.1, timber, null, false, flowerPick);
+      const decoMesh = mergedPartsMesh(facadeDeco, houseWindowFx().deco);
+      if (decoMesh) g.add(decoMesh);
+      const glassMesh = mergedPartsMesh(facadeGlass, houseWindowFx().glass, false);
+      if (glassMesh) {
+        glassMesh.renderOrder = 5;
+        g.add(glassMesh);
+      }
     }
-    for (const wz of (brng() < 0.4 ? [-d / 3, 0, d / 3] : [-d / 4, d / 4])) {
-      windowAt(-w / 2 - 0.1, 2.4, wz, -Math.PI / 2);
-      windowAt(w / 2 + 0.1, 2.4, wz, Math.PI / 2);
-      windowAt(-w / 2 - 0.1, height - 1.5, wz, -Math.PI / 2);
-      windowAt(w / 2 + 0.1, height - 1.5, wz, Math.PI / 2);
-    }
+    // Fachwerk-Balken (nicht durch Fenster hindurch)
     for (const bx of [-w / 2, -w / 4, 0, w / 4, w / 2]) {
-      this.addBox(g, 0.3, height, 0.3, bx, height / 2, d / 2 + 0.05, timber);
-      this.addBox(g, 0.3, height, 0.3, bx, height / 2, -d / 2 - 0.05, timber);
+      if (frontXs.some((wx) => Math.abs(wx - bx) < 0.95)) continue;
+      this.addBox(g, 0.3, height, 0.3, bx, height / 2, d / 2 + 0.02, timber);
+      this.addBox(g, 0.3, height, 0.3, bx, height / 2, -d / 2 - 0.02, timber);
     }
-    this.addBox(g, w + 0.3, 0.34, 0.34, 0, height * 0.52, d / 2 + 0.05, timber);
-    this.addBox(g, w + 0.3, 0.34, 0.34, 0, height * 0.52, -d / 2 - 0.05, timber);
+    this.addBox(g, w + 0.3, 0.34, 0.34, 0, height * 0.52, d / 2 + 0.02, timber);
+    this.addBox(g, w + 0.3, 0.34, 0.34, 0, height * 0.52, -d / 2 - 0.02, timber);
     // Galerie (Empore) an Rück- und Seitenwänden + Geländer
     const galY = height * 0.54;
     this.boxMat(g, w - 0.7, 0.18, 1.7, 0, galY, -d / 2 + 1.05, this.materials().woodPlanks!);
@@ -6163,7 +6756,7 @@ export class Engine {
     }
     // Deckenbalken + Kronleuchter
     for (let i = 0; i < 4; i++) {
-      this.addBox(g, w - 0.4, 0.32, 0.32, 0, height - 0.25, -d / 2 + 1.6 + i * ((d - 3.2) / 3), timber);
+      this.addBox(g, w - 0.4, 0.32, 0.32, 0, height - 0.08, -d / 2 + 1.6 + i * ((d - 3.2) / 3), timber);
     }
     const chandelier = new THREE.Group();
     chandelier.position.set(0, height - 1.5, 0);
@@ -6207,11 +6800,14 @@ export class Engine {
     };
     const chair = (lx: number, lz: number, ry: number) => {
       const c = new THREE.Group();
-      c.position.set(lx, 0, lz);
+      c.position.set(lx, 0.02, lz);
       c.rotation.y = ry;
-      this.addBox(c, 0.58, 0.1, 0.55, 0, 0.55, 0, 0x6b4a2a);
-      this.addBox(c, 0.58, 0.95, 0.1, 0, 1.05, -0.26, 0x6b4a2a);
+      this.addBox(c, 0.58, 0.1, 0.55, 0, 0.48, 0, 0x6b4a2a);
+      this.addBox(c, 0.58, 0.95, 0.1, 0, 0.98, -0.26, 0x6b4a2a);
+      for (const [ox, oz] of [[-0.23, -0.21], [0.23, -0.21], [-0.23, 0.21], [0.23, 0.21]] as const)
+        this.addBox(c, 0.08, 0.46, 0.08, ox, 0.23, oz, 0x5d4023);
       g.add(c);
+      furnitureCollider(lx, lz, 0.62, 0.62);
     };
     const barrel = (lx: number, lz: number) => {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.4, 1.05, 12), this.materials().woodPlanks!);
@@ -6368,8 +6964,8 @@ export class Engine {
         chair(-w * 0.22 + i * (w * 0.11), 1.15, Math.PI);
       }
       // Thronsessel + Fraktionsbanner
-      this.addBox(g, 1.3, 0.5, 1.1, 0, 0.55, -d / 2 + 2.6, 0x5a2e4a);
-      this.addBox(g, 1.3, 2.4, 0.24, 0, 1.7, -d / 2 + 2.05, 0x5a2e4a);
+      this.addBox(g, 1.3, 0.5, 1.1, 0, 0.27, -d / 2 + 2.6, 0x5a2e4a);
+      this.addBox(g, 1.3, 2.4, 0.24, 0, 1.42, -d / 2 + 2.05, 0x5a2e4a);
       furnitureCollider(0, -d / 2 + 2.5, 1.4, 1.2);
       for (const [bx, col] of [[-w / 4, 0xc9a24b], [0, 0x7a5fd0], [w / 4, 0xb84a32]] as [number, number][]) {
         const cloth = new THREE.Mesh(
@@ -6519,9 +7115,9 @@ export class Engine {
       chair(-w / 5, -1.0, 0);
       chair(-w / 5, 1.8, Math.PI);
       for (const bx of [w / 2 - 1.6, w / 2 - 3.6]) {
-        this.addBox(g, 1.5, 0.5, 2.7, bx, 0.4, -d / 2 + 2.0, timber);
-        this.addBox(g, 1.36, 0.28, 2.55, bx, 0.78, -d / 2 + 2.0, 0x4a5a6a);
-        this.addBox(g, 0.95, 0.18, 0.55, bx, 0.98, -d / 2 + 1.0, 0xe8dcc0);
+        this.addBox(g, 1.5, 0.5, 2.7, bx, 0.27, -d / 2 + 2.0, timber);
+        this.addBox(g, 1.36, 0.28, 2.55, bx, 0.65, -d / 2 + 2.0, 0x4a5a6a);
+        this.addBox(g, 0.95, 0.18, 0.55, bx, 0.85, -d / 2 + 1.0, 0xe8dcc0);
         furnitureCollider(bx, -d / 2 + 2.0, 1.6, 2.8);
       }
       shelf(-w / 2 + 0.65, -1.2, Math.PI / 2);
@@ -6543,25 +7139,10 @@ export class Engine {
       else if (kind === "markt") { crateStack(-w / 4, fz); crateStack(w / 4, fz, 0x7a9a4a); }
       else if (kind === "makler") { crateStack(-w / 4, fz, 0x2a6b5e); table(w / 4, fz, 3.2, 1.4); }
     }
-    // ── Stufe 21: Fassaden-Details (Fensterläden, Blumenkästen, Balkon
-    // über dem Eingang, Dachgauben) – als ein Mesh zusammengefasst.
+    // ── Balkon über dem Eingang mit Geländer + Blumen (Stufe 21) ─────────
     {
       const parts: THREE.BufferGeometry[] = [];
-      const shutter = kind === "makler" ? 0x2a6b5e : bpick([hashKindColor(kind), 0x2a6b5e, 0x7a3b2a, 0x4a5a6a, 0x6b7a3a] as const);
-      for (const wx of frontXs) {
-        for (const wy of [2.4, height - 1.5]) {
-          parts.push(
-            colored(new THREE.BoxGeometry(0.44, 1.3, 0.07), shutter, wx - 0.82, wy, d / 2 + 0.12),
-            colored(new THREE.BoxGeometry(0.44, 1.3, 0.07), shutter, wx + 0.82, wy, d / 2 + 0.12),
-          );
-        }
-        parts.push(colored(new THREE.BoxGeometry(1.15, 0.26, 0.34), 0x6b4a2a, wx, 1.62, d / 2 + 0.24));
-        for (let i = 0; i < 4; i++)
-          parts.push(colored(new THREE.SphereGeometry(0.13, 7, 6),
-            [0xe85d75, 0xf2c14e, 0xffffff, 0xb388eb][i]!, wx - 0.42 + i * 0.28, 1.86, d / 2 + 0.26));
-      }
-      // Balkon über dem Eingang mit Geländer + Blumen
-      const balY = height * 0.54;
+      const balY = galY0;
       parts.push(colored(new THREE.BoxGeometry(4.6, 0.18, 1.5), timber, 0, balY, d / 2 + 0.85));
       parts.push(colored(new THREE.BoxGeometry(4.6, 0.1, 0.1), timber, 0, balY + 0.95, d / 2 + 1.55));
       for (let i = 0; i <= 8; i++)
@@ -6572,17 +7153,17 @@ export class Engine {
         for (let i = 0; i < 4; i++)
           parts.push(colored(new THREE.SphereGeometry(0.14, 7, 6),
             [0xe85d75, 0xffffff, 0xf2c14e, 0xef7d54][i]!, side * 1.5 - 0.55 + i * 0.37, balY + 1.0, d / 2 + 1.5));
-        // Dachgaube mit Fenster
-        const dx = side * w * 0.24;
-        parts.push(colored(new THREE.BoxGeometry(1.5, 1.7, 1.3), wall, dx, height + 1.15, d * 0.24));
-        parts.push(colored(new THREE.BoxGeometry(0.85, 1.1, 0.1), 0xffd9a0, dx, height + 1.2, d * 0.24 + 0.68));
-        parts.push(colored(new THREE.ConeGeometry(1.25, 0.9, 4), roofColor, dx, height + 2.4, d * 0.24, 0, Math.PI / 4, 0));
+        // Balkon-Stützen bis zum Boden
+        parts.push(colored(new THREE.BoxGeometry(0.18, balY, 0.18), timber, side * 2.05, balY / 2, d / 2 + 1.45));
       }
-      g.add(mergedMesh(parts, 0.85, 0.02));
+      const balMesh = mergedPartsMesh(parts, houseWindowFx().deco);
+      if (balMesh) g.add(balMesh);
     }
-    // Dach (innen ausgeblendet) + Schild + Laternen am Eingang
+    // ── Dach (innen ausgeblendet): exakt auf der Grundfläche, 0,48 m
+    // Überstand, Firsthöhe proportional zur kleineren Seite (Stufe 26).
+    // Gauben/Schornstein/Giebelfenster gehören zur Dach-Gruppe und
+    // verschwinden mit ihr, wenn man drinnen ist.
     const roofGrp = new THREE.Group();
-    this.addBox(roofGrp, w + 0.7, 0.4, d + 0.7, 0, height + 0.18, 0, timber);
     const roofFamily = roofColor === 0x2a6b5e || roofColor === 0x2e7a35
       ? [bmats.shingleTeal!, bmats.shingleGreen!, bmats.shingleDark!]
       : roofColor === 0x4a5a6a
@@ -6590,38 +7171,99 @@ export class Engine {
         : [bmats.shingleRed!, bmats.shingleTerra!, bmats.shingleBrown!, bmats.shinglePlum!];
     const roofMat = brng() < 0.8 ? bpick(roofFamily)
       : bpick([bmats.shingleRed!, bmats.shingleTeal!, bmats.shingleSlate!, bmats.shingleBrown!, bmats.shingleGreen!, bmats.shingleDark!]);
-    const roofH = Math.max(3.0, height * (0.5 + brng() * 0.3));
-    if (brng() < 0.55) {
-      // Satteldach (First längs) mit Giebeln
-      const half = d / 2 + 0.7;
+    const eave = 0.48;
+    const eaveY = height + 0.14;
+    const roofForm = brng() < 0.55 ? "sattel" : "walm";
+    const roofH = roofForm === "sattel"
+      ? Math.max(2.8, Math.min(5.0, d * (0.4 + brng() * 0.08)))
+      : Math.max(2.6, Math.min(4.8, Math.min(w, d) * (0.38 + brng() * 0.08)));
+    const ridgeY = eaveY + roofH;
+    // Traufbalken + Decke (schließt den Blick durchs Dach von außen/innen)
+    this.addBox(roofGrp, w + 0.3, 0.28, d + 0.3, 0, height, 0, timber);
+    this.addBox(roofGrp, w - 0.2, 0.14, d - 0.2, 0, height + 0.2, 0, 0x8a6a44);
+    const roofDeco: THREE.BufferGeometry[] = [];
+    const roofGlass: THREE.BufferGeometry[] = [];
+    const flowerPick = () => bpick([0xe85d75, 0xf2c14e, 0xffffff, 0xb388eb] as const);
+    if (roofForm === "sattel") {
+      const half = d / 2 + eave;
       const slopeLen = Math.hypot(half, roofH);
       const ang = Math.atan2(roofH, half);
       for (const side of [-1, 1]) {
-        const slope = this.boxMat(roofGrp, w + 1.3, 0.2, slopeLen, 0, height + 0.38 + roofH / 2, side * half / 2, roofMat);
+        const slope = this.boxMat(roofGrp, w + eave * 2, 0.18, slopeLen, 0, eaveY + roofH / 2, side * half / 2, roofMat);
         slope.rotation.x = side * ang;
+        roofDeco.push(colored(boxGeometry(w + eave * 2, 0.18, 0.07), timber, 0, eaveY - 0.07, side * half));
       }
+      roofDeco.push(colored(boxGeometry(w + eave * 2, 0.2, 0.3), timber, 0, ridgeY + 0.05, 0));
       for (const end of [-1, 1]) {
         const shape = new THREE.Shape();
-        shape.moveTo(-d / 2, 0); shape.lineTo(d / 2, 0); shape.lineTo(0, roofH); shape.closePath();
-        const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: false }), wallMat);
+        shape.moveTo(-d / 2, 0);
+        shape.lineTo(d / 2, 0);
+        shape.lineTo(0, roofH + 0.14);
+        shape.closePath();
+        const gable = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: false }), wallMat);
         gable.rotation.y = Math.PI / 2;
-        gable.position.set(end * (w / 2) - end * 0.13, height + 0.38, 0);
+        gable.position.set(end * (w / 2) - 0.13, height, 0);
         gable.castShadow = true;
+        gable.receiveShadow = true;
         roofGrp.add(gable);
+        // Giebelfenster bündig im Giebel, dunkle Dachboden-Rückwand
+        const gy = height + roofH * 0.42;
+        roofDeco.push(colored(boxGeometry(0.06, 1.05, 0.85), 0x4a3421, end * (w / 2 + 0.05), gy, 0));
+        windowUnitParts(roofDeco, roofGlass, end * (w / 2 + 0.15), gy, 0, end * Math.PI / 2, 0.65, 0.9, timber, null, false, flowerPick);
       }
     } else {
-      const roofMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(Math.max(w, d) * 0.78, roofH, 4),
-        roofMat,
-      );
-      roofMesh.position.y = height + 0.38 + roofH / 2;
-      roofMesh.rotation.y = Math.PI / 4;
-      roofMesh.scale.set((w + 0.8) / Math.max(w, d), 1, (d + 0.8) / Math.max(w, d));
+      const roofMesh = new THREE.Mesh(hipRoofGeometry(w, d, roofH, eave), roofMat);
+      roofMesh.position.y = eaveY;
       roofMesh.castShadow = true;
       roofMesh.receiveShadow = true;
       roofGrp.add(roofMesh);
+      roofDeco.push(...eaveTrimParts(w, d, eave, eaveY, timber));
+      const rh = Math.abs(w - d) / 2;
+      if (rh > 0.4)
+        roofDeco.push(colored(boxGeometry(rh * 2 + 0.3, 0.16, 0.28), timber, 0, ridgeY + 0.04, 0));
     }
-    this.boxMat(roofGrp, 0.8, 2.2, 0.8, w * 0.26, height + 2.2, -d * 0.14, this.materials().stone!);
+    // Gauben bündig auf der Frontschräge (beide Dachformen)
+    for (const side of [-1, 1]) {
+      const dx = side * Math.min(w * 0.24, w / 2 - 1.9);
+      const zF = d / 2 - 0.55;
+      const bodyBase = eaveY - 0.3;
+      const bodyTop = bodyBase + 1.58;
+      this.boxMat(roofGrp, 1.5, 1.58, 1.65, dx, bodyBase + 0.79, zF - 0.82, wallMat);
+      roofDeco.push(colored(boxGeometry(1.0, 1.22, 0.05), 0x4a3421, dx, bodyBase + 0.82, zF - 0.01));
+      windowUnitParts(roofDeco, roofGlass, dx, bodyBase + 0.82, zF + 0.07, 0, 0.8, 1.05, timber, null, false, flowerPick);
+      for (const s2 of [-1, 1]) {
+        const slab = this.boxMat(roofGrp, 1.02, 0.1, 2.0, dx + s2 * 0.41, bodyTop + 0.24, zF - 0.68, roofMat);
+        slab.rotation.z = -s2 * 0.58;
+      }
+      roofDeco.push(colored(boxGeometry(0.15, 0.11, 2.0), timber, dx, bodyTop + 0.5, zF - 0.68));
+      const tri = new THREE.Shape();
+      tri.moveTo(-0.75, 0);
+      tri.lineTo(0.75, 0);
+      tri.lineTo(0, 0.54);
+      tri.closePath();
+      const dormerGable = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(tri, { depth: 0.1, bevelEnabled: false }), wallMat);
+      dormerGable.position.set(dx, bodyTop, zF - 0.08);
+      dormerGable.castShadow = true;
+      roofGrp.add(dormerGable);
+    }
+    // Schornstein auf dem First
+    {
+      const rh = Math.abs(w - d) / 2;
+      const cx = roofForm === "walm" ? Math.min(w * 0.24, rh * 0.65) : w * 0.26;
+      const topY = ridgeY + 0.85;
+      this.boxMat(roofGrp, 0.72, 2.3, 0.72, cx, topY - 1.15, 0, this.materials().stone!);
+      this.addBox(roofGrp, 0.92, 0.18, 0.92, cx, topY + 0.07, 0, 0x5a544c);
+      roofDeco.push(colored(boxGeometry(0.42, 0.34, 0.42), 0x6b6257, cx, topY + 0.32, 0));
+    }
+    const roofDecoMesh = mergedPartsMesh(roofDeco, houseWindowFx().deco);
+    if (roofDecoMesh) roofGrp.add(roofDecoMesh);
+    const roofGlassMesh = mergedPartsMesh(roofGlass, houseWindowFx().glass, false);
+    if (roofGlassMesh) {
+      roofGlassMesh.renderOrder = 5;
+      roofGrp.add(roofGlassMesh);
+    }
     g.add(roofGrp);
     for (const side of [-1, 1]) {
       const lantern = new THREE.Mesh(
@@ -6633,7 +7275,7 @@ export class Engine {
       this.addBox(g, 0.09, 0.09, 0.55, side * 2.25, 3.97, d / 2 + 0.25, timber);
     }
     const spr = nameSprite(sign, "#ffe9b0", 1.15);
-    spr.position.set(0, height + 0.9, d / 2 + 1.1);
+    spr.position.set(0, height - 0.62, d / 2 + 0.45); // unter der Traufe, an der Fassade
     spr.visible = true;
     g.add(spr);
     this.scene.add(g);
@@ -7051,11 +7693,11 @@ export class Engine {
     );
     clockFace.position.set(9.8, 12.6, 7.82);
     hall.add(clockFace);
-    this.bigBuilding(-34, 46, facing(-34, 46), 18, 13, wallC, 0x2a6b5e, "🍺 Gasthaus „Zum Goldenen Krug“", "gasthaus", 6.8); // Stufe 22: weiter vom Rathaus/Spielerhaus
+    this.bigBuilding(-30, 44, facing(-30, 44), 18, 13, wallC, 0x2a6b5e, "🍺 Gasthaus „Zum Goldenen Krug“", "gasthaus", 6.8); // Stufe 26: weg vom Flussufer (Ecke hing im Kanal)
     this.bigBuilding(29, 42, facing(29, 42), 17, 12.5, 0xd8c0a0, 0x7a3b2a, "⚒️ Schmiede von Edda", "schmiede", 6.6); // Stufe 22: Abstand zu Rathaus/Verkaufshaus/Mauer
-    this.bigBuilding(-38, 95, facing(-38, 95), 18, 13, wallC, 0x7a3b2a, "🛒 Markthalle von Grauwacht", "markt", 6.8); // Stufe 22: Abstand zu Lina/Makler/Spielerhaus
+    this.bigBuilding(-34, 92, facing(-34, 92), 18, 13, wallC, 0x7a3b2a, "🛒 Markthalle von Grauwacht", "markt", 6.8); // Stufe 26: weg vom Flussufer
     this.bigBuilding(30, 89, facing(30, 89), 15, 11.5, 0xe0d0ae, 0x2a6b5e, "🏠 Wohnhaus der Familie Bram", "wohnhaus", 6.2); // Stufe 22: berührt Bäckerei nicht mehr
-    this.bigBuilding(-13, 115, facing(-13, 115), 14, 11, wallC, 0x4a5a6a, "🏠 Haus von Fischerin Lina", "wohnhaus", 6.0); // Stufe 22: Abstand zu Markthalle/Makler
+    this.bigBuilding(-7, 113, facing(-7, 113), 14, 11, wallC, 0x4a5a6a, "🏠 Haus von Fischerin Lina", "wohnhaus", 6.0); // Stufe 26: weg von der Flussmündung
     this.bigBuilding(24, 117, facing(24, 117), 14, 11, 0xd8c9a8, 0x7a3b2a, "🥖 Bäckerei von Pia", "baeckerei", 6.0); // Stufe 22: Abstand zu Bram
     // ── Stufe 21: Maklerhaus am Marktplatz („Häuser kaufen“) ─────────────
     // Großes, gut lesbares Schild + Makler-NPC davor; drinnen Stadtkarte
@@ -7064,10 +7706,10 @@ export class Engine {
     {
       const my = terrainHeight(-6.8, 83.2);
       const bigSign = nameSprite("🏠 HÄUSER KAUFEN", "#ffe082", 1.55);
-      bigSign.position.set(-6.8, my + 6.4, 83.2);
+      bigSign.position.set(-6.8, my + 6.15, 83.2);
       this.scene.add(bigSign);
       const subSign = nameSprite("Grundstücke & Berufshäuser · Besichtigung hier", "#a5d6a7", 0.95);
-      subSign.position.set(-6.8, my + 5.1, 83.2);
+      subSign.position.set(-6.8, my + 5.25, 83.2);
       this.scene.add(subSign);
       // Hängeschild am Pfosten vor der Tür
       this.addBox(this.scene, 0.16, 3.6, 0.16, -4.6, my + 1.8, 81.6, 0x4a3520);
@@ -7088,7 +7730,7 @@ export class Engine {
     // Stufe 20: Das Haus bei (46,66) stand direkt hinter dem Torturm des
     // Handwerksviertels und das bei (26,28) zu dicht am Rathausviertel-
     // Haus – beide entfernt, Türme/Mauern bleiben frei.
-    for (const [x, z, w] of [[-45, 29, 10], [-38, 16, 10]] as [number, number, number][]) { // Stufe 22: nicht mehr im Flussufer/aneinander
+    for (const [x, z, w] of [[44, 34, 10], [38, 16, 10]] as [number, number, number][]) { // Stufe 22: nicht mehr im Flussufer/aneinander
       this.house(x, z, facing(x, z), w, w * 0.85, wallC, 0x7a3b2a);
     }
     // Brunnen
@@ -7182,17 +7824,14 @@ export class Engine {
     // Türmen, Fluss und Nachbarhäusern (vorher: Markthaus im Flussbett,
     // Rathausviertel-Haus und Villa in der Handwerksviertel-Mauer).
     const saleHouses: [number, number, number, number, string][] = [
-      [-20, 27, 9, 0x2a6b5e, "Nordhaus zu verkaufen"], // Stufe 22: Abstand zu Gasthaus/Randhaus
-      [22, 18, 12, 0x4a5a6a, "Rathausviertel-Haus zu verkaufen"], // Stufe 22: berührt Schmiede nicht mehr
-      [50, 125, 13, 0x7a3b2a, "Villa Sturmhöhe zu verkaufen"], // Stufe 22: Abstand zum Alchemielabor
-      [102, 125, 13, 0x4a5a6a, "Anwesen Sturmhöhe zu verkaufen"], // Stufe 22: Abstand zur Schneiderei
+      [14, 10, 9, 0x2a6b5e, "Nordhaus zu verkaufen"], // Stufe 22: Abstand zu Gasthaus/Randhaus
+      [20, 26, 12, 0x4a5a6a, "Rathausviertel-Haus zu verkaufen"], // Stufe 22: berührt Schmiede nicht mehr
+      [50, 120, 13, 0x7a3b2a, "Villa Sturmhöhe zu verkaufen"], // Stufe 22: Abstand zum Alchemielabor
+      [102, 120, 13, 0x4a5a6a, "Anwesen Sturmhöhe zu verkaufen"], // Stufe 22: Abstand zur Schneiderei
     ];
     this.doorForecourt(-17.5, 32.7); // Stufe 22: Vorplatz Nordhaus am Nordring
     for (const [hx, hz, hw, roof, signText] of saleHouses) {
-      this.house(hx, hz, facing(hx, hz), hw, hw * 0.85, wallC, roof);
-      const sign = nameSprite(signText, "#ffe9b0", 1.0);
-      sign.position.set(hx, terrainHeight(hx, hz) + 9.5, hz);
-      this.scene.add(sign);
+      this.house(hx, hz, facing(hx, hz), hw, hw * 0.85, wallC, roof, signText);
       this.interactables.push({
         pos: new THREE.Vector3(hx, 0, hz),
         label: `${signText.replace(" zu verkaufen", "")} besichtigen (Maklerhaus)`,
@@ -7770,7 +8409,7 @@ export class Engine {
     this.bigBuilding(52, 100, facingPlaza(52, 100), 16, 12, 0xd8e0d0, 0x2a6b5e, "⚗️ Alchemielabor von Vera", "alchemie", 6.6); // Stufe 22: Abstand zur Villa
     this.bigBuilding(100, 100, facingPlaza(100, 100), 16, 12, 0xe4d6e8, 0x5a3a6a, "🧵 Schneiderei von Lene", "schneiderei", 6.2); // Stufe 22: Abstand zum Anwesen
     this.bigBuilding(76, 31, 0, 18, 12, 0xe8d8b8, 0xb84a32, "🍳 Großküche von Brambert", "kueche", 6.8); // Stufe 22: Abstand zu Säge/Gerberei
-    this.bigBuilding(100, 78, facingPlaza(100, 78), 13, 11, 0xd8e0f0, 0x3a4a7a, "💎 Juwelierwerkstatt von Odile", "juwelier", 6.4); // Stufe 20: Abstand zur Ostmauer
+    this.bigBuilding(98, 74, facingPlaza(98, 74), 13, 11, 0xd8e0f0, 0x3a4a7a, "💎 Juwelierwerkstatt von Odile", "juwelier", 6.4); // Stufe 26: Abstand zum Berufshaus-Grundstück
     this.bigBuilding(52, 78, facingPlaza(52, 78), 13, 10.5, 0xd8d0c0, 0x4a5a6a, "⚔️ Waffenbauerei von Torben", "waffenbauer", 6.4); // Stufe 20: Abstand zu Westmauer/Tortürmen
     // Sägemühlen-Wasserrad (dreht sich)
     const wheel = new THREE.Group();
@@ -7941,27 +8580,75 @@ export class Engine {
           ? `${prof?.icon ?? "🏭"} ${server.houseName || `Berufshaus von ${server.ownerChar}`} · ${server.ownerChar} (Stufe ${stage}/4)`
           : "🏭 GRUNDSTÜCK ZU VERKAUFEN";
       const sign = nameSprite(signText, mine ? "#ffe9b0" : server ? "#a8e6ff" : "#cfe0d4", 0.95);
-      sign.position.y = stage >= 3 ? 10.5 : 5.2;
+      if (stage >= 1) {
+        const sd = 6 + stage * 1.4;
+        const sh = 3.9 + stage * 1.0;
+        sign.position.set(0, sh - 0.55, 1.5 - sd / 2 - 0.5); // unter der Traufe
+      } else {
+        sign.position.set(0, 2.5, -6.2); // am Tor des leeren Grundstücks
+      }
       g.add(sign);
       if (stage >= 1) {
         const w = 7 + stage * 1.7;
         const d = 6 + stage * 1.4;
         const h = 3.9 + stage * 1.0;
-        this.boxMat(g, w + 0.8, 3.4, d + 0.8, 0, -1.25, 1.5, this.materials().stone!); // Fundament fest im Boden
-        this.addBox(g, w, h, d, 0, h / 2, 1.5, 0xe4d6b8);
-        // Fachwerk-Balken + Fenster (leuchtend) + Tür
-        for (const bx of [-w / 2 + 0.3, 0, w / 2 - 0.3]) {
+        this.boxMat(g, w + 0.8, 3.4, d + 0.8, 0, -1.65, 1.5, this.materials().stone!); // Fundament, Oberkante 0,05
+        // Stufe 26: Wände mit echten Fensteröffnungen, Glas + Innenraum
+        {
+          const frontZ = 1.5 - d / 2;
+          const backZ = 1.5 + d / 2;
+          const upper = h > 5.4;
+          const winYs = upper ? [1.9, h - 1.55] : [1.9];
+          const holesAt = (us: number[]): WallHole[] =>
+            us.flatMap((u) => winYs.map((wy) => ({ u, y: wy, w: 0.88, h: 1.12 })));
+          const panels: THREE.BufferGeometry[] = [];
+          const panel = (len: number, holes: WallHole[], px: number, pz: number, ry: number) => {
+            const geo = wallPanelGeometry(len, h, 0.3, holes);
+            geo.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(px, 0, pz));
+            panels.push(geo);
+          };
+          panel(w, [{ u: 0, y: 1.43, w: 1.75, h: 2.85 }, ...holesAt([-w / 4, w / 4])], 0, frontZ + 0.15, 0);
+          panel(w, holesAt([-w / 4, w / 4]), 0, backZ - 0.15, 0);
+          panel(d - 0.6, holesAt([0]), -w / 2 + 0.15, 1.5, -Math.PI / 2);
+          panel(d - 0.6, holesAt([0]), w / 2 - 0.15, 1.5, -Math.PI / 2);
+          const wallGeo = mergeGeometries(panels.map((pp) => (pp.index ? pp.toNonIndexed() : pp)), false);
+          if (wallGeo) {
+            const wallMesh = new THREE.Mesh(wallGeo, this.materials().fachwerk!);
+            wallMesh.castShadow = true;
+            wallMesh.receiveShadow = true;
+            g.add(wallMesh);
+          }
+          const deco: THREE.BufferGeometry[] = [];
+          const glass: THREE.BufferGeometry[] = [];
+          const noFlowers = () => 0xe57373;
+          for (const wy of winYs) {
+            for (const wx of [-w / 4, w / 4]) {
+              windowUnitParts(deco, glass, wx, wy, frontZ, Math.PI, 0.88, 1.12, 0x4a3421, null, wy < 3, noFlowers);
+              windowUnitParts(deco, glass, wx, wy, backZ, 0, 0.88, 1.12, 0x4a3421, null, false, noFlowers);
+            }
+            windowUnitParts(deco, glass, -w / 2, wy, 1.5, -Math.PI / 2, 0.88, 1.12, 0x4a3421, null, false, noFlowers);
+            windowUnitParts(deco, glass, w / 2, wy, 1.5, Math.PI / 2, 0.88, 1.12, 0x4a3421, null, false, noFlowers);
+          }
+          const decoMesh = mergedPartsMesh(deco, houseWindowFx().deco);
+          if (decoMesh) g.add(decoMesh);
+          const glassMesh = mergedPartsMesh(glass, houseWindowFx().glass, false);
+          if (glassMesh) {
+            glassMesh.renderOrder = 5;
+            g.add(glassMesh);
+          }
+          const interiorMesh = mergedPartsMesh(
+            houseInteriorParts(w - 0.2, d - 0.2, 0.0, h, upper ? h * 0.52 : 0,
+              seededRng(plot.x, plot.z, 26 + stage)),
+            houseWindowFx().interior, false);
+          if (interiorMesh) {
+            interiorMesh.position.z = 1.5;
+            g.add(interiorMesh);
+          }
+        }
+        for (const bx of [-w / 2 + 0.3, w / 2 - 0.3]) {
           this.addBox(g, 0.28, h, 0.12, bx, h / 2, 1.5 - d / 2 - 0.05, 0x4a3421);
         }
-        this.addBox(g, w, 0.3, 0.12, 0, h - 0.4, 1.5 - d / 2 - 0.05, 0x4a3421);
-        const winMat = new THREE.MeshStandardMaterial({
-          color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 1.4,
-        });
-        for (const wx of [-w / 4, w / 4]) {
-          const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.1), winMat);
-          win.position.set(wx, 1.9, 1.5 - d / 2 - 0.08);
-          g.add(win);
-        }
+        this.addBox(g, w, 0.3, 0.12, 0, h - 0.18, 1.5 - d / 2 - 0.05, 0x4a3421);
         this.addBox(g, 1.75, 2.85, 0.14, 0, 1.43, 1.5 - d / 2 - 0.06, 0x5d4023);
         this.addBox(g, 2.1, 0.2, 0.2, 0, 2.98, 1.5 - d / 2 - 0.08, 0x4a3421);
         // Berufs-Deko draußen: Werkbank in Berufsfärbe + Werkzeuge/Waren
@@ -7974,14 +8661,22 @@ export class Engine {
           this.addBox(g, 1.5, 0.75, 0.75, -5.6, 0.38, -4.6, 0x4a4f55, 0.35, 0.7);
           this.addBox(g, 0.9, 1.7, 0.12, 5.9, 0.95, -2.2, profCol);
         }
+        const roofH = Math.min(w, d) * 0.42;
         const roof = new THREE.Mesh(
-          new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.4 + stage * 0.5, 4),
+          hipRoofGeometry(w, d, roofH, 0.45),
           mat(new THREE.Color(roofColor).getHex()),
         );
-        roof.position.set(0, h + 1.2 + stage * 0.25, 1.5);
-        roof.rotation.y = Math.PI / 4;
+        roof.position.set(0, h + 0.12, 1.5);
         roof.castShadow = true;
+        roof.receiveShadow = true;
         g.add(roof);
+        const trimMesh = mergedPartsMesh(
+          eaveTrimParts(w, d, 0.45, h + 0.12, 0x4a3421).map((geo) => {
+            geo.translate(0, 0, 1.5);
+            return geo;
+          }),
+          houseWindowFx().deco);
+        if (trimMesh) g.add(trimMesh);
         // Banner in Hausfarbe neben der Tür
         const banner = this.addBox(g, 0.9, 2.0, 0.08, 1.6, 2.2, 1.5 - d / 2 - 0.18,
           new THREE.Color(bannerColor).getHex());
@@ -8001,12 +8696,14 @@ export class Engine {
         barrel.castShadow = true;
         g.add(barrel);
         if (stage >= 2) {
-          this.addBox(g, 0.7, 3.2, 0.7, w / 2 - 0.8, h + 1.2, 1.5, 0x8a8578);
+          // Schornstein auf dem First (nicht auf der Walm-Schräge)
+          const ridgeTop = h + 0.12 + Math.min(w, d) * 0.42;
+          this.addBox(g, 0.66, 2.2, 0.66, Math.min(w * 0.2, Math.abs(w - d) / 4), ridgeTop - 0.35, 1.5, 0x8a8578);
+          this.addBox(g, 0.84, 0.16, 0.84, Math.min(w * 0.2, Math.abs(w - d) / 4), ridgeTop + 0.8, 1.5, 0x5a544c);
           this.addBox(g, 3.2, 2.4, 3.2, w / 2 + 1.2, 1.2, 1.5, 0xd8c9a8);
-          const annexRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.4, 4),
+          const annexRoof = new THREE.Mesh(hipRoofGeometry(3.2, 3.2, 1.3, 0.35),
             mat(new THREE.Color(roofColor).getHex()));
-          annexRoof.position.set(w / 2 + 1.2, 3.1, 1.5);
-          annexRoof.rotation.y = Math.PI / 4;
+          annexRoof.position.set(w / 2 + 1.2, 2.48, 1.5);
           annexRoof.castShadow = true;
           g.add(annexRoof);
         }
@@ -8261,7 +8958,7 @@ export class Engine {
     this.bigBuilding(-165, 57, 0, 20, 14, 0xe8dcbc, 0x2a6b5e, "⚓ Hafen-Kontor von Salzhafen", "rathaus", 7.4);
     this.bigBuilding(-191, 70, facing(-191, 70), 17, 12.5, wallC, 0x7a3b2a, "🍺 Gasthaus „Zur Salzgischt“", "gasthaus", 6.8);
     this.bigBuilding(-139, 98, facing(-139, 98), 18, 13, 0xdcc8a4, 0x2a6b5e, "🐟 Fischmarkthalle von Salzhafen", "markt", 6.8);
-    this.bigBuilding(-192, 97, facing(-192, 97), 15, 11.5, 0xd8c0a0, 0x4a5a6a, "⚒️ Hafenschmiede", "schmiede", 6.4);
+    this.bigBuilding(-188, 99, facing(-188, 99), 15, 11.5, 0xd8c0a0, 0x4a5a6a, "⚒️ Hafenschmiede", "schmiede", 6.4);
     this.bigBuilding(-141, 60, facing(-141, 60), 14, 11, wallC, 0x7a3b2a, "🏠 Kapitänshaus", "wohnhaus", 6.2);
     for (const [x, z, w, roof] of [[-207, 82, 10, 0x2a6b5e], [-123, 82, 10, 0x7a3b2a], [-150, 44, 10, 0x4a5a6a], [-183, 44, 10, 0x7a3b2a], [-208, 100, 9, 0x7a3b2a]] as [number, number, number, number][]) {
       this.house(x, z, facing(x, z), w, w * 0.85, wallC, roof);
@@ -8476,9 +9173,9 @@ export class Engine {
     this.bigBuilding(-306, 232, facing(-306, 232), 14, 11, 0xd8c0a0, 0x4a5a6a, "⚒️ Piratenschmiede", "schmiede", 6.2);
     // Bunte Piratenhäuser
     for (const [x, z, w, wall, roof] of [
-      [-262, 230, 10, 0xe8c8a8, 0xb84a32], [-262, 244, 9, 0xc8d8c8, 0x2a6b5e],
-      [-308, 246, 10, 0xe8d8b8, 0x7a3b5e], [-296, 252, 9, 0xd8c8e8, 0x4a5a8a],
-      [-270, 252, 9, 0xf0e0c0, 0xb84a32], [-316, 218, 9, 0xe0d0b0, 0x2a6b5e],
+      [-262, 230, 10, 0xe8c8a8, 0xb84a32], [-258, 240, 9, 0xc8d8c8, 0x2a6b5e],
+      [-296, 252, 9, 0xd8c8e8, 0x4a5a8a],
+      [-254, 252, 9, 0xf0e0c0, 0xb84a32], [-316, 218, 9, 0xe0d0b0, 0x2a6b5e],
     ] as [number, number, number, number, number][]) {
       this.house(x, z, facing(x, z), w, w * 0.85, wall, roof);
     }
@@ -8852,14 +9549,14 @@ export class Engine {
     this.bigBuilding(235, 240, Math.PI, 18, 13, 0xe8dcc0, 0x2e7a35, "☀️ Tempelhalle von Yumara", "rathaus", 7.4);
     this.bigBuilding(218, 210, facing(218, 210), 16, 12, 0xdcc8a4, 0x7a3b2a, "🌴 Markt von Yumara", "markt", 6.6);
     this.bigBuilding(252, 210, facing(252, 210), 16, 12, 0xe2d4b4, 0x2a6b5e, "🍌 Gasthaus „Zur Orchidee“", "gasthaus", 6.8);
-    this.bigBuilding(252, 234, facing(252, 234), 14, 11, 0xd8c0a0, 0x4a5a6a, "⚒️ Tempelschmiede", "schmiede", 6.2);
+    this.bigBuilding(258, 238, facing(258, 238), 14, 11, 0xd8c0a0, 0x4a5a6a, "Tempelschmiede", "schmiede", 6.2); // Stufe 26: keine Überlappung mit Tempelhalle
     // Stall mit den neuen Reittieren (Panther & Co.)
     this.stable(216, 236, facing(216, 236), "🐆 Stall von Yumara", true);
     // Häuser der Tempelstadt
     for (const [x, z, w, wall, roof] of [
-      [222, 196, 9, 0xe8d8b8, 0x2e7a35], [248, 196, 9, 0xd8c8a8, 0xb84a32],
+      [228, 194, 9, 0xe8d8b8, 0x2e7a35], [248, 196, 9, 0xd8c8a8, 0xb84a32],
       [210, 224, 9, 0xe0d0ae, 0x2a6b5e], [260, 224, 9, 0xe8c8a8, 0x7a3b2a],
-      [226, 252, 9, 0xd8e0c0, 0x2e7a35], [246, 252, 9, 0xf0e0c0, 0x4a5a6a],
+      [222, 254, 9, 0xd8e0c0, 0x2e7a35], [248, 254, 9, 0xf0e0c0, 0x4a5a6a],
     ] as [number, number, number, number, number][]) {
       this.house(x, z, facing(x, z), w, w * 0.85, wall, roof);
     }
@@ -8946,10 +9643,10 @@ export class Engine {
     const vx = 264;
     const vz = 202;
     const facingV = (x: number, z: number) => Math.atan2(vx - x, vz - z);
-    this.house(254, 194, facingV(254, 194), 9, 8, 0xe2d4b4, 0x2e7a35);
-    this.house(274, 194, facingV(274, 194), 9, 8, 0xd8c9a8, 0x7a3b2a);
-    this.house(256, 212, facingV(256, 212), 8.5, 7.5, 0xe0d0ae, 0x2a6b5e);
-    this.house(272, 212, facingV(272, 212), 8.5, 7.5, 0xd8e0c0, 0xb84a32);
+    this.house(262, 192, facingV(262, 192), 9, 8, 0xe2d4b4, 0x2e7a35);
+    this.house(280, 194, facingV(280, 194), 9, 8, 0xd8c9a8, 0x7a3b2a);
+    this.house(264, 212, facingV(264, 212), 8.5, 7.5, 0xe0d0ae, 0x2a6b5e);
+    this.house(278, 212, facingV(278, 212), 8.5, 7.5, 0xd8e0c0, 0xb84a32);
     this.addCircleCollider(vx, vz, 2.0);
     const vy = terrainHeight(vx, vz);
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 1.0, 12), mat(0x8a8578));
@@ -9520,11 +10217,11 @@ export class Engine {
       [-12, -6, 0.7], [11, -7, -0.6], [-10, 9, 2.5], [12, 8, -2.7],
     ]);
     // Küste zwischen Grauwacht und Salzhafen: Fischerhäuser
-    village(-70, 96, 0xd8c8a8, 0x2e5a6a, "🎣 Fischerhafen", [
-      [-11, -5, 0.4], [10, -6, -0.5], [0, 11, 3.1],
-    ]);
+    village(-76, 84, 0xd8c8a8, 0x2e5a6a, "🎣 Fischerhafen", [
+      [-9, -4, 0.4], [8, -5, -0.5], [-1, 5, 3.1],
+    ]); // Stufe 26: vorher stand ein Haus im Meer, eins im Fluss
     // Grünwald: Waldhütten am Weg
-    village(-58, 34, 0xc8b898, 0x3d5a2e, "🌲 Waldhütten", [
+    village(-66, 30, 0xc8b898, 0x3d5a2e, "🌲 Waldhütten", [ // Stufe 26: weg vom Fluss
       [-11, -5, 0.6], [10, -6, -0.6], [0, 11, 2.9],
     ]);
     // Wegweiser an Straßenkreuzungen
@@ -9744,9 +10441,8 @@ export class Engine {
     // Bergfried
     this.addBoxCollider(cx + 6, cz, 10, 10);
     this.addBox(this.scene, 10, 13, 10, cx + 6, baseY + 6.5, cz, 0x8a8272);
-    const keepRoof = new THREE.Mesh(new THREE.ConeGeometry(8.4, 4.4, 4), mat(0x37474f));
-    keepRoof.position.set(cx + 6, baseY + 15.2, cz);
-    keepRoof.rotation.y = Math.PI / 4;
+    const keepRoof = new THREE.Mesh(hipRoofGeometry(10, 10, 3.9, 0.5), mat(0x37474f));
+    keepRoof.position.set(cx + 6, baseY + 13.05, cz);
     keepRoof.castShadow = true;
     this.scene.add(keepRoof);
     const holder = FACTIONS[this.state.territory as keyof typeof FACTIONS] ?? FACTIONS.sonnenbund;
@@ -20071,7 +20767,10 @@ export class Engine {
     // Kamera (inkl. Randdrehen im Maus-Fallback)
     this.updateMouseEdgeTurn(dt);
     this.updateCamera(dt);
-    s.pos = { x: Math.round(this.player.position.x * 10) / 10, z: Math.round(this.player.position.z * 10) / 10 };
+    // Stufe 26: In der Vorschau (Barbier/Menü) steht die Figur auf der Bühne weit
+    // außerhalb der Welt – diese Position darf NIE in den Spielstand wandern,
+    // sonst landet der Spieler beim Schließen im Wasser (Ronnys Bug).
+    if (!this.previewMode) s.pos = { x: Math.round(this.player.position.x * 10) / 10, z: Math.round(this.player.position.z * 10) / 10 };
   }
 
   private updateZone() {
@@ -20119,6 +20818,7 @@ export class Engine {
     const sunAngle = dayT * Math.PI;
     const sunHeight = Math.sin(sunAngle);
     const isDay = this.clock > 5.6 && this.clock < 19.4;
+    updateHouseWindowFx(this.clock); // Stufe 26: Glas/Innenraum Tag/Nacht
     const dusk = Math.max(0, 1 - Math.abs(sunHeight) * 2.6) * (isDay ? 1 : 0.25);
     const p = this.player.position;
     this.sun.position.set(p.x + Math.cos(sunAngle) * 160, Math.max(14, sunHeight * 170), p.z + 70);

@@ -37,7 +37,7 @@ export interface SponsorSlot {
 }
 
 export const PRODUCTION_LABEL = "Produktion von Boses";
-export const GAME_VERSION = "Auralis v2.8.1 – Hotfix 28.1";
+export const GAME_VERSION = "Auralis v2.8.2 – Hotfix 28.2 (Performance + Diagnose)";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;

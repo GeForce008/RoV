@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
+import { debugLog, installDebugLog } from "./debuglog";
 import {
 CONTRACTS,
 FACTIONS,
@@ -2935,6 +2936,35 @@ export class Engine {
   private fpsTime = 0;
   private autoPixelScale = 1;
   private autoQualityCooldown = 0;
+  // Stufe 28.2 (v2.8.2): Diagnose (F9) + Debug-Log + Auto-Qualität-Stufen.
+  // Stufe 0 = volle Qualität, 1 = Schatten kleiner + weniger Pool-Lichter,
+  // 2 = zusätzlich Deko-Vegetation aus + Sichtweite kürzer,
+  // 3 = zusätzlich Schatten aus. Greift nur bei Auto-Qualität an und
+  // anhaltend niedrigen FPS, erholt sich langsam wieder (kein Pumpen).
+  private autoStage = 0;
+  private gpuRendererName = "";
+  private softwareRenderer = false;
+  private frameMsEma = 16;
+  private updateMsEma = 0;
+  private renderMsEma = 0;
+  private fpsLogAt = 0;
+  private fpsWindowMin = 999;
+  private fpsWindowSum = 0;
+  private fpsWindowN = 0;
+  private longFrameLogAt = 0;
+  private longFramesSuppressed = 0;
+  private terrainMesh: THREE.Mesh | null = null;
+  private vegAllowed = true;
+  private shaftsAllowed = true;
+  private perfStats = { instancedMeshes: 0, instancedChunks: 0, chunkedInstances: 0, staticCullObjects: 0, sceneObjects: 0 };
+  private appliedQualitySig = "";
+  private plateMarkCount = -1;
+  // Stufe 28.2: wiederverwendete Temps (keine Allokation pro Frame)
+  private skyTmp = new THREE.Color();
+  private skyTmp2 = new THREE.Color();
+  private vecTmp = new THREE.Vector3();
+  private shaftMats: THREE.MeshBasicMaterial[] | null = null;
+  private cloudMats: THREE.MeshStandardMaterial[] | null = null;
   private chestLooted = false;
   private secretLooted = false;
   private chestLids = new Map<string, THREE.Group>();
@@ -3071,18 +3101,31 @@ export class Engine {
     this.canvas = canvas;
     this.state = state;
     this.hooks = hooks;
+    installDebugLog();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     // Software-Renderer (z. B. Testumgebung) erkennen und Qualität senken;
     // auf einer echten Grafikkarte bleibt alles auf hoch.
+    // Stufe 28.2: Renderer-String merken (F9-Diagnose + Debug-Log, einmalig).
     try {
       const gl = this.renderer.getContext();
       const ext = gl.getExtension("WEBGL_debug_renderer_info");
-      const rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
-      this.lowPower = /swiftshader|software|llvmpipe/i.test(rendererName);
+      this.gpuRendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+      this.softwareRenderer = /swiftshader|software|llvmpipe/i.test(this.gpuRendererName);
+      this.lowPower = this.softwareRenderer;
     } catch {
       this.lowPower = false;
     }
-    this.renderer.setPixelRatio(this.lowPower ? 0.4 : Math.min(Math.max(window.devicePixelRatio, 1.25), 2)); // Stufe 22: schärfer
+    debugLog("GPU", `Renderer: ${this.gpuRendererName || "unbekannt"}${this.softwareRenderer ? " – WARNUNG: Software-Renderer (SwiftShader/llvmpipe), keine echte Grafikkarte aktiv!" : ""}`);
+    canvas.addEventListener("webglcontextlost", (ev) => {
+      ev.preventDefault();
+      debugLog("WEBGL", "WebGL-Kontext verloren (GPU-Treiber/Reset?)");
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      debugLog("WEBGL", "WebGL-Kontext wiederhergestellt");
+    });
+    // Stufe 28.2: Start-PixelRatio gedeckelt (applySettings setzt gleich
+    // danach den echten Wert inkl. Pixel-Budget).
+    this.renderer.setPixelRatio(this.lowPower ? 0.4 : Math.min(Math.max(window.devicePixelRatio, 1.25), 1.5));
     this.renderer.shadowMap.enabled = !this.lowPower;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -3983,6 +4026,22 @@ export class Engine {
         }
         void main() {
           vec2 p = vWorld.xz + uFlow * uTime;
+          // Stufe 28.2 Perf: billige Verwerf-Prüfung VOR dem Wellen-
+          // Rauschen (Ergebnis für sichtbare Pixel bleibt identisch).
+          if (uFoamMode > 3.5 && uFoamMode < 4.5) {
+            if (vWorld.y - terrainH(vWorld.xz) < -0.35) discard;
+          } else if (uFoamMode > 0.5 && uFoamMode < 1.5) {
+            if (length(vWorld.xz - uCenter) > uRadius + 1.6) discard;
+            if (terrainH(vWorld.xz) > vWorld.y + 0.3) discard;
+          } else if (uFoamMode > 1.5 && uFoamMode < 2.5) {
+            float islD0e = length(vWorld.xz - vec2(-285.0, 235.0));
+            float junD0e = length(vWorld.xz - vec2(235.0, 238.0));
+            float edge0e = max(abs(vWorld.x), abs(vWorld.z + 40.0));
+            bool atSeaE = vWorld.z > 97.0 || (islD0e > 50.0 && islD0e < 135.0) ||
+              (junD0e > 62.0 && junD0e < 145.0) || edge0e > 314.0;
+            if (!atSeaE) discard;
+            if (terrainH(vWorld.xz) > vWorld.y + 0.3) discard;
+          }
           float e = 0.55;
           float h = waveH(p);
           vec3 n = normalize(vec3((waveH(p + vec2(e, 0.0)) - h) * 0.34, 1.0,
@@ -4706,6 +4765,7 @@ export class Engine {
     const ground = new THREE.Mesh(geo, groundMat);
     ground.receiveShadow = true;
     s.add(ground);
+    this.terrainMesh = ground; // Stufe 28.2: in Instanzen/Vorschau ausblenden
 
     // Stufe 26: EIN Wasser als eine Ebene auf Wasserspiegel-Höhe (-0,55)
     // unter der ganzen Map (Ronnys Idee). Meer, Stillsee und Silberfluss
@@ -15453,13 +15513,16 @@ export class Engine {
     if (this.musicGain) this.musicGain.gain.value = set.muted ? 0 : set.musicVolume;
     if (this.ambientGain && set.muted) this.ambientGain.gain.value = 0;
     const q = set.quality;
-    const shadows = q !== "niedrig" && !this.lowPower;
+    // Stufe 28.2: Auto-Qualität-Stufe wirkt nur, wenn Auto-Qualität an ist.
+    const stage = set.autoQuality ? this.autoStage : 0;
+    const shadows = q !== "niedrig" && !this.lowPower && stage < 3;
     this.renderer.shadowMap.enabled = shadows;
     this.renderer.shadowMap.autoUpdate = false; // Stufe 25: Schatten getaktet (perfTick)
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = q === "ultra" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.sun.castShadow = shadows;
-    const shadowSize = q === "ultra" ? 2048 : q === "hoch" ? 1536 : 1024; // Stufe 25: gedeckelt (Perf-Runde 2)
+    const shadowSizeBase = q === "ultra" ? 2048 : q === "hoch" ? 1536 : 1024; // Stufe 25: gedeckelt (Perf-Runde 2)
+    const shadowSize = stage >= 1 ? Math.max(512, shadowSizeBase / 2) : shadowSizeBase; // Stufe 28.2
     if (this.sun.shadow.mapSize.x !== shadowSize) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
       if (this.sun.shadow.map) {
@@ -15467,7 +15530,7 @@ export class Engine {
         this.sun.shadow.map = null;
       }
     }
-    const shadowRange = q === "ultra" ? 72 : q === "hoch" ? 60 : q === "mittel" ? 48 : 40;
+    const shadowRange = (q === "ultra" ? 72 : q === "hoch" ? 60 : q === "mittel" ? 48 : 40) * (stage >= 1 ? 0.72 : 1); // Stufe 28.2: weniger Schatten-Werfer im Pass
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = q === "ultra" ? 0.02 : 0.035;
     this.sun.shadow.camera.left = -shadowRange;
@@ -15479,12 +15542,20 @@ export class Engine {
     // Stufe 22: Bild schärfer – höhere Render-Auflösung (leichtes
     // Supersampling auf Hoch/Ultra statt 1,0× = weich/verschwommen).
     // Stufe 25: PixelRatio hart gedeckelt (Hoch war 1,35–2,0 = Haupt-Fill-Kosten).
-    this.renderer.setPixelRatio(
-      (this.lowPower ? 0.4 : q === "niedrig" ? 0.8 : q === "mittel" ? Math.min(dpr, 1.1) : q === "hoch" ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5))
-        * (this.state.settings?.autoQuality ? this.autoPixelScale : 1),
-    );
+    // Stufe 28.2: zusätzlich Pixel-Budget pro Qualitätsstufe – die Ratio
+    // allein schützt nicht auf großen Monitoren (4K bei Ratio 1,0 sind
+    // schon 8,3 MP; mit 14 Pool-Lichtern im Standard-Shader ist das die
+    // Haupt-Fill-Last). Budget deckelt die gerenderte Pixelzahl, die
+    // Anzeige bleibt Vollbild (leicht weicher statt ruckelig).
+    let ratio = this.lowPower ? 0.4 : q === "niedrig" ? 0.8 : q === "mittel" ? Math.min(dpr, 1.1) : q === "hoch" ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5);
+    const budgetMp = q === "niedrig" ? 1.2 : q === "mittel" ? 2.1 : q === "hoch" ? 3.2 : 4.2;
+    const cssPx = Math.max(1, window.innerWidth * window.innerHeight);
+    ratio = Math.min(ratio, Math.sqrt((budgetMp * 1_000_000) / cssPx));
+    ratio *= set.autoQuality ? this.autoPixelScale : 1;
+    this.renderer.setPixelRatio(Math.max(0.35, ratio));
     this.renderer.toneMappingExposure = q === "ultra" ? 1.16 : q === "niedrig" ? 1.02 : 1.08;
-    this.viewFar = q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220;
+    this.viewFar = (q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220)
+      * (stage >= 3 ? 0.6 : stage >= 2 ? 0.75 : 1); // Stufe 28.2
     if (this.camera.far !== this.viewFar + 70) {
       this.camera.far = this.viewFar + 70;
       this.camera.updateProjectionMatrix();
@@ -15492,10 +15563,13 @@ export class Engine {
     // Stufe 25: Himmel an Far-Plane koppeln (Perf-Runde 3, kein Himmel-Bogen).
     if (this.skyDome) this.skyDome.scale.setScalar((this.camera.far * 0.92) / 820);
     if (this.stars) this.stars.scale.setScalar((this.camera.far * 0.9) / 780);
-    if (this.extraVeg) this.extraVeg.visible = q !== "niedrig";
-    if (this.lightShafts) this.lightShafts.visible = q === "hoch" || q === "ultra";
-    if (this.leafFall) this.leafFall.visible = q !== "niedrig";
-    if (this.pollen) this.pollen.visible = q !== "niedrig";
+    // Stufe 28.2: Erlaubnis hier, Sichtbarkeit setzt updateSky (drinnen aus).
+    this.vegAllowed = q !== "niedrig" && stage < 2;
+    this.shaftsAllowed = (q === "hoch" || q === "ultra") && stage < 1;
+    if (this.extraVeg) this.extraVeg.visible = this.vegAllowed;
+    if (this.lightShafts) this.lightShafts.visible = this.shaftsAllowed;
+    if (this.leafFall) this.leafFall.visible = this.vegAllowed;
+    if (this.pollen) this.pollen.visible = this.vegAllowed;
     // Stufe 10 Ultra: weitere Sicht, schärfere Texturen, lebendigeres Wasser
     if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.near = q === "ultra" ? 110 : q === "hoch" ? 85 : 60;
@@ -15519,6 +15593,21 @@ export class Engine {
       });
     }
     this.resize();
+    const sig = `${q}|${stage}|${this.renderer.getPixelRatio().toFixed(2)}|${shadowSize}|${Math.round(shadowRange)}|${Math.round(this.viewFar)}`;
+    if (sig !== this.appliedQualitySig) {
+      this.appliedQualitySig = sig;
+      debugLog("QUALITAET", `Stufe=${q} AutoStufe=${stage} PixelRatio=${this.renderer.getPixelRatio().toFixed(2)} Schatten=${shadows ? `${shadowSize}px/${Math.round(shadowRange)}m` : "aus"} Sichtweite=${Math.round(this.viewFar)}m PoolLichter=${this.poolLimit()}`);
+    }
+  }
+
+  /** Stufe 28.2: aktive Pool-Lichter je Qualität/Auto-Stufe. Jedes echte
+   *  PointLight steht in JEDEM Standard-Shader (auch bei Intensität 0) –
+   *  14 Stück waren ein großer Teil der Fragment-Kosten im Dorf. */
+  private poolLimit(): number {
+    const q = this.state.settings?.quality ?? "hoch";
+    const stage = this.state.settings?.autoQuality ? this.autoStage : 0;
+    const base = q === "niedrig" ? 6 : q === "mittel" ? 10 : 14;
+    return Math.max(4, base - stage * 3);
   }
 
   // ── Stufe 6: Reittiere ────────────────────────────────────────────────────
@@ -20691,55 +20780,142 @@ export class Engine {
       this.scene.add(light);
       this.lightPool.push({ light, src: null });
     }
+    // ── Stufe 28.2: InstancedMesh in Orts-Chunks splitten ──────────────
+    // Bäume/Gras/Fässer/Laternen lagen als EIN InstancedMesh über die
+    // ganze Map: die Bounding-Sphere spannt die Welt, Frustum-Culling
+    // greift nie, jede Instanz wird jeden Frame (und im Schatten-Pass)
+    // vertex-geshadet – auch 300 m hinter dem Spieler. Jetzt 110-m-
+    // Zellen als eigene InstancedMeshes (gleiche Geometrie/Material/
+    // Farben/Schatten-Flags), ferne Zellen cullt die Kamera/Schatten-
+    // Kamera weg. Kein optischer Unterschied, nur weniger Arbeit.
+    {
+      const instanced: THREE.InstancedMesh[] = [];
+      this.scene.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh && !o.userData.perfChunk) instanced.push(o);
+      });
+      const tmpM = new THREE.Matrix4();
+      const tmpC = new THREE.Color();
+      for (const mesh of instanced) {
+        this.perfStats.instancedMeshes++;
+        const count = mesh.count;
+        const parent = mesh.parent;
+        if (!parent || count < 80) continue;
+        const arr = mesh.instanceMatrix.array as Float32Array;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let i = 0; i < count; i++) {
+          const x = arr[i * 16 + 12]!, z = arr[i * 16 + 14]!;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+        }
+        if (Math.max(maxX - minX, maxZ - minZ) < 130) continue; // schon lokal
+        const CELL = 110;
+        const cells = new Map<string, number[]>();
+        for (let i = 0; i < count; i++) {
+          const key = `${Math.floor(arr[i * 16 + 12]! / CELL)},${Math.floor(arr[i * 16 + 14]! / CELL)}`;
+          const list = cells.get(key);
+          if (list) list.push(i); else cells.set(key, [i]);
+        }
+        if (cells.size < 2) continue;
+        for (const indices of cells.values()) {
+          const chunk = new THREE.InstancedMesh(mesh.geometry, mesh.material, indices.length);
+          chunk.position.copy(mesh.position);
+          chunk.quaternion.copy(mesh.quaternion);
+          chunk.scale.copy(mesh.scale);
+          chunk.castShadow = mesh.castShadow;
+          chunk.receiveShadow = mesh.receiveShadow;
+          chunk.frustumCulled = true;
+          chunk.renderOrder = mesh.renderOrder;
+          chunk.visible = mesh.visible;
+          chunk.name = mesh.name;
+          chunk.userData = { ...mesh.userData, perfChunk: true };
+          indices.forEach((srcIdx, dstIdx) => {
+            mesh.getMatrixAt(srcIdx, tmpM);
+            chunk.setMatrixAt(dstIdx, tmpM);
+            if (mesh.instanceColor) {
+              mesh.getColorAt(srcIdx, tmpC);
+              chunk.setColorAt(dstIdx, tmpC);
+            }
+          });
+          chunk.instanceMatrix.needsUpdate = true;
+          if (chunk.instanceColor) chunk.instanceColor.needsUpdate = true;
+          chunk.computeBoundingSphere();
+          parent.add(chunk);
+          this.perfStats.instancedChunks++;
+        }
+        this.perfStats.chunkedInstances += count;
+        parent.remove(mesh);
+        mesh.dispose(); // nur Instanz-Puffer, Geometrie/Material bleiben
+      }
+    }
+    // ── Statisches Distanz-Culling (Stufe 25, Stufe 28.2 genauer) ──────
+    // Vorher: Radius nur aus direkten Kind-Meshes und benannte Objekte
+    // wurden übersprungen – viele Haus-/Deko-Gruppen wurden nie gecullt.
+    // Jetzt echte Bounding-Box pro Top-Level-Objekt (einmalig beim Start).
     const exclude = new Set<THREE.Object3D | null>([
       this.player, this.sun, this.hemi, this.sun.target, this.skyDome, this.stars,
       this.water, this.lake, this.extraVeg, this.lightShafts, this.leafFall,
-      this.pollen, this.rain, ...this.clouds, ...this.animated,
+      this.pollen, this.rain, this.terrainMesh, ...this.clouds, ...this.animated,
     ]);
     for (const list of [this.npcs, this.enemies, this.wildlife, this.nodes])
       for (const e of list) exclude.add(e.group);
-    for (const o of this.scene.children) {
-      // InstancedMesh nie cullen: Instanzen liegen weltweit, Ursprung ist 0,0.
+    for (const sh of this.ships) exclude.add(sh.group);
+    for (const b of this.birds) exclude.add(b.group);
+    const box = new THREE.Box3();
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    for (const o of [...this.scene.children]) {
       if (exclude.has(o) || o instanceof THREE.Light || o instanceof THREE.InstancedMesh
-        || o === this.camera || o.name || !o.visible) continue;
-      let r = 0;
-      let cx = o.position.x;
-      let cz = o.position.z;
-      const radiusOf = (m: THREE.Mesh) => {
-        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-        const b = m.geometry.boundingSphere;
-        if (!b) return 0;
-        // Geometrie-Mittelpunkt einrechnen (gemergte Welt-Koordinaten)
-        return (Math.hypot(b.center.x, b.center.z) + b.radius) * Math.max(m.scale.x, m.scale.y, m.scale.z);
-      };
+        || o instanceof THREE.Sprite || o instanceof THREE.Points || o === this.camera) continue;
+      // Gruppen mit Instanzen/Animationen nicht als Ganzes cullen –
+      // deren Chunks bzw. Bewegung regeln das selbst.
+      let hasInstancedOrAnimated = false;
+      o.traverse((c) => {
+        if (c instanceof THREE.InstancedMesh || this.animated.includes(c)) hasInstancedOrAnimated = true;
+      });
+      if (hasInstancedOrAnimated) continue;
       if (o instanceof THREE.Mesh) {
-        r = radiusOf(o);
-        const b = o.geometry.boundingSphere;
-        if (b) { cx += b.center.x * o.scale.x; cz += b.center.z * o.scale.z; r = b.radius * Math.max(o.scale.x, o.scale.y, o.scale.z); }
-      } else for (const c of o.children) if (c instanceof THREE.Mesh && !(c instanceof THREE.InstancedMesh))
-        r = Math.max(r, Math.hypot(c.position.x, c.position.z) + radiusOf(c));
-      if (r > 0 && r < 160) this.staticCull.push({ obj: o, x: cx, z: cz, r, culled: false });
+        const posCount = (o.geometry.attributes.position as THREE.BufferAttribute | undefined)?.count ?? 0;
+        if (posCount > 30000) continue; // Gelände & Co. nie hier cullen
+      }
+      box.setFromObject(o);
+      if (box.isEmpty()) continue;
+      box.getSize(size);
+      box.getCenter(center);
+      const r = Math.max(size.x, size.z) / 2;
+      if (r > 0 && r < 170) {
+        this.staticCull.push({ obj: o, x: center.x, z: center.z, r, culled: !o.visible });
+        if (!o.visible) o.userData.perfWasHidden = true;
+      }
     }
+    this.perfStats.staticCullObjects = this.staticCull.length;
     // Kleinteile (Radius < 0,3 m) werfen keine Schatten – Schatten-Pass billiger.
+    let objects = 0;
     this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.castShadow) {
+      objects++;
+      if (o instanceof THREE.Mesh && o.castShadow && !(o instanceof THREE.InstancedMesh)) {
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
         const b = o.geometry.boundingSphere;
         if (b && b.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) < 0.3) o.castShadow = false;
       }
     });
+    this.perfStats.sceneObjects = objects;
+    debugLog("PERF", `InstancedMeshes=${this.perfStats.instancedMeshes} Chunks=${this.perfStats.instancedChunks} InstanzenGechunked=${this.perfStats.chunkedInstances} StatischCullbar=${this.perfStats.staticCullObjects} SzenenObjekte=${objects}`);
   }
 
   private perfTick(dt: number) {
     if (!this.perfReady) this.perfInit();
     this.perfFrame++;
-    const shadowEvery = this.fps < 20 ? 4 : this.fps < 32 ? 3 : 2;
+    // Stufe 28.2: Schatten-Pass bei niedrigen FPS seltener (er zeichnet
+    // alle Werfer im 60–72-m-Radius erneut – im Dorf der teuerste Pass).
+    const shadowEvery = this.fps < 25 ? 6 : this.fps < 35 ? 4 : this.fps < 50 ? 3 : 2;
     if (this.renderer.shadowMap.enabled && this.perfFrame % shadowEvery === 0)
       this.renderer.shadowMap.needsUpdate = true;
     const px = this.player.position.x;
     const pz = this.player.position.z;
     if (this.now >= this.lightRescanAt) {
-      this.lightRescanAt = this.now + 1;
+      // Stufe 28.2: Szenen-Traverse nur alle 2 s statt jede Sekunde
+      // (tausende Objekte; neue Lichter kommen praktisch nur beim Bauen).
+      this.lightRescanAt = this.now + 2;
       this.perfCollectLights();
     }
     if (this.now >= this.lightPoolAt) {
@@ -20752,11 +20928,19 @@ export class Engine {
         if (d < 4900) cand.push([d, src]);
       }
       cand.sort((a, b) => a[0] - b[0]);
-      const want = new Set(cand.slice(0, 14).map((c) => c[1]));
-      for (const slot of this.lightPool) if (slot.src && !want.has(slot.src)) slot.src = null;
+      // Stufe 28.2: nur poolLimit() echte Lichter (Qualität/Auto-Stufe);
+      // übrige Slots unsichtbar = nicht im Shader (Fragment-Kosten).
+      const limit = this.poolLimit();
+      const want = new Set(cand.slice(0, limit).map((c) => c[1]));
+      this.lightPool.forEach((slot, i) => {
+        const active = i < limit;
+        if (slot.light.visible !== active) slot.light.visible = active;
+        if (!active) { slot.src = null; slot.light.intensity = 0; }
+        else if (slot.src && !want.has(slot.src)) slot.src = null;
+      });
       for (const src of want) {
         if (this.lightPool.some((slot) => slot.src === src)) continue;
-        const slot = this.lightPool.find((sl) => !sl.src);
+        const slot = this.lightPool.slice(0, limit).find((sl) => !sl.src);
         if (!slot) break;
         slot.src = src;
         slot.light.position.set(src.x, src.y, src.z);
@@ -20780,58 +20964,141 @@ export class Engine {
       this.staticCullAt = this.now + 0.3;
       const thr = Math.min(this.viewFar || 300, 300);
       for (const c of this.staticCull) {
-        const far = Math.hypot(c.x - px, c.z - pz) - c.r > thr;
-        if (far && c.obj.visible) { c.obj.visible = false; c.culled = true; }
-        else if (!far && c.culled) { c.obj.visible = true; c.culled = false; }
+        if (c.obj.userData.perfWasHidden) continue; // war absichtlich aus
+        const d = Math.hypot(c.x - px, c.z - pz) - c.r;
+        // Hysterese gegen Flackern an der Grenze (Stufe 28.2)
+        if (!c.culled && d > thr && c.obj.visible) { c.obj.visible = false; c.culled = true; }
+        else if (c.culled && d < thr - 18) { c.obj.visible = true; c.culled = false; }
       }
     }
   }
 
   start() {
     this.clockT.start();
+    debugLog("START", `Engine gestartet, Qualität=${this.state.settings?.quality ?? "?"} AutoQualität=${this.state.settings?.autoQuality ? "an" : "aus"}`);
     const loop = () => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
       try {
         const rawDt = this.clockT.getDelta();
         const dt = Math.min(rawDt, 0.05);
-        // Stufe 14: FPS messen; Auto-Qualität senkt bei <45 FPS schrittweise
-        // die Auflösung (bis 65 %) und hebt sie bei >58 FPS wieder an –
-        // so bleibt Ultra auf starken Karten maximal, ohne zu ruckeln.
+        // Stufe 28.2: Frame-Zeit messen (Diagnose: CPU-Update vs.
+        // Render-Absenden vs. echte Frame-Dauer = GPU/Vsync-Warten).
+        const frameMs = rawDt * 1000;
+        if (frameMs > 0 && frameMs < 500) {
+          this.frameMsEma += (frameMs - this.frameMsEma) * 0.05;
+          if (frameMs > 50 && !this.menuMode) {
+            if (this.now >= this.longFrameLogAt) {
+              const info = this.renderer.info.render;
+              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} calls=${info.calls} dreiecke=${info.triangles} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
+              this.longFramesSuppressed = 0;
+              this.longFrameLogAt = this.now + 2;
+            } else this.longFramesSuppressed++;
+          }
+        }
+        // Stufe 14/25/28.2: FPS messen (0,5-s-Fenster = schneller
+        // reagieren); Auto-Qualität senkt erst die Auflösung (Boden
+        // 0,4), reicht das nicht (CPU-/Draw-Call-gebunden), kommen die
+        // Auto-Stufen dazu (Schatten/Lichter/Deko/Sichtweite). Erholung
+        // langsam und in umgekehrter Reihenfolge, damit nichts pumpt.
         if (rawDt > 0 && rawDt < 0.5) {
           this.fpsFrames++;
           this.fpsTime += rawDt;
-          if (this.fpsTime >= 1) {
+          if (this.fpsTime >= 0.5) {
             this.fps = Math.round(this.fpsFrames / this.fpsTime);
             this.fpsFrames = 0;
             this.fpsTime = 0;
+            if (!this.menuMode) {
+              this.fpsWindowMin = Math.min(this.fpsWindowMin, this.fps);
+              this.fpsWindowSum += this.fps;
+              this.fpsWindowN++;
+              if (this.now >= this.fpsLogAt) {
+                this.fpsLogAt = this.now + 10;
+                const info = this.renderer.info.render;
+                const avg = this.fpsWindowN ? Math.round(this.fpsWindowSum / this.fpsWindowN) : this.fps;
+                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} calls=${info.calls} dreiecke=${info.triangles} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} autoStufe=${this.autoStage} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
+                this.fpsWindowMin = 999;
+                this.fpsWindowSum = 0;
+                this.fpsWindowN = 0;
+              }
+            }
             if (this.state.settings?.autoQuality && !this.menuMode && this.now > this.autoQualityCooldown) {
-              // Stufe 25: früher + stärker reagieren (15 FPS = sofort großer Schritt,
-              // Boden 0,45), Erholung langsam, damit es nicht pumpt.
-              if (this.fps < 25 && this.autoPixelScale > 0.45) {
-                this.autoPixelScale = Math.max(0.45, this.autoPixelScale - 0.18);
-                this.autoQualityCooldown = this.now + 2;
+              if (this.fps < 30 && this.autoPixelScale > 0.4) {
+                this.autoPixelScale = Math.max(0.4, this.autoPixelScale - 0.22);
+                this.autoQualityCooldown = this.now + 1.5;
                 this.applySettings();
-              } else if (this.fps < 45 && this.autoPixelScale > 0.45) {
-                this.autoPixelScale = Math.max(0.45, this.autoPixelScale - 0.1);
-                this.autoQualityCooldown = this.now + 3;
+              } else if (this.fps < 45 && this.autoPixelScale > 0.4) {
+                this.autoPixelScale = Math.max(0.4, this.autoPixelScale - 0.1);
+                this.autoQualityCooldown = this.now + 2.5;
+                this.applySettings();
+              } else if (this.fps < 40 && this.autoStage < 3) {
+                // Auflösung am Boden und immer noch langsam: echte
+                // Arbeit reduzieren statt nur Pixel (Stufe 28.2).
+                this.autoStage++;
+                this.autoQualityCooldown = this.now + 4;
+                debugLog("QUALITAET", `Auto-Stufe rauf auf ${this.autoStage} bei ${this.fps} FPS (Schatten/Lichter/Deko/Sichtweite reduziert)`);
                 this.applySettings();
               } else if (this.fps > 58 && this.autoPixelScale < 1) {
                 this.autoPixelScale = Math.min(1, this.autoPixelScale + 0.06);
                 this.autoQualityCooldown = this.now + 8;
                 this.applySettings();
+              } else if (this.fps > 58 && this.autoStage > 0) {
+                this.autoStage--;
+                this.autoQualityCooldown = this.now + 12;
+                debugLog("QUALITAET", `Auto-Stufe runter auf ${this.autoStage} bei ${this.fps} FPS`);
+                this.applySettings();
               }
             }
           }
         }
+        const t0 = performance.now();
         this.update(dt);
         this.perfTick(dt);
+        const t1 = performance.now();
         this.renderer.render(this.scene, this.camera);
+        const t2 = performance.now();
+        this.updateMsEma += (t1 - t0 - this.updateMsEma) * 0.05;
+        this.renderMsEma += (t2 - t1 - this.renderMsEma) * 0.05;
       } catch (err) {
         console.error("Engine-Fehler", err);
       }
     };
     loop();
+  }
+
+  /** Stufe 28.2: F9-Diagnosewerte (App.tsx zeigt sie an). */
+  getDiagnostics() {
+    const info = this.renderer.info;
+    return {
+      fps: this.fps,
+      frameMs: this.frameMsEma,
+      updateMs: this.updateMsEma,
+      renderMs: this.renderMsEma,
+      gpu: this.gpuRendererName || "unbekannt",
+      softwareRenderer: this.softwareRenderer,
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      points: info.render.points,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      programs: info.programs?.length ?? 0,
+      pixelRatio: this.renderer.getPixelRatio(),
+      canvasWidth: this.renderer.domElement.width,
+      canvasHeight: this.renderer.domElement.height,
+      quality: this.state.settings?.quality ?? "?",
+      autoQuality: !!this.state.settings?.autoQuality,
+      autoStage: this.autoStage,
+      autoPixelScale: this.autoPixelScale,
+      viewFar: Math.round(this.viewFar),
+      shadowSize: this.renderer.shadowMap.enabled ? this.sun.shadow.mapSize.x : 0,
+      poolLights: this.poolLimit(),
+      zone: this.zoneName,
+      posX: Math.round(this.player.position.x),
+      posZ: Math.round(this.player.position.z),
+      sceneObjects: this.perfStats.sceneObjects,
+      instancedChunks: this.perfStats.instancedChunks,
+      nameplates: nameplateRegistry.length,
+    };
   }
 
   dispose() {
@@ -20855,15 +21122,21 @@ export class Engine {
     return this.mapMarkersCache.markers;
   }
 
-  getMapData() {
+  getMapData(radius?: number) {
+    // Stufe 28.2: Minimap fragt nur die Umgebung ab (weniger Allokation
+    // alle 200 ms); Weltkarte ohne Radius bekommt wie bisher alles.
+    const px = this.player.position.x;
+    const pz = this.player.position.z;
+    const near = (x: number, z: number) =>
+      radius === undefined || (x - px) ** 2 + (z - pz) ** 2 <= radius * radius;
     return {
       x: this.player.position.x,
       z: this.player.position.z,
       yaw: this.yaw,
       enemies: this.enemies
-        .filter((e) => e.state !== "dead" && e.group.position.x < 340)
+        .filter((e) => e.state !== "dead" && e.group.position.x < 340 && near(e.group.position.x, e.group.position.z))
         .map((e) => ({ x: e.group.position.x, z: e.group.position.z, boss: e.type === "boss" || e.type === "elite" })),
-      npcs: this.npcs.map((n) => {
+      npcs: this.npcs.filter((n) => near(n.group.position.x, n.group.position.z)).map((n) => {
         const qm = n.simulatedPlayer ? undefined : this.mapQuestMarkers().get(n.name);
         return {
           x: n.group.position.x, z: n.group.position.z, sim: !!n.simulatedPlayer,
@@ -20871,14 +21144,14 @@ export class Engine {
           markerState: qm?.state ?? null, markerTitle: qm?.title ?? "",
         };
       }),
-      remotePlayers: [...this.remotePlayers.values()].map((r) => ({
+      remotePlayers: [...this.remotePlayers.values()].filter((r) => near(r.group.position.x, r.group.position.z)).map((r) => ({
         x: r.group.position.x, z: r.group.position.z, name: r.name, level: r.level,
       })),
       partyMembers: this.party.map((m) => ({
         x: m.group.position.x, z: m.group.position.z, name: m.name, role: m.role,
         hpFrac: m.maxHp > 0 ? m.hp / m.maxHp : 1,
       })),
-      nodes: this.nodes.filter((n) => n.available).map((n) => ({ x: n.pos.x, z: n.pos.z, kind: n.kind })),
+      nodes: this.nodes.filter((n) => n.available && near(n.pos.x, n.pos.z)).map((n) => ({ x: n.pos.x, z: n.pos.z, kind: n.kind })),
       viewingMarker: this.viewingMarker,
       house: {
         x: PLAYER_HOUSE.x,
@@ -21175,8 +21448,10 @@ export class Engine {
     updateHouseWindowFx(this.clock); // Stufe 26: Glas/Innenraum Tag/Nacht
     const dusk = Math.max(0, 1 - Math.abs(sunHeight) * 2.6) * (isDay ? 1 : 0.25);
     const p = this.player.position;
-    this.sun.position.set(p.x + Math.cos(sunAngle) * 160, Math.max(14, sunHeight * 170), p.z + 70);
-    this.sun.target.position.copy(p);
+    const snapX = Math.round(p.x / 2) * 2;
+    const snapZ = Math.round(p.z / 2) * 2;
+    this.sun.position.set(snapX + Math.cos(sunAngle) * 160, Math.max(14, sunHeight * 170), snapZ + 70);
+    this.sun.target.position.set(snapX, p.y, snapZ);
     const weatherDim = this.weather === "Klar" || this.weather === "Hitze" ? 1
       : this.weather === "Bewölkt" ? 0.72
       : this.weather === "Gewitter" || this.weather === "Schneesturm" ? 0.42
@@ -21190,40 +21465,48 @@ export class Engine {
     if (isDay) this.sun.color.setHSL(0.1, 0.55 * dusk + 0.12, 0.72 - dusk * 0.12);
     else this.sun.color.set(0x9db8dd); // kühles Mondlicht statt Dunkelheit
     const indoors = this.inHouseInstance || this.inDungeon || this.inGuildHall || this.inRaid;
+    {
+      const worldVisible = !indoors && !this.previewMode;
+      if (this.terrainMesh) this.terrainMesh.visible = worldVisible;
+      if (this.water) this.water.visible = worldVisible;
+      if (this.extraVeg) this.extraVeg.visible = worldVisible && this.vegAllowed;
+      if (this.lightShafts) this.lightShafts.visible = worldVisible && this.shaftsAllowed;
+      if (this.leafFall) this.leafFall.visible = worldVisible && this.vegAllowed;
+      if (this.pollen) this.pollen.visible = worldVisible && this.vegAllowed;
+      for (const cloud of this.clouds) cloud.visible = worldVisible;
+    }
     this.hemi.intensity = ((isDay ? 0.55 + Math.max(0, sunHeight) * 0.5 : 0.34) + (indoors ? 0.55 : 0)) * weatherDim;
     this.hemi.color.set(isDay ? 0xbfd9e8 : 0x8fa8c8);
-    const skyDay = new THREE.Color(0x9fc6d8);
-    const skyDusk = new THREE.Color(0xe8a06a);
-    const skyNight = new THREE.Color(0x101a2a);
-    const skyStorm = new THREE.Color(0x5a6a72);
-    let sky = isDay ? skyDay.clone().lerp(skyDusk, dusk * 0.75) : skyNight.clone();
-    if (this.weather === "Sturm" || this.weather === "Regen" || this.weather === "Gewitter") sky.lerp(skyStorm, 0.55);
-    if (this.weather === "Ascheregen") sky.lerp(new THREE.Color(0x6a5a4e), 0.6);
-    if (this.weather === "Sandsturm") sky.lerp(new THREE.Color(0xd9a86a), 0.68); // Stufe 27: Sandmeer-Sturm
-    if (this.weather === "Schneesturm" || this.weather === "Schneefall") sky.lerp(new THREE.Color(0xc8d4dc), 0.45);
+    const sky = this.skyTmp;
+    if (isDay) sky.set(0x9fc6d8).lerp(this.skyTmp2.set(0xe8a06a), dusk * 0.75);
+    else sky.set(0x101a2a);
+    if (this.weather === "Sturm" || this.weather === "Regen" || this.weather === "Gewitter") sky.lerp(this.skyTmp2.set(0x5a6a72), 0.55);
+    if (this.weather === "Ascheregen") sky.lerp(this.skyTmp2.set(0x6a5a4e), 0.6);
+    if (this.weather === "Sandsturm") sky.lerp(this.skyTmp2.set(0xd9a86a), 0.68); // Stufe 27: Sandmeer-Sturm
+    if (this.weather === "Schneesturm" || this.weather === "Schneefall") sky.lerp(this.skyTmp2.set(0xc8d4dc), 0.45);
     // Jahreszeiten-Lichtstimmung
     const seasonNow = this.adminSeason ?? this.season;
-    if (isDay && seasonNow === "herbst") sky.lerp(new THREE.Color(0xe8b878), 0.22);
-    else if (isDay && seasonNow === "winter") sky.lerp(new THREE.Color(0xc4dcee), 0.25);
-    else if (isDay && seasonNow === "fruehling") sky.lerp(new THREE.Color(0xb8e0c8), 0.18);
+    if (isDay && seasonNow === "herbst") sky.lerp(this.skyTmp2.set(0xe8b878), 0.22);
+    else if (isDay && seasonNow === "winter") sky.lerp(this.skyTmp2.set(0xc4dcee), 0.25);
+    else if (isDay && seasonNow === "fruehling") sky.lerp(this.skyTmp2.set(0xb8e0c8), 0.18);
     // Stufe 6: Lichtstimmung je Region
     if (isDay) {
-      if (this.zoneName.includes("Salzhafen")) sky.lerp(new THREE.Color(0x8fd0dd), 0.35);
+      if (this.zoneName.includes("Salzhafen")) sky.lerp(this.skyTmp2.set(0x8fd0dd), 0.35);
       else if (this.zoneName.includes("Frostmark")) {
         // Stufe 27: Kristall-Galaxy – Eisblau + deutlicher Lila-Schimmer
-        sky.lerp(new THREE.Color(0xc4dcee), 0.34);
-        sky.lerp(new THREE.Color(0x9a7fd4), 0.34);
+        sky.lerp(this.skyTmp2.set(0xc4dcee), 0.34);
+        sky.lerp(this.skyTmp2.set(0x9a7fd4), 0.34);
       }
-      else if (this.zoneName.includes("Sandmeer")) sky.lerp(new THREE.Color(0xf0d9a8), this.weather === "Sandsturm" ? 0.62 : 0.45);
-      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(new THREE.Color(0x6f8f62), 0.55); // grünlich-dichter
-      else if (this.zoneName.includes("Grünwald") || this.zoneName.includes("Grünau")) sky.lerp(new THREE.Color(0xa8cfa0), 0.25);
-      else if (this.zoneName.includes("Aschen")) sky.lerp(new THREE.Color(0xc47a52), 0.48);
-      else if (this.zoneName.includes("Rebenhain")) sky.lerp(new THREE.Color(0xa8d898), 0.3);
+      else if (this.zoneName.includes("Sandmeer")) sky.lerp(this.skyTmp2.set(0xf0d9a8), this.weather === "Sandsturm" ? 0.62 : 0.45);
+      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(this.skyTmp2.set(0x6f8f62), 0.55); // grünlich-dichter
+      else if (this.zoneName.includes("Grünwald") || this.zoneName.includes("Grünau")) sky.lerp(this.skyTmp2.set(0xa8cfa0), 0.25);
+      else if (this.zoneName.includes("Aschen")) sky.lerp(this.skyTmp2.set(0xc47a52), 0.48);
+      else if (this.zoneName.includes("Rebenhain")) sky.lerp(this.skyTmp2.set(0xa8d898), 0.3);
     } else {
       // Stufe 27: Biom-Schimmer auch nachts (Kristall-Lila, Moor-Grün, Glut)
-      if (this.zoneName.includes("Frostmark")) sky.lerp(new THREE.Color(0x6a54a8), 0.38);
-      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(new THREE.Color(0x2e4a34), 0.4);
-      else if (this.zoneName.includes("Aschen")) sky.lerp(new THREE.Color(0x7a3a22), 0.34);
+      if (this.zoneName.includes("Frostmark")) sky.lerp(this.skyTmp2.set(0x6a54a8), 0.38);
+      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(this.skyTmp2.set(0x2e4a34), 0.4);
+      else if (this.zoneName.includes("Aschen")) sky.lerp(this.skyTmp2.set(0x7a3a22), 0.34);
     }
     (this.scene.background as THREE.Color).copy(sky);
     (this.scene.fog as THREE.Fog).color.copy(sky);
@@ -21238,7 +21521,7 @@ export class Engine {
       u.top!.value.copy(sky).multiplyScalar(isDay ? 0.62 : 0.4);
     }
     if (this.sunSprite) {
-      const dir = this.sun.position.clone().sub(p).normalize();
+      const dir = this.vecTmp.copy(this.sun.position).sub(p).normalize();
       const sunDist = Math.min(720, this.camera.far * 0.78);
       this.sunSprite.position.copy(p).add(dir.multiplyScalar(sunDist));
       this.sunSprite.scale.set((210 * sunDist) / 720, (210 * sunDist) / 720, 1);
@@ -21246,16 +21529,20 @@ export class Engine {
     }
     if (this.moonSprite) {
       const moonAngle = ((this.clock - 18) / 12) * Math.PI;
-      const moonDir = new THREE.Vector3(Math.cos(moonAngle) * 0.8, Math.max(0.18, Math.sin(moonAngle)), -0.45).normalize();
+      const moonDir = this.vecTmp.set(Math.cos(moonAngle) * 0.8, Math.max(0.18, Math.sin(moonAngle)), -0.45).normalize();
       const moonDist = Math.min(720, this.camera.far * 0.78);
       this.moonSprite.position.copy(p).add(moonDir.multiplyScalar(moonDist));
       this.moonSprite.scale.set((120 * moonDist) / 720, (120 * moonDist) / 720, 1);
       (this.moonSprite.material as THREE.SpriteMaterial).opacity = indoors ? 0 : isDay ? 0 : 0.95;
     }
     if (this.lightShafts) {
-      this.lightShafts.traverse((o) => {
-        if (o instanceof THREE.Mesh) (o.material as THREE.MeshBasicMaterial).opacity = isDay ? 0.05 + dusk * 0.05 : 0;
-      });
+      if (!this.shaftMats) {
+        this.shaftMats = [];
+        this.lightShafts.traverse((o) => {
+          if (o instanceof THREE.Mesh) this.shaftMats!.push(o.material as THREE.MeshBasicMaterial);
+        });
+      }
+      for (const m of this.shaftMats) m.opacity = isDay ? 0.05 + dusk * 0.05 : 0;
     }
     if (this.pollen) {
       this.pollen.position.set(p.x, p.y, p.z);
@@ -21297,20 +21584,25 @@ export class Engine {
       this.stars.scale.setScalar((this.camera.far * 0.9) / 780);
     }
     for (const l of this.torchLights) l.intensity = isDay ? 3.5 : 22;
-    // Wolken ziehen
+    // Wolken ziehen (Materialien gecacht, kein traverse pro Frame)
+    if (!this.cloudMats) {
+      this.cloudMats = [];
+      for (const cloud of this.clouds)
+        cloud.traverse((o) => {
+          if (o instanceof THREE.Mesh) this.cloudMats!.push(o.material as THREE.MeshStandardMaterial);
+        });
+    }
     for (const cloud of this.clouds) {
       cloud.position.x += dt * (this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" || this.weather === "Sandsturm" ? 7 : 2.2);
       if (cloud.position.x > 320) cloud.position.x = -320;
-      cloud.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          (o.material as THREE.MeshStandardMaterial).opacity = this.weather === "Klar" ? 0.42 : 0.8;
-          (o.material as THREE.MeshStandardMaterial).color.set(this.weather === "Klar" ? 0xffffff : 0x8a979e);
-        }
-      });
+    }
+    for (const m of this.cloudMats) {
+      m.opacity = this.weather === "Klar" ? 0.42 : 0.8;
+      m.color.set(this.weather === "Klar" ? 0xffffff : 0x8a979e);
     }
     // Wasser-Shader: Zeit, Himmels-Reflexion, Sonnenrichtung (Stufe 7)
     {
-      const sunDir = this.sun.position.clone().sub(p).normalize();
+      const sunDir = this.vecTmp.copy(this.sun.position).sub(p).normalize();
       for (const m of this.waterMats) {
         m.uniforms.uTime!.value = this.now;
         (m.uniforms.uSky!.value as THREE.Color).copy(sky);
@@ -21424,13 +21716,17 @@ export class Engine {
     // Loot-Labels …), die je sichtbar waren – bisher nie gezeigte
     // Schilder bleiben aus (kein ploetzliches Auftauchen aller Wegweiser).
     if (this.frame % 2 === 0) {
-      const mark = (group: THREE.Object3D) => {
-        for (const child of group.children)
-          if (child.name === "nameplate") child.userData.plateManaged = true;
-      };
-      mark(this.player);
-      for (const n of this.npcs) mark(n.group);
-      for (const e of this.enemies) mark(e.group);
+      const markCount = this.npcs.length + this.enemies.length;
+      if (markCount !== this.plateMarkCount || this.frame % 30 === 0) {
+        this.plateMarkCount = markCount;
+        const mark = (group: THREE.Object3D) => {
+          for (const child of group.children)
+            if (child.name === "nameplate") child.userData.plateManaged = true;
+        };
+        mark(this.player);
+        for (const n of this.npcs) mark(n.group);
+        for (const e of this.enemies) mark(e.group);
+      }
       const tmpV = this.plateTmpV;
       for (let i = nameplateRegistry.length - 1; i >= 0; i--) {
         const spr = nameplateRegistry[i]!;

@@ -178,3 +178,20 @@ tausende Einzel-Meshes ohne Distanz-Culling.
 - Bereitgestellt als `stufe-23.html`, **Live-`index.html` nicht überschrieben**.
   Vor Veröffentlichung auf `main` Hotfixes wieder anwenden (Sprachausgabe
   `__auralisVoice`, Cloud `__auralisCloud`, Performance, Tests, Checkliste).
+
+## 2026-12-14 – Hotfixes auf Stufe 22/23 angewendet (Ronny + Muse)
+
+- Auf `stufe-23.html` (v2.3) alle Hotfixes wieder angewendet und als neue
+  Live-`index.html` vorbereitet (22.571.657 Bytes), Basis-SHA `859709c`:
+  - **Sprachausgabe: 476 Zeilen** (0 neu, keine neuen NPCs/Quests in Stufe 22/23;
+    Cache vollständig wiederverwendet), kein `speechSynthesis` für NPC-/Quest-Sprache
+    (Browser-TTS deaktiviert), Toggle/Volume, `{player}` = „Reisender“.
+  - **Cloud-Overlay** (`__auralisCloud`) vor `</body>`: Per-Account-Sync, Passwort
+    nur Hash, Login-Fallback, PC-Download-Button, FPS-Zähler (F9).
+  - **Performance Runde 1+2+3** (`tools/perf-patch.mjs`, alle 42 Anker an neuen
+    Build angepasst): Kollisions-Raster, Bodenhöhe-Cache, Distanz-Gates, Dispose,
+    PointLight-Pool 14, Schatten-Taktung, Distanz-Culling, Auto-Quality,
+    Himmel-Fix (SkyDome/Sonne/Mond/Sterne an `camera.far` gekoppelt).
+- Tests: `node --check` Bundle/Overlay ok, `test-voice.mjs` Coverage 493 /
+  476 Zeilen ALL OK, `test-cloud.mjs` ALL PASSED, Smoke `publish/index.html`
+  (Stufe 22/23, Voice 476) 0 Fehler.

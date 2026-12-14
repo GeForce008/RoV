@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.2 – Stufe 21** (Grauwacht größer, Maklerhaus mit Maklerin Freya, Häuser kaufen)
+Aktuelle Version: **Auralis v2.3 – Stufe 22/23** (Wege/Häuser/Schrift, HUD-Editor, Inventar mit Taste I)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

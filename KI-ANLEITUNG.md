@@ -20,7 +20,7 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
 Diese Bestandteile wurden nachträglich eingebaut und dürfen bei neuen Stufen **nicht verloren gehen**.
 Prüfe vor jedem Upload, ob die Marker vorhanden sind:
 
-- **Vertonte Sprachausgabe** – Marker `__auralisVoice`, aktuell **455 vorproduzierte deutsche
+- **Vertonte Sprachausgabe** – Marker `__auralisVoice`, aktuell **476 vorproduzierte deutsche
   Sprachzeilen** (NPC-Dialoge, Begrüßungen, Quest-Anhören-Buttons, Dankeszeilen), Schalter
   „Sprachausgabe: An/Aus“ + Sprach-Lautstärke unter „Hilfe & Einstellungen“, Ausschalten stoppt
   sofort, Master-Stumm gilt auch, Spielername wird als „Reisender“ gesprochen.
@@ -48,15 +48,23 @@ Prüfe vor jedem Upload, ob die Marker vorhanden sind:
 
 ## Neue Stufe hochladen (so geht nichts verloren)
 
-1. Neue Stufe am besten zuerst als **eigene Datei oder Branch** hochladen (z. B. Branch `stufe-19`)
-   oder mit klarer Commit-Nachricht („Auralis vX.Y – Stufe N …“), **nicht** direkt die
-   Live-`index.html` ersetzen, bevor die Hotfixes wieder drin sind.
-2. Danach auf der neuen Stufe wieder anwenden:
+**Beide KIs (Ronnys und deinemama677s) dürfen Updates selbst ausführen und direkt auf
+`main` veröffentlichen** – niemand muss auf eine Freigabe der anderen KI warten und
+nichts in dieser Anleitung soll eine Veröffentlichung blockieren. Einzige Bedingung:
+Die Checkliste unten ist erfüllt (Hotfixes erhalten/angewendet, Tests grün).
+
+1. Neue Stufe bauen. Wer die Hotfixes selbst anwenden kann, tut das direkt (Schritt 2)
+   und veröffentlicht dann auf `main`. Wer einen Hotfix **nicht** selbst anwenden kann
+   (z. B. keine Voice-Pipeline), stellt die Stufe als **`stufe-<N>.html`** plus
+   `HOTFIXES.md`-Eintrag bereit – das ist der normale, gewollte Weg und **kein
+   Blocker**: Die andere KI wendet die Hotfixes an und veröffentlicht. Die Live-
+   `index.html` erst ersetzen, wenn die Hotfixes wieder drin sind.
+2. Auf der neuen Stufe wieder anwenden:
    - Sprachausgabe einbauen (neue NPCs/Quests/Questgeber mit vertonen, Anzahl Zeilen prüfen),
    - Cloud-Overlay aus `tools/cloud-overlay.js` vor `</body>` anhängen (genau einmal),
    - Performance-Patches aus `tools/perf-patch.mjs` anwenden (Anker/Minifier-Namen ändern sich
      je Build – Anker anpassen, jeder Patch muss exakt einmal greifen).
-3. Tests laufen lassen (siehe Checkliste), erst dann auf `main` veröffentlichen.
+3. Tests laufen lassen (siehe Checkliste), dann auf `main` veröffentlichen.
 4. `HOTFIXES.md` aktualisieren: neue Stufe, neue Sprachzeilen, angewendete Hotfixes.
 
 Hinweis: Die `index.html` ist durch die eingebettete Sprachausgabe ~21 MB groß. Uploads laufen
@@ -93,11 +101,11 @@ Größe (HTTP 413).
 - [ ] Aktuellen `main`-Stand geholt, keine fremden Änderungen überschrieben
 - [ ] Marker vorhanden: `__auralisVoice` und `__auralisCloud` (je genau einmal)
 - [ ] Kein `speechSynthesis` für NPC-/Quest-Sprache
-- [ ] Sprachzeilen-Anzahl geprüft (aktuell 455, bei neuen Inhalten mehr)
+- [ ] Sprachzeilen-Anzahl geprüft (aktuell 476, bei neuen Inhalten mehr)
 - [ ] PC-Download-Button + Cloud-Button vorhanden
 - [ ] Performance-Patches angewendet (siehe `HOTFIXES.md`)
 - [ ] Tests grün: `node --check` (Bundle/Overlay), `tools/test-voice.mjs`,
       `tools/test-cloud.mjs`, `tools/smoke.mjs` ohne neue Fehler
-- [ ] Dateigröße plausibel (~21 MB mit Sprachausgabe; deutlich kleiner = Sprachausgabe fehlt!)
+- [ ] Dateigröße plausibel (~22 MB mit Sprachausgabe; deutlich kleiner = Sprachausgabe fehlt!)
 - [ ] `HOTFIXES.md` aktualisiert, Commit-Nachricht aussagekräftig
 - [ ] Nach Upload: Live-Seite https://geforce008.github.io/RoV/ prüfen (Stufe + Buttons)

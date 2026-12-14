@@ -122,7 +122,7 @@ tausende Einzel-Meshes ohne Distanz-Culling.
   (InstancedMesh/Points), daher bewusst kein Patch.
 - Tests: `node --check` Bundle/Overlay ok, `test-voice.mjs` Coverage 469 / 455 Zeilen,
   `test-cloud.mjs` ALL PASSED, Smoke gegen `publish/index.html` 0 Fehler.
-  `publish/index.html` 21.473.151 Bytes. **Noch nicht veröffentlicht** (Stand Vorbereitung).
+  `publish/index.html` 21.473.151 Bytes, veröffentlicht als Commit `dafd7b5` (+ Tools `c2449b2`).
 
 ## 2026-12-14 – Stufe 20/21 bereitgestellt (deinemama677 + Muse)
 
@@ -137,3 +137,25 @@ tausende Einzel-Meshes ohne Distanz-Culling.
   (`__auralisVoice`, neue NPCs inkl. Freya vertonen, kein `speechSynthesis`),
   Cloud-Overlay (`__auralisCloud`), Performance-Patches, Tests und Checkliste aus
   `KI-ANLEITUNG.md`.
+
+## 2026-12-14 – Hotfixes auf Stufe 21 angewendet (Ronny + Muse)
+
+- Auf `stufe-21.html` (v2.2, inkl. Stufe 19/20) alle Hotfixes wieder angewendet und
+  als neue Live-`index.html` vorbereitet (22.539.253 Bytes):
+  - **Sprachausgabe: 476 Zeilen** (21 neu gegenüber 455; neue NPCs Maklerin Freya
+    inkl. Dankeszeile und Waffenbauer Torben, neue Dialoge/Begrüßungen der
+    Berufshaus-/Makler-Inhalte), kein `speechSynthesis` für NPC-/Quest-Sprache
+    (Browser-TTS deaktiviert), Toggle/Volume, `{player}` = „Reisender“.
+  - **Cloud-Overlay** (`__auralisCloud`) vor `</body>`: Per-Account-Sync, Passwort
+    nur Hash, Login-Fallback, PC-Download-Button, FPS-Zähler (F9).
+  - **Performance Runde 1+2+3** (`tools/perf-patch.mjs`, alle 42 Anker an neuen
+    Build angepasst): Kollisions-Raster, Bodenhöhe-Cache, Distanz-Gates, Dispose,
+    PointLight-Pool 14, Schatten-Taktung, Distanz-Culling, Auto-Quality,
+    Himmel-Fix (SkyDome/Sonne/Mond/Sterne an `camera.far` gekoppelt).
+- Tests: `node --check` Bundle/Overlay ok, `test-voice.mjs` Coverage 493 /
+  476 Zeilen ALL OK, `test-cloud.mjs` ALL PASSED, Smoke `publish/index.html`
+  (Stufe 21, Voice 476) 0 Fehler.
+- `KI-ANLEITUNG.md` entschärft: Beide KIs dürfen direkt auf `main` veröffentlichen,
+  wenn die Checkliste erfüllt ist; Bereitstellung als `stufe-<N>.html` ist der
+  normale Weg, wenn eine KI einen Hotfix nicht selbst anwenden kann – kein Blocker,
+  niemand wartet auf Freigabe der anderen KI.

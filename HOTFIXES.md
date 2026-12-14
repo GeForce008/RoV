@@ -518,3 +518,63 @@ er bei jeder Stufe automatisch mitkommt), keine Sprachausgabe.
   gestartet werden muss (dabei kommt v4 per Selbst-Update).
 - Cloud-Panel/PC-Download-Button eine Stufe höher gerückt, damit
   nichts überlappt. Version v2.8.1 (`sponsors.ts`, `package.json`).
+
+## 2026-12-15 – Hotfix 28.2 (v2.8.2): Performance + Diagnose (Ronny + Muse)
+
+Basis-SHA `6f60cd2` (Hotfix 28.1). Ronny maß 20–30 FPS in Welt/Dorf,
+71 FPS im Dungeon. **Keine Spiel-/Gameplay-Änderung**, nur Performance
+und Diagnose. Aus den Modulen gebaut, Cloud-Overlay genau einmal,
+**keine Sprachausgabe** (pausiert, Browser-TTS aus), Update-Button bleibt.
+
+Audit (Code-Metriken, Welt vs. Dungeon): 723 `new THREE.Mesh`-Stellen,
+nur 28 InstancedMesh-Stellen; Gelände 312×312 Segmente (~195k Dreiecke),
+Wasser-Ebene 1900×1900 transparent über der ganzen Map; 14 Pool-
+PointLights in jedem Standard-Shader; Schatten 1536/2048 px, Radius
+60/72 m, jeder 2. Frame; Auto-Qualität konnte nur die Auflösung senken
+(CPU-/Draw-Call-Grenze blieb); Minimap 420×420 + Welt-Arrays alle
+200 ms; Dungeon hat Nebel-Far 78 m, keinen Himmel und die Welt ist
+300 m+ weg (statisch gecullt) – deshalb dort 71 FPS.
+
+- **Instanz-Chunking:** Weltweite InstancedMeshes (Bäume, Gras, Fässer,
+  Laternen …) werden beim Start in 110-m-Zellen gesplittet (gleiche
+  Geometrie/Material/Farben/Schatten), ferne Zellen cullt Kamera-/
+  Schatten-Frustum. Vorher: Bounding-Sphere = ganze Map, nie gecullt.
+- **Wasser-Shader:** Verwerf-Prüfung (über Land?) läuft jetzt vor dem
+  teuren fbm-Wellenrauschen statt danach – im Dorf war fast der ganze
+  Bildschirm Wasser-Fragmentarbeit unter dem Gelände. Bild identisch.
+- **Pixel-Budget** je Qualität (1,2/2,1/3,2/4,2 MP) zusätzlich zum
+  PixelRatio-Deckel – schützt auf 1440p/4K und bei Windows-Skalierung.
+- **Auto-Qualität-Stufen:** 0,5-s-Fenster, Auflösungs-Boden 0,4; reicht
+  das nicht, Stufe 1–3 (Schatten-Map/Radius halbiert, Pool-Lichter
+  14→11→8→5, Deko-Vegetation aus, Sichtweite ×0,75/×0,6, Stufe 3
+  Schatten aus), Erholung langsam umgekehrt. Nur bei Auto-Qualität an.
+- **Pool-Lichter** je Qualität (niedrig 6, mittel 10, sonst 14);
+  inaktive Slots unsichtbar = nicht im Shader.
+- **Statisches Culling** per echter Bounding-Box (vorher nur direkte
+  Kind-Meshes, benannte Objekte übersprungen), mit Hysterese;
+  Schiffe/Vögel/Animiertes ausgenommen, absichtlich Verstecktes bleibt aus.
+- **Instanzen/Vorschau:** Gelände, Wasser, Vegetation, Wolken aus
+  (Dungeon/Raid/Haus/Gildenhalle liegen bei x=1500, Welt unsichtbar).
+- **Schatten-Takt** FPS-abhängig (2.–6. Frame), Sonne auf 2-m-Raster;
+  Licht-Rescan alle 2 s; Nameplate-Markierung gedrosselt; updateSky
+  ohne Allokationen/Traversen pro Frame; Minimap 336×336 und
+  `getMapData(radius)` nur Umgebung.
+- **F9-Diagnose:** FPS/Frame-ms, CPU-Update- vs. Render-ms, GPU-
+  Renderer-String (`WEBGL_debug_renderer_info`) mit Software-Warnung
+  (SwiftShader/llvmpipe), Draw Calls/Dreiecke (`renderer.info`),
+  PixelRatio/Canvas, Qualitäts-/Auto-Stufe, Sichtweite/Schatten,
+  Pool-Lichter, Objekte/Chunks, Zone/Position.
+- **Debug-Log** (`quellcode/src/game/debuglog.ts`): Zeitstempel +
+  Kategorie; JS-Fehler, unhandledrejection, WebGL-Kontextverlust,
+  GPU einmalig, FPS Ø/min + Calls/Dreiecke alle 10 s, lange Frames
+  >50 ms mit Position/Biom/Objektzahl, Qualitäts-/Lade-Ereignisse,
+  Cloud-Fehler über console.error-Hook. In der PC-App (nur
+  127.0.0.1/localhost) gebündelt an `POST /__auralis/log` (alle 5 s
+  oder 50 Zeilen; alter Launcher ohne Endpoint → nach 3 Fehlversuchen
+  nur noch Download). Im Browser wird nichts gesendet; F9 hat einen
+  Download-Button (`auralis-debug.log`). Keine Passwörter/Spielerdaten,
+  Loggen kann das Spiel nie crashen (alles try/catch).
+- Version v2.8.2 (`sponsors.ts`, `package.json`, READMEs).
+- Ehrlich: keine FPS-Zusage ohne Ronnys PC – F9 + Debug-Log zeigen
+  beim nächsten Test, ob CPU (Update-ms/Draw Calls) oder GPU
+  (Frame-ms bei kleiner Update-ms) die Grenze ist.

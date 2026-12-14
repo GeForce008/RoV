@@ -27,6 +27,11 @@ Plus,
 Play,
 ScrollText,
 Server,
+Settings,
+LayoutGrid,
+Monitor,
+Keyboard,
+Gamepad2,
 Shield,
 ShoppingBag,
 Skull,
@@ -787,6 +792,7 @@ function readSessionAccount(): LocalAccount | null {
 }
 
 type Panel =
+  | "menu"
   | "charakter"
   | "inventar"
   | "waffen"
@@ -805,6 +811,7 @@ type Panel =
   | "karte"
   | "admin"
   | "barbier"
+  | "einstellungen"
   | "hilfe"
   | null;
 
@@ -860,6 +867,8 @@ export function App() {
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  // Stufe 25: F7 löst die Maus bewusst – das darf kein ESC-Menü auslösen.
+  const escMenuSuppressRef = useRef(0);
   // Stufe 21: laufende Haus-Besichtigung (Maklerhaus) + Kauf läuft gerade
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [viewingBusy, setViewingBusy] = useState(false);
@@ -1460,7 +1469,14 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+        // Esc schließt das Menü auch aus Such-/Eingabefeldern heraus.
+        if (e.key.toLowerCase() === "escape" && screen === "playing" && panel) {
+          target.blur();
+          setPanel(null);
+        }
+        return;
+      }
       if (screen !== "playing") return;
       const k = e.key.toLowerCase();
       if (k === "f7") {
@@ -1468,7 +1484,10 @@ export function App() {
         e.preventDefault();
         const eng = engineRef.current;
         if (!eng) return;
-        if (eng.mouseModeActive) eng.exitMouseMode();
+        if (eng.mouseModeActive) {
+          escMenuSuppressRef.current = Date.now() + 900;
+          eng.exitMouseMode();
+        }
         else {
           setPanel(null);
           eng.setUiOpen(false);
@@ -1478,10 +1497,11 @@ export function App() {
       else if (k === "+" || k === "=") changeMinimapZoom(minimapZoomRef.current + 1);
       else if (k === "-" || k === "_") changeMinimapZoom(minimapZoomRef.current - 1);
       else if (k === "escape") {
-        // Esc: erst Panel schließen, sonst Maus-Modus lösen (Cursor frei).
-        // Im echten Pointer Lock beendet der Browser den Modus selbst.
+        // Stufe 25: Esc öffnet direkt das Menü (Pause), Esc schließt es wieder.
+        // Im echten Pointer Lock schluckt der Browser die Esc-Taste selbst –
+        // dann öffnet der pointerlockchange-Effekt unten das Menü.
         if (panel) setPanel(null);
-        else engineRef.current?.exitMouseMode();
+        else if (!dialog) setPanel("menu");
       }
       else if (k === "i") setPanel((p) => (p === "inventar" ? null : "inventar"));
       else if (k === "j") setPanel((p) => (p === "quests" ? null : "quests")); // Stufe 19: J = Questlog (nur Übersicht), Q = Ausweichen
@@ -1499,7 +1519,21 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, panel]);
+  }, [screen, panel, dialog]);
+
+  // Stufe 25: Esc im Pointer Lock erreicht die Seite nicht (Browser beendet
+  // die Fixierung selbst). Verlust der Fixierung im Spiel = Pause-Menü öffnen,
+  // außer F7/Panel/Dialog/Tod haben die Maus bewusst freigegeben.
+  useEffect(() => {
+    const onLockChange = () => {
+      if (document.pointerLockElement) return;
+      if (screen !== "playing" || panel || dialog || dead || !mouseActive) return;
+      if (Date.now() < escMenuSuppressRef.current) return;
+      setPanel("menu");
+    };
+    document.addEventListener("pointerlockchange", onLockChange);
+    return () => document.removeEventListener("pointerlockchange", onLockChange);
+  }, [screen, panel, dialog, dead, mouseActive]);
 
   const engine = engineRef.current;
   const s: GameState | null = engine?.state ?? null;
@@ -3096,6 +3130,8 @@ export function App() {
             <PanelSheet
               panel={panel}
               close={() => setPanel(null)}
+              setPanel={setPanel}
+              onLeaveGame={(logout) => void leaveGame(logout)}
               s={s}
               engine={engine}
               craft={craft}
@@ -4677,8 +4713,6 @@ function Hud(props: {
   onSaveTutorial: () => void;
   onLeaveGame: (logout: boolean) => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [confirmLeave, setConfirmLeave] = useState(false);
   // Raid/Dungeon: Gruppenliste kompakt, per Knopf einklappbar (Standard: zu,
   // damit das Spielfeld frei bleibt – nur Zusammenfassung sichtbar).
   const [partyListOpen, setPartyListOpen] = useState(false);
@@ -4688,29 +4722,6 @@ function Hud(props: {
   const mana = maxMana(s);
   const stam = maxStamina(s);
   const weapon = WEAPONS[s.activeWeapon];
-  const menuItems: { id: Panel; label: string; key?: string; badge?: string; icon: React.ReactNode }[] = [
-    // Stufe 20: Attributpunkte nur noch im Menü (Badge am Charakter-Eintrag),
-    // kein Button mehr auf dem Spielbildschirm.
-    { id: "charakter", label: "Charakter & Attribute", key: "C", badge: s.attrPoints > 0 ? `${s.attrPoints} Attributpunkte` : undefined, icon: <User size={19} /> },
-    { id: "inventar", label: "Inventar", key: "I", icon: <Backpack size={19} /> },
-    { id: "waffen", label: "Waffen & Skilltrees", key: "P", icon: <Swords size={19} /> },
-    { id: "crafting", label: "Berufe & Crafting", key: "B", icon: <Hammer size={19} /> },
-    { id: "quests", label: "Questlog (nur Übersicht)", key: "J", icon: <ScrollText size={19} /> },
-    { id: "markt", label: "Handelsstation & Lager", icon: <ShoppingBag size={19} /> },
-    { id: "expeditionen", label: "Expeditionen, Raid & Weltbosse", key: "L", icon: <Skull size={19} /> },
-    { id: "online", label: "Online: Gruppenfinder & Freunde", key: "O", icon: <Users size={19} /> },
-    { id: "angeln", label: "Angeln & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
-    { id: "fraktion", label: "Fraktionen, Gilden & PvP", icon: <Flag size={19} /> },
-    { id: "endgame", label: "Endgame, Erfolge & Titel", key: "N", icon: <Trophy size={19} /> },
-    { id: "haus", label: s.house ? `Haus (Tür ${s.houseOpen ? "offen" : "geschlossen"})` : "Haus kaufen & Wohnen", icon: <Home size={19} /> },
-    { id: "makler", label: "🏠 Maklerhaus – Häuser kaufen (Besichtigung)", icon: <span className="text-[17px] leading-none">🔑</span> },
-    { id: "reittier", label: s.mountId ? `Reittier: ${s.mountName || mountDef(s.mountId)?.name || "Pferd"}` : "Reittiere & Stall", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
-    { id: "begleiter", label: s.activeCompanion ? `Begleiter: ${s.companionNames[s.activeCompanion] || companionDef(s.activeCompanion)?.name || "Tier"}` : "Begleiter & Haustiere", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
-    { id: "karte", label: "Weltkarte", key: "M", icon: <MapIcon size={19} /> },
-    { id: "barbier", label: "🪞 Spiegel & Barbier (Aussehen ändern)", icon: <span className="text-[17px] leading-none">🪞</span> },
-    { id: "admin", label: s.adminCode ? "👑 Admin-Modus (Code)" : "👑 Admin-Modus einrichten", icon: <span className="text-[17px] leading-none">👑</span> },
-    { id: "hilfe", label: "Hilfe & Einstellungen", icon: <HelpCircle size={19} /> },
-  ];
   const channelColors = CHAT_COLORS;
   const visibleChat = props.chat
     .filter((m) => props.chatChannel === "Alle" || m.channel === props.chatChannel)
@@ -4718,10 +4729,10 @@ function Hud(props: {
   const totalUnread = Object.values(props.chatUnread).reduce((a, b) => a + b, 0);
   const [, setTutorialTick] = useState(0);
   const tutorialSteps = [
-    "Willkommen in Auralis! Bewege dich mit WASD (Handy: Joystick), die Kamera folgt der Maus. F7 oder Esc gibt den Cursor frei.",
+    "Willkommen in Auralis! Bewege dich mit WASD (Handy: Joystick), die Kamera folgt der Maus. Esc öffnet das Menü (Pause), F7 gibt den Cursor frei.",
     "Klicke ins Spiel, um die Maus zu fixieren. Linksklick = Angriff, rechte Maustaste gehalten = Blocken, Leertaste = Ausweichen, Aktionsleiste unten: 1–4 Kampf, 7 Heil, 8 Mana, 9 Reiten. J = Questlog (nur Übersicht).",
     "Mit E sprichst du mit NPCs, sammelst Rohstoffe, öffnest Truhen und angelst – Angeln geht nur direkt am Wasser.",
-    "Oben rechts öffnet der Menü-Button Inventar, Quests, Markt, Berufe und Einstellungen (Tastenbelegung, UI-Größe, Sprachausgabe).",
+    "Esc (oder der Menü-Button oben rechts) öffnet das Menü mit Tabs: Charakter, Inventar (I), Fähigkeiten, Quests (J), Karte (M) und Einstellungen.",
     "Quests nimmst du nur bei NPCs mit ! über dem Kopf an und gibst sie bei ? ab. Questlog (J) ist nur Übersicht. Viel Erfolg!",
   ];
   const tutorialStep = s.tutorialStep ?? 5;
@@ -4920,7 +4931,7 @@ function Hud(props: {
       <div className="absolute right-2 top-2 z-[45] flex flex-col items-end gap-1.5 pt-safe sm:right-3 sm:top-3">
         <div className="flex flex-col items-end gap-1.5" style={hudStyle(s.settings, "minimap", "top right")}>
         <div
-          className={menuOpen ? "hidden" : "relative"}
+          className="relative"
           onWheel={(e) => {
             // Mausrad über der Minimap zoomt die Karte, nicht die Kamera
             props.onMinimapZoom(props.minimapZoom + (e.deltaY < 0 ? 1 : -1));
@@ -4957,125 +4968,29 @@ function Hud(props: {
             {MINIMAP_RANGES[props.minimapZoom]} m
           </div>
         </div>
-        <div className={`plate-soft items-center gap-3 rounded-md px-2 py-1 text-xs font-bold ${menuOpen ? "hidden" : "flex"}`}>
+        <div className="plate-soft flex items-center gap-3 rounded-md px-2 py-1 text-xs font-bold">
           <span className="flex items-center gap-1 text-[#ffe082]"><Coins size={13} /> {s.gold}</span>
           <span className="text-[#a8e6ff]">◆ {s.factionTokens}</span>
           <span className="text-[#9db3a8]">AW {gearScore(s)}</span>
         </div>
         </div>
-        {/* Alles in EINEM Menü-Icon, damit das Bild frei bleibt */}
+        {/* Stufe 25: Menü-Button öffnet direkt das Tab-Menü (wie Esc) */}
         <div className="relative" style={hudStyle(s.settings, "menu", "top right")}>
           <button
             type="button"
-            aria-label="Menü öffnen (Inventar, Haus, Markt, Quests und mehr)"
-            aria-expanded={menuOpen}
-            className={`${menuOpen ? "btn-gold" : "btn-dark"} flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold`}
-            onClick={() => {
-              // Menü bedienen = Cursor frei, Kamera steht still.
-              engine.exitMouseMode();
-              setMenuOpen((v) => !v);
-            }}
+            aria-label="Menü öffnen (Esc): Charakter, Inventar, Quests, Karte, Einstellungen und mehr"
+            className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold"
+            onClick={() => props.setPanel("menu")}
           >
             <Menu size={20} />
             Menü
+            <span className="rounded border border-[#3a4a42] bg-black/40 px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Esc</span>
+            {s.attrPoints > 0 && (
+              <span className="rounded-full bg-[#c9a24b] px-2 py-0.5 text-[11px] font-bold text-[#1a1408]">
+                {s.attrPoints} Attributpunkte
+              </span>
+            )}
           </button>
-          {menuOpen && (
-            <>
-              <button
-                type="button"
-                aria-label="Menü schließen"
-                className="fixed inset-0 z-40 cursor-default bg-black/25"
-                onClick={() => setMenuOpen(false)}
-              />
-              <div className="plate scroll-thin absolute right-0 top-full z-50 mt-1.5 max-h-[calc(100dvh-170px)] w-[min(78vw,290px)] overflow-y-auto rounded-xl p-1.5 sm:max-h-[calc(100dvh-90px)]">
-                {menuItems.map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    aria-label={item.key ? `${item.label} (Taste ${item.key})` : item.label}
-                    className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-bold text-[#e8dcc0] hover:bg-[#2a3a33] active:bg-[#3a4a42] sm:min-h-11"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      props.setPanel(item.id);
-                    }}
-                  >
-                    <span className="text-[#c9a24b]">{item.icon}</span>
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.badge && (
-                      <span className="shrink-0 rounded-full bg-[#c9a24b] px-2 py-0.5 text-[11px] font-bold text-[#1a1408]">
-                        {item.badge}
-                      </span>
-                    )}
-                    {item.key && (
-                      <span className="rounded border border-[#3a4a42] bg-black/40 px-1.5 py-0.5 text-[11px] text-[#9db3a8]">
-                        {item.key}
-                      </span>
-                    )}
-                  </button>
-                ))}
-                {/* Stufe 16: Spiel verlassen (speichert + meldet ab) */}
-                <div className="sticky bottom-0 z-10 -mx-1.5 -mb-1.5 border-t border-[#3a4a42] bg-[#141d19]/97 px-3 pb-2.5 pt-2">
-                  {!confirmLeave ? (
-                    <button
-                      type="button"
-                      aria-label="Spiel verlassen (Fortschritt wird gespeichert)"
-                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#ef5350]/60 bg-[#4a1f1f]/80 px-3 text-sm font-bold text-[#ffcdd2] active:bg-[#6a2a2a]"
-                      onClick={() => setConfirmLeave(true)}
-                    >
-                      🚪 Spiel verlassen
-                    </button>
-                  ) : (
-                    <div className="rounded-lg bg-black/40 p-2" role="alertdialog" aria-label="Spiel verlassen bestätigen">
-                      <div className="text-center text-[13px] font-bold text-[#ffe082]">
-                        Spiel wirklich verlassen?
-                      </div>
-                      <div className="mt-0.5 text-center text-[11px] leading-snug text-[#cfe0d4]">
-                        Dein Fortschritt wird vorher gespeichert.
-                      </div>
-                      <button
-                        type="button"
-                        aria-label="Ja, speichern, abmelden und Spiel verlassen"
-                        className="mt-2 flex min-h-11 w-full items-center justify-center rounded-lg border border-[#ef5350]/70 bg-[#7a2a2a] px-3 text-sm font-bold text-white active:bg-[#9a3535]"
-                        onClick={() => {
-                          setConfirmLeave(false);
-                          setMenuOpen(false);
-                          props.onLeaveGame(true);
-                        }}
-                      >
-                        Ja – speichern, abmelden &amp; verlassen
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Zum Hauptmenü, eingeloggt bleiben"
-                        className="btn-dark mt-1.5 flex min-h-10 w-full items-center justify-center rounded-lg px-3 text-[13px] font-bold"
-                        onClick={() => {
-                          setConfirmLeave(false);
-                          setMenuOpen(false);
-                          props.onLeaveGame(false);
-                        }}
-                      >
-                        Nur zum Hauptmenü (eingeloggt bleiben)
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Abbrechen und weiterspielen"
-                        className="mt-1.5 flex min-h-10 w-full items-center justify-center rounded-lg px-3 text-[13px] font-bold text-[#9db3a8] active:bg-[#2a3a33]"
-                        onClick={() => setConfirmLeave(false)}
-                      >
-                        Abbrechen – weiterspielen
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="border-t border-[#3a4a42] px-3 py-2 text-[11px] leading-snug text-[#9db3a8]">
-                  Im Spiel folgt die Kamera der Maus – ganz ohne Taste.{" "}
-                  <span className="font-bold text-[#ffe082]">F7</span> oder{" "}
-                  <span className="font-bold text-[#ffe082]">Esc</span> gibt den Cursor frei,
-                  ein Klick ins Spiel schaltet den Maus-Modus wieder ein.
-                </div>
-              </div>
-            </>
-          )}
         </div>
       </div>
 
@@ -5441,9 +5356,10 @@ function Joystick({ engine }: { engine: Engine }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
+  menu: "Menü – Übersicht",
   charakter: "Charakter & Attribute",
-  inventar: "🎒 Inventar & Ausrüstung (Taste I)",
-  waffen: "Waffen & Skilltrees",
+  inventar: "Inventar & Ausrüstung",
+  waffen: "Fähigkeiten – Waffen & Skilltrees",
   crafting: "Berufe & Crafting",
   quests: "Questlog",
   markt: "Handelsstation & Lagerhäuser",
@@ -5457,14 +5373,75 @@ const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
   reittier: "Reittiere & Stall",
   begleiter: "🐾 Begleiter & Haustiere",
   karte: "Weltkarte von Auralis",
-  hilfe: "Hilfe, Einstellungen & Roadmap",
+  einstellungen: "Einstellungen",
+  hilfe: "Hilfe & Roadmap",
   admin: "👑 Admin-Modus (Rainer)",
   barbier: "🪞 Spiegel & Barbier",
 };
 
+// ── Stufe 25: Menü-Kategorien ───────────────────────────────────────────────
+// Alle Bereiche an einem Ort: oben Haupt-Tabs, darunter die Kategorien.
+// Esc öffnet diese Übersicht (Pause), Esc/I/J/M/C … bleiben wie bisher.
+interface MenuItem {
+  id: Exclude<Panel, null>;
+  label: string;
+  desc: string;
+  key?: string;
+  icon: React.ReactNode;
+}
+const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
+  {
+    title: "Mein Held",
+    items: [
+      { id: "menu", label: "Übersicht", desc: "Pause – alle Bereiche auf einen Blick", key: "Esc", icon: <LayoutGrid size={19} /> },
+      { id: "charakter", label: "Charakter", desc: "Figur, Ausrüstung, Werte & Attribute", key: "C", icon: <User size={19} /> },
+      { id: "inventar", label: "Inventar", desc: "Taschen, Ausrüstung, Gewicht & Verkaufen", key: "I", icon: <Backpack size={19} /> },
+      { id: "waffen", label: "Fähigkeiten", desc: "Waffen, Skilltrees & aktive Fähigkeiten", key: "P", icon: <Swords size={19} /> },
+      { id: "quests", label: "Quests", desc: "Questlog – nur Übersicht, Abgabe beim NPC", key: "J", icon: <ScrollText size={19} /> },
+      { id: "karte", label: "Karte", desc: "Live-Weltkarte mit Filtern & Schnellreise", key: "M", icon: <MapIcon size={19} /> },
+    ],
+  },
+  {
+    title: "Welt & Leben",
+    items: [
+      { id: "crafting", label: "Berufe & Crafting", desc: "Rezepte, Stationen & Werkstatt", key: "B", icon: <Hammer size={19} /> },
+      { id: "markt", label: "Markt & Lager", desc: "Handelsstation, Preise & Lagerhäuser", icon: <ShoppingBag size={19} /> },
+      { id: "haus", label: "Haus & Wohnen", desc: "Eigenes Haus, Möbel & Lagertruhe", icon: <Home size={19} /> },
+      { id: "makler", label: "Maklerhaus", desc: "Häuser kaufen & besichtigen (Freya)", icon: <span className="text-[17px] leading-none">🔑</span> },
+      { id: "reittier", label: "Reittiere", desc: "Pferde, Stall & Sattel", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
+      { id: "begleiter", label: "Begleiter", desc: "Haustiere & Begleiter-Boni", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
+      { id: "angeln", label: "Angeln", desc: "Angelstellen, Level & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
+      { id: "barbier", label: "Spiegel & Barbier", desc: "Aussehen ändern mit 3D-Vorschau", icon: <span className="text-[17px] leading-none">🪞</span> },
+    ],
+  },
+  {
+    title: "Gemeinschaft & Endgame",
+    items: [
+      { id: "online", label: "Online", desc: "Gruppenfinder, Freunde & Gilden", key: "O", icon: <Users size={19} /> },
+      { id: "fraktion", label: "Fraktion & PvP", desc: "Fraktionen, Gilden, Krieg & Duelle", icon: <Flag size={19} /> },
+      { id: "expeditionen", label: "Expeditionen", desc: "Dungeons, Raid & Weltbosse", key: "L", icon: <Skull size={19} /> },
+      { id: "endgame", label: "Endgame", desc: "Erfolge, Titel & legendäre Waffen", key: "N", icon: <Trophy size={19} /> },
+    ],
+  },
+  {
+    title: "System",
+    items: [
+      { id: "einstellungen", label: "Einstellungen", desc: "Grafik · Audio · Steuerung · Spiel", icon: <Settings size={19} /> },
+      { id: "hilfe", label: "Hilfe", desc: "Steuerung, Tipps & Roadmap", icon: <HelpCircle size={19} /> },
+      { id: "admin", label: "Admin-Modus", desc: "Nur mit eigenem Admin-Code", icon: <span className="text-[17px] leading-none">👑</span> },
+    ],
+  },
+];
+const MENU_ITEMS: MenuItem[] = MENU_GROUPS.flatMap((g) => g.items);
+const MENU_MAIN_IDS: Exclude<Panel, null>[] = [
+  "menu", "charakter", "inventar", "waffen", "quests", "karte", "einstellungen", "hilfe",
+];
+
 function PanelSheet(props: {
   panel: Exclude<Panel, null>;
   close: () => void;
+  setPanel: (p: Panel) => void;
+  onLeaveGame: (logout: boolean) => void;
   s: GameState;
   engine: Engine;
   craft: (id: string, qty?: number) => void;
@@ -5491,73 +5468,302 @@ function PanelSheet(props: {
   onStartViewing: (v: Omit<Viewing, "returnX" | "returnZ">) => void;
 }) {
   const { s, engine } = props;
-  const fullscreen = props.panel === "karte";
+  const isMap = props.panel === "karte";
+  const isBarber = props.panel === "barbier";
+  // Breite Bereiche (Charakter/Inventar/Karte/Menü) nutzen die volle Schale,
+  // Text-Bereiche bleiben in lesbarer Spaltenbreite.
+  const wide = ["menu", "charakter", "inventar", "karte", "einstellungen"].includes(props.panel);
+  const tabBtn = (item: MenuItem, main: boolean) => {
+    const active = props.panel === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        aria-label={item.key ? `${item.label} (Taste ${item.key})` : item.label}
+        title={item.desc}
+        onClick={() => props.setPanel(item.id)}
+        className={`menu-tab ${active ? "menu-tab-active" : ""} ${main ? "menu-tab-main" : ""}`}
+      >
+        <span className={active ? "" : "text-[#c9a24b]"}>{item.icon}</span>
+        <span className="whitespace-nowrap">{item.label}</span>
+        {item.id === "charakter" && s.attrPoints > 0 && (
+          <span className="rounded-full bg-[#c9a24b] px-1.5 py-0.5 text-[10px] font-black text-[#1a1408]">
+            {s.attrPoints}
+          </span>
+        )}
+        {item.key && main && (
+          <span className={`hidden rounded border px-1 py-0.5 text-[10px] lg:inline ${active ? "border-black/30 text-black/70" : "border-[#3a4a42] bg-black/40 text-[#9db3a8]"}`}>
+            {item.key}
+          </span>
+        )}
+      </button>
+    );
+  };
   return (
-    <div style={{ zoom: props.settings.uiScale ?? 1 }} className={fullscreen
-      ? "absolute inset-0 z-[60] flex flex-col bg-[#101613]/95 pt-safe"
-      : props.panel === "barbier"
+    <div
+      style={{ zoom: props.settings.uiScale ?? 1 }}
+      className={isBarber
         ? "absolute inset-x-0 bottom-0 top-[36dvh] z-[60] flex flex-col sm:inset-y-0 sm:left-auto sm:right-0 sm:top-0 sm:w-[460px] sm:pt-safe"
-        : props.panel === "inventar"
-          ? "absolute inset-y-0 right-0 z-[60] flex w-[min(98vw,1020px)] flex-col pt-safe"
-          : "absolute inset-y-0 right-0 z-[60] flex w-[min(96vw,460px)] flex-col pt-safe"}>
-      <div className={`plate flex min-h-0 flex-1 flex-col ${fullscreen ? "" : "rounded-l-xl"}`}>
-        <div className="flex items-center justify-between border-b border-[#3a4a42] px-4 py-3">
-          <div className="game-font text-lg font-bold text-[#c9a24b]">{PANEL_TITLES[props.panel]}</div>
+        : "menu-backdrop absolute inset-0 z-[60] flex items-stretch justify-center sm:p-3"}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Menü: ${PANEL_TITLES[props.panel]}`}
+    >
+      <div className={`plate menu-shell flex min-h-0 w-full flex-1 flex-col overflow-hidden ${isBarber ? "rounded-l-xl" : "max-w-[1280px] sm:rounded-2xl"}`}>
+        {/* Kopf: Pause + Bereich + Held + Weiter */}
+        <div className="flex items-center gap-3 border-b border-[#c9a24b]/30 px-3 py-2.5 sm:px-5">
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-black uppercase tracking-[0.22em] text-[#9db3a8]">
+              ⏸ Pause · Auralis-Menü
+            </div>
+            <div className="game-font truncate text-xl font-bold leading-tight text-[#ffe082] sm:text-2xl">
+              {PANEL_TITLES[props.panel]}
+            </div>
+          </div>
+          <div className="hidden shrink-0 items-center gap-2 text-xs font-bold md:flex" aria-label={`${s.name}, Level ${s.level}, ${s.gold} Gold, Ausrüstungswert ${gearScore(s)}`}>
+            <span className="rounded-full border border-[#3a4a42] bg-black/40 px-2.5 py-1">
+              {s.name} · Lv. {s.level}
+            </span>
+            <span className="flex items-center gap-1 rounded-full border border-[#3a4a42] bg-black/40 px-2.5 py-1 text-[#ffe082]">
+              <Coins size={13} /> {s.gold}
+            </span>
+            <span className="rounded-full border border-[#3a4a42] bg-black/40 px-2.5 py-1 text-[#9db3a8]">
+              AW {gearScore(s)}
+            </span>
+          </div>
           <button
             type="button"
-            aria-label="Panel schließen"
-            className="btn-dark flex h-10 w-10 items-center justify-center rounded-md"
+            aria-label="Menü schließen und weiterspielen (Esc)"
+            className="btn-gold flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm sm:px-4"
             onClick={props.close}
           >
-            <X size={18} />
+            <Play size={17} />
+            <span className="hidden sm:inline">Weiter</span>
+            <span className="rounded border border-black/30 px-1.5 py-0.5 text-[10px] font-black">Esc</span>
           </button>
         </div>
-        <div className={fullscreen
-          ? "flex min-h-0 flex-1 flex-col px-3 py-3 pb-safe sm:px-5"
-          : "scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-safe"}>
-          {props.panel === "charakter" && <CharacterPanel {...props} />}
-          {props.panel === "inventar" && <InventoryPanel {...props} />}
-          {props.panel === "waffen" && <WeaponsPanel {...props} />}
-          {props.panel === "crafting" && <CraftingPanel {...props} />}
-          {props.panel === "quests" && <QuestsPanel {...props} />}
-          {props.panel === "markt" && <MarketPanel {...props} />}
-          {props.panel === "expeditionen" && <ExpeditionsPanel {...props} />}
-          {props.panel === "online" && <OnlinePanel {...props} />}
-          {props.panel === "angeln" && <FishingPanel {...props} />}
-          {props.panel === "fraktion" && <FactionPanel {...props} />}
-          {props.panel === "endgame" && <EndgamePanel {...props} />}
-          {props.panel === "haus" && <HousePanel {...props} />}
-          {props.panel === "makler" && (
-            <MaklerPanel
-              s={props.s}
-              engine={props.engine}
-              addToast={props.addToast}
-              close={props.close}
-              token={readSessionAccount()?.source === "server" ? (readSessionAccount()?.sessionToken ?? "") : ""}
-              onStartViewing={props.onStartViewing}
-            />
-          )}
-          {props.panel === "reittier" && <MountPanel {...props} />}
-          {props.panel === "begleiter" && <CompanionPanel {...props} />}
-          {props.panel === "karte" && <MapPanel {...props} />}
-          {props.panel === "hilfe" && <HelpPanel {...props} />}
-          {props.panel === "admin" && <AdminPanel {...props} />}
-          {props.panel === "barbier" && <BarberPanel {...props} />}
-          <div className="mt-4 border-t border-[#3a4a42] pt-3 text-xs text-[#9db3a8]">
+
+        {/* Haupt-Tabs oben */}
+        <nav className="menu-tabbar" role="tablist" aria-label="Menü-Bereiche">
+          {MENU_MAIN_IDS.map((id) => tabBtn(MENU_ITEMS.find((i) => i.id === id)!, true))}
+        </nav>
+        {/* Kategorien: alle übrigen Bereiche, nichts versteckt */}
+        <nav className="menu-catbar" aria-label="Weitere Menü-Kategorien">
+          {MENU_GROUPS.slice(1).map((group) => (
+            <span key={group.title} className="flex shrink-0 items-center gap-1.5">
+              <span className="whitespace-nowrap px-1 text-[10px] font-black uppercase tracking-[0.14em] text-[#7d9489]">
+                {group.title}
+              </span>
+              {group.items
+                .filter((item) => !MENU_MAIN_IDS.includes(item.id))
+                .map((item) => tabBtn(item, false))}
+              <span className="mx-1 h-5 w-px shrink-0 bg-[#3a4a42]" aria-hidden="true" />
+            </span>
+          ))}
+        </nav>
+
+        {/* Inhalt */}
+        <div className={isMap
+          ? "flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5"
+          : "scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
+          <div className={wide || isMap ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-[920px]"}>
+            {props.panel === "menu" && <MenuHomePanel {...props} />}
+            {props.panel === "charakter" && <CharacterPanel {...props} />}
+            {props.panel === "inventar" && <InventoryPanel {...props} />}
+            {props.panel === "waffen" && <WeaponsPanel {...props} />}
+            {props.panel === "crafting" && <CraftingPanel {...props} />}
+            {props.panel === "quests" && <QuestsPanel {...props} />}
+            {props.panel === "markt" && <MarketPanel {...props} />}
+            {props.panel === "expeditionen" && <ExpeditionsPanel {...props} />}
+            {props.panel === "online" && <OnlinePanel {...props} />}
+            {props.panel === "angeln" && <FishingPanel {...props} />}
+            {props.panel === "fraktion" && <FactionPanel {...props} />}
+            {props.panel === "endgame" && <EndgamePanel {...props} />}
+            {props.panel === "haus" && <HousePanel {...props} />}
+            {props.panel === "makler" && (
+              <MaklerPanel
+                s={props.s}
+                engine={props.engine}
+                addToast={props.addToast}
+                close={props.close}
+                token={readSessionAccount()?.source === "server" ? (readSessionAccount()?.sessionToken ?? "") : ""}
+                onStartViewing={props.onStartViewing}
+              />
+            )}
+            {props.panel === "reittier" && <MountPanel {...props} />}
+            {props.panel === "begleiter" && <CompanionPanel {...props} />}
+            {props.panel === "karte" && <MapPanel {...props} />}
+            {props.panel === "einstellungen" && <SettingsPanel {...props} />}
+            {props.panel === "hilfe" && <HelpPanel {...props} />}
+            {props.panel === "admin" && <AdminPanel {...props} />}
+            {props.panel === "barbier" && <BarberPanel {...props} />}
+          </div>
+        </div>
+
+        {/* Fuß: Speichern / Hauptmenü, immer erreichbar */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#3a4a42] bg-black/30 px-3 py-2 sm:px-5">
+          <span className="min-w-0 flex-1 truncate text-[11px] text-[#9db3a8]">
             {s.name} · Level {s.level} · {Math.floor(s.playSeconds / 60)} Min. Spielzeit · Fortschritt wird automatisch gespeichert.
             {props.saveNote ? ` ${props.saveNote}` : ""}
-          </div>
-          <div className="mt-2 flex gap-2 pb-4">
-            <button type="button" className="btn-dark min-h-10 flex-1 rounded-md text-sm" onClick={props.saveNow}>
-              Jetzt speichern
-            </button>
-            <button type="button" className="btn-dark min-h-10 flex-1 rounded-md text-sm" onClick={props.backToMenu}>
-              Zum Hauptmenü
-            </button>
-          </div>
+          </span>
+          <button type="button" className="btn-dark min-h-10 rounded-md px-3 text-sm" onClick={props.saveNow}>
+            Jetzt speichern
+          </button>
+          <button type="button" className="btn-dark min-h-10 rounded-md px-3 text-sm" onClick={props.backToMenu}>
+            Zum Hauptmenü
+          </button>
         </div>
       </div>
       <span className="hidden">{engine.zoneName}</span>
+    </div>
+  );
+}
+
+/** Stufe 25: ESC-Übersicht – alle Kategorien als Karten + Verlassen. */
+function MenuHomePanel(props: PanelProps) {
+  const { s } = props;
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#c9a24b]/40 bg-black/30 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <div className="game-font text-lg font-bold text-[#ffe082]">
+            {s.name}{s.title ? ` · ${s.title}` : ""} · Level {s.level}
+          </div>
+          <div className="text-sm text-[#cfe0d4]">
+            <span style={{ color: FACTIONS[s.faction].color }}>{FACTIONS[s.faction].name}</span>
+            {" · "}AW {gearScore(s)} · {s.gold} Gold · {props.engine.zoneName}
+            {s.attrPoints > 0 && (
+              <span className="ml-2 rounded-full bg-[#c9a24b] px-2 py-0.5 text-[11px] font-bold text-[#1a1408]">
+                {s.attrPoints} Attributpunkte frei (Charakter)
+              </span>
+            )}
+          </div>
+        </div>
+        <button type="button" className="btn-gold flex min-h-12 items-center gap-2 rounded-lg px-5 text-base" onClick={props.close}>
+          <Play size={19} /> Weiterspielen
+        </button>
+      </div>
+
+      {MENU_GROUPS.map((group) => (
+        <div key={group.title} className="mt-5">
+          <div className="text-[11px] font-black uppercase tracking-[0.2em] text-[#c9a24b]">{group.title}</div>
+          <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+            {group.items.filter((item) => item.id !== "menu").map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-label={item.key ? `${item.label} öffnen (Taste ${item.key})` : `${item.label} öffnen`}
+                className="menu-card"
+                onClick={() => props.setPanel(item.id)}
+              >
+                <span className="flex items-center gap-2 text-[#c9a24b]">
+                  {item.icon}
+                  <span className="game-font min-w-0 flex-1 truncate text-left text-[15px] font-bold text-[#e8dcc0]">
+                    {item.label}
+                  </span>
+                  {item.key && (
+                    <span className="shrink-0 rounded border border-[#3a4a42] bg-black/40 px-1.5 py-0.5 text-[10px] font-bold text-[#9db3a8]">
+                      {item.key}
+                    </span>
+                  )}
+                </span>
+                <span className="mt-1 block text-left text-xs leading-snug text-[#9db3a8]">{item.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      {/* Spiel verlassen (aus dem alten HUD-Dropdown hierher gezogen) */}
+      <div className="mt-6 border-t border-[#3a4a42] pt-4">
+        {!confirmLeave ? (
+          <button
+            type="button"
+            aria-label="Spiel verlassen (Fortschritt wird gespeichert)"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#ef5350]/60 bg-[#4a1f1f]/80 px-3 text-sm font-bold text-[#ffcdd2] active:bg-[#6a2a2a] sm:w-auto sm:px-6"
+            onClick={() => setConfirmLeave(true)}
+          >
+            🚪 Spiel verlassen
+          </button>
+        ) : (
+          <div className="max-w-[560px] rounded-xl border border-[#ef5350]/50 bg-black/40 p-3" role="alertdialog" aria-label="Spiel verlassen bestätigen">
+            <div className="game-font font-bold text-[#ffe082]">Spiel wirklich verlassen?</div>
+            <div className="mt-0.5 text-xs text-[#cfe0d4]">Dein Fortschritt wird vorher gespeichert.</div>
+            <div className="mt-2 flex flex-col gap-1.5">
+              <button
+                type="button"
+                aria-label="Ja, speichern, abmelden und Spiel verlassen"
+                className="flex min-h-11 items-center justify-center rounded-lg border border-[#ef5350]/70 bg-[#7a2a2a] px-3 text-sm font-bold text-white active:bg-[#9a3535]"
+                onClick={() => props.onLeaveGame(true)}
+              >
+                Ja – speichern, abmelden &amp; verlassen
+              </button>
+              <button
+                type="button"
+                aria-label="Zum Hauptmenü, eingeloggt bleiben"
+                className="btn-dark flex min-h-10 items-center justify-center rounded-lg px-3 text-[13px] font-bold"
+                onClick={() => props.onLeaveGame(false)}
+              >
+                Nur zum Hauptmenü (eingeloggt bleiben)
+              </button>
+              <button
+                type="button"
+                aria-label="Abbrechen und weiterspielen"
+                className="flex min-h-10 items-center justify-center rounded-lg px-3 text-[13px] font-bold text-[#9db3a8] active:bg-[#2a3a33]"
+                onClick={() => setConfirmLeave(false)}
+              >
+                Abbrechen – weiterspielen
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="mt-3 text-[11px] leading-relaxed text-[#9db3a8]">
+          Tasten: <b className="text-[#ffe082]">Esc</b> Menü auf/zu · <b className="text-[#ffe082]">I</b> Inventar ·{" "}
+          <b className="text-[#ffe082]">C</b> Charakter · <b className="text-[#ffe082]">J</b> Quests ·{" "}
+          <b className="text-[#ffe082]">M</b> Karte · <b className="text-[#ffe082]">P</b> Fähigkeiten ·{" "}
+          <b className="text-[#ffe082]">F7</b> Cursor frei (ohne Menü). Im Spiel folgt die Kamera der Maus.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type SettingsSection = "grafik" | "audio" | "steuerung" | "spiel";
+const SETTINGS_SECTIONS: { id: SettingsSection; label: string; desc: string; icon: React.ReactNode }[] = [
+  { id: "grafik", label: "Grafik", desc: "Qualität, UI-Größe, HUD-Editor, Kontrast & FPS", icon: <Monitor size={18} /> },
+  { id: "audio", label: "Audio", desc: "Musik, Sound & deutsche Sprachausgabe", icon: <Volume2 size={18} /> },
+  { id: "steuerung", label: "Steuerung", desc: "Tastenbelegung, Maus & Tastenübersicht", icon: <Keyboard size={18} /> },
+  { id: "spiel", label: "Spiel", desc: "Tag-Nacht, Minimap, Tutorial & Welt-Events", icon: <Gamepad2 size={18} /> },
+];
+
+/** Stufe 25: Einstellungen mit Unterkategorien (Inhalte aus HelpPanel). */
+function SettingsPanel(props: PanelProps) {
+  const [section, setSection] = useState<SettingsSection>("grafik");
+  const active = SETTINGS_SECTIONS.find((x) => x.id === section)!;
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Einstellungs-Kategorien">
+        {SETTINGS_SECTIONS.map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            role="tab"
+            aria-selected={section === sec.id}
+            className={`menu-tab menu-tab-main ${section === sec.id ? "menu-tab-active" : ""}`}
+            onClick={() => setSection(sec.id)}
+          >
+            <span className={section === sec.id ? "" : "text-[#c9a24b]"}>{sec.icon}</span>
+            {sec.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 text-sm text-[#9db3a8]">{active.desc} – Änderungen wirken sofort und werden gespeichert.</div>
+      <div className="mt-3 max-w-[760px]">
+        <HelpPanel {...props} settingsSection={section} />
+      </div>
     </div>
   );
 }
@@ -5936,13 +6142,13 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
   return (
     <div className="mt-3 rounded-xl border border-[#c9a24b]/40 bg-black/25 p-3">
       <div className="game-font font-bold text-[#c9a24b]">Charakteransicht · Ausrüstung (AW {gearScore(s)})</div>
-      <div className="mt-1 text-[11px] text-[#9db3a8]">Teile aus der Tasche auf die Plätze ziehen oder antippen und anlegen. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
-      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2">
+      <div className="mt-1 text-[11px] text-[#9db3a8]">Klick auf ein Teil in der Tasche legt es sofort an – Darüberfahren vergleicht mit dem angelegten Teil, Ziehen auf einen Platz geht auch. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 xl:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
         <div className="flex min-w-0 flex-col gap-2">
           {slotBox("kopf")}{slotBox("brust")}{slotBox("haende")}{slotBox("ring")}
         </div>
-        <div className="flex flex-col items-center">
-          <svg viewBox="0 0 120 240" className="h-64 w-32" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
+        <div className="menu-hero-stage flex flex-col items-center rounded-2xl px-2 py-3">
+          <svg viewBox="0 0 120 240" className="h-[min(52dvh,440px)] w-auto max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
             <ellipse cx="60" cy="228" rx="34" ry="7" fill="#000" opacity="0.45" />
             {/* Beine & Stiefel */}
             <path d="M46 128 L56 128 L54 200 L44 200 Z" fill={worn("beine", "#4a4238")} stroke="#141a17" />
@@ -5977,7 +6183,68 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           {slotBox("amulett")}{slotBox("beine")}{slotBox("fuesse")}
           {weaponBox("active")}{weaponBox("secondary")}
         </div>
+        {/* Tasche daneben: Klick rüstet aus, Hover/Fokus vergleicht */}
+        <div className="col-span-3 min-w-0 rounded-xl border border-[#3a4a42] bg-black/25 p-3 xl:col-span-1">
+          <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length})</div>
+          <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil</div>
+      {bagGear.length === 0 && <div className="mt-1 text-sm text-[#9db3a8]">Keine weiteren Teile. Beute von Gegnern oder selbst geschmiedete Teile erscheinen hier mit eigenem Icon.</div>}
+      <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
+        {bagGear.map((gear) => {
+          const wornGear = s.gear.find((g) => g.id === s.equipped[gear.slot]);
+          const delta = wornGear ? gear.score - wornGear.score : null;
+          return (
+          <button
+            key={gear.id}
+            type="button"
+            draggable
+            onDragStart={(e) => e.dataTransfer.setData("text/auralis-gear", gear.id)}
+            aria-label={`${gear.name}, ${SLOT_NAMES[gear.slot]}, AW ${gear.score}${delta !== null ? `, ${delta >= 0 ? "+" : ""}${delta} gegenüber ${wornGear!.name}` : ", Platz leer"} – klicken zum Anlegen`}
+            title={`${gear.name} · ${SLOT_NAMES[gear.slot]} · AW ${gear.score} · +${gear.bonus} ${ATTR_NAMES[gear.attr]} – Klick legt an`}
+            className={`relative rounded-lg p-0.5 ${selectedId === gear.id ? "ring-2 ring-[#ffe082]" : ""}`}
+            onMouseEnter={() => setSelectedId(gear.id)}
+            onFocus={() => setSelectedId(gear.id)}
+            onClick={() => equip(gear)}
+          >
+            <GearIcon gear={gear} size={52} />
+            <span
+              className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded px-1 text-[9px] font-black"
+              style={{
+                background: delta === null ? "#2a4a3a" : delta > 0 ? "#1b5e20" : delta < 0 ? "#6a2a2a" : "#3a4a42",
+                color: delta === null || delta >= 0 ? "#a5d6a7" : "#ffcdd2",
+              }}
+            >
+              {delta === null ? "frei" : `${delta > 0 ? "+" : ""}${delta} AW`}
+            </span>
+          </button>
+          );
+        })}
       </div>
+        </div>
+      </div>
+
+      {selected && (
+        <div className="mt-3 rounded-lg border border-[#ffe082]/60 bg-black/40 px-3 py-2">
+          <div className="flex items-center gap-3">
+            <GearIcon gear={selected} size={52} />
+            <div className="min-w-0 flex-1">
+              <div className="font-bold" style={{ color: RARITY[selected.rarity]?.color }}>
+                {selected.name}{(selected.upgradeLevel ?? 0) > 0 ? ` +${selected.upgradeLevel}` : ""}
+                <span className="ml-1 text-[11px] text-[#9db3a8]">({RARITY[selected.rarity]?.name})</span>
+                {gearSetDef(selected.setId) && <span className="ml-1 rounded px-1 text-[10px] font-bold text-[#141a17]" style={{ background: gearSetDef(selected.setId)!.color }}>{gearSetDef(selected.setId)!.name}-Set</span>}
+              </div>
+              <div className="text-[11px] text-[#9db3a8]">{SLOT_NAMES[selected.slot]} · AW {selected.score} · +{selected.bonus} {ATTR_NAMES[selected.attr]} · {selected.perk}{selected.maker ? ` · ✍️ ${selected.maker}` : ""}</div>
+              <div className="text-[11px] font-bold" style={{ color: !currentForSelected || selected.score >= currentForSelected.score ? "#81c784" : "#ef9a9a" }}>
+                {currentForSelected
+                  ? `Vergleich mit ${currentForSelected.name}: AW ${selected.score - currentForSelected.score >= 0 ? "+" : ""}${selected.score - currentForSelected.score}${currentForSelected.attr === selected.attr ? ` · ${ATTR_NAMES[selected.attr]} ${selected.bonus - currentForSelected.bonus >= 0 ? "+" : ""}${selected.bonus - currentForSelected.bonus}` : ` · wechselt zu +${selected.bonus} ${ATTR_NAMES[selected.attr]}`}`
+                  : "Platz ist leer – direkt anlegen!"}
+              </div>
+            </div>
+            <button type="button" className="btn-gold min-h-11 shrink-0 rounded-md px-3 text-sm" onClick={() => equip(selected)}>
+              Anlegen
+            </button>
+          </div>
+        </div>
+      )}
 
       {weaponPick && (
         <div className="mt-3 rounded-lg border border-[#3a4a42] bg-black/30 p-2">
@@ -6038,49 +6305,6 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
         })}
       </div>
 
-      {/* Tasche: Teile zum Reinziehen / Antippen mit Wertevergleich */}
-      <div className="game-font mt-4 font-bold text-[#c9a24b]">Tasche – Ausrüstungsteile ({bagGear.length})</div>
-      {bagGear.length === 0 && <div className="mt-1 text-sm text-[#9db3a8]">Keine weiteren Teile. Beute von Gegnern oder selbst geschmiedete Teile erscheinen hier mit eigenem Icon.</div>}
-      <div className="mt-2 flex flex-wrap gap-2">
-        {bagGear.map((gear) => (
-          <button
-            key={gear.id}
-            type="button"
-            draggable
-            onDragStart={(e) => e.dataTransfer.setData("text/auralis-gear", gear.id)}
-            aria-pressed={selectedId === gear.id}
-            aria-label={`${gear.name}, ${SLOT_NAMES[gear.slot]}, AW ${gear.score} – auswählen und vergleichen`}
-            title={`${gear.name} · ${SLOT_NAMES[gear.slot]} · AW ${gear.score}`}
-            className={`rounded-lg p-0.5 ${selectedId === gear.id ? "ring-2 ring-[#ffe082]" : ""}`}
-            onClick={() => setSelectedId(selectedId === gear.id ? null : gear.id)}
-          >
-            <GearIcon gear={gear} size={48} />
-          </button>
-        ))}
-      </div>
-      {selected && (
-        <div className="mt-3 rounded-lg border border-[#ffe082]/60 bg-black/40 px-3 py-2">
-          <div className="flex items-center gap-3">
-            <GearIcon gear={selected} size={52} />
-            <div className="min-w-0 flex-1">
-              <div className="font-bold" style={{ color: RARITY[selected.rarity]?.color }}>
-                {selected.name}{(selected.upgradeLevel ?? 0) > 0 ? ` +${selected.upgradeLevel}` : ""}
-                <span className="ml-1 text-[11px] text-[#9db3a8]">({RARITY[selected.rarity]?.name})</span>
-                {gearSetDef(selected.setId) && <span className="ml-1 rounded px-1 text-[10px] font-bold text-[#141a17]" style={{ background: gearSetDef(selected.setId)!.color }}>{gearSetDef(selected.setId)!.name}-Set</span>}
-              </div>
-              <div className="text-[11px] text-[#9db3a8]">{SLOT_NAMES[selected.slot]} · AW {selected.score} · +{selected.bonus} {ATTR_NAMES[selected.attr]} · {selected.perk}{selected.maker ? ` · ✍️ ${selected.maker}` : ""}</div>
-              <div className="text-[11px] font-bold" style={{ color: !currentForSelected || selected.score >= currentForSelected.score ? "#81c784" : "#ef9a9a" }}>
-                {currentForSelected
-                  ? `Vergleich mit ${currentForSelected.name}: AW ${selected.score - currentForSelected.score >= 0 ? "+" : ""}${selected.score - currentForSelected.score}${currentForSelected.attr === selected.attr ? ` · ${ATTR_NAMES[selected.attr]} ${selected.bonus - currentForSelected.bonus >= 0 ? "+" : ""}${selected.bonus - currentForSelected.bonus}` : ` · wechselt zu +${selected.bonus} ${ATTR_NAMES[selected.attr]}`}`
-                  : "Platz ist leer – direkt anlegen!"}
-              </div>
-            </div>
-            <button type="button" className="btn-gold min-h-11 shrink-0 rounded-md px-3 text-sm" onClick={() => equip(selected)}>
-              Anlegen
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -6125,7 +6349,7 @@ function CharacterPanel({ s, engine, addToast, refresh }: PanelProps) {
         {s.guild ? ` · Gilde: ${s.guildEmblem} ${s.guild} (${s.guildRole})` : ""}
       </div>
       <CharacterDoll s={s} engine={engine} addToast={addToast} refresh={refresh} />
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {stats.map(([k, v]) => (
           <div key={k} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
             <div className="text-[11px] text-[#9db3a8]">{k}</div>
@@ -14753,7 +14977,11 @@ function HudEditor(props: {
   );
 }
 
-function HelpPanel(props: PanelProps) {
+function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
+  // Stufe 25: Ohne settingsSection = Hilfe (alles), mit = nur diese
+  // Einstellungs-Unterkategorie (Grafik/Audio/Steuerung/Spiel).
+  const sec = props.settingsSection;
+  const show = (...sections: SettingsSection[]) => !sec || sections.includes(sec);
   // Stufe 14: Tastenbelegung – welche Aktion wartet auf eine Taste?
   const [capturingKey, setCapturingKey] = useState<KeybindId | null>(null);
   useEffect(() => {
@@ -14797,7 +15025,8 @@ function HelpPanel(props: PanelProps) {
     ["WASD / Joystick", "Bewegen"],
     ["Maus bewegen", "Kamera drehen – Maus-Modus, keine Taste gedrückt halten"],
     ["Klick ins Spiel", "Maus-Modus einschalten (grüner Hinweis = aktiv)"],
-    ["F7 / Esc", "Maus-Modus lösen, Cursor frei für Menüs & Chat"],
+    ["Esc", "Menü öffnen (Pause) / Menü schließen"],
+    ["F7", "Maus-Modus lösen, Cursor frei für Chat & HUD"],
     ["Linksklick / J", "Leichter Angriff (3er-Kombo)"],
     ["R / K / Schwer-Button", "Schwerer Angriff (Ausdauer)"],
     ["Rechte Maustaste halten", "Blocken (Ausdauer) – kein Block-Slot mehr auf Taste 5; F geht auch"],
@@ -14812,11 +15041,12 @@ function HelpPanel(props: PanelProps) {
     ["Dialog 🔊 Vorlesen", "NPC-Text auf Deutsch vorlesen lassen (Stopp beendet sofort)"],
     ["U", "Reittiere & Stall öffnen"],
     ["+ / − oder Mausrad auf Minimap", "Minimap heran- / herauszoomen"],
-    ["Menü-Button oben rechts", "Inventar, Haus, Markt, Quests & alles Weitere"],
-    ["I · Q · M · C · B · P · L · N · U · O", "Inventar · Quests · Karte · Charakter · Crafting · Waffen · Expeditionen & Raid · Endgame · Reittiere · Online"],
+    ["Menü-Button oben rechts / Esc", "Menü mit Tabs: Charakter, Inventar, Fähigkeiten, Quests, Karte, Welt & Einstellungen"],
+    ["I · J · M · C · B · P · L · N · U · O · K · Y", "Inventar · Questlog · Karte · Charakter · Crafting · Fähigkeiten · Expeditionen · Endgame · Reittiere · Online · Begleiter · Angeln"],
   ];
   return (
     <div>
+      {show("steuerung") && (<>
       <div className="game-font font-bold text-[#c9a24b]">Steuerung</div>
       <div className="mt-2 flex flex-col gap-1">
         {controls.map(([key, action]) => (
@@ -14835,9 +15065,11 @@ function HelpPanel(props: PanelProps) {
         Bosse: Rote Kreise sind Warnzonen (rauslaufen!), Zauber mit 3 Treffern unterbrechen,
         bei 66 %/33 % kommen Diener, unter 20 % beginnt die Wutphase.
       </div>
+      </>)}
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Einstellungen</div>
+      {!sec && <div className="game-font mt-5 font-bold text-[#c9a24b]">Einstellungen</div>}
       <div className="mt-2 flex flex-col gap-2">
+        {show("grafik") && (
         <div className="rounded-md bg-black/30 px-3 py-2 text-sm">
           <div className="font-bold text-[#e8dcc0]">Grafikqualität</div>
           <div className="mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Grafikqualität wählen">
@@ -14858,6 +15090,8 @@ function HelpPanel(props: PanelProps) {
             Lichtschächte und dichteste Vegetation. Auf deiner RX 9070 XT läuft Ultra locker.
           </div>
         </div>
+        )}
+        {show("audio") && (<>
         <button
           type="button"
           aria-pressed={props.settings.muted}
@@ -14969,6 +15203,8 @@ function HelpPanel(props: PanelProps) {
                 : "Vorgelesen wird nur bei Dialogstart und auf Wunsch (Button „Vorlesen“), nicht bei Chat oder Meldungen. Schließen stoppt sofort."}
           </div>
         </div>
+        </>)}
+        {show("steuerung") && (
         <label className="rounded-md bg-black/30 px-3 py-2 text-sm">
           Mausempfindlichkeit: {props.settings.sensitivity.toFixed(1)}
           <input
@@ -14982,6 +15218,8 @@ function HelpPanel(props: PanelProps) {
             className="mt-1 w-full accent-[#c9a24b]"
           />
         </label>
+        )}
+        {show("spiel") && (
         <div className="rounded-md bg-black/30 px-3 py-2 text-sm">
           <div>Tag-Nacht-Zyklus: <b>{props.settings.dayLengthMin} Minuten</b> pro Tag</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Dauer des Tag-Nacht-Zyklus">
@@ -14999,7 +15237,9 @@ function HelpPanel(props: PanelProps) {
           </div>
           <div className="mt-1 text-xs text-[#9db3a8]">Ruhiger Tageslauf mit sanften Übergängen bei Sonnenauf- und -untergang. Uhrzeit steht oben rechts im HUD.</div>
         </div>
+        )}
         {/* Stufe 14: Komfort, Barrierefreiheit, Tastenbelegung */}
+        {show("grafik") && (<>
         <label className="rounded-md bg-black/30 px-3 py-2 text-sm">
           UI-Größe (HUD & Menüs): {Math.round((props.settings.uiScale ?? 1) * 100)} %
           <input
@@ -15012,6 +15252,7 @@ function HelpPanel(props: PanelProps) {
           <span className="text-xs text-[#9db3a8]">Größer = besser lesbar, kleiner = mehr Platz für die Welt.</span>
         </label>
         <HudEditor settings={props.settings} updateSettings={props.updateSettings} />
+        </>)}
         {([
           ["highContrast", "Hoher Kontrast", "Dunklere Platten, hellere Schrift und stärkere Ränder im HUD."],
           ["reduceMotion", "Weniger Bewegung", "Keine Kamera-Schüttler und ruhigere Animationen."],
@@ -15019,7 +15260,11 @@ function HelpPanel(props: PanelProps) {
           ["autoQuality", "Automatische Qualität (gegen Ruckler)", "Senkt bei unter 45 FPS die Auflösung nur leicht (nie mehr stark verschwommen); auf starker Grafikkarte bleibt Ultra maximal und scharf."],
           ["invertY", "Maus-Y umkehren", "Kamera neigt sich entgegengesetzt zur Mausbewegung."],
           ["minimapRotate", "Minimap: Blickrichtung oben", "An = Karte dreht sich mit deiner Laufrichtung (Pfeil zeigt immer nach oben). Aus = Norden bleibt oben, der Pfeil zeigt deine Blickrichtung."],
-        ] as const).map(([field, label, desc]) => (
+        ] as const).filter(([field]) =>
+          field === "invertY" ? show("steuerung")
+          : field === "minimapRotate" ? show("spiel")
+          : show("grafik"),
+        ).map(([field, label, desc]) => (
           <button
             key={field}
             type="button"
@@ -15031,6 +15276,7 @@ function HelpPanel(props: PanelProps) {
             <span className="text-xs font-normal text-[#9db3a8]">{desc}</span>
           </button>
         ))}
+        {show("steuerung") && (
         <div className="rounded-md bg-black/30 px-3 py-2 text-sm">
           <div className="font-bold text-[#e8dcc0]">⌨️ Tastenbelegung</div>
           <div className="mt-1 text-xs text-[#9db3a8]">
@@ -15066,6 +15312,8 @@ function HelpPanel(props: PanelProps) {
             Tasten auf Standard zurücksetzen
           </button>
         </div>
+        )}
+        {show("spiel") && (<>
         <div className="rounded-md bg-black/30 px-3 py-2 text-sm">
           <div className="font-bold text-[#e8dcc0]">🎓 Tutorial & Balance (Stufe 14)</div>
           <p className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
@@ -15102,8 +15350,10 @@ function HelpPanel(props: PanelProps) {
           ))}
         </div>
         <div className="text-xs text-[#9db3a8]">Welt-Events starten sonst automatisch alle paar Minuten in der offenen Welt.</div>
+        </>)}
       </div>
 
+      {!sec && (<>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🏙️ Grauwacht-Erweiterung & Berufshaus-Plan</div>
       <div className="mt-1 text-sm leading-relaxed text-[#cfe0d4]">
         <span className="font-bold text-[#ffe082]">Bestandsaufnahme:</span> Grauwacht hatte
@@ -15476,6 +15726,7 @@ function HelpPanel(props: PanelProps) {
         <br />
         {GAME_VERSION} · Credits im Hauptmenü
       </div>
+      </>)}
     </div>
   );
 }

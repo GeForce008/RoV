@@ -4256,7 +4256,7 @@ function MenuScreen(props: {
               Grauwacht und Handwerksviertel größer, alle Häuser weiter
               auseinander. 🔤 Schrift größer, schärfer und kontrastreicher
               (Namensschilder, HUD, Sprechblasen), Bild schärfer (höhere
-              Auflösung, Auto-Qualität macht es nicht mehr verschwommen),
+              Auflösung),
               UI-Größe bis 145 % einstellbar. ⌨️ Taste 6 (Dodge) und Taste 5
               (Block) aus der Aktionsleiste entfernt: Ausweichen geht
               automatisch mit Leertaste, Blocken mit gehaltener rechter
@@ -4376,7 +4376,7 @@ function MenuScreen(props: {
               (Charaktervorschau, Wasser/Fluss, Schiffe, Renn-Animation, Angeln nur am Wasser,
               kein Meldungs-Spam, Loot-Fenster & echte Truhen, Portal nach Grauwacht, Accounts,
               Wachen ohne Moonwalk, Maus F7/Esc, Sprachausgabe), Balance für XP/Gold/Loot
-              (legendär ab Stufe 50), Auto-Qualität gegen Ruckler, FPS-Anzeige, Tastenbelegung,
+              (legendär ab Stufe 50), FPS-Anzeige, Tastenbelegung,
               UI-Skalierung, Barrierefreiheit und Tutorial. Stufe 13: ⚔ PvP, Kriege & Endgame – Arenen 1v1/3v3/5v5, PvP-Saison mit
               Rangliste und Belohnungen, Duell-Turnier, Kopfgeld-System für geflaggte Rivalen und
               erweiterter Außenposten-Rush mit Versorgungslager. Gebietskrieg mit Belagerungsgeräten
@@ -4849,7 +4849,7 @@ function Hud(props: {
             {row("Draw Calls", String(d.drawCalls))}
             {row("Dreiecke", d.triangles.toLocaleString("de-DE"))}
             {row("PixelRatio / Canvas", `${d.pixelRatio.toFixed(2)} · ${d.canvasWidth}×${d.canvasHeight}`)}
-            {row("Qualität", `${d.quality}${d.autoQuality ? ` · Auto-Stufe ${d.autoStage} · Auflösung ${(d.autoPixelScale * 100).toFixed(0)} %` : " · Auto aus"}`)}
+            {row("Qualität", d.quality)}
             {row("Sichtweite / Schatten", `${d.viewFar} m / ${d.shadowSize ? `${d.shadowSize}px` : "aus"}`)}
             {row("Pool-Lichter", String(d.poolLights))}
             {row("Objekte / Instanz-Chunks", `${d.sceneObjects} / ${d.instancedChunks}`)}
@@ -15406,9 +15406,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
         {([
           ["highContrast", "Hoher Kontrast", "Dunklere Platten, hellere Schrift und stärkere Ränder im HUD."],
           ["reduceMotion", "Weniger Bewegung", "Keine Kamera-Schüttler und ruhigere Animationen."],
-          ["showFps", "FPS-Anzeige", "Zeigt die Bildrate oben in der Mitte (Ultra-Ziel: 60 FPS). Taste F9 öffnet die Diagnose mit GPU, Draw Calls und Debug-Log-Download."],
-          ["autoQuality", "Automatische Qualität (gegen Ruckler)", "Senkt bei unter 45 FPS die Auflösung nur leicht (nie mehr stark verschwommen); auf starker Grafikkarte bleibt Ultra maximal und scharf."],
-          ["invertY", "Maus-Y umkehren", "Kamera neigt sich entgegengesetzt zur Mausbewegung."],
+          ["showFps", "FPS-Anzeige", "Zeigt die Bildrate oben in der Mitte (Ultra-Ziel: 60 FPS). Taste F9 öffnet die Diagnose mit GPU, Draw Calls und Debug-Log-Download."],          ["invertY", "Maus-Y umkehren", "Kamera neigt sich entgegengesetzt zur Mausbewegung."],
           ["minimapRotate", "Minimap: Blickrichtung oben", "An = Karte dreht sich mit deiner Laufrichtung (Pfeil zeigt immer nach oben). Aus = Norden bleibt oben, der Pfeil zeigt deine Blickrichtung."],
         ] as const).filter(([field]) =>
           field === "invertY" ? show("steuerung")
@@ -15542,7 +15540,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           Fantasy-Look bleibt, aber keine Platzhalter und keine Spielzeug-Objekte. Jede Stufe
           verbessert Welt, Grafik und Systeme, ohne bestehende Inhalte (Quests, Berufe, Markt,
           Gilden, Housing, Dungeons, PvP) zu entfernen. Performance bleibt Pflicht: Ultra-Ziel
-          60 FPS auf starker Grafikkarte, Auto-Qualität gegen Ruckler auf schwächeren Geräten.
+          60 FPS auf starker Grafikkarte.
           Ehrlich: Browser-Grafik (WebGL) bleibt unter Unreal Engine 5 – die UE5-Produktion ist
           die spätere Stufe für maximale Grafik.
         </div>
@@ -15573,7 +15571,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           3) Beleuchtung: Schatten, Nebel und Himmel je Tageszeit/Wetter feiner abstimmen.
           4) Wasser: Reflexionen und Uferschaum an See, Fluss und Hafen weiter verbessern.
           5) Figuren & Animationen: Kleidung, Waffen und Kampf-Bewegungen hochwertiger.
-          6) Performance-Pass: Sichtweiten, Instancing und Auto-Qualität messen und tunen.
+          6) Performance-Pass: Sichtweiten und Instancing messen und tunen.
           7) Danach Dedicated Server (Echtzeit-Multiplayer) und UE5-Produktion – erst mit
           geprüftem Build-Log, keine Vermutungen.
         </div>
@@ -15785,7 +15783,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             <span className="font-bold text-[#a5d6a7]">Stufe 14 – Feinschliff, Balance &amp; Performance (jetzt spielbar):</span>{" "}
             Alle bisherigen Feedbackpunkte systematisch geprüft und repariert, Balance für
             XP/Gold/Loot nach Level (legendär ab 50), Gegner-Schaden ohne One-Shots,
-            Auto-Qualität gegen Ruckler (Ultra bleibt auf starken Karten maximal),
+            
             FPS-Anzeige, frei belegbare Tasten, UI-Skalierung, hoher Kontrast,
             weniger Bewegung, Maus-Y umkehren und ein Tutorial für neue Charaktere.
             <span className="mt-1 block">

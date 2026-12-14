@@ -70,7 +70,18 @@ export type ActionName = (typeof ACTION_NAMES)[number];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type ActionFn = (args?: Record<string, unknown>) => Promise<any>;
 
+/** Stufe 29: Lokale Version (Launcher/GitHub Pages/Datei) hat keinen
+ *  Server – gar nicht erst pollen (Log: /actions-404 alle paar Sekunden).
+ *  Sofort werfen, Aufrufer nutzt den lokalen Fallback wie bisher. */
+export function isLocalMode(): boolean {
+  try {
+    const h = window.location.hostname;
+    return window.location.protocol === "file:" || h === "127.0.0.1" || h === "localhost" || h === "::1" || h.endsWith(".github.io");
+  } catch { return false; }
+}
+
 async function callAction(action: string, args: Record<string, unknown>): Promise<unknown> {
+  if (isLocalMode()) throw new Error(`Server-Aktion ${action}: lokale Version ohne Server`);
   const res = await fetch("./actions", {
     method: "POST",
     headers: { "content-type": "application/json" },

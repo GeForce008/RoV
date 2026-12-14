@@ -101,3 +101,25 @@ tausende Einzel-Meshes ohne Distanz-Culling.
   dynamische Auflösung (Auto-Quality-Boden 0,45), FPS-Zähler in PC-App (F9).
   Patches in tools/perf-patch.mjs (Abschnitt Runde 2), Details tools/perf-bericht.md.
 - _Ergebnis, Commit und Messwerte hier ergänzen, sobald veröffentlicht._
+
+## 2026-12-14 – Himmel-Bogen-Fix / Performance Runde 3 (Ronny meldete Bug, Muse)
+
+- Bug (Screenshot, Grafikqualität Hoch): Himmel als heller Bogen mit dunkelblauen Seiten.
+  Ursache war unser Runde-2-Patch: `camera.far=viewFar+70` (Hoch 490, Ultra 630, niedrig 290)
+  statt original `viewFar+420`, aber SkyDome-Radius 820, Sonne/Mond 720 entfernt, Sterne 780 –
+  die Far-Plane schnitt den Himmel ab.
+- Fix (Patches 19–21 in `tools/perf-patch.mjs`, Abschnitt „Runde 3“): SkyDome an `camera.far`
+  gekoppelt (`scale=far*0.92/820`, in `applySettings` und `updateSky`), Sterne ebenso
+  (`far*0.9/780`), Sonne/Mond Distanz `min(720, far*0.78)` mit proportional mitgezogener
+  Sprite-Skala (210 bzw. 120 bei 720) – Winkelgröße/Wirkung bleibt gleich, alles bleibt
+  innerhalb der Far-Plane, auch auf niedrig (far 290). `camera.far` bleibt klein (FPS-Fix
+  aus Runde 2 bleibt). Erwartung: Himmel wieder komplett, FPS unverändert.
+- Frustum-Culling („nur rendern, wohin man schaut“): war bereits aktiv, kein Eingriff nötig.
+  Three.js cullt standardmäßig pro Mesh/Line/Points/Sprite (`frustumCulled=true` ist Default);
+  im Spielcode wird nirgends `frustumCulled=false` gesetzt (nur Three-Lib-Default/Serialisierung).
+  Gruppen (z. B. ganze Dörfer) heben das nicht aus – der Renderer traversiert die Kinder und
+  cullt jedes Mesh einzeln per BoundingSphere. Explizites Setzen wäre ein No-Op mit Risiko
+  (InstancedMesh/Points), daher bewusst kein Patch.
+- Tests: `node --check` Bundle/Overlay ok, `test-voice.mjs` Coverage 469 / 455 Zeilen,
+  `test-cloud.mjs` ALL PASSED, Smoke gegen `publish/index.html` 0 Fehler.
+  `publish/index.html` 21.473.151 Bytes. **Noch nicht veröffentlicht** (Stand Vorbereitung).

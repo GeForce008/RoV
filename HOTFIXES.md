@@ -447,3 +447,44 @@ Performance-Fixes bleiben in der Quelle (`engine.ts`).
 - Version v2.7 Stufe 27 (`sponsors.ts`, `package.json`).
 - Sichtprüfung (Biome/Dungeons/Loot/Housing/FPS) durch Ronny offen –
   kein Headless-WebGL hier.
+
+## 2026-12-14 – Stufe 28 (v2.8): Nameplate-Fade, Wasserfall, Dungeon-Decken (Ronny + Muse)
+
+Basis-SHA `d7d2adb` (Stufe 27). Aus den Modulen gebaut, Cloud-Overlay
+genau einmal, **keine Sprachausgabe** (pausiert, Browser-TTS aus).
+Performance-Fixes bleiben in der Quelle (`engine.ts`), FPS-Stand 71
+laut Ronnys Screenshot nicht angefasst.
+
+- **Nameplates faden:** Ursache hartes An/Aus bei 52 m und kein
+  Nah-Ausblenden (Schild bildfüllend bei Kamera-Nähe). Jetzt zentrales
+  Register aller Namensschilder (`nameplateRegistry`, jedes Schild
+  eigenes SpriteMaterial, Opacity pro Schild): Kamera <2,2 m aus,
+  bis 5,5 m weich ein, ab 38 m langsam weg, ab 52 m aus (smoothstep,
+  Update jeden 2. Frame, ein wiederverwendeter Vektor). Gilt für
+  Spieler/NPCs/Gegner und statische Schilder (Angelstellen, Häuser,
+  Loot-Labels); nie gezeigte Schilder bleiben aus. Quest-Marker
+  (55–75 m), Sprechblasen (24–33 m) und Gegner-Lebensbalken
+  (34–46 m) faden gleichartig mit.
+- **Berg/Felsen im See + blaues Ding:** Ursache war der
+  Stillsee-Wasserfall am Nordwestufer: dunkle `rockDark`-Brocken im
+  Wasser plus Wasserfall-Plane (3,4×5,4 m) ohne Kanten-Fade als blaue
+  Rechteck-Scheibe, dazu Quellbach- und Becken-Scheiben. Neu
+  modelliert: heller Felsriegel an Land, schmaler Fall mit
+  Shader-Kanten-Fade + Strömungsstreifen (neuer Wasser-`foamMode 5`),
+  Gischt/Schaumring nur am Fuß, zwei kleine Insel-Felsen im Wasser,
+  Quellbach/Becken-Scheiben entfernt. Dungeon-Wasserfälle nutzen
+  denselben Modus; Dungeon-Pfützen/Moor-Pool bekommen radialen
+  Rand-Fade (`foamMode 6`) statt harter Kreisscheibe.
+- **Dungeon-Decken:** Haupthallen aller 6 Dungeons hatten keine Decke
+  (blauer Himmel, Felsbögen ragten bis ~15,8 m, Stalaktiten hingen
+  frei, Sonne schien wie draußen). Jetzt Stein-Decke (Unterseite
+  9,5 m) mit Gewölbe-Rippen + Firstbalken in Themenfarbe, Gang zu
+  den Seitenhallen gedeckt, Felsbögen unter die Decke gedrückt,
+  Stalaktiten hängen an der Decke. Raids bekommen ebenfalls eine
+  Decke (11,3 m). Kamera wird in Dungeon (≤8,6 m) / Raid (≤10,4 m)
+  unter der Decke gehalten. Innen: Sonne auf 10 % gedimmt,
+  SkyDome/Sterne/Sonne/Mond ausgeblendet – dunkle Höhlen-Stimmung,
+  Fackeln/Kristalle wirken.
+- Version v2.8 Stufe 28 (`sponsors.ts`, `package.json`).
+- Sichtprüfung (Fade-Gefühl, Wasserfall, Dungeon-Stimmung/FPS) durch
+  Ronny offen – kein Headless-WebGL hier.

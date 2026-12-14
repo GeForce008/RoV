@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.7 – Stufe 27** (Quest-Abwechslung, Biom-Atmosphäre mit Sandsturm/Kristall-Galaxy, Dungeons aufgewertet, Housing mit Katalog/Haus-Werkbank/Trophäen-Buffs, Loot-Drops mit Lichtstrahl)
+Aktuelle Version: **Auralis v2.8 – Stufe 28** (Nameplates faden nah/fern weich aus, Stillsee-Wasserfall neu modelliert ohne blaue Scheiben, Dungeons/Raids mit Decke und Höhlen-Stimmung)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

@@ -178,6 +178,41 @@ patch('if(this.fps<45&&this.autoPixelScale>0.65)this.autoPixelScale=Math.max(0.6
   'if(this.fps<25&&this.autoPixelScale>0.45)this.autoPixelScale=Math.max(0.45,this.autoPixelScale-0.18),this.autoQualityCooldown=this.now+2,this.applySettings();else if(this.fps<45&&this.autoPixelScale>0.45)this.autoPixelScale=Math.max(0.45,this.autoPixelScale-0.1),this.autoQualityCooldown=this.now+3,this.applySettings();else if(this.fps>58&&this.autoPixelScale<1)this.autoPixelScale=Math.min(1,this.autoPixelScale+0.06),this.autoQualityCooldown=this.now+8,this.applySettings()',
   'autoquality-stronger');
 
+// ===== Runde 3: Himmel-Bogen-Fix (Far-Plane vs. SkyDome) =====
+// Bug (Ronny, Screenshot Hoch): heller Bogen + dunkelblaue Seiten. Runde 2
+// setzte camera.far=viewFar+70 (Hoch 490, Ultra 630, niedrig 290), aber
+// SkyDome-Radius ist 820, Sonne/Mond standen 720 entfernt, Sterne 780 ->
+// Far-Plane schnitt den Dome ab. Fix: Himmel-Objekte an camera.far koppeln
+// (Winkelgroesse bleibt gleich), statt far wieder gross zu machen.
+// 19) applySettings: Dome/Sterne direkt nach far-Setzung skalieren
+patch('this.camera.far!==this.viewFar+70)this.camera.far=this.viewFar+70,this.camera.updateProjectionMatrix();',
+  'this.camera.far!==this.viewFar+70)this.camera.far=this.viewFar+70,this.camera.updateProjectionMatrix();if(this.skyDome)this.skyDome.scale.setScalar(this.camera.far*0.92/820);if(this.stars)this.stars.scale.setScalar(this.camera.far*0.9/780);',
+  'sky-scale-applySettings');
+// 20) updateSky: Dome folgt Spieler schon (position), Skalierung dort auch
+//     setzen (falls buildSky erst nach applySettings lief) + Sterne
+patch('this.skyDome.position.set(o.x,0,o.z);',
+  'this.skyDome.position.set(o.x,0,o.z),this.skyDome.scale.setScalar(this.camera.far*0.92/820);',
+  'sky-scale-updateSky');
+patch('this.stars.material.opacity=s?0:0.9,this.stars.position.set(o.x,0,o.z);',
+  'this.stars.material.opacity=s?0:0.9,this.stars.position.set(o.x,0,o.z),this.stars.scale.setScalar(this.camera.far*0.9/780);',
+  'stars-scale-updateSky');
+// 21) Sonne/Mond: Distanz min(720, far*0.78), Sprite-Skala proportional
+//     (210 bzw. 120 bei 720), damit sie gleich gross wirken und inkl.
+//     Sprite-Ecken + Kamera-Offset innerhalb der Far-Plane bleiben
+patch('this.sunSprite.position.copy(o).add(S.multiplyScalar(720)),this.sunSprite.material.opacity=',
+  'let _sd=Math.min(720,this.camera.far*0.78);this.sunSprite.position.copy(o).add(S.multiplyScalar(_sd)),this.sunSprite.scale.set(210*_sd/720,210*_sd/720,1),this.sunSprite.material.opacity=',
+  'sun-distance-far');
+patch('this.moonSprite.position.copy(o).add(M.multiplyScalar(720)),this.moonSprite.material.opacity=',
+  'let _md=Math.min(720,this.camera.far*0.78);this.moonSprite.position.copy(o).add(M.multiplyScalar(_md)),this.moonSprite.scale.set(120*_md/720,120*_md/720,1),this.moonSprite.material.opacity=',
+  'moon-distance-far');
+// Frustum-Culling (Ronnys Wunsch "nur rendern, wohin man schaut"): bereits
+// aktiv, kein Patch noetig. Three.js-Default frustumCulled=true pro
+// Mesh/Line/Points/Sprite; im Spielcode wird nirgends frustumCulled=false
+// gesetzt (nur Three-Lib-Default/Serialisierung). Gruppen (Doerfer) heben
+// das nicht aus: Renderer traversiert Kinder und cullt jedes Mesh einzeln
+// per BoundingSphere. Explizites Setzen waere ein No-Op mit Risiko bei
+// InstancedMesh/Points, daher bewusst kein Eingriff.
+
 fs.mkdirSync(work + 'publish', { recursive: true });
 fs.writeFileSync(work + 'publish/bundle-perf.js', js);
 console.log('bundle bytes', before, '->', js.length);

@@ -125,3 +125,35 @@ Tests Runde 2: `node --check` Bundle + Overlay ok; `test-voice.mjs` Coverage 469
 Echte GPU/FPS hier nicht messbar – Dorf-FPS muss Ronny per FPS-Zähler bestätigen.
 Erwartung: Licht-Pool + Schatten + Auflösung sollten die Dorf-FPS vervielfachen;
 falls immer noch <30, nächster Hebel Instancing/Draw-Call-Reduktion im Dorf.
+
+## Runde 3: Himmel-Bogen-Fix (Far-Plane vs. SkyDome)
+
+Bug (Ronny, Screenshot Hoch): heller Bogen + dunkelblaue Seiten. Ursache
+Runde 2: `camera.far=viewFar+70` (niedrig 290 / mittel 370 / hoch 490 /
+ultra 630), aber SkyDome-Radius 820 (`ue(820,24,14)`), Sonne/Mond
+`multiplyScalar(720)`, Sterne Radius 780 -> Far-Plane schnitt Himmel ab.
+
+Fix (Patches 19-21, Abschnitt "Runde 3" in `perf-patch.mjs`), far bleibt
+klein: SkyDome `scale=far*0.92/820` (applySettings + updateSky), Sterne
+`far*0.9/780`, Sonne/Mond Distanz `min(720, far*0.78)` + Sprite-Skala
+proportional (210/120 bei 720). Winkelgroesse bleibt gleich; 0,78 statt
+0,85, damit Sprite-Ecken + Kamera-Offset auch auf niedrig (far 290)
+innerhalb der Far-Plane bleiben. Werte: niedrig Dome-R 266,8 / Sonne
+226,2 (Skala 66), hoch Dome-R 450,8 / Sonne 382,2 (Skala 111,5),
+ultra Dome-R 579,6 / Sonne 491,4 (Skala 143,3).
+
+Frustum-Culling ("nur rendern, wohin man schaut"): bereits aktiv, kein
+Patch. Three-Default `frustumCulled=true` pro Mesh/Line/Points/Sprite,
+im Spielcode kein `frustumCulled=false` (nur Lib-Default/Serialisierung).
+Gruppen (Doerfer) heben es nicht aus: Renderer traversiert Kinder und
+cullt jedes Mesh einzeln per BoundingSphere. Explizites Setzen = No-Op
+mit Risiko bei InstancedMesh/Points, daher bewusst kein Eingriff.
+Zusaetzlich Distanz-Culling aus Runde 2 (statische Deko >300 m aus).
+
+Tests Runde 3: `node --check` Bundle + Overlay ok; `test-voice.mjs`
+Coverage 469, 455 Zeilen ALL OK; `test-cloud.mjs` ALL PASSED; Smoke
+gegen `publish/index.html`: Voice 455, 0 Fehler. Ergebnis
+`publish/index.html` 21.473.151 Bytes (+580), Voice 455 + Cloud-Overlay
+erhalten, kein `speechSynthesis`. Nicht veroeffentlicht.
+Erwartung: Himmel wieder komplett auf allen Stufen, FPS unveraendert
+(gleiche Draw Calls, nur Skalierung/Position der Himmel-Objekte).

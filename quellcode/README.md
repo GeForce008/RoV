@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v2.5 – Stufe 25** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+**Auralis v2.6 – Stufe 26** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

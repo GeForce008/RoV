@@ -195,3 +195,13 @@ tausende Einzel-Meshes ohne Distanz-Culling.
 - Tests: `node --check` Bundle/Overlay ok, `test-voice.mjs` Coverage 493 /
   476 Zeilen ALL OK, `test-cloud.mjs` ALL PASSED, Smoke `publish/index.html`
   (Stufe 22/23, Voice 476) 0 Fehler.
+
+## 2026-12-14 – Sprachausgabe pausiert (Ronnys Entscheidung)
+
+- Ronny: „du kannst zukünftig die sprachausgabe weglassen das bauen wir dann zum
+  schluss ein“. Ab der nächsten Stufe keine vertonte Sprachausgabe mehr; Stufe 22/23
+  (live, 476 Zeilen) ist die letzte mit Stimme. Fehlende Stimme ist kein Blocker.
+- Cloud-Overlay + Performance-Patches weiterhin bei jeder Stufe anwenden.
+- Voice-Pipeline/Cache (476 Zeilen) bleiben für den Schluss-Einbau erhalten.
+- Außerdem Ronnys Dauer-Freigabe: neue Stufen ohne Rückfrage verarbeiten und live
+  stellen.

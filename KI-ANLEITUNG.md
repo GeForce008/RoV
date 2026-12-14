@@ -29,7 +29,13 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
 Diese Bestandteile wurden nachträglich eingebaut und dürfen bei neuen Stufen **nicht verloren gehen**.
 Prüfe vor jedem Upload, ob die Marker vorhanden sind:
 
-- **Vertonte Sprachausgabe** – Marker `__auralisVoice`, aktuell **476 vorproduzierte deutsche
+- **Vertonte Sprachausgabe – PAUSIERT (Ronnys Entscheidung 2026-12-14):** Bei künftigen
+  Stufen wird die Sprachausgabe **weggelassen** und erst zum Schluss (fertiges Spiel)
+  komplett eingebaut. Stufe 22/23 ist die letzte mit Stimme (476 Zeilen). Neue Stufen
+  ohne `__auralisVoice` sind also **kein Fehler** und kein Blocker – niemand wartet auf
+  die Stimme. Cloud-Overlay und Performance-Patches kommen weiterhin bei jeder Stufe
+  drauf. Pipeline/Cache bleiben erhalten (476 Zeilen, Marker `__auralisVoice` im
+  Schluss-Einbau).
   Sprachzeilen** (NPC-Dialoge, Begrüßungen, Quest-Anhören-Buttons, Dankeszeilen), Schalter
   „Sprachausgabe: An/Aus“ + Sprach-Lautstärke unter „Hilfe & Einstellungen“, Ausschalten stoppt
   sofort, Master-Stumm gilt auch, Spielername wird als „Reisender“ gesprochen.
@@ -69,14 +75,14 @@ Die Checkliste unten ist erfüllt (Hotfixes erhalten/angewendet, Tests grün).
    Blocker**: Die andere KI wendet die Hotfixes an und veröffentlicht. Die Live-
    `index.html` erst ersetzen, wenn die Hotfixes wieder drin sind.
 2. Auf der neuen Stufe wieder anwenden:
-   - Sprachausgabe einbauen (neue NPCs/Quests/Questgeber mit vertonen, Anzahl Zeilen prüfen),
+   - Sprachausgabe **nicht** einbauen (pausiert, siehe oben – erst zum Schluss),
    - Cloud-Overlay aus `tools/cloud-overlay.js` vor `</body>` anhängen (genau einmal),
    - Performance-Patches aus `tools/perf-patch.mjs` anwenden (Anker/Minifier-Namen ändern sich
      je Build – Anker anpassen, jeder Patch muss exakt einmal greifen).
 3. Tests laufen lassen (siehe Checkliste), dann auf `main` veröffentlichen.
 4. `HOTFIXES.md` aktualisieren: neue Stufe, neue Sprachzeilen, angewendete Hotfixes.
 
-Hinweis: Die `index.html` ist durch die eingebettete Sprachausgabe ~21 MB groß. Uploads laufen
+Hinweis: Ohne Sprachausgabe ist die `index.html` nur ~3 MB groß (mit Stimme ~22 MB). Uploads laufen
 über die GitHub-Weboberfläche (Datei ersetzen auf `main`); API-/Connector-Pushes scheitern an der
 Größe (HTTP 413).
 
@@ -108,13 +114,13 @@ Größe (HTTP 413).
 ## Checkliste vor jedem Upload auf `main`
 
 - [ ] Aktuellen `main`-Stand geholt, keine fremden Änderungen überschrieben
-- [ ] Marker vorhanden: `__auralisVoice` und `__auralisCloud` (je genau einmal)
+- [ ] Marker `__auralisCloud` vorhanden (genau einmal); `__auralisVoice` erst wieder
+      beim Schluss-Einbau der Sprachausgabe (pausiert seit 2026-12-14)
 - [ ] Kein `speechSynthesis` für NPC-/Quest-Sprache
-- [ ] Sprachzeilen-Anzahl geprüft (aktuell 476, bei neuen Inhalten mehr)
 - [ ] PC-Download-Button + Cloud-Button vorhanden
 - [ ] Performance-Patches angewendet (siehe `HOTFIXES.md`)
-- [ ] Tests grün: `node --check` (Bundle/Overlay), `tools/test-voice.mjs`,
-      `tools/test-cloud.mjs`, `tools/smoke.mjs` ohne neue Fehler
-- [ ] Dateigröße plausibel (~22 MB mit Sprachausgabe; deutlich kleiner = Sprachausgabe fehlt!)
+- [ ] Tests grün: `node --check` (Bundle/Overlay), `tools/test-cloud.mjs`,
+      `tools/smoke.mjs` ohne neue Fehler (`test-voice.mjs` erst wieder beim Schluss-Einbau)
+- [ ] Dateigröße plausibel (~3 MB ohne Sprachausgabe; ~22 MB erst wieder mit Stimme)
 - [ ] `HOTFIXES.md` aktualisiert, Commit-Nachricht aussagekräftig
 - [ ] Nach Upload: Live-Seite https://geforce008.github.io/RoV/ prüfen (Stufe + Buttons)

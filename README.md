@@ -4,9 +4,9 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v1.0 – Stufe 9**
+Aktuelle Version: **Auralis v1.6 – Stufe 15**
 
-Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet) – inklusive deutscher Sprachausgabe für Questgeber und NPCs (abschaltbar unter Hilfe & Einstellungen).
+Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.
 
 Jeder Spieler erstellt einen eigenen Charakter; der Fortschritt wird lokal im Browser gespeichert.

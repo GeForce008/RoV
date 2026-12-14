@@ -367,3 +367,49 @@ anwenden (Anker doppeln/fehlen).
   schwer (>8-MB-Grenze schon mit einem Modell). Charaktere bleiben
   vorerst prozedural; Ara braucht dezimierte Lowpoly-Varianten.
 - Version v2.5 Stufe 25 (`sponsors.ts`, `package.json`).
+
+## 2026-12-14 – Stufe 26 (v2.6): Dächer, Fenster/Innenräume, Böden, Platzierung, Wasser, Barbier-Bug (Ronny + Muse)
+
+Basis-SHA `3c45d8b` (Stufe 25). Aus den Modulen gebaut, Cloud-Overlay
+genau einmal, **keine Sprachausgabe** (pausiert, Browser-TTS aus).
+Performance-Fixes bleiben in der Quelle (`engine.ts`).
+
+- **Dächer passgenau:** Ursache war u. a. Vertikal-Streckung der ganzen
+  Hausgruppe (`scale.y` 1,58–2,0) und Walmdach als 4-seitiger Kegel.
+  Jetzt echte Maße, Überstand 0,42–0,54 m, Firsthöhe proportional zur
+  kleineren Grundseite, echtes Walmdach mit First (`hipRoofGeometry`),
+  Gauben bündig auf der Dachfläche, Schornstein auf dem First,
+  Hausschild unter der Traufe statt im Dach. Auch `bigBuilding`,
+  Spielerhaus, Craft-Häuser, Bergfried.
+- **Fenster durchsichtig + Innendeko:** Wände mit echten Fenster-/
+  Türöffnungen (`wallPanelGeometry`), Glas transparent (tags 0,30,
+  nachts warm leuchtend 0,46), Rahmen/Sprossen, dahinter Innenraum
+  (Boden, Tisch+Kerze, Stühle, Regal, Bett, Kisten, Kamin, Lampe),
+  gemergt pro Haus, keine neuen PointLights (Licht-Pool bleibt).
+- **Böden/Kollision:** In `bigBuilding` lag die Fundament-Oberkante
+  über dem registrierten Boden (Einsinken ~0,43 m, Möbel im Fundament).
+  Bodenhöhen vereinheitlicht, Stühle mit Beinen + Möbel-Kollision,
+  Betten/Thron auf Bodenhöhe. Geschlossene Wohnhäuser bleiben nicht
+  betretbar (Innenraum = Sicht-Deko hinter Glas); betretbar sind
+  Funktionsgebäude, Spielerhaus-Instanz und Gildenhalle.
+- **Hausplatzierung:** Guard `placementOk`/`findPlacement` gegen
+  Überlappung, Wasser unter Ecken, Flussnähe und Hang; mehrere
+  Gebäude manuell versetzt (u. a. Gasthaus, Markthalle, Villen,
+  Fischerhafen an die Küste, Tempelschmiede). Funktionsgebäude werden
+  nie ausgelassen. Straßen nicht systematisch geprüft (kein Register).
+- **Ein Wasserspiegel:** Eine Ebene 1900×1900 auf −0,55 ersetzt
+  Südmeer/Ozean/Stillsee/Fluss-Ribbon; wo das Gelände tiefer liegt,
+  kommt Wasser zum Vorschein (Ronnys Idee). Shore-Fade, Tiefenfarbe,
+  Ufer-Schaum, ruhigere Wellen, Schwimmen ans Niveau gekoppelt.
+  Oase/Moor/Wasserfall bleiben kleine Sonderflächen.
+- **Barbier-Bug (ins Wasser geschleudert):** Ursache: Vorschau-Bühne
+  bei (1500,1260), aber `update()` schrieb jeden Frame ungeschützt
+  `state.pos` – auch in der Vorschau. Fix doppelt: Engine schreibt
+  `state.pos` nicht mehr in `previewMode`; App merkt sich die echte
+  Position vor dem Barbier und stellt sie bei jedem Schließweg
+  (ESC/X/Kategorie/Hotkey) exakt wieder her, Autosave/Presence melden
+  den Rückkehrpunkt, verseuchte Spielstände (pos an der Bühne) werden
+  auf den Spawn gerettet.
+- Version v2.6 Stufe 26 (`sponsors.ts`, `package.json`).
+- Sichtprüfung (Dächer/Fenster/Ufer/FPS) durch Ronny offen –
+  kein Headless-WebGL hier.

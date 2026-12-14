@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.5 – Stufe 25** (echte PBR-Texturen, Kamera smooth, Wege/Nameplates/Wasser-Animationen gefixt)
+Aktuelle Version: **Auralis v2.6 – Stufe 26** (echte PBR-Texturen, Kamera smooth, Wege/Nameplates/Wasser-Animationen gefixt)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

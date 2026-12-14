@@ -11,3 +11,5 @@ Die Originaldatei liegt zusätzlich als `auralis` im Repository.
 
 Jeder Spieler erstellt einen eigenen Charakter; der Fortschritt wird lokal im Browser gespeichert.
 Mitspieler sind in dieser Version simuliert; echtes Multiplayer kommt mit dem Server-Backend.
+
+Mit deutscher Sprachausgabe: Jeder Questgeber und NPC hat eine eigene Stimme (Dialoge, Begrüßungen und Questtexte), abschaltbar in Hilfe & Einstellungen.

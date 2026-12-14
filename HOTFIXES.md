@@ -1,0 +1,103 @@
+# HOTFIXES – Chronik aller Auralis-Hotfixes
+
+Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
+Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
+
+## 2026-12-13 – Web-Release + Sprachausgabe (Ronny + Muse)
+
+- Auralis als `index.html` auf `main` veröffentlicht, GitHub Pages live
+  (https://geforce008.github.io/RoV/), Commit `01bce19`. Originaldatei `auralis` bleibt unverändert.
+- **Vertonte Sprachausgabe** eingebaut (Commit `4429910`): 242 vorproduzierte deutsche Sprachzeilen
+  (NPC-Dialoge, Begrüßungen, Quest-Anhören, Dankeszeilen), Schalter „Sprachausgabe: An/Aus“ +
+  Sprach-Lautstärke unter „Hilfe & Einstellungen“, kein Browser-`speechSynthesis`.
+  Ronny bestätigte: „funktioniert passt“.
+- **Stufe 9** (deinemama677, `6ef84c3`) überschrieb die Sprachausgabe → wieder eingebaut inkl.
+  neuer Regionen/NPCs, **293 Zeilen**, Commit `6769d0f`.
+- Automatische Überwachung eingerichtet: Neue Stufen ohne Sprachausgabe werden erkannt, vertont,
+  getestet und veröffentlicht; Ronny wird informiert, sonst still.
+
+## 2026-12-14 – Stufe 15/17/18 Sprachausgabe (deinemama677 + Muse)
+
+- **Stufe 15** (deinemama677, `c63655c`, nur generisches `speechSynthesis`) → vertonte
+  Sprachausgabe wieder eingebaut, **425 Zeilen**, Commit `85e69ad`.
+- **Stufe 17** (deinemama677, `054f439`) → Sprachausgabe wieder eingebaut, **455 Zeilen**
+  (neue NPCs u. a. Sägemeister Hagen, Alchemistin Vera, Großkoch Brambert, Wache Fenna),
+  Commit `3546bba`.
+- **Stufe 18** (deinemama677, `5133592`, v1.9) → Sprachausgabe wieder eingebaut (**455 Zeilen**,
+  keine neuen NPCs/Dialoge in dieser Stufe), zusammen mit Cloud-Konten, Commit `95ee237`.
+
+## 2026-12-14 – Firebase-Cloud-Konten (Ronny + Muse)
+
+- Cloud-Overlay (`tools/cloud-overlay.js`, Marker `__auralisCloud`) als eigenes Script vor
+  `</body>`: ☁️-Cloud-Button, `cloudSaves/{name}` per Cloud-Name + PIN (PIN nur SHA-256-Hash),
+  Auto-Upload, Laden mit Warnung.
+- **Per-Account-Sync:** Registrierungsdaten werden automatisch in Firestore gespeichert
+  (`accounts/{benutzername}`), **Passwort nur als gesalzener Hash**, **jeder Account strikt
+  getrennt** nur mit seinen eigenen Charakteren/seinem Fortschritt. Fremdschutz per Account-ID.
+  „Konto aus Cloud laden“ per Benutzername. Commit `95ee237` (mit Stufe 18).
+- Stufe 18 enthält außerdem einen eigenen Firebase-Auth-Spiegel (E-Mail/Passwort,
+  `users`/`characters`/`presence`/`chat`) – erhalten lassen.
+
+## 2026-12-14 – Login-Fix (Ronny meldete Bug, Muse)
+
+- Bug: Registrierung landete in Firebase, Einloggen sagte „Nutzer existiert nicht“ – der Login
+  suchte nur lokal auf dem Gerät und fragte die Cloud nie (anderes Gerät/PC-Launcher = nicht
+  gefunden). Kein Firebase-/Rechte-Fehler.
+- Fix im Cloud-Overlay: **Login-Fallback** – fehlt der Nutzer lokal, wird nur dieses Konto mit nur
+  seinen Charakteren automatisch aus der Cloud importiert (Benutzername oder E-Mail, Schreibweise
+  egal; Konto wird zusätzlich unter `accounts/{email}` gesynct). Passwort-Hash prüft weiterhin
+  das Spiel, falsches Passwort scheitert. Bericht: `tools/login-fix-bericht.md`.
+  Veröffentlicht mit Commit `24680f1`.
+
+## 2026-12-14 – Performance Runde 1 (Ronny meldete Lag/Frame-Einbrüche, Muse)
+
+Spiel inhaltlich unverändert, nur Fehler gefixt. Patches: `tools/perf-patch.mjs` (28 Anker-Patches),
+Bericht: `tools/perf-bericht.md`. Veröffentlicht mit Commit `24680f1`.
+
+Hauptursachen und Fixes:
+
+- **Kollision ohne Index** (hunderte bis ~1.000 Collider pro bewegter Entität und Frame) →
+  Kollisions-Raster (16-m-Zellen, Originalreihenfolge). Gemessen ~100× schneller, Ergebnis identisch.
+- **Bodenhöhe** tausendfach pro Frame neu berechnet → Memoization auf 0,25-m-Raster (~26× schneller).
+- **Keine Distanz-Gates** → idle Gegner/NPCs/Tiere über 110 m werden nicht voll simuliert.
+- **Effekte ohne Dispose** (Canvas/GPU-Textur pro Burst, nie freigegeben) → Textur gecacht,
+  Geometrie geteilt, `dispose()` überall.
+- **Cloud-Upload alle ~9 s** (komplette Serialisierung + Firestore) → max. alle 60 s,
+  Flush beim Schließen.
+- Minimap-Quest-Marker pro NPC neu berechnet → einmal berechnet; Boss-Bar Ein-Pass;
+  Wachen-Scan alle 0,3 s statt pro Frame; Label-Throttle; Quadratdistanzen u. a.
+
+Bewusst offen gelassen (Runde 2): ~80–120 dauerhafte PointLights, Schattenkarte jeden Frame neu,
+tausende Einzel-Meshes ohne Distanz-Culling.
+
+## 2026-12-14 – PC-Download + Launcher (Ronny + Muse)
+
+- **PC-Download-Button** im Spiel („⬇️ PC-Download“ über dem Cloud-Button, in der PC-App
+  ausgeblendet), Link auf `releases/latest/download/Auralis-PC-Windows.zip`. Commit `24680f1`.
+- **PC-Launcher** (Go + WebView2, portabel, keine Installation): Update-Check bei jedem Start,
+  lädt das Spiel komplett lokal herunter (Fortschrittsbalken mit Prozent + MB), spielt lokal
+  (127.0.0.1:47831), online nur Cloud-Sync, offline letzte Version, F11 Vollbild.
+  Erstes GitHub-Release `pc-v1` („Auralis PC-Version für Windows“), Asset `Auralis-PC-Windows.zip`.
+- **Launcher-Selbst-Update ab v3:** prüft bei jedem Start auf neueres Release `pc-v<N>`, lädt es
+  mit Balken, tauscht die EXE selbst aus und startet neu; bei Fehlern läuft die alte Version
+  weiter. GPU-Beschleunigung fest eingeschaltet. Niemand muss den Launcher erneut herunterladen
+  (einmaliger Umstieg von v1/v2 auf v3 nötig). Künftige Launcher-Releases: `pc-v4`, `pc-v5`, …
+  mit Asset exakt `Auralis-PC-Windows.zip`.
+
+## 2026-12-14 – Firebase Authentication aktiviert (Ronny + Muse)
+
+- Im Firebase-Projekt **auralis-de4e4** Authentication eingerichtet und Anbieter
+  **E-Mail-Adresse/Passwort aktiviert** (E-Mail-Link nicht aktiviert). Firestore-Datenbank
+  existiert, Collections `accounts`/`cloudSaves` in Benutzung. Regeln unverändert gelassen –
+  **nicht** durch pauschales `allow read, write: if request.auth != null;` ersetzen
+  (würde Cloud-Konten kaputt machen, siehe `KI-ANLEITUNG.md`).
+
+## 2026-12-14 – Performance Runde 2 GPU (Ronny + Muse)
+
+- Ronny meldete nur ~10 FPS im Dorf. Fixes: PointLight-Pool (nur 14 nächste Lichter echt,
+  Rest emissive/optisch, sanftes Fade, keine Shader-Neukompilierung), Schatten nur jeden
+  2. Frame (unter 22 FPS jeden 3.), kleinere Schattenkarten + engere Shadow-Kamera,
+  Distanz-Culling für statische Deko (>300 m), Kamera-Far an Nebel angepasst, stärkere
+  dynamische Auflösung (Auto-Quality-Boden 0,45), FPS-Zähler in PC-App (F9).
+  Patches in tools/perf-patch.mjs (Abschnitt Runde 2), Details tools/perf-bericht.md.
+- _Ergebnis, Commit und Messwerte hier ergänzen, sobald veröffentlicht._

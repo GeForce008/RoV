@@ -1,0 +1,103 @@
+# KI-Anleitung – Auralis (GeForce008/RoV)
+
+Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die an Auralis arbeiten
+(Ronny und deinemama677 arbeiten jeweils mit einer eigenen KI an diesem Projekt).
+**Lies diese Datei und `HOTFIXES.md`, bevor du irgendetwas änderst.**
+
+## Goldene Regeln
+
+1. **Vor jeder Arbeit:** Diese Datei + `HOTFIXES.md` lesen und den **aktuellen Stand von `main` holen**.
+2. **NIEMALS `index.html` blind mit einem alten lokalen Stand überschreiben.** Genau dadurch gingen
+   bereits Hotfixes verloren (Sprachausgabe, Cloud, Performance). Die Live-Datei ist `index.html`
+   auf `main` (GitHub Pages: https://geforce008.github.io/RoV/). Die Datei `auralis` im Repo ist
+   eine alte Originaldatei – nicht anfassen.
+3. **Jede Änderung** in `HOTFIXES.md` eintragen (Datum, wer/welche KI, was, warum) und mit
+   aussagekräftiger Commit-Nachricht veröffentlichen.
+4. Spielinhalte (Quests, Werte, NPCs) nicht ungefragt verändern, wenn nur ein Hotfix gefragt ist.
+
+## Was in `index.html` erhalten bleiben MUSS
+
+Diese Bestandteile wurden nachträglich eingebaut und dürfen bei neuen Stufen **nicht verloren gehen**.
+Prüfe vor jedem Upload, ob die Marker vorhanden sind:
+
+- **Vertonte Sprachausgabe** – Marker `__auralisVoice`, aktuell **455 vorproduzierte deutsche
+  Sprachzeilen** (NPC-Dialoge, Begrüßungen, Quest-Anhören-Buttons, Dankeszeilen), Schalter
+  „Sprachausgabe: An/Aus“ + Sprach-Lautstärke unter „Hilfe & Einstellungen“, Ausschalten stoppt
+  sofort, Master-Stumm gilt auch, Spielername wird als „Reisender“ gesprochen.
+  **Kein `speechSynthesis`** (Browser-TTS) für NPC-/Quest-Sprache – das klingt schlecht und wurde
+  ausdrücklich abgelehnt. Neue NPCs/Quests müssen mit vertont werden.
+- **Cloud-Overlay** – Marker `__auralisCloud`, Quelle `tools/cloud-overlay.js`, als eigenes
+  `<script>` vor `</body>` angehängt. Enthält:
+  - Cloud-Konten in Firestore `accounts/{benutzername}` (und `accounts/{email}`), **jeder Account
+    strikt getrennt** nur mit seinen eigenen Charakteren/seinem Fortschritt.
+  - Registrierungsdaten werden automatisch gespeichert, **Passwort nur als gesalzener Hash**,
+    niemals Klartext – nirgends (nicht in Firestore, nicht in Logs, nicht im Code).
+  - Fremdschutz: Existiert ein Benutzername in der Cloud mit anderer Account-ID, wird nicht
+    überschrieben.
+  - **Login-Fallback:** Existiert der Nutzer lokal nicht, wird das Konto beim Einloggen automatisch
+    aus der Cloud importiert (Benutzername oder E-Mail); das Passwort prüft weiterhin das Spiel per
+    Hash – falsches Passwort muss scheitern.
+  - `cloudSaves/{name}` per Cloud-Name + PIN (PIN nur als SHA-256-Hash).
+  - **PC-Download-Button** „⬇️ PC-Download“ (in der PC-App, Origin 127.0.0.1/localhost, ausgeblendet),
+    Link: https://github.com/GeForce008/RoV/releases/latest/download/Auralis-PC-Windows.zip
+  - Cloud-Uploads gedrosselt (max. alle 60 s, Flush beim Schließen) – sonst Frame-Einbrüche.
+- **Performance-Hotfixes** – siehe Liste in `HOTFIXES.md`, Patches reproduzierbar in
+  `tools/perf-patch.mjs`, Bericht in `tools/perf-bericht.md`. Nicht rückgängig machen.
+- **Firebase-Auth-Spiegel** des Spiels (Stufe 18): Firebase Authentication E-Mail/Passwort,
+  Spiegelung nach `users/{uid}`, `characters/{uid_charId}`, `presence`, `chat`.
+
+## Neue Stufe hochladen (so geht nichts verloren)
+
+1. Neue Stufe am besten zuerst als **eigene Datei oder Branch** hochladen (z. B. Branch `stufe-19`)
+   oder mit klarer Commit-Nachricht („Auralis vX.Y – Stufe N …“), **nicht** direkt die
+   Live-`index.html` ersetzen, bevor die Hotfixes wieder drin sind.
+2. Danach auf der neuen Stufe wieder anwenden:
+   - Sprachausgabe einbauen (neue NPCs/Quests/Questgeber mit vertonen, Anzahl Zeilen prüfen),
+   - Cloud-Overlay aus `tools/cloud-overlay.js` vor `</body>` anhängen (genau einmal),
+   - Performance-Patches aus `tools/perf-patch.mjs` anwenden (Anker/Minifier-Namen ändern sich
+     je Build – Anker anpassen, jeder Patch muss exakt einmal greifen).
+3. Tests laufen lassen (siehe Checkliste), erst dann auf `main` veröffentlichen.
+4. `HOTFIXES.md` aktualisieren: neue Stufe, neue Sprachzeilen, angewendete Hotfixes.
+
+Hinweis: Die `index.html` ist durch die eingebettete Sprachausgabe ~21 MB groß. Uploads laufen
+über die GitHub-Weboberfläche (Datei ersetzen auf `main`); API-/Connector-Pushes scheitern an der
+Größe (HTTP 413).
+
+## PC-Launcher
+
+- Windows-Launcher (Go + WebView2), Releases als Tag **`pc-v<N>`** (z. B. `pc-v3`), Asset exakt
+  **`Auralis-PC-Windows.zip`**. Der Download-Button im Spiel zeigt auf `releases/latest/...`,
+  deshalb muss das neueste Release immer der aktuelle Launcher sein.
+- **Selbst-Update ab v3:** Der Launcher prüft bei jedem Start auf eine neuere Launcher-Version
+  (Tag `pc-v<N>` höher als eingebaute Version), lädt sie mit Fortschrittsbalken, tauscht sich
+  selbst aus und startet neu. Niemand muss den Launcher erneut herunterladen.
+- Spiel-Updates laufen unabhängig davon über die Live-`index.html`: Der Launcher prüft bei jedem
+  Start, lädt das Spiel komplett lokal herunter (mit Balken) und spielt lokal; online läuft nur
+  die Cloud-Synchronisierung. Offline startet die zuletzt heruntergeladene Version.
+
+## Firebase
+
+- Projekt: **auralis-de4e4**. Authentication **E-Mail/Passwort ist aktiviert** (2026-12-14),
+  Firestore-Datenbank existiert, Collections `accounts` und `cloudSaves` sind in Benutzung.
+- **Firestore-Regeln NICHT durch ein pauschales `allow read, write: if request.auth != null;`
+  ersetzen** – das würde die Cloud-Konten (`accounts`/`cloudSaves`, ohne Firebase-Auth-Login
+  genutzt) kaputt machen. Die bestehenden Regeln (u. a. `accounts`/`cloudSaves` mit Feld-/
+  Größenprüfung, `list`/`delete` verboten, owner-only für `users`/`characters`/`presence`/`chat`)
+  müssen bleiben.
+- Keine Passwörter im Klartext speichern, übertragen oder loggen – nur Hash + Salt.
+- Sicherheits-Hinweis: Wer einen Benutzernamen/Cloud-Namen kennt, kann das Dokument technisch
+  lesen (inkl. Hash). Deshalb starkes, nur für Auralis verwendetes Passwort.
+
+## Checkliste vor jedem Upload auf `main`
+
+- [ ] Aktuellen `main`-Stand geholt, keine fremden Änderungen überschrieben
+- [ ] Marker vorhanden: `__auralisVoice` und `__auralisCloud` (je genau einmal)
+- [ ] Kein `speechSynthesis` für NPC-/Quest-Sprache
+- [ ] Sprachzeilen-Anzahl geprüft (aktuell 455, bei neuen Inhalten mehr)
+- [ ] PC-Download-Button + Cloud-Button vorhanden
+- [ ] Performance-Patches angewendet (siehe `HOTFIXES.md`)
+- [ ] Tests grün: `node --check` (Bundle/Overlay), `tools/test-voice.mjs`,
+      `tools/test-cloud.mjs`, `tools/smoke.mjs` ohne neue Fehler
+- [ ] Dateigröße plausibel (~21 MB mit Sprachausgabe; deutlich kleiner = Sprachausgabe fehlt!)
+- [ ] `HOTFIXES.md` aktualisiert, Commit-Nachricht aussagekräftig
+- [ ] Nach Upload: Live-Seite https://geforce008.github.io/RoV/ prüfen (Stufe + Buttons)

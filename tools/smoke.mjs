@@ -23,4 +23,4 @@ async function load(path, label) {
   dom.window.close();
 }
 await load(new URL('./index-before-voice.html', import.meta.url).pathname, 'BEFORE');
-await load('/home/hatch/workspace/repos/RoV/index.html', 'AFTER');
+await load(new URL('./publish/index.html', import.meta.url).pathname, 'AFTER');

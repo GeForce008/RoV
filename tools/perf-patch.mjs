@@ -16,37 +16,37 @@ function patch(anchor, replacement, label) {
 
 // 1) Bodenhöhe oe(): Memoization auf 0,25-m-Raster (oe ist ~5,5 KB mit
 //    ~30 hypot + sin/cos und wird tausendfach pro Frame gerufen).
-patch('function oe(e,t){',
-  'function oe(e,t){let _x=Math.round(e*4),_z=Math.round(t*4),_k=(_x+10000)*20001+(_z+10000),_c=oe._c||(oe._c=new Map),_v=_c.get(_k);if(_v!==void 0)return _v;let _r=oeRaw(_x/4,_z/4);if(_c.size>30000)_c.clear();return _c.set(_k,_r),_r}function oeRaw(e,t){',
+patch('function ue(e,t){',
+  'function ue(e,t){let _x=Math.round(e*4),_z=Math.round(t*4),_k=(_x+10000)*20001+(_z+10000),_c=ue._c||(ue._c=new Map),_v=_c.get(_k);if(_v!==void 0)return _v;let _r=ueRaw(_x/4,_z/4);if(_c.size>30000)_c.clear();return _c.set(_k,_r),_r}function ueRaw(e,t){',
   'oe-memo');
 
 // 2) Kollision Pz(): räumliches Raster statt 2x alle Collider pro Entität/Frame.
 //    Kandidaten behalten Originalreihenfolge; Raster wird bei Längenänderung neu gebaut.
-patch('function Pz(e,t,n){for(let a=0;a<2;a++)for(let i of e){',
-  'function Pz(e,t,n){let _cand=e;try{if(!e._grid||e._gridLen!==e.length){let _g=new Map;for(let _i of e){let _ext=(_i.kind==="circle"?_i.r:Math.max(_i.hw,_i.hd))+2,_x0=Math.floor((_i.x-_ext)/16),_x1=Math.floor((_i.x+_ext)/16),_z0=Math.floor((_i.z-_ext)/16),_z1=Math.floor((_i.z+_ext)/16);for(let _x=_x0;_x<=_x1;_x++)for(let _z=_z0;_z<=_z1;_z++){let _k=_x+","+_z,_arr=_g.get(_k);if(!_arr)_g.set(_k,_arr=[]);_arr.push(_i)}}e._grid=_g,e._gridLen=e.length}_cand=e._grid.get(Math.floor(t.x/16)+","+Math.floor(t.z/16))||[]}catch(_e){_cand=e}for(let a=0;a<2;a++)for(let i of _cand){',
+patch('function qz(e,t,n){for(let a=0;a<2;a++)for(let i of e){',
+  'function qz(e,t,n){let _cand=e;try{if(!e._grid||e._gridLen!==e.length){let _g=new Map;for(let _i of e){let _ext=(_i.kind==="circle"?_i.r:Math.max(_i.hw,_i.hd))+2,_x0=Math.floor((_i.x-_ext)/16),_x1=Math.floor((_i.x+_ext)/16),_z0=Math.floor((_i.z-_ext)/16),_z1=Math.floor((_i.z+_ext)/16);for(let _x=_x0;_x<=_x1;_x++)for(let _z=_z0;_z<=_z1;_z++){let _k=_x+","+_z,_arr=_g.get(_k);if(!_arr)_g.set(_k,_arr=[]);_arr.push(_i)}}e._grid=_g,e._gridLen=e.length}_cand=e._grid.get(Math.floor(t.x/16)+","+Math.floor(t.z/16))||[]}catch(_e){_cand=e}for(let a=0;a<2;a++)for(let i of _cand){',
   'collision-grid');
 // cos/sin der Box-Collider cachen (rot ist konstant)
-patch('let l=Math.cos(i.rot),u=Math.sin(i.rot),d=s*l-r*u,h=s*u+r*l',
-  'let l=i._c??(i._c=Math.cos(i.rot)),u=i._s??(i._s=Math.sin(i.rot)),d=s*l-r*u,h=s*u+r*l',
+patch('let d=Math.cos(i.rot),u=Math.sin(i.rot),l=s*d-r*u,c=s*u+r*d',
+  'let d=i._c??(i._c=Math.cos(i.rot)),u=i._s??(i._s=Math.sin(i.rot)),l=s*d-r*u,c=s*u+r*d',
   'pz-cossin-cache');
 
 // 3) segmentBlockedAt: Radius cachen + Bounding-Box-Vorfilter + cos/sin-Cache
 patch('segmentBlockedAt(e,t){let n=t.x-e.x,a=t.z-e.z,i=n*n+a*a;if(i<0.0001)return null;let s=1/0;for(let r of this.colliders){if(r.active&&!r.active())continue;let o=(r.kind==="circle"?r.r:Math.hypot(r.hw,r.hd))+0.1,',
   'segmentBlockedAt(e,t){let n=t.x-e.x,a=t.z-e.z,i=n*n+a*a;if(i<0.0001)return null;let s=1/0,_mnx=Math.min(e.x,t.x)-24,_mxx=Math.max(e.x,t.x)+24,_mnz=Math.min(e.z,t.z)-24,_mxz=Math.max(e.z,t.z)+24;for(let r of this.colliders){if(r.x<_mnx||r.x>_mxx||r.z<_mnz||r.z>_mxz)continue;if(r.active&&!r.active())continue;let o=(r._o??(r._o=(r.kind==="circle"?r.r:Math.hypot(r.hw,r.hd))+0.1)),',
   'segment-bbox-radius');
-patch('let b=Math.cos(r.rot),g=Math.sin(r.rot),x=e.x-r.x,f=e.z-r.z',
-  'let b=r._c??(r._c=Math.cos(r.rot)),g=r._s??(r._s=Math.sin(r.rot)),x=e.x-r.x,f=e.z-r.z',
+patch('let b=Math.cos(r.rot),g=Math.sin(r.rot),y=e.x-r.x,f=e.z-r.z',
+  'let b=r._c??(r._c=Math.cos(r.rot)),g=r._s??(r._s=Math.sin(r.rot)),y=e.x-r.x,f=e.z-r.z',
   'segment-cossin-cache');
 
 // 4) Kamera: Collider per Segment-Bounding-Box vorfiltern + cos/sin-Cache
-patch('{let s=t,r=a.clone(),o=1,l=14;for(let d=2;d<=l;d++){',
-  '{let s=t,r=a.clone(),o=1,l=14,_mnx=Math.min(s.x,r.x)-32,_mxx=Math.max(s.x,r.x)+32,_mnz=Math.min(s.z,r.z)-32,_mxz=Math.max(s.z,r.z)+32;for(let d=2;d<=l;d++){',
+patch('{let s=t,r=a.clone(),o=1,d=14;for(let l=2;l<=d;l++){',
+  '{let s=t,r=a.clone(),o=1,d=14,_mnx=Math.min(s.x,r.x)-32,_mxx=Math.max(s.x,r.x)+32,_mnz=Math.min(s.z,r.z)-32,_mxz=Math.max(s.z,r.z)+32;for(let l=2;l<=d;l++){',
   'camera-bbox-vars');
-patch('for(let f of this.colliders){if(f.active&&!f.active())continue;let w=c-f.x,y=b-f.z;',
-  'for(let f of this.colliders){if(f.x<_mnx||f.x>_mxx||f.z<_mnz||f.z>_mxz)continue;if(f.active&&!f.active())continue;let w=c-f.x,y=b-f.z;',
+patch('for(let f of this.colliders){if(f.active&&!f.active())continue;let E=h-f.x,v=b-f.z;',
+  'for(let f of this.colliders){if(f.x<_mnx||f.x>_mxx||f.z<_mnz||f.z>_mxz)continue;if(f.active&&!f.active())continue;let E=h-f.x,v=b-f.z;',
   'camera-bbox-filter');
-patch('let S=Math.cos(f.rot),M=Math.sin(f.rot),E=w*S-y*M,k=w*M+y*S;',
-  'let S=f._c??(f._c=Math.cos(f.rot)),M=f._s??(f._s=Math.sin(f.rot)),E=w*S-y*M,k=w*M+y*S;',
+patch('let S=Math.cos(f.rot),M=Math.sin(f.rot),w=E*S-v*M,',
+  'let S=f._c??(f._c=Math.cos(f.rot)),M=f._s??(f._s=Math.sin(f.rot)),w=E*S-v*M,',
   'camera-cossin-cache');
 
 // 5) Effekte: softSprite-Textur cachen (vorher Canvas+GPU-Upload pro Burst),
@@ -54,8 +54,8 @@ patch('let S=Math.cos(f.rot),M=Math.sin(f.rot),E=w*S-y*M,k=w*M+y*S;',
 patch('map:this.softSprite(),transparent:!0,depthWrite:!1,opacity:0.95',
   'map:this._softTex??(this._softTex=this.softSprite()),transparent:!0,depthWrite:!1,opacity:0.95',
   'burst-softtex-cache');
-patch('ring(e,t,n){let a=new A(new _o(0.7,1,36),',
-  'ring(e,t,n){let a=new A(this._ringGeo??(this._ringGeo=new _o(0.7,1,36)),',
+patch('ring(e,t,n){let a=new I(new Rs(0.7,1,36),',
+  'ring(e,t,n){let a=new I(this._ringGeo??(this._ringGeo=new Rs(0.7,1,36)),',
   'ring-geo-shared');
 patch('if(a.needsUpdate=!0,n.points.material.opacity=0.95*(1-n.life/n.maxLife),n.life>=n.maxLife)this.scene.remove(n.points),this.bursts.splice(t,1)',
   'if(a.needsUpdate=!0,n.points.material.opacity=0.95*(1-n.life/n.maxLife),n.life>=n.maxLife)this.scene.remove(n.points),n.points.geometry.dispose(),n.points.material.dispose(),this.bursts.splice(t,1)',
@@ -68,15 +68,15 @@ patch('this.scene.remove(n.mesh),this.projectiles.splice(t,1)',
   'projectile-dispose');
 
 // 6) Projektil-Treffer: Quadratdistanz statt clone()+distanceTo pro Gegner
-patch('if(s.distanceTo(r.group.position.clone().add(new N(0,1.1,0)))<o){',
+patch('if(s.distanceTo(r.group.position.clone().add(new z(0,1.1,0)))<o){',
   'if((s.x-r.group.position.x)**2+(s.y-r.group.position.y-1.1)**2+(s.z-r.group.position.z)**2<o*o){',
   'projectile-hit-squared');
 
 // 7) getMapData: Quest-Marker nf() einmal statt pro NPC (Minimap alle 200 ms)
 patch('getMapData(){return{',
-  'getMapData(){let _qm=nf(this.state);return{',
+  'getMapData(){let _qm=lf(this.state);return{',
   'mapdata-nf-once-decl');
-patch('let t=e.simulatedPlayer?void 0:nf(this.state).get(e.name);',
+patch('let t=e.simulatedPlayer?void 0:lf(this.state).get(e.name);',
   'let t=e.simulatedPlayer?void 0:_qm.get(e.name);',
   'mapdata-nf-once-use');
 
@@ -91,11 +91,11 @@ patch('this.nearestInteractable()?.label??""',
   'interact-label-throttle');
 
 // 10) Gegner-Status: for..in statt Object.entries-Allokation pro Gegner/Frame
-patch('let i=!1,s=!1;for(let[c,m]of Object.entries(n.statuses)){',
-  'let i=!1,s=!1,c,m;for(c in n.statuses){m=n.statuses[c];',
+patch('let i=!1,s=!1;for(let[h,p]of Object.entries(n.statuses)){',
+  'let i=!1,s=!1,h,p;for(h in n.statuses){p=n.statuses[h];',
   'enemy-status-forin');
-patch('if(m.nextTick=this.now+0.9,this.applyDamage(n,Math.max(1,Math.round(m.dps*0.9)),!1,!0),n.state==="dead")break}}if(n.state==="dead")continue;',
-  'if(m.nextTick=this.now+0.9,this.applyDamage(n,Math.max(1,Math.round(m.dps*0.9)),!1,!0),n.state==="dead")break}}if(n.state==="dead")continue;',
+patch('if(p.nextTick=this.now+0.9,this.applyDamage(n,Math.max(1,Math.round(p.dps*0.9)),!1,!0),n.state==="dead")break}}if(n.state==="dead")continue;',
+  'if(p.nextTick=this.now+0.9,this.applyDamage(n,Math.max(1,Math.round(p.dps*0.9)),!1,!0),n.state==="dead")break}}if(n.state==="dead")continue;',
   'enemy-status-brace-check');
 
 // 11) Ferne Entitäten nicht jeden Frame voll simulieren (unsichtbar, Aggro max. 26 m)
@@ -110,8 +110,8 @@ patch('o=a.kind==="hase"?4.6:a.kind==="reh"?3.8:2.6;if(!n(i.x,i.z)){',
   'wildlife-far-gate');
 
 // 12) Wachen-Zielscan höchstens alle 0,3 s statt jeden Frame über alle Gegner
-patch('if(!u.target&&this.now>=u.retreatUntil){let h=null,c=10;',
-  'if(!u.target&&this.now>=u.retreatUntil&&this.now>=(u.scanAt??0)){u.scanAt=this.now+0.3;let h=null,c=10;',
+patch('if(!u.target&&this.now>=u.retreatUntil){let c=null,h=10;',
+  'if(!u.target&&this.now>=u.retreatUntil&&this.now>=(u.scanAt??0)){u.scanAt=this.now+0.3;let c=null,h=10;',
   'guard-scan-throttle');
 
 // 13) updateSky: Wolken-/Fackel-Werte nur bei Wetter-/Tag-Nacht-Wechsel setzen,
@@ -119,19 +119,19 @@ patch('if(!u.target&&this.now>=u.retreatUntil){let h=null,c=10;',
 patch('for(let S of this.torchLights)S.intensity=s?3.5:22;',
   'if(this._td!==s){this._td=s;for(let S of this.torchLights)S.intensity=s?3.5:22}',
   'torch-intensity-on-change');
-patch('S.traverse((M)=>{if(M instanceof A)M.material.opacity=this.weather==="Klar"?0.42:0.8,M.material.color.set(this.weather==="Klar"?16777215:9082782)})',
-  'this._cw!==this.weather&&S.traverse((M)=>{if(M instanceof A)M.material.opacity=this.weather==="Klar"?0.42:0.8,M.material.color.set(this.weather==="Klar"?16777215:9082782)})',
+patch('S.traverse((M)=>{if(M instanceof I)M.material.opacity=this.weather==="Klar"?0.42:0.8,M.material.color.set(this.weather==="Klar"?16777215:9082782)})',
+  'this._cw!==this.weather&&S.traverse((M)=>{if(M instanceof I)M.material.opacity=this.weather==="Klar"?0.42:0.8,M.material.color.set(this.weather==="Klar"?16777215:9082782)})',
   'cloud-material-on-change');
 patch('{let S=this.sun.position.clone().sub(o).normalize();for(let M of this.waterMats)',
   '{this._cw=this.weather;let S=this.sun.position.clone().sub(o).normalize();for(let M of this.waterMats)',
   'cloud-weather-cache-set');
-patch('if(!this.adminSeason)this.season=ml();',
-  'if(!this.adminSeason&&this.now>(this._seasonAt??0))this._seasonAt=this.now+60,this.season=ml();',
+patch('if(!this.adminSeason)this.season=yl();',
+  'if(!this.adminSeason&&this.now>(this._seasonAt??0))this._seasonAt=this.now+60,this.season=yl();',
   'season-minute-cache');
 
 // 14) Flash-Traverse: Mesh-Liste cachen statt Baum-Scan pro Frame
-patch('if(n.flash>0)n.flash-=e,n.group.traverse((c)=>{if(c instanceof A){let m=c.material;if(m.emissive)m.emissive.setHex(n.flash>0?8002066:0)}});',
-  'if(n.flash>0){n.flash-=e;let _fm=n._flashMats;if(!_fm){_fm=n._flashMats=[];n.group.traverse((c)=>{if(c instanceof A&&c.material.emissive)_fm.push(c.material)})}for(let m of _fm)m.emissive.setHex(n.flash>0?8002066:0)}',
+patch('if(n.flash>0)n.flash-=e,n.group.traverse((h)=>{if(h instanceof I){let p=h.material;if(p.emissive)p.emissive.setHex(n.flash>0?8002066:0)}});',
+  'if(n.flash>0){n.flash-=e;let _fm=n._flashMats;if(!_fm){_fm=n._flashMats=[];n.group.traverse((h)=>{if(h instanceof I&&h.material.emissive)_fm.push(h.material)})}for(let p of _fm)p.emissive.setHex(n.flash>0?8002066:0)}',
   'flash-mats-cache');
 
 // ===== Runde 2: GPU (Dorf-FPS) =====
@@ -139,8 +139,8 @@ patch('if(n.flash>0)n.flash-=e,n.group.traverse((c)=>{if(c instanceof A){let m=c
 //     Quellen (emissive Meshes bleiben). Pool immer in Szene = keine
 //     Shader-Neukompilierung. Naechste Quellen werden sanft eingeblendet.
 const gpuMethods = `
-_gpuCollect(){let src=this._lightSrc||(this._lightSrc=[]),found=[];this.scene.traverse((o)=>{if(o.isPointLight&&!o.userData._pool)found.push(o)});for(let o of found){let p=new N;o.getWorldPosition(p);let ex=null;for(let s of src)if(Math.abs(s.x-p.x)<0.6&&Math.abs(s.y-p.y)<0.6&&Math.abs(s.z-p.z)<0.6&&s.color===o.color.getHex()){ex=s;break}if(ex)ex.light=o,ex.torch=this.torchLights.includes(o);else src.push({x:p.x,y:p.y,z:p.z,color:o.color.getHex(),distance:o.distance||20,decay:o.decay,light:o,torch:this.torchLights.includes(o)});if(o.parent)o.parent.remove(o)}return found.length}
-_gpuInit(){this._gpu=1;this._lightSrc=[];this._gpuCollect();this._pool=[];for(let i=0;i<14;i++){let l=new _n(16777215,0,20,1.6);l.userData._pool=1;l.position.set(0,-200,0);this.scene.add(l);this._pool.push({l:l,src:null})}this._poolAt=0;this._rescanAt=this.now+1;this._cullAt=0;this._gpuFrame=0;
+_gpuCollect(){let src=this._lightSrc||(this._lightSrc=[]),found=[];this.scene.traverse((o)=>{if(o.isPointLight&&!o.userData._pool)found.push(o)});for(let o of found){let p=new z;o.getWorldPosition(p);let ex=null;for(let s of src)if(Math.abs(s.x-p.x)<0.6&&Math.abs(s.y-p.y)<0.6&&Math.abs(s.z-p.z)<0.6&&s.color===o.color.getHex()){ex=s;break}if(ex)ex.light=o,ex.torch=this.torchLights.includes(o);else src.push({x:p.x,y:p.y,z:p.z,color:o.color.getHex(),distance:o.distance||20,decay:o.decay,light:o,torch:this.torchLights.includes(o)});if(o.parent)o.parent.remove(o)}return found.length}
+_gpuInit(){this._gpu=1;this._lightSrc=[];this._gpuCollect();this._pool=[];for(let i=0;i<14;i++){let l=new Cn(16777215,0,20,1.6);l.userData._pool=1;l.position.set(0,-200,0);this.scene.add(l);this._pool.push({l:l,src:null})}this._poolAt=0;this._rescanAt=this.now+1;this._cullAt=0;this._gpuFrame=0;
 let ex=new Set([this.player,this.sun,this.hemi,this.sun.target,this.skyDome,this.stars,this.water,this.extraVeg,this.lightShafts,this.leafFall,this.pollen,this.rain]);for(let c of this.clouds||[])ex.add(c);for(let c of this.animated||[])ex.add(c);for(let l of[this.npcs,this.enemies,this.wildlife,this.nodes])for(let e of l||[])if(e.group)ex.add(e.group);
 this._cull=[];for(let o of this.scene.children){if(ex.has(o)||o.isLight||o===this.camera||o.name||!o.visible)continue;let r=0;if(o.isMesh&&o.geometry){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();let b=o.geometry.boundingSphere;if(b)r=b.radius*Math.max(o.scale.x,o.scale.y,o.scale.z)}else if(o.children)for(let c of o.children){if(c.isMesh&&c.geometry){if(!c.geometry.boundingSphere)c.geometry.computeBoundingSphere();let b=c.geometry.boundingSphere;if(b)r=Math.max(r,Math.hypot(c.position.x,c.position.z)+b.radius)}}if(r>0&&r<160)this._cull.push({o:o,x:o.position.x,z:o.position.z,r:r,culled:!1})}
 this.scene.traverse((o)=>{if(o.isMesh&&o.castShadow&&o.geometry){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();let b=o.geometry.boundingSphere;if(b&&b.radius*Math.max(o.scale.x,o.scale.y,o.scale.z)<0.3)o.castShadow=!1}})}
@@ -185,7 +185,7 @@ patch('if(this.fps<45&&this.autoPixelScale>0.65)this.autoPixelScale=Math.max(0.6
 // Far-Plane schnitt den Dome ab. Fix: Himmel-Objekte an camera.far koppeln
 // (Winkelgroesse bleibt gleich), statt far wieder gross zu machen.
 // 19) applySettings: Dome/Sterne direkt nach far-Setzung skalieren
-patch('this.camera.far!==this.viewFar+70)this.camera.far=this.viewFar+70,this.camera.updateProjectionMatrix();',
+patch('this.camera.far!==this.viewFar+70)this.camera.far=this.viewFar+70,this.camera.updateProjectionMatrix()',
   'this.camera.far!==this.viewFar+70)this.camera.far=this.viewFar+70,this.camera.updateProjectionMatrix();if(this.skyDome)this.skyDome.scale.setScalar(this.camera.far*0.92/820);if(this.stars)this.stars.scale.setScalar(this.camera.far*0.9/780);',
   'sky-scale-applySettings');
 // 20) updateSky: Dome folgt Spieler schon (position), Skalierung dort auch
@@ -218,7 +218,7 @@ fs.writeFileSync(work + 'publish/bundle-perf.js', js);
 console.log('bundle bytes', before, '->', js.length);
 
 // index.html zusammenbauen: Repo-index, Bundle ersetzen, Cloud-Overlay ersetzen
-const repoIndex = fs.readFileSync('/home/hatch/workspace/repos/RoV/index.html', 'utf8');
+const repoIndex = fs.readFileSync(work + 'publish/index-voice.html', 'utf8');
 const m = repoIndex.match(/<script async src="data:application\/javascript;base64,([^"]+)"><\/script>/);
 if (!m) throw new Error('bundle script not found in repo index');
 const b64 = Buffer.from(js, 'utf8').toString('base64');
@@ -228,9 +228,13 @@ let html = repoIndex.replace(m[0], '<script async src="data:application/javascri
 const overlay = fs.readFileSync(work + 'cloud-overlay.js', 'utf8');
 const startMarker = '/* Auralis Cloud-Spielstände';
 const si = html.indexOf(startMarker);
-const ei = html.indexOf('</script>', si);
-if (si < 0 || ei < 0) throw new Error('cloud overlay not found in repo index');
-html = html.slice(0, si) + overlay.trim() + '\n' + html.slice(ei);
+if (si >= 0) {
+  const ei = html.indexOf('</script>', si);
+  if (ei < 0) throw new Error('cloud overlay end not found');
+  html = html.slice(0, si) + overlay.trim() + '\n' + html.slice(ei);
+} else {
+  html = html.replace('</body>', '<script>\n' + overlay.trim() + '\n</script>\n</body>');
+}
 
 fs.writeFileSync(work + 'publish/index.html', html);
 console.log('publish/index.html bytes', Buffer.byteLength(html));

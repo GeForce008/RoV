@@ -191,6 +191,8 @@ export interface GameState {
   pvpRating: number;
   playSeconds: number;
   buffSeconds: number;
+  /** Stufe 27: Kamin-Buff (Restsekunden), getrennt vom Mahlzeit-Buff (buffSeconds). */
+  fireplaceBuffSeconds: number;
   // ── Stufe 5: Fraktionen, Gilden, Hauptgeschichte, Endgame ────────────────
   /** Erreichter Fraktionsrang (0 Rekrut … 5 Kriegsfürst), Aufstieg kostet Marken + Ruf. */
   factionRankLevel: number;
@@ -1127,6 +1129,10 @@ export const ITEMS: Record<
   mahlzeit: { name: "Herzhafte Mahlzeit", icon: "🍲", value: 30, desc: "+15 % Schaden für 3 Minuten." },
   edelstein: { name: "Auralis-Splitter", icon: "💎", value: 90, desc: "Seltenes Kristall aus Elitegegnern." },
   trophaee: { name: "Trophäe", icon: "🏆", value: 150, desc: "Für dein Haus – erhöht deinen Ruhm." },
+  // Stufe 27: Trophäen mit Attribut-Bonus (aufgestellt im Haus, bis trophySlots)
+  trophaee_staerke: { name: "Trophäe der Stärke", icon: "💪", value: 260, desc: "Für dein Haus – aufgestellt +3 Stärke." },
+  trophaee_ruestung: { name: "Trophäe der Rüstung", icon: "🛡️", value: 240, desc: "Für dein Haus – aufgestellt +2 Konstitution." },
+  trophaee_glueck: { name: "Trophäe des Glücks", icon: "🍀", value: 240, desc: "Für dein Haus – aufgestellt +2 Fokus." },
   frostkristall: { name: "Frostkristall", icon: "❄️", value: 65, desc: "Eiskalter Kristall aus der Frostmark. Wertvoll für Händler und Alchemisten." },
   karathrelikt: { name: "Relikt von Karath", icon: "🏺", value: 220, desc: "Seltene Grabbeute aus der Expedition „Grab von Karath“." },
   frostessenz: { name: "Frostessenz", icon: "🧊", value: 260, desc: "Reine Kälte aus der Frosthöhle. Alchemisten zahlen Höchstpreise." },
@@ -1545,33 +1551,37 @@ export function houseDef(id: string): HouseDef {
   return HOUSES.find((h) => h.id === id) ?? HOUSES[0]!;
 }
 
-/** Möbeltypen für den Einrichtungsmodus (Item-ID → Anzeige + Komfort). */
-export const FURNITURE: Record<string, { name: string; icon: string; comfort: number }> = {
-  moebel_stuhl: { name: "Holzstuhl", icon: "🪑", comfort: 2 },
-  moebel_tisch: { name: "Esstisch", icon: "🍽️", comfort: 4 },
-  moebel_bett: { name: "Federbett", icon: "🛏️", comfort: 7 },
-  moebel_schrank: { name: "Kleiderschrank", icon: "🚪", comfort: 5 },
-  moebel_teppich: { name: "Wollteppich", icon: "🟥", comfort: 3 },
-  moebel_regal: { name: "Bücherregal", icon: "📚", comfort: 5 },
-  moebel_pflanze: { name: "Topfpflanze", icon: "🪴", comfort: 2 },
-  moebel_kerzen: { name: "Kerzenständer", icon: "🕯️", comfort: 3 },
-  trophaee: { name: "Trophäe", icon: "🏆", comfort: 6 },
+/** Möbeltypen für den Einrichtungsmodus (Item-ID → Anzeige + Komfort + Katalog-Kaufpreis in Gold, Stufe 27). */
+export const FURNITURE: Record<string, { name: string; icon: string; comfort: number; price: number }> = {
+  moebel_stuhl: { name: "Holzstuhl", icon: "🪑", comfort: 2, price: 65 },
+  moebel_tisch: { name: "Esstisch", icon: "🍽️", comfort: 4, price: 150 },
+  moebel_bett: { name: "Federbett", icon: "🛏️", comfort: 7, price: 255 },
+  moebel_schrank: { name: "Kleiderschrank", icon: "🚪", comfort: 5, price: 225 },
+  moebel_teppich: { name: "Wollteppich", icon: "🟥", comfort: 3, price: 120 },
+  moebel_regal: { name: "Bücherregal", icon: "📚", comfort: 5, price: 190 },
+  moebel_pflanze: { name: "Topfpflanze", icon: "🪴", comfort: 2, price: 90 },
+  moebel_kerzen: { name: "Kerzenständer", icon: "🕯️", comfort: 3, price: 105 },
+  trophaee: { name: "Trophäe", icon: "🏆", comfort: 6, price: 240 },
+  // Stufe 27: Trophäen mit Attribut-Bonus (siehe houseTrophyBonuses)
+  trophaee_staerke: { name: "Trophäe der Stärke", icon: "💪", comfort: 6, price: 415 },
+  trophaee_ruestung: { name: "Trophäe der Rüstung", icon: "🛡️", comfort: 6, price: 385 },
+  trophaee_glueck: { name: "Trophäe des Glücks", icon: "🍀", comfort: 6, price: 385 },
   // Stufe 10: Housing-Deko
-  moebel_wandbild: { name: "Wandbild", icon: "🖼️", comfort: 4 },
-  moebel_aquarium: { name: "Aquarium", icon: "🐠", comfort: 8 },
-  moebel_globus: { name: "Weltkugel von Auralis", icon: "🌐", comfort: 7 },
-  moebel_waffenstaender: { name: "Waffenständer", icon: "⚔️", comfort: 6 },
-  moebel_blumenkasten: { name: "Blumenkasten", icon: "🌺", comfort: 3 },
-  moebel_modellschiff: { name: "Modellschiff", icon: "⛵", comfort: 9 },
+  moebel_wandbild: { name: "Wandbild", icon: "🖼️", comfort: 4, price: 175 },
+  moebel_aquarium: { name: "Aquarium", icon: "🐠", comfort: 8, price: 385 },
+  moebel_globus: { name: "Weltkugel von Auralis", icon: "🌐", comfort: 7, price: 320 },
+  moebel_waffenstaender: { name: "Waffenständer", icon: "⚔️", comfort: 6, price: 270 },
+  moebel_blumenkasten: { name: "Blumenkasten", icon: "🌺", comfort: 3, price: 130 },
+  moebel_modellschiff: { name: "Modellschiff", icon: "⛵", comfort: 9, price: 415 },
   // Stufe 12: neue Möbel
-  moebel_sessel: { name: "Ledersessel", icon: "🛋️", comfort: 6 },
-  moebel_kommode: { name: "Eichenkommode", icon: "🗄️", comfort: 5 },
-  moebel_kuechenzeile: { name: "Küchenzeile", icon: "🍳", comfort: 9 },
-  moebel_badewanne: { name: "Kupfer-Badewanne", icon: "🛁", comfort: 10 },
-  moebel_klavier: { name: "Klavier", icon: "🎹", comfort: 14 },
-  moebel_gartenbank: { name: "Gartenbank", icon: "🌳", comfort: 4 },
-  moebel_brunnen: { name: "Zierbrunnen", icon: "⛲", comfort: 12 },
-  moebel_kaminecke: { name: "Kamin-Ecke", icon: "🔥", comfort: 11 },
+  moebel_sessel: { name: "Ledersessel", icon: "🛋️", comfort: 6, price: 240 },
+  moebel_kommode: { name: "Eichenkommode", icon: "🗄️", comfort: 5, price: 210 },
+  moebel_kuechenzeile: { name: "Küchenzeile", icon: "🍳", comfort: 9, price: 450 },
+  moebel_badewanne: { name: "Kupfer-Badewanne", icon: "🛁", comfort: 10, price: 510 },
+  moebel_klavier: { name: "Klavier", icon: "🎹", comfort: 14, price: 1040 },
+  moebel_gartenbank: { name: "Gartenbank", icon: "🌳", comfort: 4, price: 190 },
+  moebel_brunnen: { name: "Zierbrunnen", icon: "⛲", comfort: 12, price: 770 },
+  moebel_kaminecke: { name: "Kamin-Ecke", icon: "🔥", comfort: 11, price: 625 },
 };
 
 /** Handwerksstationen: an der passenden Station gibt es Bonus-XP & Qualität. */
@@ -1639,7 +1649,7 @@ export const TRADABLE = [
   "fisch", "karpfen", "goldkarpfen", "barsch", "hecht", "forelle", "aal", "makrele", "seebarsch", "thunfisch", "oasenfisch", "mondfisch", "fleisch", "eisenbarren", "stahlbarren", "silberbarren",
   "holzbrett", "lederriemen", "stoff", "seidenstoff", "heiltrank", "grossheiltrank", "manatrank",
   "mahlzeit", "festmahl", "edelstein", "geschliffenersplitter", "arkanessenz", "zahnrad",
-  "frostkristall", "trophaee",
+  "frostkristall", "trophaee", "trophaee_staerke", "trophaee_ruestung", "trophaee_glueck",
   "moebel_stuhl", "moebel_tisch", "moebel_bett", "moebel_schrank", "moebel_teppich",
   "moebel_regal", "moebel_pflanze", "moebel_kerzen",
   "obsidian", "schwefel", "glutkern", "trauben", "wein", "honig", "kellerrelikt", "sturmsiegel",
@@ -1677,11 +1687,56 @@ export function houseComfort(s: GameState): number {
   return comfort;
 }
 
-/** Aufgestellte Trophäen mit aktivem Bonus (begrenzt durchs Haus). */
+/** Aufgestellte Trophäen mit aktivem Bonus (begrenzt durchs Haus, Stufe 27: alle trophaee*). */
 export function activeTrophies(s: GameState): number {
-  const placed = s.placedFurniture.filter((f) => f.type === "trophaee").length;
+  const placed = s.placedFurniture.filter((f) => f.type.startsWith("trophaee")).length;
   return Math.min(placed, houseDef(s.activeHouse).trophySlots);
 }
+
+/**
+ * Stufe 27: Attribut-Boni der aufgestellten Trophäen (nur die ersten
+ * trophySlots des aktiven Hauses zählen, Reihenfolge = Platzierung).
+ * trophaee +1 Stärke, trophaee_staerke +3 Stärke,
+ * trophaee_ruestung +2 Konstitution, trophaee_glueck +2 Fokus.
+ * count = Anzahl der gewerteten Trophäen (für die UI).
+ */
+export function houseTrophyBonuses(s: GameState): { str: number; con: number; foc: number; count: number } {
+  const out = { str: 0, con: 0, foc: 0, count: 0 };
+  const slots = houseDef(s.activeHouse).trophySlots;
+  for (const f of s.placedFurniture) {
+    if (out.count >= slots) break;
+    if (!f.type.startsWith("trophaee")) continue;
+    out.count++;
+    if (f.type === "trophaee_staerke") out.str += 3;
+    else if (f.type === "trophaee_ruestung") out.con += 2;
+    else if (f.type === "trophaee_glueck") out.foc += 2;
+    else out.str += 1; // trophaee (und unbekannte trophaee*-Varianten)
+  }
+  return out;
+}
+
+/** Stufe 27: Rezept der Haus-Werkbank (nur im eigenen Haus herstellbar). */
+export interface HouseRecipeDef {
+  id: string;
+  name: string;
+  icon: string;
+  /** Benötigte Items (Item-ID → Menge, nur vorhandene ITEMS). */
+  needs: Record<string, number>;
+  /** Ergebnis (Item-ID → Menge). */
+  gives: Record<string, number>;
+  desc: string;
+}
+
+/** Stufe 27: Kleine Haus-Werkbank-Rezepte – nur im eigenen Haus craftbar. */
+export const HOUSE_RECIPES: HouseRecipeDef[] = [
+  { id: "haus_trophaee_staerke", name: "Trophäe der Stärke fertigen", icon: "💪", needs: { holzbrett: 3, eisenbarren: 2, edelstein: 1 }, gives: { trophaee_staerke: 1 }, desc: "Nur an der Haus-Werkbank. Aufgestellt im Haus: +3 Stärke." },
+  { id: "haus_trophaee_ruestung", name: "Trophäe der Rüstung fertigen", icon: "🛡️", needs: { holzbrett: 2, dickesleder: 2, edelstein: 1 }, gives: { trophaee_ruestung: 1 }, desc: "Nur an der Haus-Werkbank. Aufgestellt im Haus: +2 Konstitution." },
+  { id: "haus_trophaee_glueck", name: "Trophäe des Glücks fertigen", icon: "🍀", needs: { silberbarren: 1, mondblume: 2, edelstein: 1 }, gives: { trophaee_glueck: 1 }, desc: "Nur an der Haus-Werkbank. Aufgestellt im Haus: +2 Fokus." },
+  { id: "haus_kerzen", name: "Kerzenständer fertigen", icon: "🕯️", needs: { holz: 2, faser: 2, honig: 1 }, gives: { moebel_kerzen: 1 }, desc: "Nur an der Haus-Werkbank. Warmes Licht für dein Zuhause – danach im Einrichtungsmodus platzieren." },
+  { id: "haus_wandbild", name: "Wandbild malen", icon: "🖼️", needs: { holzbrett: 2, stoff: 1, mondblume: 1 }, gives: { moebel_wandbild: 1 }, desc: "Nur an der Haus-Werkbank. Ein Bild von Auralis für deine Wand – danach im Einrichtungsmodus platzieren." },
+  { id: "haus_pflanze", name: "Topfpflanze ziehen", icon: "🪴", needs: { kraut: 3, holz: 1 }, gives: { moebel_pflanze: 1 }, desc: "Nur an der Haus-Werkbank. Grün ins Haus – danach im Einrichtungsmodus platzieren." },
+  { id: "haus_festmahl", name: "Festmahl am Hausherd", icon: "🍗", needs: { fleisch: 2, makrele: 1, honig: 1, trauben: 1 }, gives: { festmahl: 1 }, desc: "Nur am Hausherd. +15 % Schaden und +10 % XP für 6 Minuten." },
+];
 
 export interface QuestDef {
   id: string;
@@ -1886,6 +1941,11 @@ export function effectiveAttrs(s: GameState): Record<AttrId, number> {
   // Stufe 10: aktiver Begleiter verstärkt ein Attribut
   const comp = companionBonus(s);
   if (comp) out[comp.def.attr] += comp.bonus;
+  // Stufe 27: aufgestellte Haus-Trophäen (bis trophySlots) geben Attribut-Boni
+  const trophies = houseTrophyBonuses(s);
+  out.str += trophies.str;
+  out.con += trophies.con;
+  out.foc += trophies.foc;
   return out;
 }
 
@@ -2031,7 +2091,10 @@ export function addRegionInfluence(
   return null;
 }
 
-export type ObjectiveKind = "kill" | "gather" | "craft" | "visit" | "boss" | "dungeon" | "pvp" | "raid";
+export type ObjectiveKind =
+  | "kill" | "gather" | "craft" | "visit" | "boss" | "dungeon" | "pvp" | "raid"
+  // Stufe 27: Abwechslung – Eskorte, Rätsel, Wettrennen, Verteidigen, Schatzsuche, Erkunden
+  | "escort" | "riddle" | "race" | "defend" | "treasure" | "explore";
 
 export interface ObjectiveDef {
   id: string;
@@ -2669,7 +2732,7 @@ export const CATEGORY_NAMES: Record<ItemCategory, string> = {
   traenke: "Tränke", selten: "Seltene Waren", moebel: "Möbel & Deko",
 };
 export function itemCategory(item: string): ItemCategory {
-  if (item.startsWith("moebel_") || item === "trophaee") return "moebel";
+  if (item.startsWith("moebel_") || item.startsWith("trophaee")) return "moebel";
   if (["heiltrank", "grossheiltrank", "manatrank"].includes(item)) return "traenke";
   if (["mahlzeit", "festmahl", "wein", "rum", "banane", "kakao", "trauben", "honig", "kokosnuss", "ananas", "fleisch"].includes(item)
     || ["fisch", "karpfen", "barsch", "hecht", "forelle", "aal", "makrele", "seebarsch", "thunfisch", "papageifisch", "piranhafisch"].includes(item)) return "essen";
@@ -3470,6 +3533,15 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq_krieg2", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Material für die Belagerung", desc: "Brann braucht Holz für Katapulte und Palisaden: Sammle 12× Grünholz oder Hartholz.", kind: "gather", target: "holz", count: 12, xp: 1500, gold: 750, item: "belagerungsmaterial", itemCount: 6, x: 88, z: 14, recommendedLevel: 22 },
   { id: "sq_krieg3", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Kopfgeld der Fraktion", desc: "Ein geflaggter Rivale terrorisiert die Wege: Gewinne 3 PvP-Kämpfe und schließe ein Kopfgeld ab (Fraktions-Menü → PvP & Krieg).", kind: "pvp", target: "any", count: 3, xp: 1900, gold: 1000, tokens: 180, item: "ehrenmarke", itemCount: 12, x: 0, z: 72, recommendedLevel: 24 },
   { id: "sq_krieg4", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Sturm auf die Festung", desc: "Der große Schlag: Gewinne 2 PvP-Kämpfe im Gebietskrieg oder Außenposten-Rush um Sturmwacht (simuliert).", kind: "pvp", target: "any", count: 2, xp: 2400, gold: 1400, tokens: 240, item: "kriegssiegel", itemCount: 1, gearQuality: 0.7, rewardTitle: "Kriegsheld von Sturmwacht", x: 88, z: 14, recommendedLevel: 26 },
+  // ── Stufe 27: Abenteuer von Auralis (Abwechslungs-Kette, ab Lv. 5) ─────
+  { id: "sq_abenteuer_eskorte", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hauptmannin Mara", title: "Sicherer Weg für den Karren", desc: "Ein Holzkarren muss von Grauwacht sicher Richtung Salzhafen kommen. Begleite den Karren auf dem Weg nach Südwesten und halte Banditen und Wölfe von ihm fern, bis er sein Ziel erreicht.", kind: "escort", target: "karren", count: 1, xp: 300, gold: 150, item: "heiltrank", itemCount: 2, x: -36, z: 92, recommendedLevel: 5 },
+  { id: "sq_abenteuer_raetsel", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Die Runen von Karath", desc: "Drei alte Runensteine stehen zwischen den Ruinen von Karath. Finde alle drei und lies ihre Zeichen – sie verraten, was die Erbauer einst beschützen wollten.", kind: "riddle", target: "runenstein", count: 3, xp: 380, gold: 180, item: "edelstein", itemCount: 1, x: -84, z: -84, recommendedLevel: 6 },
+  { id: "sq_abenteuer_erkunden", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Baumeister Tobin", title: "Stillsee entdecken", desc: "Tobin plant einen neuen Steg und braucht einen Blick vom Ufer: Reise zum Stillsee nördlich von Grauwacht und sieh dir den See und sein Ufer an.", kind: "explore", target: "stillsee", count: 1, xp: 420, gold: 200, item: "mahlzeit", itemCount: 2, x: -20, z: -58, recommendedLevel: 7 },
+  { id: "sq_abenteuer_wettrennen", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Schmiedin Edda", title: "Eddas Hufeisen-Test", desc: "Edda hat neue Hufeisen geschmiedet und will wissen, ob sie im Galopp halten: Gewinne ein Reitrennen südlich von Grauwacht – die schnellste Runde zählt!", kind: "race", target: "reitrennen", count: 1, xp: 520, gold: 280, item: "lederriemen", itemCount: 2, x: 36, z: 104, recommendedLevel: 8 },
+  { id: "sq_abenteuer_verteidigen", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hauptmannin Mara", title: "Grauwacht hält stand", desc: "Die Verderbnis schickt ihre Scharen gegen die Stadt: Verteidige Grauwacht und überstehe 3 Angriffswellen am Marktplatz, ohne dass die Stadt fällt.", kind: "defend", target: "grauwacht", count: 3, xp: 750, gold: 420, tokens: 60, item: "trophaee", itemCount: 1, x: 0, z: 72, recommendedLevel: 10 },
+  { id: "sq_abenteuer_schatzsuche", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Gold unter Wurzeln", desc: "Ylvas Karten zeigen einen vergessenen Schatz im Grünwald westlich von Grauwacht, wo die Wölfe heulen und Moos die Steine küsst. Finde und öffne die Schatztruhe.", kind: "treasure", target: "schatz", count: 1, xp: 850, gold: 500, item: "edelstein", itemCount: 2, x: -88, z: 22, recommendedLevel: 11 },
+  { id: "sq_abenteuer_angeln", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hafenmeisterin Runa", title: "Makrelen für die Kombüse", desc: "Runas Köche brauchen frischen Fisch: Angle 5× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y) und bringe den Fang zu Runa.", kind: "gather", target: "makrele", count: 5, xp: 900, gold: 520, item: "festmahl", itemCount: 2, x: -165, z: 100, recommendedLevel: 12 },
+  { id: "sq_abenteuer_handwerk", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Winzerin Liese", title: "Festtafel in Rebenhain", desc: "Zum Abschluss deiner Abenteuer lädt Liese zum Fest in Rebenhain: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben) und decke die Festtafel.", kind: "craft", target: "kochen", count: 3, xp: 1100, gold: 650, item: "wein", itemCount: 2, gearQuality: 0.4, rewardTitle: "Abenteurer von Auralis", x: -258, z: 52, recommendedLevel: 14 },
 ];
 
 
@@ -3822,6 +3894,7 @@ export function createCharacter(init: {
     pvpRating: 1000,
     playSeconds: 0,
     buffSeconds: 0,
+    fireplaceBuffSeconds: 0,
     factionRankLevel: 0,
     regionInfluence: defaultRegionInfluence(),
     regionControl: defaultRegionControl(),
@@ -4013,6 +4086,7 @@ export function normalizeState(raw: unknown): GameState | null {
   s.pvpRating ??= 1000;
   s.shrines ??= ["stadt"];
   s.buffSeconds ??= 0;
+  s.fireplaceBuffSeconds ??= 0; // Stufe 27: Kamin-Buff getrennt vom Mahlzeit-Buff
   s.houseOpen ??= false;
   // Stufe-4-Migration: Berufe/Werkzeuge/Markt/Housing defensiv ergänzen.
   s.tools ??= {};

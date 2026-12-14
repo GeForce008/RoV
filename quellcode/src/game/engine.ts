@@ -2693,6 +2693,15 @@ export class Engine {
   private nodes: Node3D[] = [];
   private projectiles: Projectile[] = [];
   private bursts: ParticleBurst[] = [];
+  // Stufe 27: Boden-Loot-Drops (Lichtstrahl + schwebendes Icon + Label).
+  // Aufsammeln automatisch bei Nähe < 2,2 m oder per E (bis 3,4 m).
+  private lootDrops: {
+    group: THREE.Group; icon: THREE.Mesh; label: THREE.Sprite;
+    x: number; z: number; baseY: number; phase: number;
+    expiresAt: number; pickupAt: number; name: string; color: string;
+    soundKind: string; apply: () => string;
+  }[] = [];
+  private sandstormWas = false;
   private rings: { mesh: THREE.Mesh; life: number; maxR: number }[] = [];
   private interactables: {
     pos: THREE.Vector3;
@@ -5773,8 +5782,9 @@ export class Engine {
         const s = this.state;
         s.hp = maxHp(s);
         s.mana = maxMana(s);
-        s.buffSeconds = Math.max(s.buffSeconds, 240 + houseComfort(s) * 4);
-        this.hooks.toast("Ausgeruht! Leben & Mana voll, +15 % Schaden für 4 Minuten.", "#a5d6a7");
+        const buff = Math.min(600, 300 + houseComfort(s) * 3); // Stufe 27: 5-10 Min.
+        s.fireplaceBuffSeconds = Math.max(s.fireplaceBuffSeconds, buff);
+        this.hooks.toast(`🔥 Am Kamin ausgeruht! Leben & Mana voll, Kamin-Buff +15 % Schaden für ${Math.round(buff / 60)} Minuten.`, "#a5d6a7");
         this.burst(this.player.position.clone().add(new THREE.Vector3(0, 1.4, 0)), "#a5d6a7", 22, 2.6);
         this.sound("heal");
       },
@@ -12112,6 +12122,7 @@ export class Engine {
             return;
           }
           s.treasuresDug.push(map.id);
+          this.questEvent("treasure", "schatz"); // Stufe 27
           this.animateChestOpen(`treasure:${map.id}`);
           s.gold += map.gold;
           s.goldEarned += map.gold;
@@ -12477,6 +12488,7 @@ export class Engine {
         if (!this.dungeonRun || this.dungeonRun.def.id !== def.id) return;
         if (this.secretLooted) { this.hooks.toast("Die Geheimtruhe ist bereits leer."); return; }
         this.secretLooted = true;
+        this.questEvent("treasure", "schatz"); // Stufe 27: Geheimtruhe
         this.animateChestOpen(`secret:${def.id}`);
         const gold = 120 + Math.round(Math.random() * 140);
         this.state.gold += gold;
@@ -12737,6 +12749,111 @@ export class Engine {
         this.addBox(this.scene, 3.2, 3.4, 0.7, cx + nx, 1.7, cz + nz, 0x4a3d33);
         this.addBox(this.scene, 2.2, 2.4, 0.25, cx + nx, 1.55, cz + nz + (nz < 0 ? 0.45 : -0.45), 0x241a12);
         this.addBoxCollider(cx + nx, cz + nz, 3.2, 0.8);
+      }
+    }
+    // ── Stufe 27: Dungeon-Aussehen (sparsam, geteilte Materialien,
+    // keine neuen PointLights – nur emissive Deko) ─────────────────────
+    {
+      const carpetMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(t.trim).multiplyScalar(0.55),
+        emissive: t.trim, emissiveIntensity: 0.14, roughness: 0.95,
+      });
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: t.glow, emissive: t.glow, emissiveIntensity: 2.1, roughness: 0.3,
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: t.trim, emissive: t.trim, emissiveIntensity: 0.85, roughness: 0.4,
+      });
+      const stoneMat = mat(t.wall, 0.92);
+      // Boden-Läufer in Themenfarbe vom Eingang bis in den Bossraum
+      const runner = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.07, D - 12), carpetMat);
+      runner.position.set(cx, 0.035, cz + 1);
+      runner.receiveShadow = true;
+      this.scene.add(runner);
+      for (const side of [-1, 1]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, D - 12), trimMat);
+        strip.position.set(cx + side * 2.45, 0.045, cz + 1);
+        this.scene.add(strip);
+      }
+      // Eingangsteppich (breiter, am Portal)
+      const entryCarpet = new THREE.Mesh(new THREE.BoxGeometry(8, 0.08, 11), carpetMat);
+      entryCarpet.position.set(cx, 0.04, cz + 40);
+      entryCarpet.receiveShadow = true;
+      this.scene.add(entryCarpet);
+      // Wand-Fackeln / Kristalle entlang der Seitenwände (emissive)
+      for (let i = 0; i < 12; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const wz = cz - 40 + Math.floor(i / 2) * 16;
+        const wx = cx + side * (W / 2 - 1.6);
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, 0.18), stoneMat);
+        bracket.position.set(wx, 2.6, wz);
+        this.scene.add(bracket);
+        if (i % 4 < 2) {
+          const flame = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), glowMat);
+          flame.position.set(wx - side * 0.35, 3.65, wz);
+          flame.scale.y = 1.55;
+          this.scene.add(flame);
+        } else {
+          const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), trimMat);
+          crystal.position.set(wx - side * 0.35, 3.7, wz);
+          crystal.scale.y = 1.9;
+          this.scene.add(crystal);
+        }
+      }
+      // Bossraum: großer Themen-Runenring am Boden
+      const bossZ = cz - 38;
+      for (const [rIn, rOut] of [[6.4, 7.15], [3.1, 3.45]] as [number, number][]) {
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(rIn, rOut, 48),
+          new THREE.MeshStandardMaterial({
+            color: t.trim, emissive: t.trim, emissiveIntensity: 0.9,
+            transparent: true, opacity: 0.85, roughness: 0.5, side: THREE.DoubleSide,
+          }),
+        );
+        ringMesh.rotation.x = -Math.PI / 2;
+        ringMesh.position.set(cx, 0.09, bossZ);
+        this.scene.add(ringMesh);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rune = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 1.15), glowMat);
+        rune.position.set(cx + Math.sin(a) * 5.5, 0.1, bossZ + Math.cos(a) * 5.5);
+        rune.rotation.y = a;
+        this.scene.add(rune);
+      }
+      // Bossraum: 2 Statuen-Säulen mit Leuchtkugeln
+      for (const side of [-1, 1]) {
+        const sx = cx + side * 14;
+        const sz = cz - 40;
+        this.addCircleCollider(sx, sz, 1.15);
+        const pedestal = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 2.0), stoneMat);
+        pedestal.position.set(sx, 0.45, sz);
+        pedestal.castShadow = true;
+        this.scene.add(pedestal);
+        const column = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.8, 4.6, 9), stoneMat);
+        column.position.set(sx, 3.2, sz);
+        column.castShadow = true;
+        this.scene.add(column);
+        const capital = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 1.7), trimMat);
+        capital.position.set(sx, 5.75, sz);
+        this.scene.add(capital);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10), glowMat);
+        orb.position.set(sx, 6.65, sz);
+        this.scene.add(orb);
+      }
+      // Bossraum: Banner an Seiten- und Rückwand (Themenfarbe)
+      const bannerMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(t.trim).multiplyScalar(0.8),
+        emissive: t.trim, emissiveIntensity: 0.22, roughness: 0.9, side: THREE.DoubleSide,
+      });
+      for (const side of [-1, 1]) {
+        const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.4), bannerMat);
+        bannerMesh.position.set(cx + side * (W / 2 - 1.15), 5.2, bossZ);
+        bannerMesh.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+        this.scene.add(bannerMesh);
+        const backBanner = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.4), bannerMat);
+        backBanner.position.set(cx + side * 6.5, 5.2, cz - D / 2 + 1.15);
+        this.scene.add(backBanner);
       }
     }
     // Zusätzliches Themenlicht (Kristall-Licht) – sparsam
@@ -15532,6 +15649,7 @@ export class Engine {
       s.gold += gold;
       s.goldEarned += gold;
       s.mountRacesDone++;
+      this.questEvent("race", "reitrennen"); // Stufe 27: Rennen abgeschlossen
       const best = s.mountRaceBest[race.defId] ?? 0;
       const newBest = best === 0 || time < best;
       if (newBest) s.mountRaceBest[race.defId] = time;
@@ -16232,6 +16350,129 @@ export class Engine {
     this.state.inventory[id] = (this.state.inventory[id] ?? 0) + count;
   }
 
+  // ── Stufe 27: Boden-Loot-Drops ──────────────────────────────────────────
+  // Gegner-Beute landet nicht mehr sofort im Inventar, sondern als
+  // sichtbarer Drop am Boden: durchsichtiger Lichtstrahl (additiv,
+  // ~1,6 m hoch, Radius 0,16) in Seltenheits-/Wertfarbe, schwebendes
+  // emissives Icon und kleines Namensschild. Kein PointLight (FPS).
+  // Aufsammeln: automatisch bei Nähe < 2,2 m (nach 0,65 s Sicht-Grace,
+  // damit Elite-/Boss-Drops garantiert sichtbar sind) oder per E bis
+  // 3,4 m über das bestehende Interact-System. Despawn nach 120 s,
+  // max. 40 Drops (älteste verschwinden), Geometrie/Material disposed.
+  private spawnLootDrop(
+    pos: THREE.Vector3, name: string, color: string,
+    apply: () => string, soundKind = "pickup",
+  ) {
+    while (this.lootDrops.length >= 40) this.removeLootDrop(this.lootDrops[0]!);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 0.5 + Math.random() * 0.9;
+    const x = pos.x + Math.sin(angle) * dist;
+    const z = pos.z + Math.cos(angle) * dist;
+    const baseY = x > 340 ? 0 : this.groundHeightAt(x, z, this.player.position.y + 0.4);
+    const group = new THREE.Group();
+    group.position.set(x, baseY, z);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.24, 1.6, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color), transparent: true, opacity: 0.34,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      }),
+    );
+    beam.position.y = 0.8;
+    beam.renderOrder = 9;
+    group.add(beam);
+    const ring = new THREE.Mesh(
+      new THREE.CircleGeometry(0.44, 20),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color), transparent: true, opacity: 0.42,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+    ring.renderOrder = 9;
+    group.add(ring);
+    const icon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.23),
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(color), emissive: new THREE.Color(color),
+        emissiveIntensity: 1.35, roughness: 0.25,
+      }),
+    );
+    icon.position.y = 0.78;
+    icon.scale.y = 1.45;
+    group.add(icon);
+    const label = nameSprite(name, color, 0.52);
+    label.name = "lootlabel";
+    label.visible = true;
+    label.position.y = 2.0;
+    group.add(label);
+    this.scene.add(group);
+    this.lootDrops.push({
+      group, icon, label, x, z, baseY,
+      phase: Math.random() * Math.PI * 2,
+      expiresAt: this.now + 120, pickupAt: this.now + 0.65,
+      name, color, soundKind, apply,
+    });
+  }
+
+  /** Item-Drop mit Wertfarbe: grau/grün/blau/lila/gold je Gesamtwert. */
+  private spawnItemDrop(pos: THREE.Vector3, id: string, count: number) {
+    const def = ITEMS[id];
+    const value = (def?.value ?? 5) * count;
+    const color = value >= 160 ? "#ffb74d" : value >= 80 ? "#ba68c8"
+      : value >= 40 ? "#64b5f6" : value >= 15 ? "#81c784" : "#b0bec5";
+    const name = `${def?.icon ?? "🎒"} ${count}× ${def?.name ?? id}`;
+    this.spawnLootDrop(pos, name, color, () => {
+      this.addItem(id, count);
+      return `+ ${name}`;
+    });
+  }
+
+  private removeLootDrop(drop: (typeof this.lootDrops)[number]) {
+    const idx = this.lootDrops.indexOf(drop);
+    if (idx >= 0) this.lootDrops.splice(idx, 1);
+    this.scene.remove(drop.group);
+    drop.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const m of mats) {
+        const withMap = m as THREE.Material & { map?: THREE.Texture | null };
+        if (withMap.map) withMap.map.dispose();
+        m.dispose();
+      }
+    });
+  }
+
+  private pickupLootDrop(drop: (typeof this.lootDrops)[number]) {
+    if (!this.lootDrops.includes(drop)) return;
+    const msg = drop.apply();
+    this.burst(new THREE.Vector3(drop.x, drop.baseY + 0.9, drop.z), drop.color, 18, 2.8);
+    this.sound(drop.soundKind);
+    this.hooks.toast(msg, drop.color);
+    this.removeLootDrop(drop);
+  }
+
+  private updateLootDrops(_dt: number) {
+    if (this.lootDrops.length === 0) return;
+    const p = this.player.position;
+    for (let i = this.lootDrops.length - 1; i >= 0; i--) {
+      const drop = this.lootDrops[i]!;
+      if (this.now > drop.expiresAt) { this.removeLootDrop(drop); continue; }
+      const d = Math.hypot(drop.x - p.x, drop.z - p.z);
+      // Distanz-Gate: weit weg weder zeichnen noch animieren (FPS).
+      drop.group.visible = d < 70;
+      if (d > 28) continue;
+      drop.label.visible = d < 20 && !this.menuMode;
+      drop.icon.position.y = 0.78 + Math.sin(this.now * 2.6 + drop.phase) * 0.13;
+      drop.icon.rotation.y = this.now * 2.2 + drop.phase;
+      if (!this.menuMode && this.now >= drop.pickupAt && d < 2.2) {
+        this.pickupLootDrop(drop);
+      }
+    }
+  }
+
   /** Einfluss für die eigene Fraktion + Meldung bei Eroberung. */
   addInfluence(regionId: string, amount: number) {
     const s = this.state;
@@ -16577,7 +16818,7 @@ export class Engine {
     if (heavy && skills.includes("a7")) dmg *= 1.12;
     if (ability && skills.includes("a3")) dmg *= 1.1;
     if (this.now < this.buffUntil) dmg *= this.buffMult;
-    if (s.buffSeconds > 0) dmg *= 1.15;
+    if (s.buffSeconds > 0 || s.fireplaceBuffSeconds > 0) dmg *= 1.15; // Stufe 27: Kamin-Buff zählt mit (nicht doppelt)
     const critChance = w.crit + attrs.dex * 0.0015 + (skills.includes("b1") ? 0.04 : 0) + (skills.includes("a10") ? 0.06 : 0);
     const crit = Math.random() < critChance;
     if (crit) dmg *= skills.includes("a6") ? 1.9 : 1.65;
@@ -17023,7 +17264,8 @@ export class Engine {
     s.goldEarned = (s.goldEarned ?? 0) + gold;
     this.floatAt(e.group.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `+${e.xp} XP · +${gold} Gold`, "#ffe082");
     this.burst(e.group.position.clone().add(new THREE.Vector3(0, 1, 0)), "#ffe082", 30, 4.5);
-    this.sound("loot");
+    // Stufe 27: kein Loot-Sound/Toast mehr beim Kill – Beute liegt als
+    // Boden-Drop bereit (Waffen-Drop bleibt sofort + Toast, s. unten).
     // Waffen-Beute: Elite/Boss lassen garantiert eine fehlende Waffe fallen,
     // normale Gegner selten. So sind alle 14 Waffen auch ohne Markt erreichbar.
     const unowned = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => !s.ownedWeapons.includes(id));
@@ -17034,15 +17276,15 @@ export class Engine {
       this.hooks.toast(`⚔ Waffen-Beute: ${WEAPONS[drop].name} erhalten! Im Waffen-Menü (P) ausrüsten.`, "#a8e6ff");
       this.sound("levelup");
     }
-    // Beute
+    // Beute (Stufe 27: als Boden-Drops mit Lichtstrahl, nicht sofort
+    // ins Inventar; Toast erst dezent beim Aufsammeln)
     const lootRoll = Math.random();
+    const dropPos = e.group.position;
     if (e.type === "spinne") {
-      this.addItem("kraut", 2);
-      this.hooks.toast("Beute: 2× Heilkraut (aus den Giftbeuteln gewonnen).");
+      this.spawnItemDrop(dropPos, "kraut", 2);
     } else if (e.type === "wolf" || e.type === "eber") {
-      this.addItem("fleisch", 1);
-      e.skinning = true;
-      this.hooks.toast(`Beute: Wildbret. Häute den Kadaver mit E für Rohleder.`);
+      this.spawnItemDrop(dropPos, "fleisch", 1);
+      e.skinning = true; // Häuten per E bleibt zusätzlich möglich
     } else if (lootRoll < 0.34 || e.type === "elite" || e.type === "boss" || e.type === "grabwaechter" || e.role === "midboss" || e.role === "endboss") {
       const quality = e.raidBoss === 3 ? 0.9 : e.raidBoss ? 0.75 : e.worldBossId ? 0.65 : e.type === "boss" ? 0.55 : e.role === "endboss" ? 0.5 : e.type === "grabwaechter" ? 0.45 : e.role === "midboss" ? 0.38 : e.type === "elite" ? 0.3 : 0;
       const dungeonSet = e.dungeonId ? DUNGEONS.find((d) => d.id === e.dungeonId)?.setId : undefined;
@@ -17050,20 +17292,23 @@ export class Engine {
       const pirateSet = e.worldBossId === "kraken" || e.questTag === "pirat" ? "piratenkapitaen" : undefined;
       const jungleSet = e.worldBossId === "sonnenjaguar" || e.questTag === "tempelwaechter" || e.questTag === "jaguar" ? "tempelwacht" : undefined;
       const gear = rollGear(Math.max(s.level, e.level), quality, dungeonSet ?? raidSet ?? pirateSet ?? jungleSet);
-      s.gear.push(gear);
-      const newExpertise = noteExpertise(s, gear);
-      this.hooks.toast(`Beute: ${gear.name} (AW ${gear.score}) – im Inventar anlegen!${newExpertise ? ` Neue Expertise: ${s.expertise}!` : ""}`, "#ffb74d");
+      const gearColor = RARITY[gear.rarity]?.color ?? "#e8dcc0";
+      this.spawnLootDrop(dropPos, `⚔️ ${gear.name} (AW ${gear.score})`, gearColor, () => {
+        s.gear.push(gear);
+        const newExpertise = noteExpertise(s, gear);
+        return `+ ${gear.name} (AW ${gear.score}) – im Inventar anlegen!${newExpertise ? ` Neue Expertise: ${s.expertise}!` : ""}`;
+      }, "loot");
     } else if (lootRoll < 0.55) {
-      this.addItem("heiltrank", 1);
-      this.hooks.toast("Beute: Heiltrank.");
+      this.spawnItemDrop(dropPos, "heiltrank", 1);
     }
     if (e.type === "elite" || e.type === "boss" || e.type === "grabwaechter" || e.role === "midboss" || e.role === "endboss") {
-      this.addItem("edelstein", 1);
+      // Edelstein + Umbral als garantiert sichtbare Drops (Stufe 27);
+      // Fraktionsmarken/Ruf bleiben sofort (keine Gegenstände).
       const shards = e.raidBoss === 3 ? 25 : e.raidBoss ? 15 : e.storyBoss ? 12 : e.worldBossId ? 15 : e.type === "boss" ? 10 : e.role === "endboss" ? 8 : e.role === "midboss" ? 4 : 2;
-      this.addItem("umbralsplitter", shards);
+      this.spawnItemDrop(dropPos, "edelstein", 1);
+      this.spawnItemDrop(dropPos, "umbralsplitter", shards);
       s.factionTokens += e.raidBoss ? 80 : e.worldBossId ? 100 : e.type === "boss" ? 80 : e.role === "endboss" ? 60 : 35;
       s.factionRep += 40;
-      this.hooks.toast(`🌑 +${shards} Umbral-Splitter (Endgame-Aufwertung im Menü).`, "#ba68c8");
     }
     if (e.worldBossId) {
       s.bossKills++;
@@ -17166,41 +17411,32 @@ export class Engine {
     if (e.questTag === "pirat") {
       s.worldBossKills["piratenBesiegt"] = (s.worldBossKills["piratenBesiegt"] ?? 0) + 1;
       s.pirateRep += 4;
-      if (Math.random() < 0.55) {
-        this.addItem("piratengold", 1);
-        this.hooks.toast("Beute: 1× Piraten-Dublonen 🪙 (für Piratenkapitän-Set und Markt).", "#ffd54f");
-      }
-      if (Math.random() < 0.3) this.addItem("papageifeder", 1);
-      if (Math.random() < 0.2) this.addItem("rum", 1);
+      if (Math.random() < 0.55) this.spawnItemDrop(dropPos, "piratengold", 1);
+      if (Math.random() < 0.3) this.spawnItemDrop(dropPos, "papageifeder", 1);
+      if (Math.random() < 0.2) this.spawnItemDrop(dropPos, "rum", 1);
     }
     if (e.worldBossId === "kraken") {
-      this.addItem("krakenzahn", 1);
-      this.addItem("piratengold", 4);
+      this.spawnItemDrop(dropPos, "krakenzahn", 1);
+      this.spawnItemDrop(dropPos, "piratengold", 4);
       s.pirateRep += 60;
-      this.hooks.toast("🦑 Krakenzahn und 4 Piraten-Dublonen erhalten! Sturmhafen ist frei!", "#ce93d8");
+      this.hooks.toast("🦑 Der Krakenkapitän ist besiegt – Sturmhafen ist frei! Seine Beute liegt am Boden.", "#ce93d8");
     }
     // Stufe 11: Dschungelbeute, Yumara-Ruf und Sonnenscheibe
     if (e.questTag === "jaguar" && !e.worldBossId) {
       s.jungleRep += 3;
-      if (Math.random() < 0.55) {
-        this.addItem("pantherfell", 1);
-        this.hooks.toast("Beute: 1× Pantherfell 🐆 (für Tempelwacht-Set und Markt).", "#a5d6a7");
-      }
+      if (Math.random() < 0.55) this.spawnItemDrop(dropPos, "pantherfell", 1);
     }
     if (e.questTag === "tempelwaechter") {
       s.jungleRep += 4;
-      if (Math.random() < 0.45) {
-        this.addItem("jade", 1);
-        this.hooks.toast("Beute: 1× Yumara-Jade 🟢 (für Tempelwacht-Set und Schmuck).", "#a5d6a7");
-      }
-      if (Math.random() < 0.15) this.addItem("tempelrelikt", 1);
+      if (Math.random() < 0.45) this.spawnItemDrop(dropPos, "jade", 1);
+      if (Math.random() < 0.15) this.spawnItemDrop(dropPos, "tempelrelikt", 1);
     }
     if (e.worldBossId === "sonnenjaguar") {
-      this.addItem("sonnenscheibe", 1);
-      this.addItem("jade", 3);
-      this.addItem("pantherfell", 2);
+      this.spawnItemDrop(dropPos, "sonnenscheibe", 1);
+      this.spawnItemDrop(dropPos, "jade", 3);
+      this.spawnItemDrop(dropPos, "pantherfell", 2);
       s.jungleRep += 80;
-      this.hooks.toast("☀️ Sonnenscheibe, 3 Jade und 2 Pantherfelle erhalten! Yumara feiert dich als Kind der Sonne!", "#ffe082");
+      this.hooks.toast("☀️ Der Sonnenjaguar ist besiegt! Yumara feiert dich als Kind der Sonne – seine Beute liegt am Boden.", "#ffe082");
     }
     // Stufe 10: aktiver Begleiter sammelt Erfahrung und steigt im Level
     if (s.activeCompanion && s.ownedCompanions.includes(s.activeCompanion)) {
@@ -17449,6 +17685,14 @@ export class Engine {
             : `🔒 ${spot.name} ${stars} – Angel-Lv. ${spot.reqLevel} nötig (du: ${lvl})`;
         }
         best = { label, action: () => this.gather(node) };
+      }
+    }
+    // Stufe 27: Boden-Loot per E aufsammeln (Auto-Nähe < 2,2 m geht auch).
+    for (const drop of this.lootDrops) {
+      const d = Math.hypot(drop.x - p.x, drop.z - p.z);
+      if (d < 3.4 && d < bestDist) {
+        bestDist = d;
+        best = { label: `${drop.name} aufsammeln`, action: () => this.pickupLootDrop(drop) };
       }
     }
     for (const e of this.enemies) {
@@ -18971,6 +19215,7 @@ export class Engine {
     rune.lit = true;
     (rune.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.8;
     run.runes++;
+    this.questEvent("riddle", "runenstein"); // Stufe 27
     this.burst(rune.mesh.position.clone(), run.def.accent, 34, 4);
     this.sound("chime");
     if (run.runes >= 2) {
@@ -19061,6 +19306,7 @@ export class Engine {
       return;
     }
     this.chestLooted = true;
+    this.questEvent("treasure", "schatz"); // Stufe 27: Dungeon-Truhe
     const hard = run.difficulty === "schwer";
     const gold = Math.round((160 + Math.random() * 160) * (hard ? 1.8 : 1));
     this.state.gold += gold;
@@ -19353,6 +19599,7 @@ export class Engine {
     rune.lit = true;
     (rune.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 2;
     run.runes++;
+    this.questEvent("riddle", "runenstein"); // Stufe 27: Raid-Siegel
     this.burst(rune.mesh.position.clone(), run.def.accent, 40, 4.5);
     this.sound("chime");
     if (run.runes >= 2) {
@@ -19375,6 +19622,7 @@ export class Engine {
       return;
     }
     this.chestLooted = true;
+    this.questEvent("treasure", "schatz"); // Stufe 27: Raid-Truhe
     const gold = 500 + Math.round(Math.random() * 400);
     this.state.gold += gold;
     this.addItem("edelstein", 3);
@@ -19888,6 +20136,7 @@ export class Engine {
       s.factionRep += 50;
       this.gainXp(260 * arena.teamSize);
       this.questEvent("pvp", "any");
+      this.questEvent("defend", "grauwacht"); // Stufe 27: Arena-Sieg zählt als Verteidigung
       this.addInfluence("grauwacht", 10);
       this.addGuildWarScore(12);
       if (arena.tournament) {
@@ -20569,6 +20818,7 @@ export class Engine {
     const s = this.state;
     s.playSeconds += this.menuMode ? 0 : dt;
     if (s.buffSeconds > 0) s.buffSeconds = Math.max(0, s.buffSeconds - dt);
+    if (s.fireplaceBuffSeconds > 0) s.fireplaceBuffSeconds = Math.max(0, s.fireplaceBuffSeconds - dt); // Stufe 27
     this.updateSky(dt);
     this.updatePlayer(dt);
     this.updateEnemies(dt);
@@ -20644,6 +20894,7 @@ export class Engine {
     this.updateWildlife(dt);
     this.updateProjectiles(dt);
     this.updateEffects(dt);
+    this.updateLootDrops(dt); // Stufe 27: Boden-Loot (Distanz-Gate)
     this.updateAmbient(dt);
     // Sammel-Kanal
     if (this.channelAction) {
@@ -20802,9 +21053,17 @@ export class Engine {
       if (!this.visitedZones.has(zone)) {
         this.visitedZones.add(zone);
         this.hooks.toast(`Gebiet entdeckt: ${zone}`, "#c9e6d2");
-        if (zone.includes("Grauwacht")) this.questEvent("visit", "stadt");
-        const poi = POIS.find((poiDef) => poiDef.name === zone);
-        if (poi) this.questEvent("visit", poi.id);
+      }
+      // Stufe 27: visit- UND explore-Ziele bei jedem Betreten zählen
+      // (questEvent zählt nur angenommene Quests, Fortschritt gedeckelt)
+      if (zone.includes("Grauwacht")) {
+        this.questEvent("visit", "stadt");
+        this.questEvent("explore", "stadt");
+      }
+      const poi = POIS.find((poiDef) => poiDef.name === zone);
+      if (poi) {
+        this.questEvent("visit", poi.id);
+        this.questEvent("explore", poi.id);
       }
     }
   }
@@ -20825,7 +21084,8 @@ export class Engine {
     this.sun.target.position.copy(p);
     const weatherDim = this.weather === "Klar" || this.weather === "Hitze" ? 1
       : this.weather === "Bewölkt" ? 0.72
-      : this.weather === "Gewitter" || this.weather === "Schneesturm" ? 0.42 : 0.52;
+      : this.weather === "Gewitter" || this.weather === "Schneesturm" ? 0.42
+      : this.weather === "Sandsturm" ? 0.5 : 0.52;
     this.sun.intensity = (isDay ? 0.5 + Math.max(0, sunHeight) * 2.3 : 0.38) * weatherDim;
     if (isDay) this.sun.color.setHSL(0.1, 0.55 * dusk + 0.12, 0.72 - dusk * 0.12);
     else this.sun.color.set(0x9db8dd); // kühles Mondlicht statt Dunkelheit
@@ -20839,6 +21099,7 @@ export class Engine {
     let sky = isDay ? skyDay.clone().lerp(skyDusk, dusk * 0.75) : skyNight.clone();
     if (this.weather === "Sturm" || this.weather === "Regen" || this.weather === "Gewitter") sky.lerp(skyStorm, 0.55);
     if (this.weather === "Ascheregen") sky.lerp(new THREE.Color(0x6a5a4e), 0.6);
+    if (this.weather === "Sandsturm") sky.lerp(new THREE.Color(0xd9a86a), 0.68); // Stufe 27: Sandmeer-Sturm
     if (this.weather === "Schneesturm" || this.weather === "Schneefall") sky.lerp(new THREE.Color(0xc8d4dc), 0.45);
     // Jahreszeiten-Lichtstimmung
     const seasonNow = this.adminSeason ?? this.season;
@@ -20848,12 +21109,21 @@ export class Engine {
     // Stufe 6: Lichtstimmung je Region
     if (isDay) {
       if (this.zoneName.includes("Salzhafen")) sky.lerp(new THREE.Color(0x8fd0dd), 0.35);
-      else if (this.zoneName.includes("Frostmark")) sky.lerp(new THREE.Color(0xc4dcee), 0.4);
-      else if (this.zoneName.includes("Sandmeer")) sky.lerp(new THREE.Color(0xf0d9a8), 0.45);
-      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(new THREE.Color(0x7d8f7a), 0.45);
+      else if (this.zoneName.includes("Frostmark")) {
+        // Stufe 27: Kristall-Galaxy – Eisblau + deutlicher Lila-Schimmer
+        sky.lerp(new THREE.Color(0xc4dcee), 0.34);
+        sky.lerp(new THREE.Color(0x9a7fd4), 0.34);
+      }
+      else if (this.zoneName.includes("Sandmeer")) sky.lerp(new THREE.Color(0xf0d9a8), this.weather === "Sandsturm" ? 0.62 : 0.45);
+      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(new THREE.Color(0x6f8f62), 0.55); // grünlich-dichter
       else if (this.zoneName.includes("Grünwald") || this.zoneName.includes("Grünau")) sky.lerp(new THREE.Color(0xa8cfa0), 0.25);
-      else if (this.zoneName.includes("Aschen")) sky.lerp(new THREE.Color(0xc47a52), 0.4);
+      else if (this.zoneName.includes("Aschen")) sky.lerp(new THREE.Color(0xc47a52), 0.48);
       else if (this.zoneName.includes("Rebenhain")) sky.lerp(new THREE.Color(0xa8d898), 0.3);
+    } else {
+      // Stufe 27: Biom-Schimmer auch nachts (Kristall-Lila, Moor-Grün, Glut)
+      if (this.zoneName.includes("Frostmark")) sky.lerp(new THREE.Color(0x6a54a8), 0.38);
+      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(new THREE.Color(0x2e4a34), 0.4);
+      else if (this.zoneName.includes("Aschen")) sky.lerp(new THREE.Color(0x7a3a22), 0.34);
     }
     (this.scene.background as THREE.Color).copy(sky);
     (this.scene.fog as THREE.Fog).color.copy(sky);
@@ -20887,10 +21157,28 @@ export class Engine {
     if (this.pollen) {
       this.pollen.position.set(p.x, p.y, p.z);
       this.pollen.rotation.y = this.now * 0.016;
-      (this.pollen.material as THREE.PointsMaterial).opacity = isDay && this.weather === "Klar" ? 0.6 : 0.12;
-      (this.pollen.material as THREE.PointsMaterial).color.set(
-        seasonNow === "fruehling" ? 0xf2a7c3 : seasonNow === "herbst" ? 0xd88a4a : 0xffe9b0,
-      );
+      const pollenMat = this.pollen.material as THREE.PointsMaterial;
+      // Stufe 27: schwebende Partikel je Biom (bestehendes System)
+      if (this.zoneName.includes("Frostmark")) {
+        pollenMat.color.set(0xc39aff); // Kristall-Galaxy: lila Schimmer
+        pollenMat.opacity = 0.85;
+      } else if (this.zoneName.includes("Aschen") || this.zoneName.includes("Vulkan")) {
+        pollenMat.color.set(0xff8a4a); // Glut-Partikel
+        pollenMat.opacity = 0.9;
+      } else if (this.zoneName.includes("Nebelmoor")) {
+        pollenMat.color.set(0xa5d6a7); // Sporen im Moor
+        pollenMat.opacity = 0.55;
+      } else if (this.zoneName.includes("Grünwald") || this.zoneName.includes("Grünau")) {
+        pollenMat.color.set(0xffe9b0); // Pollen im Wald
+        pollenMat.opacity = isDay ? 0.8 : 0.3;
+      } else if (this.zoneName.includes("Sandmeer")) {
+        pollenMat.opacity = 0.08; // Wüste: fast keine Pollen (Sand macht rain)
+      } else {
+        pollenMat.opacity = isDay && this.weather === "Klar" ? 0.6 : 0.12;
+        pollenMat.color.set(
+          seasonNow === "fruehling" ? 0xf2a7c3 : seasonNow === "herbst" ? 0xd88a4a : 0xffe9b0,
+        );
+      }
     }
     if (this.waterTex) {
       this.waterTex.offset.x = (this.now * 0.008) % 1;
@@ -20908,7 +21196,7 @@ export class Engine {
     for (const l of this.torchLights) l.intensity = isDay ? 3.5 : 22;
     // Wolken ziehen
     for (const cloud of this.clouds) {
-      cloud.position.x += dt * (this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" ? 7 : 2.2);
+      cloud.position.x += dt * (this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" || this.weather === "Sandsturm" ? 7 : 2.2);
       if (cloud.position.x > 320) cloud.position.x = -320;
       cloud.traverse((o) => {
         if (o instanceof THREE.Mesh) {
@@ -21086,13 +21374,20 @@ export class Engine {
       : this.zoneName.includes("Nebelmoor")
         ? "Nebel"
         : this.zoneName.includes("Sandmeer")
-          ? (this.baseWeather === "Sturm" ? "Sturm" : "Hitze")
+          ? (this.now % 420 >= 330 ? "Sandsturm" : "Hitze") // Stufe 27: alle ~7 Min. ~90 s Sandsturm, sonst Hitze
           : this.zoneName.includes("Aschen") || this.zoneName.includes("Vulkan")
             ? (Math.floor(this.now / 360) % 3 === 0 ? "Klar" : "Ascheregen")
             : this.baseWeather;
     this.weather = this.adminWeather ?? zoneWeather;
+    // Stufe 27: Sandsturm einmal beim Einsetzen ankündigen
+    if (this.weather === "Sandsturm" && !this.sandstormWas && !this.menuMode) {
+      this.hooks.toast("🏜️ Ein Sandsturm fegt über das Sandmeer! Sichtweite stark eingeschränkt.", "#e8c88a");
+      this.sound("horn");
+    }
+    this.sandstormWas = this.weather === "Sandsturm";
     // Sichtweite je Wetterlage
     const fogByWeather: Record<string, [number, number]> = {
+      Sandsturm: [12, 85], // Stufe 27: dichter, sandfarbener Nebel
       Nebel: [14, 95],
       Schneesturm: [18, 110],
       Schneefall: [30, 185],
@@ -21103,6 +21398,21 @@ export class Engine {
     if (fogRange && !this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.diving) {
       (this.scene.fog as THREE.Fog).near = fogRange[0];
       (this.scene.fog as THREE.Fog).far = fogRange[1];
+    }
+    // Stufe 27: Biom-Nebel-Tönung (weich über Sky-Farbe, kein Sprung)
+    if (!this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.diving) {
+      const fog = this.scene.fog as THREE.Fog;
+      if (this.zoneName.includes("Nebelmoor")) {
+        fog.color.lerp(new THREE.Color(0x5f7a52), 0.55);
+        fog.near = Math.min(fog.near, 10);
+        fog.far = Math.min(fog.far, 74); // grünlich-dichter als normaler Nebel
+      } else if (this.zoneName.includes("Frostmark")) {
+        fog.color.lerp(new THREE.Color(0x8a6fc9), 0.36); // Kristall-Lila
+      } else if (this.weather === "Sandsturm") {
+        fog.color.lerp(new THREE.Color(0xd9a86a), 0.6);
+      } else if (this.zoneName.includes("Aschen")) {
+        fog.color.lerp(new THREE.Color(0x9a5a3a), 0.35);
+      }
     }
     // Lava pulsiert, Blätter/Blüten je Jahreszeit
     for (const m of this.lavaMats) {
@@ -21117,19 +21427,21 @@ export class Engine {
     if (this.rain) {
       const snowing = this.weather === "Schneefall" || this.weather === "Schneesturm";
       const ashing = this.weather === "Ascheregen";
-      const raining = this.weather === "Regen" || this.weather === "Sturm" || this.weather === "Gewitter" || snowing || ashing;
+      const sanding = this.weather === "Sandsturm"; // Stufe 27: Sand-Partikel
+      const raining = this.weather === "Regen" || this.weather === "Sturm" || this.weather === "Gewitter" || snowing || ashing || sanding;
       this.rain.visible = raining && !this.previewMode && !this.inDungeon && !this.inRaid && !this.inHouseInstance && !this.inGuildHall;
       const rainMat = this.rain.material as THREE.PointsMaterial;
-      rainMat.color.set(snowing ? 0xffffff : ashing ? 0x8a7a6e : 0xaac8dd);
-      rainMat.size = snowing ? 0.55 : ashing ? 0.4 : 0.32;
-      rainMat.opacity = snowing ? 0.95 : ashing ? 0.85 : 0.75;
+      rainMat.color.set(sanding ? 0xe0b878 : snowing ? 0xffffff : ashing ? 0x8a7a6e : 0xaac8dd);
+      rainMat.size = snowing ? 0.55 : sanding ? 0.38 : ashing ? 0.4 : 0.32;
+      rainMat.opacity = snowing ? 0.95 : sanding ? 0.85 : ashing ? 0.85 : 0.75;
       if (raining) {
         this.rain.position.set(p.x, p.y, p.z);
         const posAttr = this.rain.geometry.attributes.position as THREE.BufferAttribute;
-        const fall = snowing ? (this.weather === "Schneesturm" ? 11 : 6.5)
+        const fall = sanding ? 6
+          : snowing ? (this.weather === "Schneesturm" ? 11 : 6.5)
           : ashing ? 5.5
           : this.weather === "Sturm" || this.weather === "Gewitter" ? 36 : 24;
-        const drift = this.weather === "Schneesturm" || this.weather === "Sturm" ? 9 : snowing || ashing ? 1.6 : 0;
+        const drift = sanding ? 24 : this.weather === "Schneesturm" || this.weather === "Sturm" ? 9 : snowing || ashing ? 1.6 : 0;
         for (let i = 0; i < posAttr.count; i++) {
           let y = posAttr.getY(i) - fall * dt;
           if (y < 0) y = 34;
@@ -22687,6 +22999,13 @@ export class Engine {
     this.gainXp(ev.rewardXp);
     this.addInfluence(regionAt(ev.x, ev.z).id, 12);
     this.questEvent("kill", "weltevent", 1);
+    // Stufe 27: Eskorte (Karawane ans Ziel gebracht / gerettet) und
+    // Verteidigen (Angriff/Invasion abgewehrt) als eigene Quest-Typen.
+    // Je Sieg +1, damit eine 3er-Quest drei Siege braucht.
+    if (ev.kind === "escort" || ev.id === "karawane") this.questEvent("escort", "karren");
+    if (ev.kind === "combat" || ev.kind === "invasion" || ev.kind === "seasonal") {
+      this.questEvent("defend", "grauwacht");
+    }
     this.hooks.onReward?.(`🏆 Welt-Event: ${ev.title}`, [
       { icon: "⭐", name: "Erfahrung", detail: "", color: "#ffe082", count: ev.rewardXp },
       { icon: "🪙", name: "Gold", detail: "", color: "#ffd54f", count: ev.rewardGold },

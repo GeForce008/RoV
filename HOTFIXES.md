@@ -606,3 +606,24 @@ keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
   Pfade (404) und den Spiel-Download mit exakter Bytezahl +
   erkannter Spielversion (`detectGameVersion`) + ETag/Last-Modified.
 - Version v2.8.3 (`sponsors.ts`, `package.json`, READMEs).
+
+
+## 2026-12-15 – Stufe 29 Performance-Architektur (Ronny + Muse)
+
+- Log-Befund (RTX 3060, D3D11, Ultra): 5.000–10.500 Draw Calls,
+  1,5–2,3 Mio. Dreiecke, renderMs 45–55 bei updateMs ~3, 24.207
+  Szenenobjekte, AutoStufe blieb 0 trotz 18 FPS, /actions-404-Spam.
+- Statisches Batching: opake statische Meshes je 55-m-Chunk +
+  Material + Schatten-Flags zu einer Geometrie gemerged
+  (`mergeStaticMeshes` in engine.ts, Welt-Transform/UV/Normalen/
+  Vertexfarben erhalten). Dynamisches (NPCs, Gegner, Sammelknoten/
+  fallende Bäume, Schiffe, Begleiter, animierte Objekte, betretbare
+  Dächer, Truhendeckel, Haus-Tür, Gilden-Deko) bleibt einzeln.
+  Kollision unverändert (separate Daten).
+- Pool-Lichter: Ultra max. 8 (vorher 14), Hoch 10, Mittel 8,
+  Niedrig 5; Schatten-Radius Ultra 60 m. Auto-Qualität komplett
+  entfernt (Ronny: Bild unscharf, keine Verbesserung) inkl.
+  Pixel-Budget – Schärfe immer voll, Performance nur Architektur.
+- api.ts: lokale Version (Launcher/Pages) pollt keine Server-Actions
+  mehr. PERF-Log zeigt Gemerged-Meshes/Chunks.
+- Keine Sprachausgabe (pausiert), Cloud-Overlay einmal.

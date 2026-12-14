@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.8.3 – Hotfix 28.3** (Debug-Log-Fix: Versions-Heartbeat sofort an den Launcher, Retry statt dauerhaft aus, sendBeacon beim Schließen; Launcher v6 loggt jeden Log-Empfang + Download-Bytes/Spielversion. Davor Hotfix 28.2: Performance + Diagnose/F9)
+Aktuelle Version: **Auralis v2.9 – Stufe 29** (Debug-Log-Fix: Versions-Heartbeat sofort an den Launcher, Retry statt dauerhaft aus, sendBeacon beim Schließen; Launcher v6 loggt jeden Log-Empfang + Download-Bytes/Spielversion. Davor Hotfix 28.2: Performance + Diagnose/F9)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

@@ -65,6 +65,7 @@ onFirebaseStatusChange,
 import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
+import { debugLogLineCount, debugLogTarget, downloadDebugLog } from "./game/debuglog";
 import {
 GAME_VERSION,
 LOADING_TIPS,
@@ -1582,7 +1583,7 @@ export function App() {
     if (!g) return;
     const W = cv.width; // interne Auflösung (2× Anzeigegröße = scharf)
     const C = W / 2;
-    const data = eng.getMapData();
+    const data = eng.getMapData((MINIMAP_RANGES[minimapZoomRef.current] ?? 72) * 1.6 + 20);
     if (data.inHouseInstance) {
       // Grundriss der Innenraum-Instanz statt Weltkarte
       const cx = 1500;
@@ -4768,6 +4769,19 @@ function Hud(props: {
   // damit das Spielfeld frei bleibt – nur Zusammenfassung sichtbar).
   const [partyListOpen, setPartyListOpen] = useState(false);
   const [questTrackerOpen, setQuestTrackerOpen] = useState(true);
+  // Stufe 28.2: F9-Diagnose (GPU, Draw Calls, Dreiecke, PixelRatio,
+  // Qualitätsstufe, CPU- vs. Render-Zeit) + Debug-Log-Download.
+  const [diagOpen, setDiagOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F9") {
+        e.preventDefault();
+        setDiagOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const { s, engine } = props;
   const hp = maxHp(s);
   const mana = maxMana(s);
@@ -4812,6 +4826,45 @@ function Hud(props: {
         <span className="game-font truncate align-middle text-sm font-bold">{s.name}</span>
         <span className="ml-1.5 align-middle text-xs font-bold text-[#c9a24b]">Lv. {s.level}</span>
       </div>
+
+      {diagOpen && (() => {
+        const d = engine.getDiagnostics();
+        const row = (label: string, value: string) => (
+          <div key={label} className="flex justify-between gap-3">
+            <span className="text-[#9db8a4]">{label}</span>
+            <span className="text-right font-semibold text-[#e8f2e4]">{value}</span>
+          </div>
+        );
+        return (
+          <div className="plate absolute left-2 top-14 z-40 w-[min(88vw,360px)] rounded-xl p-3 font-mono text-[11px] leading-relaxed sm:left-3" role="status" aria-label="F9-Diagnose">
+            <div className="game-font mb-1 text-sm font-bold text-[#ffe082]">🔧 Diagnose (F9 schließt)</div>
+            {d.softwareRenderer && (
+              <div className="mb-1 rounded bg-[#7a1a12] px-2 py-1 font-sans text-xs font-bold text-white">
+                ⚠ Software-Renderer aktiv (SwiftShader/llvmpipe) – keine echte Grafikkarte! Grafikkarten-Treiber / Browser-Hardwarebeschleunigung prüfen.
+              </div>
+            )}
+            {row("FPS", `${d.fps} (Frame ${d.frameMs.toFixed(1)} ms)`)}
+            {row("CPU Update / Render", `${d.updateMs.toFixed(1)} ms / ${d.renderMs.toFixed(1)} ms`)}
+            {row("GPU", d.gpu)}
+            {row("Draw Calls", String(d.drawCalls))}
+            {row("Dreiecke", d.triangles.toLocaleString("de-DE"))}
+            {row("PixelRatio / Canvas", `${d.pixelRatio.toFixed(2)} · ${d.canvasWidth}×${d.canvasHeight}`)}
+            {row("Qualität", `${d.quality}${d.autoQuality ? ` · Auto-Stufe ${d.autoStage} · Auflösung ${(d.autoPixelScale * 100).toFixed(0)} %` : " · Auto aus"}`)}
+            {row("Sichtweite / Schatten", `${d.viewFar} m / ${d.shadowSize ? `${d.shadowSize}px` : "aus"}`)}
+            {row("Pool-Lichter", String(d.poolLights))}
+            {row("Objekte / Instanz-Chunks", `${d.sceneObjects} / ${d.instancedChunks}`)}
+            {row("Geometrien / Texturen / Shader", `${d.geometries} / ${d.textures} / ${d.programs}`)}
+            {row("Zone / Position", `${d.zone} · ${d.posX}, ${d.posZ}`)}
+            <div className="mt-2 font-sans text-[11px] text-[#cfe0d4]">
+              Debug-Log: {debugLogTarget()} · {debugLogLineCount()} Zeilen
+            </div>
+            <button type="button" className="btn-gold mt-1 min-h-9 w-full rounded-md px-3 font-sans text-sm"
+              onClick={() => downloadDebugLog()}>
+              ⬇️ Debug-Log herunterladen (auralis-debug.log)
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Zone / Uhr / Wetter oben Mitte */}
       <div className="pointer-events-none absolute left-2 top-12 z-20 w-[min(56vw,320px)] text-left sm:left-1/2 sm:top-2 sm:w-auto sm:-translate-x-1/2 sm:text-center pt-safe" style={hudStyle(s.settings, "zone", "top center")}>
@@ -4990,8 +5043,8 @@ function Hud(props: {
         >
           <canvas
             ref={props.minimapRef}
-            width={420}
-            height={420}
+            width={336}
+            height={336}
             className="h-[156px] w-[156px] rounded-full shadow-[0_6px_24px_rgba(0,0,0,0.55)] sm:h-[210px] sm:w-[210px]"
             aria-label={`Minimap, Zoomstufe ${props.minimapZoom + 1} von ${MINIMAP_RANGES.length}, Reichweite ${MINIMAP_RANGES[props.minimapZoom]} Meter`}
           />
@@ -15353,7 +15406,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
         {([
           ["highContrast", "Hoher Kontrast", "Dunklere Platten, hellere Schrift und stärkere Ränder im HUD."],
           ["reduceMotion", "Weniger Bewegung", "Keine Kamera-Schüttler und ruhigere Animationen."],
-          ["showFps", "FPS-Anzeige", "Zeigt die Bildrate oben in der Mitte (Ultra-Ziel: 60 FPS)."],
+          ["showFps", "FPS-Anzeige", "Zeigt die Bildrate oben in der Mitte (Ultra-Ziel: 60 FPS). Taste F9 öffnet die Diagnose mit GPU, Draw Calls und Debug-Log-Download."],
           ["autoQuality", "Automatische Qualität (gegen Ruckler)", "Senkt bei unter 45 FPS die Auflösung nur leicht (nie mehr stark verschwommen); auf starker Grafikkarte bleibt Ultra maximal und scharf."],
           ["invertY", "Maus-Y umkehren", "Kamera neigt sich entgegengesetzt zur Mausbewegung."],
           ["minimapRotate", "Minimap: Blickrichtung oben", "An = Karte dreht sich mit deiner Laufrichtung (Pfeil zeigt immer nach oben). Aus = Norden bleibt oben, der Pfeil zeigt deine Blickrichtung."],

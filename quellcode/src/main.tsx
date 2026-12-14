@@ -4,7 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { debugLog, installDebugLog } from "./game/debuglog";
 import "./theme.css";
+
+// Stufe 28.2: Debug-Log ab App-Start (Lade-Fehler inklusive).
+installDebugLog();
+debugLog("START", "App geladen");
 
 const queryClient = new QueryClient();
 

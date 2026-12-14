@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.8.2 – Hotfix 28.2** (Performance + Diagnose: Instanz-Chunking, Wasser-Shader-Fix, Pixel-Budget, Auto-Qualität-Stufen, F9-Diagnose mit GPU/Draw Calls, Debug-Log an den lokalen Launcher bzw. als Download; keine Gameplay-Änderung. Davor Hotfix 28.1: 🔄-Update-Button ohne App-Neustart)
+Aktuelle Version: **Auralis v2.8.3 – Hotfix 28.3** (Debug-Log-Fix: Versions-Heartbeat sofort an den Launcher, Retry statt dauerhaft aus, sendBeacon beim Schließen; Launcher v6 loggt jeden Log-Empfang + Download-Bytes/Spielversion. Davor Hotfix 28.2: Performance + Diagnose/F9)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

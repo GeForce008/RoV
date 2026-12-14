@@ -578,3 +578,31 @@ PointLights in jedem Standard-Shader; Schatten 1536/2048 px, Radius
 - Ehrlich: keine FPS-Zusage ohne Ronnys PC – F9 + Debug-Log zeigen
   beim nächsten Test, ob CPU (Update-ms/Draw Calls) oder GPU
   (Frame-ms bei kleiner Update-ms) die Grenze ist.
+
+## 2026-12-15 – Hotfix 28.3 (v2.8.3): Debug-Log-Fix + Launcher v6 (Ronny + Muse)
+
+Basis-SHA `22d7b7e` (Hotfix 28.2). Ronnys erstes `auralis-debug.log`
+enthielt nur Launcher-Zeilen, keine einzige Spiel-Zeile. Diagnose:
+Download 3,8 MB statt 3.948.683 Bytes – GitHub Pages hatte die neue
+`index.html` noch nicht ausgeliefert, es lief noch v2.8.1 ohne
+Debug-Log-Modul. Codepfad war vorhanden, aber unsichtbar. Fixes,
+keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
+
+- **Versions-Heartbeat sofort:** START (mit Spielversion + Origin),
+  GPU, FEHLER, WEBGL, CLOUD gehen sofort per POST an den Launcher,
+  nicht erst nach 5 s Bündelung (`debuglog.ts`, `main.tsx`).
+- **Retry statt dauerhaft aus:** Fetch-Fehler reiht den Batch wieder
+  ein, Backoff 2/5/10/20/30 s, Deckel 1000 Zeilen. Vorher war nach
+  3 Fehlversuchen Schluss.
+- **sendBeacon** bei `visibilitychange` (hidden), `pagehide` und
+  `beforeunload` – Alt+F4 verliert keine Zeilen mehr.
+- **Parser-Bug (Hauptursache neben Pages):** Spiel-Zeilen beginnen
+  mit `[Zeitstempel] [KATEGORIE]` und wurden vom Launcher als
+  JSON-Array geparst → HTTP 400, keine Zeile kam durch. Jetzt:
+  JSON nur bei JSON-Content-Type/eindeutigem JSON-Anfang, sonst Text.
+- **Launcher v6** (`launcherVersion=6`, Release `pc-v6`): loggt
+  jeden POST-Empfang (Zeilen/Bytes/geschrieben), fehlerhafte POSTs
+  (Methode, nicht-localhost, zu groß, keine Zeilen), unbekannte
+  Pfade (404) und den Spiel-Download mit exakter Bytezahl +
+  erkannter Spielversion (`detectGameVersion`) + ETag/Last-Modified.
+- Version v2.8.3 (`sponsors.ts`, `package.json`, READMEs).

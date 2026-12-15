@@ -11,11 +11,17 @@ export type WeltExport = {
   format?: string;
   version?: number;
   erstellt?: string;
+  /** Stufe 41: Editor- und Spiel-Version getrennt (Editor v1.1 / Spiel v4.1). */
+  editorVersion?: string;
+  spielVersion?: string;
   aenderungen?: unknown[];
   alleObjekte?: unknown[];
   terrain?: { seg?: number; groesse?: number; zellweite?: number; deltas?: unknown[] };
   wege?: { id: string; geaendert?: boolean; neu?: boolean; geloescht?: boolean }[];
   neueObjekte?: unknown[];
+  /** Stufe 41: Collider neu/geändert/gelöscht inkl. eigenständiger und
+   *  verwaister Collider (siehe colliderEditor.ts). */
+  colliderAenderungen?: unknown[];
 };
 
 /** Aus dem Editor-Export die schlanke Override-Datei für alle Spieler
@@ -24,28 +30,34 @@ export function buildWeltOverrides(data: WeltExport, jetzt = new Date()) {
   const wege = (data.wege ?? []).filter((w) => w.geaendert || w.neu || w.geloescht);
   return {
     format: "auralis-welt-overrides",
-    // Stufe 40: aenderungen/neueObjekte enthalten jetzt collider[]
-    // (absolute Box-/Kreis-Collider je Objekt). Ältere Dateien ohne
-    // collider werden weiter gelesen (Zuordnung + Palette-Standard).
-    version: 3,
+    // Stufe 41 (Editor v1.1): colliderAenderungen enthält ALLE
+    // Collider-Änderungen (neu/geändert/gelöscht, auch eigenständige
+    // und verwaiste). aenderungen/neueObjekte enthalten weiter
+    // collider[] je Objekt (Stufe 40). Ältere Dateien (Version <= 3,
+    // ohne colliderAenderungen) werden weiter gelesen.
+    version: 4,
+    editorVersion: data.editorVersion ?? null,
+    spielVersion: data.spielVersion ?? null,
     quelle: "spiel-editor-veroeffentlichung",
     erstellt: jetzt.toISOString(),
     hinweis:
       "Ronnys Editor-Stand aus dem Spiel. Wird beim Spielstart geladen und auf die Welt angewendet " +
       "(Terrain, Objekte, Wege, Collider) – für alle Spieler sichtbar. Nicht löschen/überschreiben ohne Grund. " +
       "Echte Weltkoordinaten (Welt 1,7x), terrain.deltas = Höhenänderung je Rasterzelle, " +
-      "collider[] = absolute Kollision je geändertem/neuem Objekt (wandert mit dem Objekt).",
+      "collider[] = absolute Kollision je geändertem/neuem Objekt (wandert mit dem Objekt), " +
+      "colliderAenderungen = jede Collider-Änderung einzeln (neu/geändert/gelöscht, auch ohne Besitzer).",
     aenderungen: data.aenderungen ?? [],
     terrain: data.terrain ?? { deltas: [] },
     wege,
     neueObjekte: data.neueObjekte ?? [],
+    colliderAenderungen: data.colliderAenderungen ?? [],
   };
 }
 
 export function weltOverridesLeer(data: unknown): boolean {
   if (!data || typeof data !== "object") return true;
   const d = data as WeltExport;
-  return !(d.aenderungen?.length || d.terrain?.deltas?.length || d.wege?.length || d.neueObjekte?.length);
+  return !(d.aenderungen?.length || d.terrain?.deltas?.length || d.wege?.length || d.neueObjekte?.length || d.colliderAenderungen?.length);
 }
 
 /** UTF-8-sicher Base64 (GitHub Contents-API verlangt Base64). */

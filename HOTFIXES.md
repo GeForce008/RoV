@@ -3,6 +3,17 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Wunsch: Karte aufdecken / Erkunden (Rainer + Muse, für die andere KI)
+
+- Rainer wünscht: Die Karte muss erkundet werden. Nicht erkundete
+  Gebiete sind dunkel/verdeckt, man sieht erst beim Aufdecken, wie groß
+  die Map ist. Beim Laufen werden neue Gebiete aufgedeckt (Minimap und
+  große Karte), Fortschritt pro Charakter speichern.
+- Dungeons auch: Erst wenn man einen Dungeon entdeckt, erscheint er auf
+  beiden Karten (Minimap und große Karte). Gleiches für Städte/Orte/
+  Sehenswürdigkeiten. Entdecken darf XP geben.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
+
 ## 2026-12-15 – Offene Fehler: Minimap-Wasser falsch, Spieler-Pfeil (Rainer + Muse, für die andere KI)
 
 - Rainer meldete per Screenshot: Auf der Minimap steht Wasser, obwohl

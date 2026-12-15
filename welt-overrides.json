@@ -2,9 +2,35 @@
  "format": "auralis-welt-overrides",
  "version": 2,
  "quelle": "spiel-editor-veroeffentlichung",
- "erstellt": "2026-12-15T14:26:17.501Z",
+ "erstellt": "2026-12-15T14:29:39.268Z",
  "hinweis": "Ronnys Editor-Stand aus dem Spiel. Wird beim Spielstart geladen und auf die Welt angewendet (Terrain, Objekte, Wege) – für alle Spieler sichtbar. Nicht löschen/überschreiben ohne Grund. Echte Weltkoordinaten (Welt 1,7x), terrain.deltas = Höhenänderung je Rasterzelle.",
  "aenderungen": [
+  {
+   "id": "weg:2",
+   "typ": "weg",
+   "name": "Pflasterstraße",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 47.6,
+    "z": 127.07,
+    "rot": 0,
+    "scale": 1
+   },
+   "neu": null
+  },
+  {
+   "id": "weg:21",
+   "typ": "weg",
+   "name": "Pflasterstraße",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 91.8,
+    "z": 129.2,
+    "rot": 0,
+    "scale": 1
+   },
+   "neu": null
+  },
   {
    "id": "weg:22",
    "typ": "weg",
@@ -157,6 +183,38 @@
     "scale": 1,
     "yOffset": 0
    }
+  },
+  {
+   "id": "haus:21",
+   "typ": "haus",
+   "name": "⚔️ Waffenbauerei von Torben",
+   "aktion": "geaendert",
+   "alt": {
+    "x": 88.4,
+    "z": 132.6,
+    "rot": 1.65,
+    "scale": 1
+   },
+   "neu": {
+    "x": 81.57,
+    "z": 112.94,
+    "rot": 1.65,
+    "scale": 1,
+    "yOffset": 0
+   }
+  },
+  {
+   "id": "turm:1",
+   "typ": "turm",
+   "name": "Wachturm",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 68,
+    "z": 117.3,
+    "rot": 0,
+    "scale": 1
+   },
+   "neu": null
   },
   {
    "id": "turm:2",
@@ -370,6 +428,90 @@
     "scale": 1
    },
    "neu": null
+  },
+  {
+   "id": "mauer:22",
+   "typ": "mauer",
+   "name": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 91.79,
+    "z": 157.78,
+    "rot": 2.85,
+    "scale": 1
+   },
+   "neu": null
+  },
+  {
+   "id": "mauer:23",
+   "typ": "mauer",
+   "name": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 92.76,
+    "z": 154.31,
+    "rot": 2.88,
+    "scale": 1
+   },
+   "neu": null
+  },
+  {
+   "id": "mauer:24",
+   "typ": "mauer",
+   "name": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 93.63,
+    "z": 150.8,
+    "rot": 2.91,
+    "scale": 1
+   },
+   "neu": null
+  },
+  {
+   "id": "mauer:25",
+   "typ": "mauer",
+   "name": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 94.4,
+    "z": 147.26,
+    "rot": 2.94,
+    "scale": 1
+   },
+   "neu": null
+  },
+  {
+   "id": "mauer:26",
+   "typ": "mauer",
+   "name": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "x": 95.07,
+    "z": 143.7,
+    "rot": 2.97,
+    "scale": 1
+   },
+   "neu": null
+  },
+  {
+   "id": "tor:2",
+   "typ": "tor",
+   "name": "🔨 Tor zum Handwerksviertel",
+   "aktion": "geaendert",
+   "alt": {
+    "x": 96.9,
+    "z": 122.4,
+    "rot": 0,
+    "scale": 1
+   },
+   "neu": {
+    "x": 67.57,
+    "z": 126.74,
+    "rot": 0,
+    "scale": 1,
+    "yOffset": 0
+   }
   },
   {
    "id": "palisade:155",
@@ -762,6 +904,25 @@
     "rot": 0.09,
     "scale": 2.25,
     "yOffset": 2
+   }
+  },
+  {
+   "id": "deko:205",
+   "typ": "deko",
+   "name": "Deko-Objekt",
+   "aktion": "geaendert",
+   "alt": {
+    "x": 68,
+    "z": 78.2,
+    "rot": 0,
+    "scale": 1
+   },
+   "neu": {
+    "x": 67.03,
+    "z": 77.65,
+    "rot": 0,
+    "scale": 1,
+    "yOffset": 0.02
    }
   },
   {
@@ -10569,6 +10730,171 @@
     "yOffset": 0
    },
    "paletteTyp": "baum"
+  },
+  {
+   "id": "mauer:342",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 67.01,
+    "z": 137.13,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:343",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 66.91,
+    "z": 140.73,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:344",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 66.81,
+    "z": 144.32,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:345",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 66.76,
+    "z": 147.88,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:346",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 66.66,
+    "z": 151.45,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:347",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 66.63,
+    "z": 154.99,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:348",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 70.64,
+    "z": 163.73,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:349",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 70.31,
+    "z": 167.41,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:350",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 70.29,
+    "z": 171.14,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:351",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 71.58,
+    "z": 179.46,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
+  },
+  {
+   "id": "mauer:352",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "x": 71.35,
+    "z": 185.91,
+    "rot": 7.84,
+    "scale": 1,
+    "yOffset": 0
+   },
+   "paletteTyp": "mauer"
   }
  ],
  "terrain": {
@@ -13540,6 +13866,44 @@
  },
  "wege": [
   {
+   "id": "weg:2",
+   "name": "Pflasterstraße",
+   "punkte": [
+    {
+     "x": 20.4,
+     "z": 124.95
+    },
+    {
+     "x": 74.8,
+     "z": 129.2
+    }
+   ],
+   "breite": 6.5,
+   "gepflastert": true,
+   "geloescht": true,
+   "neu": false,
+   "geaendert": true
+  },
+  {
+   "id": "weg:21",
+   "name": "Pflasterstraße",
+   "punkte": [
+    {
+     "x": 71.4,
+     "z": 129.2
+    },
+    {
+     "x": 112.2,
+     "z": 129.2
+    }
+   ],
+   "breite": 6.5,
+   "gepflastert": true,
+   "geloescht": true,
+   "neu": false,
+   "geaendert": true
+  },
+  {
    "id": "weg:22",
    "name": "Pflasterstraße",
    "punkte": [
@@ -14017,6 +14381,116 @@
    "x": -536.46,
    "z": 134.33,
    "rot": 10.59,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:342",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 67.01,
+   "z": 137.13,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:343",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 66.91,
+   "z": 140.73,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:344",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 66.81,
+   "z": 144.32,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:345",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 66.76,
+   "z": 147.88,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:346",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 66.66,
+   "z": 151.45,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:347",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 66.63,
+   "z": 154.99,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:348",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 70.64,
+   "z": 163.73,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:349",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 70.31,
+   "z": 167.41,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:350",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 70.29,
+   "z": 171.14,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:351",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 71.58,
+   "z": 179.46,
+   "rot": 7.84,
+   "scale": 1,
+   "yOffset": 0
+  },
+  {
+   "id": "mauer:352",
+   "typ": "mauer",
+   "name": "Neue Mauer",
+   "x": 71.35,
+   "z": 185.91,
+   "rot": 7.84,
    "scale": 1,
    "yOffset": 0
   }

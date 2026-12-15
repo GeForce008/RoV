@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.9 – Stufe 39 (Editor repariert & Live-Daten)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v4.1 – Stufe 41 (Gildenhalle, Karte aufdecken, Gebietsreise)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

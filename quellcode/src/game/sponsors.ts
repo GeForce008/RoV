@@ -37,7 +37,7 @@ export interface SponsorSlot {
 }
 
 export const PRODUCTION_LABEL = "Produktion von Boses";
-export const GAME_VERSION = "Auralis v3.8 – Stufe 38 (Ladezeit-Fix & Editor-App)";
+export const GAME_VERSION = "Auralis v4.1 – Stufe 41 (Gildenhalle, Karte aufdecken, Gebietsreise)";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;

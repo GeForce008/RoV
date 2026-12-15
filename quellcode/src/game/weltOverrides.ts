@@ -24,13 +24,17 @@ export function buildWeltOverrides(data: WeltExport, jetzt = new Date()) {
   const wege = (data.wege ?? []).filter((w) => w.geaendert || w.neu || w.geloescht);
   return {
     format: "auralis-welt-overrides",
-    version: 2,
+    // Stufe 40: aenderungen/neueObjekte enthalten jetzt collider[]
+    // (absolute Box-/Kreis-Collider je Objekt). Ältere Dateien ohne
+    // collider werden weiter gelesen (Zuordnung + Palette-Standard).
+    version: 3,
     quelle: "spiel-editor-veroeffentlichung",
     erstellt: jetzt.toISOString(),
     hinweis:
       "Ronnys Editor-Stand aus dem Spiel. Wird beim Spielstart geladen und auf die Welt angewendet " +
-      "(Terrain, Objekte, Wege) – für alle Spieler sichtbar. Nicht löschen/überschreiben ohne Grund. " +
-      "Echte Weltkoordinaten (Welt 1,7x), terrain.deltas = Höhenänderung je Rasterzelle.",
+      "(Terrain, Objekte, Wege, Collider) – für alle Spieler sichtbar. Nicht löschen/überschreiben ohne Grund. " +
+      "Echte Weltkoordinaten (Welt 1,7x), terrain.deltas = Höhenänderung je Rasterzelle, " +
+      "collider[] = absolute Kollision je geändertem/neuem Objekt (wandert mit dem Objekt).",
     aenderungen: data.aenderungen ?? [],
     terrain: data.terrain ?? { deltas: [] },
     wege,

@@ -3,6 +3,53 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 41 Gildenhalle, Karte aufdecken, Gebietsreise (Rainer + Muse, LOKAL vorbereitet, NICHT veröffentlicht)
+
+- Basis: Stufe 40 / v4.0, Head `1a2edd2c1b441b24d80be5858744c84136c491b4`.
+  Rainer: „Ja, setz alle Punkte selbst um.“ Ergebnis liegt lokal als
+  `stufe-41.html` bereit; Live-`index.html` unverändert, nichts hochgeladen.
+  Vor Veröffentlichung Head erneut prüfen (KI-ANLEITUNG).
+- Gildenhalle Grauwacht: Riesige begehbare Halle (26 × 18 m, Ecktürme,
+  Walmdach, offene Doppeltür, Fenster/Glas, Innenraum mit Tisch/Kamin/
+  Säulen) hinter/neben dem Tor gebaut; Tor bleibt Eingang in die Instanz,
+  von innen geht es per E ebenfalls in die Instanz (Bank/Trophäen/Events).
+  Wand-Kollision mit Türöffnung, Boden, Footprint (keine Deko in der Halle),
+  Editor-Registrierung, Dach wird innen ausgeblendet. Collider-Zentren mit
+  Offset/WORLD_SCALE, damit sie nach Skalierung an den Wänden liegen.
+- Minimap: Echtes Geländebild wie große Karte statt handgemalter
+  Biome/Wasser-Ovale (kein Wasser mehr, wo Erde ist). Großer goldener
+  Spieler-Pfeil mit Spitze in Blickrichtung, dunklem Rand + Schatten –
+  auch in Haus/Gildenhalle/Dungeon und auf der Weltkarte.
+- Karte aufdecken (Fog of War): Unerforschte Gebiete dunkel auf Minimap
+  UND großer Karte, Aufdecken beim Laufen (95 m Radius, 34-m-Zellen,
+  `quellcode/src/game/karte.ts`), Fortschritt pro Charakter
+  (`discoveredCells`/`discoveredPois`). Altstände migrieren: Startgebiet
+  + freigeschaltete Schreine entdeckt, Rest dunkel. Städte/Dungeons/
+  Sehenswürdigkeiten/Angelstellen/Händler erst nach Entdecken auf beiden
+  Karten; Ort entdecken gibt einmalig XP + Toast. Quest-!/? (NPC, Story,
+  verfolgte Quest) immer sichtbar, auch auf verdeckter Karte.
+- Gebiets-Questfolge „Gebietsreise · Levelweg“ (10 visit-Quests bei den
+  vorhandenen NPCs): Grauwacht/Grauwald Lv. 1–10 → Salzhafen 10–14 →
+  Rebenhain 12–16 → Windhöhe 14–18 → Frostmark 16–21 → Sturmwacht 18–24 →
+  Nebelmoor 20–25 → Sandmeer 22–27 → Aschenlande 25–30 → Pirateninsel
+  28–34 → Yumara 32–40. Levelbereiche an Regionen (`levelMin/levelMax`),
+  sichtbar in HUD (Zone + nächstes Gebiet), Questlog (Levelweg-Übersicht
+  + Gebiet je Quest) und Weltkarte (Gebiete-Filter).
+- Version v4.1 / Stufe 41 (sponsors/package/README), Shader-Warmup
+  `stufe41-v1`. Cloud-Overlay genau einmal angehängt, WebGL klassisch,
+  Sprachausgabe pausiert, `welt-overrides.json` unverändert.
+- Quellcode-Rekonstruktion: `quellcode/` war nur Stufe 39; neuere Dateien
+  aus Root-`src/` (App/engine/sponsors/weltOverrides/editorBoot +
+  test-editor-boot) nach `quellcode/` übernommen, geänderte Dateien nach
+  Root-`src/` zurückgespiegelt (inkl. neuem `karte.ts`). `state.ts` liegt
+  nur in `quellcode/` (maßgeblich).
+- Tests: Typecheck grün, Einzeldatei-Build ok (3,87 MB, mit Overlay
+  4,11 MB), `test:stufe41` (22 Logiktests) grün, `test:editor-boot` grün,
+  `tools/test-cloud.mjs` grün (jsdom-Pfad angepasst), jsdom-Smoke
+  stufe-41.html 0 Fehler (wie Live-Stufe-40), `node --check` Bundle +
+  Overlay ok. NICHT bewiesen: Sichtprüfung/FPS im Spiel – Rainer muss
+  Halle, Minimap, Fog und Questfolge im Spiel prüfen.
+
 ## 2026-12-15 – Stufe 40 Editor-Menü, Kollision sichtbar, Shader-Warmup (Ronny + Muse)
 
 - Shader: Alle Material-Programme werden einmalig beim Laden vorbereitet
@@ -77,6 +124,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Keine Auto-Qualität, Schärfe voll, WebGL, Detail-Log bleibt.
 
 ## 2026-12-15 – Wunsch: Karte aufdecken / Erkunden (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer wünscht: Die Karte muss erkundet werden. Nicht erkundete
   Gebiete sind dunkel/verdeckt, man sieht erst beim Aufdecken, wie groß
@@ -88,6 +137,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
 
 ## 2026-12-15 – Offene Fehler: Minimap-Wasser falsch, Spieler-Pfeil (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer meldete per Screenshot: Auf der Minimap steht Wasser, obwohl
   dort in der Welt Erde/Land ist – Minimap stimmt nicht mit der Welt
@@ -98,6 +149,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
 
 ## 2026-12-15 – Offener Fehler: Gildenhalle fehlt (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer meldete per Screenshot (Gildenhalle von Grauwacht, Stufe 37):
   Dort steht nur ein riesiges Tor mit zwei Säulen, die eigentliche
@@ -108,6 +161,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   unverändert.
 
 ## 2026-12-15 – Wunsch: Questfolge durch die Gebiete mit Levelbereichen (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer wünscht eine klare Questfolge: Start in Grauwacht/Grauwald,
   Quest annehmen, abschließen, dann per Quest ins nächste Gebiet
@@ -120,6 +175,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
 
 ## 2026-12-15 – Wunsch: Karte aufdecken / Erkunden (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer wünscht: Die Karte muss erkundet werden. Nicht erkundete
   Gebiete sind dunkel/verdeckt, man sieht erst beim Aufdecken, wie groß
@@ -135,6 +192,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
 
 ## 2026-12-15 – Offene Fehler: Minimap-Wasser falsch, Spieler-Pfeil (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer meldete per Screenshot: Auf der Minimap steht Wasser, obwohl
   dort in der Welt Erde/Land ist – Minimap stimmt nicht mit der Welt
@@ -145,6 +204,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
 
 ## 2026-12-15 – Offener Fehler: Gildenhalle fehlt (Rainer + Muse, für die andere KI)
+- ✅ Erledigt in Stufe 41 (lokal vorbereitet, noch nicht veröffentlicht, s. Eintrag oben).
+
 
 - Rainer meldete per Screenshot (Gildenhalle von Grauwacht, Stufe 37):
   Dort steht nur ein riesiges Tor mit zwei Säulen, die eigentliche

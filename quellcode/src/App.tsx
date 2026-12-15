@@ -65,7 +65,12 @@ onFirebaseStatusChange,
 import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
+import { hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
+import {
+  DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
+  discoveryCellAt, discoveryCellKey, isDiscoveredAt,
+} from "./game/karte";
 import { copyDebugLog, debugDetailed, debugLog, debugLogLineCount, debugLogTarget, downloadDebugLog, setDebugDetailed } from "./game/debuglog";
 import {
 GAME_VERSION,
@@ -105,6 +110,9 @@ MOUNT_RACES,
 mountCareLabel,
 PROFESSION_QUESTS,
 REGIONS,
+REGION_ROUTE,
+regionLevelText,
+nextRegion,
 SADDLE_COLORS,
 mountDef,
 SIM_GUILDS,
@@ -865,7 +873,7 @@ const MINIMAP_RANGES = [150, 105, 72, 46, 30];
  * Startet direkt im Welt-Editor, ohne Splash/Menü/Login. Im Spiel öffnet
  * der ESC-Editor-Knopf diese Anwendung in einem neuen Tab. */
 export const IS_EDITOR_APP = typeof window !== "undefined" &&
-  (window.location.pathname.endsWith("editor.html") || new URLSearchParams(window.location.search).has("editor"));
+  isEditorAppLocation(window.location.pathname, window.location.search, hasEditorMarker(window, document));
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -880,22 +888,34 @@ export function App() {
   useEffect(() => {
     const onP = (e: Event) => setWorldLoad((e as CustomEvent).detail);
     const onR = () => setWorldLoad({ percent: 100, label: "Fertig" });
+    const onE = (e: Event) => {
+      const msg = (e as CustomEvent).detail?.message ?? "Unbekannter Fehler beim Weltbau.";
+      if (IS_EDITOR_APP) setEditorBoot({ phase: "fehler", text: `Welt konnte nicht gebaut werden: ${msg}` });
+    };
     window.addEventListener("auralis-load-progress", onP);
     window.addEventListener("auralis-world-ready", onR);
-    return () => { window.removeEventListener("auralis-load-progress", onP); window.removeEventListener("auralis-world-ready", onR); };
+    window.addEventListener("auralis-world-error", onE);
+    return () => { window.removeEventListener("auralis-load-progress", onP); window.removeEventListener("auralis-world-ready", onR); window.removeEventListener("auralis-world-error", onE); };
   }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   // Stufe 34: Voll-Editor im Spiel (ESC → Editor)
   const [editorActive, setEditorActive] = useState(false);
+  // Stufe 39: sichtbarer Editor-Boot-Status + Live-Daten-Stand.
+  const [editorBoot, setEditorBoot] = useState<{ phase: "laden" | "fehler" | "bereit"; text: string }>(
+    { phase: "laden", text: "Editor startet … Welt wird gebaut (ohne Login/Menü)." });
+  const [liveStand, setLiveStand] = useState<WeltOverridesInfo | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
   const [editorInfo, setEditorInfo] = useState<ReturnType<Engine["getEditorInfo"]>>({
     selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", canUndo: false, canRedo: false, terrainCells: 0,
-    roadDraftPoints: 0, selected: null,
+    roadDraftPoints: 0, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
   });
   const [editorListOpen, setEditorListOpen] = useState(false);
+  const [editorHelpOpen, setEditorHelpOpen] = useState(false);
+  const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
@@ -983,6 +1003,7 @@ export function App() {
   }, [currentAccount]);
   // Server-Sitzung beim Start prüfen (abgelaufen = abmelden mit Meldung)
   useEffect(() => {
+    if (IS_EDITOR_APP) return; // Editor: kein Login/Session-Check
     const account = currentAccountRef.current;
     if (!account || account.source !== "server" || !account.sessionToken) return;
     let alive = true;
@@ -1012,6 +1033,7 @@ export function App() {
   const [nameError, setNameError] = useState("");
 
   const characters = useQuery({
+    enabled: !IS_EDITOR_APP, // Editor braucht keine Charaktere/Login
     queryKey: ["characters", currentAccount?.id ?? "abgemeldet"],
     queryFn: async () => {
       // Ohne Login keine Charaktere – jeder Account sieht nur seine eigenen.
@@ -1134,8 +1156,9 @@ export function App() {
   }, []);
 
   const saveNow = useCallback(async (quiet = true) => {
+    if (IS_EDITOR_APP) return; // Editor darf nie einen Vorschau-Charakter speichern
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || engine.editorActive) return;
     const s = engine.state;
     // Stufe 26: Während Spiegel/Barbier steht state.pos auf der Vorschau-
     // Bühne (Engine-Frame-Update) – gespeichert wird der Rückkehrpunkt,
@@ -1337,7 +1360,9 @@ export function App() {
       faction: "sonnenbund", primary: "schwert", secondary: "bogen",
     });
     preview.pos = { x: 18 * WORLD_SCALE, z: 32 * WORLD_SCALE };
-    const engine = new Engine(canvasRef.current, preview, {
+    let engine: Engine;
+    try {
+      engine = new Engine(canvasRef.current, preview, {
       float: (x, y, text, color, big) => {
         const id = uid++;
         setFloats((f) => [...f.slice(-24), { id, x, y, text, color, big }]);
@@ -1351,7 +1376,7 @@ export function App() {
         lootTimerRef.current = window.setTimeout(() => setLootWindow(null), 8000);
       },
       chat: (from, text, channel) => addChat(from, text, channel),
-      openPanel: (p) => setPanel(p as Panel),
+      openPanel: (p) => { if (!IS_EDITOR_APP) setPanel(p as Panel); },
       onDeath: () => {
         setDead(true);
         setTimeout(() => setDead(false), 1700);
@@ -1360,6 +1385,7 @@ export function App() {
       onMouseMode: (active) => setMouseActive(active),
       onTransition: (label) => setTransitionLabel(label),
       onDialog: (d) => {
+        if (IS_EDITOR_APP) return; // kein NPC-Dialog über dem Editor
         setDialog(d);
         const eng = engineRef.current;
         if (eng) {
@@ -1371,10 +1397,21 @@ export function App() {
         if (d && eng) speakGerman(d.text, eng.state.settings);
         else stopSpeaking();
       },
-    });
-    engine.menuMode = true;
+      });
+    } catch (err) {
+      // Stufe 39: WebGL-/Engine-Fehler sichtbar statt leerer Seite.
+      const msg = err instanceof Error ? err.message : String(err);
+      if (IS_EDITOR_APP) setEditorBoot({ phase: "fehler", text: `Grafik/Engine konnte nicht starten: ${msg}` });
+      else addToast(`Grafik konnte nicht gestartet werden: ${msg}`, "#ef9a9a");
+      return;
+    }
+    engine.menuMode = !IS_EDITOR_APP;
     engineRef.current = engine;
-    engine.start();
+    try { engine.start(); }
+    catch (err) {
+      if (IS_EDITOR_APP) setEditorBoot({ phase: "fehler", text: `Engine-Start fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}` });
+      else throw err;
+    }
     return () => {
       engine.dispose();
       engineRef.current = null;
@@ -1388,7 +1425,7 @@ export function App() {
       drawMinimap();
     }, 200);
     const saveIv = setInterval(() => {
-      if (engineRef.current && !engineRef.current.menuMode) void saveNow();
+      if (!IS_EDITOR_APP && engineRef.current && !engineRef.current.menuMode && !engineRef.current.editorActive) void saveNow();
     }, 9000);
     return () => {
       clearInterval(iv);
@@ -1408,6 +1445,14 @@ export function App() {
   useEffect(() => {
     const eng = engineRef.current;
     if (!eng) return;
+    if (IS_EDITOR_APP) {
+      // Stufe 39: Vorschau-Bühne darf im Editor nie wieder angehen
+      // (früher schaltete das Weltbau-Ende sie ein, Boot-Intervall aus).
+      if (eng.previewMode) eng.setPreviewMode(false);
+      eng.menuMode = false;
+      eng.setUiOpen(false);
+      return;
+    }
     if (screen === "playing") {
       if (panel === "barbier") {
         if (!barbierReturnPosRef.current && !eng.previewMode) {
@@ -1438,7 +1483,7 @@ export function App() {
   useEffect(() => {
     const iv = setInterval(() => {
       const eng = engineRef.current;
-      if (!eng || eng.menuMode) return;
+      if (IS_EDITOR_APP || !eng || eng.menuMode || eng.editorActive) return;
       const st = eng.state;
       let changed = false;
       const now = Date.now();
@@ -1511,50 +1556,106 @@ export function App() {
     return () => clearInterval(iv);
   }, [addToast, saveNow]);
 
-  // Stufe 33: Editor starten/verlassen + Info-Leiste aktuell halten
-  const startEditor = useCallback(() => {
+  // Stufe 33/39: Editor starten/verlassen + Info-Leiste aktuell halten.
+  // Fehler werden sichtbar (editorBoot), nie still geschluckt.
+  const startEditor = useCallback((): boolean => {
     if (!IS_EDITOR_APP) {
-      // Stufe 38: Editor ist eigene Anwendung – im Spiel nur öffnen.
-      const url = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
-        ? "https://geforce008.github.io/RoV/editor.html"
+      const url = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" || window.location.protocol === "file:"
+        ? LIVE_EDITOR_URL
         : new URL("editor.html", window.location.href).href;
       window.open(url, "_blank");
       addToast("🛠️ Editor-Anwendung geöffnet (neuer Tab). Dort bauen, dann Speichern & Veröffentlichen.", "#ffe082");
-      return;
+      return false;
     }
     const eng = engineRef.current;
-    if (!eng) return;
-    setPanel(null);
-    setDialog(null);
-    eng.setUiOpen(false);
-    eng.startEditor();
+    if (!eng) { setEditorBoot({ phase: "laden", text: "Editor startet … Engine wird erzeugt." }); return false; }
+    if (!eng.worldReady) {
+      setEditorBoot(eng.worldLoadError
+        ? { phase: "fehler", text: `Welt konnte nicht gebaut werden: ${eng.worldLoadError}` }
+        : { phase: "laden", text: "Editor startet … Welt wird gebaut (ohne Login/Menü)." });
+      return false;
+    }
+    try {
+      setPanel(null);
+      setDialog(null);
+      eng.setUiOpen(false);
+      eng.exitMouseMode();
+      eng.startEditor();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setEditorBoot({ phase: "fehler", text: `Editor-Start fehlgeschlagen: ${msg}` });
+      addToast(`⚠️ Editor-Start fehlgeschlagen: ${msg}`, "#ef9a9a");
+      return false;
+    }
     setEditorActive(eng.editorActive);
-  }, []);
+    setLiveStand(eng.weltOverridesStand);
+    if (eng.editorActive) {
+      setEditorBoot({ phase: "bereit", text: "Editor bereit." });
+      canvasRef.current?.focus();
+      return true;
+    }
+    setEditorBoot({ phase: "fehler", text: "Editor ist nicht gestartet (Engine meldet editorActive=false). Bitte „Editor neu laden“ drücken." });
+    return false;
+  }, [addToast]);
   const stopEditor = useCallback(() => {
+    if (IS_EDITOR_APP) {
+      // Editor-App: Esc/Verlassen darf nicht ins Spiel/HUD/Login fallen.
+      addToast("🛠️ Du bist in der Editor-Anwendung – sie bleibt im Editor. Zum Neustart oben „Editor neu starten“.", "#ffe082");
+      return;
+    }
     const eng = engineRef.current;
     eng?.stopEditor();
     setEditorActive(false);
     eng?.setUiOpen(false);
+  }, [addToast]);
+  const reloadEditorPage = useCallback(() => {
+    const eng = engineRef.current;
+    const changes = eng?.editorActive ? eng.getEditorInfo().changeCount : 0;
+    if (changes > 0 && !window.confirm(`Editor neu laden? ${changes} nicht veröffentlichte Änderung(en) gehen verloren. Vorher ggf. „Nur Export“ speichern.`)) return;
+    window.location.replace(reloadUrlWithCacheBust(window.location.href));
   }, []);
-  // Stufe 38: Editor-Anwendung startet Editor automatisch, sobald Welt da ist.
+  const reloadLiveData = useCallback(async () => {
+    const eng = engineRef.current;
+    if (!eng || liveBusy) return;
+    const changes = eng.editorActive ? eng.getEditorInfo().changeCount : 0;
+    if (changes > 0 && !window.confirm(`Live-Daten neu laden? ${changes} eigene Änderung(en) bleiben, aber Objekte, die andere geändert haben, werden auf den Live-Stand gesetzt. Vorher ggf. „Nur Export“ speichern.`)) return;
+    setLiveBusy(true);
+    try {
+      const info = await eng.reloadLiveWeltOverrides();
+      setLiveStand(info);
+      setEditorInfo(eng.getEditorInfo());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      addToast(`⚠️ Live-Daten neu laden fehlgeschlagen: ${msg}`, "#ef9a9a");
+    } finally { setLiveBusy(false); }
+  }, [addToast, liveBusy]);
+  // Stufe 39: Editor-Anwendung startet Editor automatisch + zuverlässig:
+  // sofort bei auralis-world-ready, sonst Intervall; Fehler/Timeout sichtbar
+  // mit Retry statt endlosem Intervall ohne Rückmeldung (Stufe 38).
   useEffect(() => {
     if (!IS_EDITOR_APP) return;
-    const iv = window.setInterval(() => {
+    const startedAt = Date.now();
+    let done = false;
+    const tryStart = () => {
+      if (done) return;
       const eng = engineRef.current;
-      if (eng && eng.worldReady && !eng.editorActive) {
-        eng.menuMode = false;
-        eng.setPreviewMode(false);
-        startEditor();
+      if (eng?.editorActive) { done = true; setEditorActive(true); setLiveStand(eng.weltOverridesStand); setEditorBoot({ phase: "bereit", text: "Editor bereit." }); return; }
+      if (eng?.worldLoadError) { setEditorBoot({ phase: "fehler", text: `Welt konnte nicht gebaut werden: ${eng.worldLoadError}` }); return; }
+      if (eng?.worldReady) { if (startEditor()) done = true; return; }
+      if (Date.now() - startedAt > 60_000) {
+        setEditorBoot({ phase: "fehler", text: "Welt ist nach 60 Sekunden noch nicht bereit. Bitte „Editor neu laden“ drücken – wenn es wieder hängt, Debug-Log (F9) schicken." });
       }
-      if (eng?.editorActive) window.clearInterval(iv);
-    }, 300);
-    return () => window.clearInterval(iv);
+    };
+    tryStart();
+    const iv = window.setInterval(tryStart, 250);
+    window.addEventListener("auralis-world-ready", tryStart);
+    return () => { window.clearInterval(iv); window.removeEventListener("auralis-world-ready", tryStart); };
   }, [startEditor]);
   useEffect(() => {
     if (!editorActive) return;
     const iv = window.setInterval(() => {
       const eng = engineRef.current;
-      if (eng) setEditorInfo(eng.getEditorInfo());
+      if (eng) { setEditorInfo(eng.getEditorInfo()); setLiveStand(eng.weltOverridesStand); }
     }, 250);
     return () => window.clearInterval(iv);
   }, [editorActive]);
@@ -1563,7 +1664,7 @@ export function App() {
   const prevDialogRef = useRef<DialogState | null>(null);
   useEffect(() => {
     const eng = engineRef.current;
-    if (eng && dialog === null && prevDialogRef.current !== null && screen === "playing" && panel === null) {
+    if (eng && !IS_EDITOR_APP && !eng.editorActive && dialog === null && prevDialogRef.current !== null && screen === "playing" && panel === null) {
       eng.setUiOpen(false);
       eng.requestMouseMode();
     }
@@ -1571,10 +1672,10 @@ export function App() {
   }, [dialog, panel, screen]);
   useEffect(() => {
     const eng = engineRef.current;
-    eng?.setUiOpen(panel !== null || dialog !== null);
+    eng?.setUiOpen(!IS_EDITOR_APP && !eng.editorActive && (panel !== null || dialog !== null));
     // Panel geschlossen = zurück ins Spiel: Maus-Modus wieder an,
     // damit die Kamera sofort wieder der Maus folgt.
-    if (eng && panel === null && prevPanelRef.current !== null && screen === "playing") {
+    if (eng && !IS_EDITOR_APP && !eng.editorActive && panel === null && prevPanelRef.current !== null && screen === "playing") {
       eng.requestMouseMode();
     }
     prevPanelRef.current = panel;
@@ -1608,12 +1709,12 @@ export function App() {
       const k = e.key.toLowerCase();
       // Stufe 33: Im Editor gehört die Tastatur der Engine (WASD/C/Strg),
       // nur Esc verlässt den Editor zurück ins Spiel.
-      if (editorActive) {
-        if (k === "escape") {
+      if (editorActive || IS_EDITOR_APP) {
+        if (k === "escape" && editorActive && !IS_EDITOR_APP) {
           const consumed = (window as unknown as { __auralisEditorEscConsumed?: number }).__auralisEditorEscConsumed ?? 0;
           if (Date.now() - consumed > 120) stopEditor();
         }
-        return;
+        return; // Editor-App: keine Spiel-Hotkeys/Panels/Menü
       }
       if (k === "f7") {
         // F7: Maus-Modus verlassen (Cursor frei) bzw. wieder hinein
@@ -1663,13 +1764,13 @@ export function App() {
   useEffect(() => {
     const onLockChange = () => {
       if (document.pointerLockElement) return;
-      if (screen !== "playing" || panel || dialog || dead || !mouseActive) return;
+      if (IS_EDITOR_APP || editorActive || screen !== "playing" || panel || dialog || dead || !mouseActive) return;
       if (Date.now() < escMenuSuppressRef.current) return;
       setPanel("menu");
     };
     document.addEventListener("pointerlockchange", onLockChange);
     return () => document.removeEventListener("pointerlockchange", onLockChange);
-  }, [screen, panel, dialog, dead, mouseActive]);
+  }, [screen, panel, dialog, dead, mouseActive, editorActive]);
 
   const engine = engineRef.current;
   const s: GameState | null = engine?.state ?? null;
@@ -1725,21 +1826,7 @@ export function App() {
       g.fillText("📚", mx(cx + 11.5), mz(cz + 6.5) + 10);
       g.fillText("🚪", mx(cx), mz(cz + 12) + 8);
       g.restore();
-      g.save();
-      g.translate(mx(data.x), mz(data.z));
-      g.rotate(-data.yaw); // Stufe 17: Pfeil = Blick-/Laufrichtung (vorher 180° falsch)
-      g.fillStyle = "#ffffff";
-      g.strokeStyle = "rgba(0,0,0,0.75)";
-      g.lineWidth = 2.4;
-      g.beginPath();
-      g.moveTo(0, -17);
-      g.lineTo(11, 12);
-      g.lineTo(0, 6);
-      g.lineTo(-11, 12);
-      g.closePath();
-      g.fill();
-      g.stroke();
-      g.restore();
+      drawPlayerArrow(g, mx(data.x), mz(data.z), -data.yaw, 1.15);
       g.strokeStyle = "rgba(201,162,75,0.95)";
       g.lineWidth = 4;
       g.beginPath();
@@ -1779,21 +1866,7 @@ export function App() {
       g.fillText("📜", mx(cx + 14), mz(cz + 13) + 9);
       g.fillText("🚪", mx(cx), mz(cz + 15) + 8);
       g.restore();
-      g.save();
-      g.translate(mx(data.x), mz(data.z));
-      g.rotate(-data.yaw); // Stufe 17: Pfeil = Blick-/Laufrichtung (vorher 180° falsch)
-      g.fillStyle = "#ffffff";
-      g.strokeStyle = "rgba(0,0,0,0.75)";
-      g.lineWidth = 2.4;
-      g.beginPath();
-      g.moveTo(0, -15);
-      g.lineTo(10, 11);
-      g.lineTo(0, 5);
-      g.lineTo(-10, 11);
-      g.closePath();
-      g.fill();
-      g.stroke();
-      g.restore();
+      drawPlayerArrow(g, mx(data.x), mz(data.z), -data.yaw, 1.15);
       g.strokeStyle = "rgba(201,162,75,0.95)";
       g.lineWidth = 4;
       g.beginPath();
@@ -1851,21 +1924,7 @@ export function App() {
         g.stroke();
       }
       g.restore();
-      g.save();
-      g.translate(mx(data.x), mz(data.z));
-      g.rotate(-data.yaw); // Stufe 17: Pfeil = Blick-/Laufrichtung (vorher 180° falsch)
-      g.fillStyle = "#ffffff";
-      g.strokeStyle = "rgba(0,0,0,0.75)";
-      g.lineWidth = 2.4;
-      g.beginPath();
-      g.moveTo(0, -15);
-      g.lineTo(10, 11);
-      g.lineTo(0, 5);
-      g.lineTo(-10, 11);
-      g.closePath();
-      g.fill();
-      g.stroke();
-      g.restore();
+      drawPlayerArrow(g, mx(data.x), mz(data.z), -data.yaw, 1.15);
       g.strokeStyle = "rgba(201,162,75,0.95)";
       g.lineWidth = 4;
       g.beginPath();
@@ -1903,52 +1962,58 @@ export function App() {
     g.beginPath();
     g.arc(C, C, C - 2, 0, Math.PI * 2);
     g.clip();
-    // Grundfläche + Stadtgebiet + Wasser
-    g.fillStyle = "rgba(29,64,47,0.95)";
+    // Stufe 41: echtes Gelände wie auf der großen Karte (gecachtes
+    // Terrain-Bild) statt handgemalter Biome/Wasserflächen – kein
+    // Wasser mehr, wo in der Welt Erde ist.
+    g.fillStyle = "rgba(18,74,99,0.98)";
     g.fillRect(0, 0, W, W);
-    g.fillStyle = "rgba(107,86,54,0.55)";
-    g.beginPath();
-    g.arc(...P(0, 72 * WORLD_SCALE), 34 * WORLD_SCALE * scale, 0, Math.PI * 2);
-    g.fill();
-    // Biome der neuen Regionen auf der Minimap
-    const biome = (x: number, z: number, r: number, color: string) => {
-      // Stufe 30: Biom-Angaben alte Koordinaten, Karte neue Welt
-      g.fillStyle = color;
-      g.beginPath();
-      g.arc(...P(x * WORLD_SCALE, z * WORLD_SCALE), r * WORLD_SCALE * scale, 0, Math.PI * 2);
-      g.fill();
-    };
-    biome(-160, -205, 95, "rgba(232,240,244,0.9)"); // Frostmark (Schnee)
-    biome(235, -58, 88, "rgba(220,192,138,0.9)"); // Sandmeer (Wüste)
-    biome(175, 70, 62, "rgba(61,74,46,0.92)"); // Nebelmoor (Sumpf)
-    biome(-198, -32, 64, "rgba(138,138,94,0.75)"); // Windhöhe (Hochland)
-    biome(-165, 88, 40, "rgba(154,138,110,0.85)"); // Salzhafen (Hafenstadt)
-    biome(-98, 48, 24, "rgba(122,154,74,0.7)"); // Dorf Grünau
-    biome(238, -218, 105, "rgba(69,58,51,0.94)"); // Aschenlande (Vulkanland)
-    biome(252, -238, 34, "rgba(216,67,21,0.75)"); // Vulkan/Lava
-    biome(-258, 52, 95, "rgba(95,145,66,0.8)"); // Rebenhain (Hügelland)
-    g.fillStyle = "rgba(29,95,115,0.9)";
-    g.beginPath();
-    const seaCorners: [number, number][] = [[-460, 102], [460, 102], [460, 460], [-460, 460]].map(([x, z]) => [x! * WORLD_SCALE, z! * WORLD_SCALE] as [number, number]);
-    seaCorners.forEach(([sx, sz], idx) => {
-      const [qx, qy] = P(sx, sz);
-      if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy);
-    });
-    g.closePath();
-    g.fill();
-    g.beginPath();
-    g.arc(...P(-34 * WORLD_SCALE, -42 * WORLD_SCALE), 24 * WORLD_SCALE * scale, 0, Math.PI * 2);
-    g.fill();
-    // Silberfluss als Linie (Kanal westlich um Grauwacht)
-    g.strokeStyle = "rgba(77,179,201,0.95)";
-    g.lineWidth = Math.max(3, 4.6 * WORLD_SCALE * scale);
-    g.lineCap = "round";
-    g.beginPath();
-    RIVER_PATH.forEach(([rx, rz], idx) => {
-      const [qx, qy] = P(rx, rz);
-      if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy);
-    });
-    g.stroke();
+    {
+      const img = terrainMapCanvasImage();
+      if (img && img.complete && img.naturalWidth > 0) {
+        g.save();
+        g.translate(C, C);
+        if (rotateMap) g.rotate(data.yaw);
+        const mapWm = MAP_MAX_X - MAP_MIN_X;
+        const mapHm = MAP_MAX_Z - MAP_MIN_Z;
+        const cxm = (MAP_MIN_X + MAP_MAX_X) / 2;
+        const czm = (MAP_MIN_Z + MAP_MAX_Z) / 2;
+        g.drawImage(
+          img,
+          (cxm - data.x) * scale - (mapWm * scale) / 2,
+          (czm - data.z) * scale - (mapHm * scale) / 2,
+          mapWm * scale,
+          mapHm * scale,
+        );
+        g.restore();
+      }
+    }
+    // Stufe 41: Karte aufdecken – unerforschte Zellen dunkel, aber unter
+    // allen Markern (Quest-!/? bleiben immer sichtbar, s. u.).
+    {
+      const cells = eng.state.discoveredCells ?? [];
+      const known = discoverySet(cells);
+      const view = range * 1.45;
+      const minC = discoveryCellAt(data.x - view, data.z - view);
+      const maxC = discoveryCellAt(data.x + view, data.z + view);
+      g.fillStyle = "rgba(6,8,12,0.9)";
+      for (let cx = minC.cx; cx <= maxC.cx; cx++) {
+        for (let cz = minC.cz; cz <= maxC.cz; cz++) {
+          if (known.has(discoveryCellKey(cx, cz))) continue;
+          const x0 = MAP_MIN_X + cx * DISCOVERY_CELL;
+          const z0 = MAP_MIN_Z + cz * DISCOVERY_CELL;
+          const corners: [number, number][] = [
+            P(x0, z0), P(x0 + DISCOVERY_CELL, z0),
+            P(x0 + DISCOVERY_CELL, z0 + DISCOVERY_CELL), P(x0, z0 + DISCOVERY_CELL),
+          ];
+          g.beginPath();
+          corners.forEach(([qx, qy], idx) => {
+            if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy);
+          });
+          g.closePath();
+          g.fill();
+        }
+      }
+    }
     // Entfernungsringe (halbe / volle Reichweite)
     g.strokeStyle = "rgba(232,220,192,0.22)";
     g.lineWidth = 1.5;
@@ -1972,6 +2037,8 @@ export function App() {
     // Orte mit Symbol; Name dazu, wenn nah herangezoomt
     g.textAlign = "center";
     for (const poi of POIS) {
+      // Stufe 41: Städte/Dungeons/Sehenswürdigkeiten erst nach Entdecken.
+      if (!(eng.state.discoveredPois ?? []).includes(poi.id)) continue;
       const [x, y] = P(poi.x, poi.z);
       if (!inside(x, y, 16)) continue;
       g.font = "26px sans-serif";
@@ -2107,6 +2174,7 @@ export function App() {
       const fishLvl = fishingLevelFromXp(eng.state.fishingXp).level;
       g.textAlign = "center";
       for (const spot of FISHING_SPOTS) {
+        if (!isDiscoveredAt(eng.state.discoveredCells, spot.x, spot.z)) continue;
         const [x, y] = P(spot.x, spot.z);
         if (!inside(x, y, 14)) continue;
         g.font = "24px sans-serif";
@@ -2197,22 +2265,9 @@ export function App() {
       g.stroke();
     }
     g.restore();
-    // Spieler-Pfeil (Blickrichtung; rotierende Karte: immer oben)
-    g.save();
-    g.translate(C, C);
-    g.rotate(rotateMap ? 0 : -data.yaw);
-    g.fillStyle = "#ffffff";
-    g.strokeStyle = "rgba(0,0,0,0.75)";
-    g.lineWidth = 2.4;
-    g.beginPath();
-    g.moveTo(0, -17);
-    g.lineTo(11, 12);
-    g.lineTo(0, 6);
-    g.lineTo(-11, 12);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.restore();
+    // Stufe 41: großer goldener Spieler-Pfeil, Spitze = Blickrichtung
+    // (rotierende Karte: immer oben), dunkler Rand + Schatten.
+    drawPlayerArrow(g, C, C, rotateMap ? 0 : -data.yaw, 1.3);
     // Rahmen + Himmelsrichtungen
     g.strokeStyle = "rgba(201,162,75,0.95)";
     g.lineWidth = 4;
@@ -2894,8 +2949,33 @@ export function App() {
 
   return (
     <div className={`no-select fixed inset-0 overflow-hidden bg-[#101613] text-[#e8dcc0] ${screen === "playing" && s?.settings.highContrast ? "high-contrast" : ""} ${screen === "playing" && s?.settings.reduceMotion ? "reduce-motion" : ""}`}>
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="3D-Spielwelt von Auralis" />
-      {worldLoad.percent < 100 && (
+      <canvas ref={canvasRef} tabIndex={0} className="absolute inset-0 h-full w-full touch-none outline-none" aria-label={IS_EDITOR_APP ? "3D-Welt-Editor von Auralis" : "3D-Spielwelt von Auralis"} />
+      {IS_EDITOR_APP && !editorActive && (
+        <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="status" aria-label="Editor startet">
+          <div className="plate w-[min(94vw,560px)] rounded-2xl p-5 text-center">
+            <div className="game-font mb-2 text-2xl font-black text-[#ffe082]">🛠️ Auralis Welt-Editor Stufe 39</div>
+            <div className="mb-1 text-sm text-[#e8dcc0]">{editorBoot.text}</div>
+            {editorBoot.phase === "laden" && (
+              <>
+                <div className="mb-2 text-sm text-[#9db8a4]">{worldLoad.label} · {worldLoad.percent}%</div>
+                <div className="h-3 overflow-hidden rounded bg-black/50"><div className="h-full bg-[#c9a24b] transition-all" style={{ width: `${worldLoad.percent}%` }} /></div>
+                <div className="mt-2 text-xs text-[#9db8a4]">Kein Login, kein Menü – danach direkt im Editor. Live-Daten kommen frisch von GitHub Pages.</div>
+              </>
+            )}
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black" onClick={reloadEditorPage}>
+                🔄 Editor neu laden
+              </button>
+              {editorBoot.phase === "fehler" && (
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold" onClick={() => { if (!startEditor()) reloadEditorPage(); }}>
+                  ▶️ Editor-Start erneut versuchen
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {!IS_EDITOR_APP && worldLoad.percent < 100 && (
         <div className="absolute inset-x-0 bottom-0 z-50 flex justify-center pb-6" role="status" aria-label="Welt lädt">
           <div className="plate w-[min(92vw,520px)] rounded-xl p-4">
             <div className="game-font mb-1 text-base font-bold text-[#ffe082]">🌍 Welt wird geladen … {worldLoad.percent}%</div>
@@ -2935,7 +3015,7 @@ export function App() {
       )}
 
       {/* Loot-Fenster nach dem Öffnen einer Truhe */}
-      {lootWindow && screen === "playing" && (
+      {!IS_EDITOR_APP && lootWindow && screen === "playing" && (
         <div className="plate toast-in absolute bottom-[384px] right-2 z-40 w-[min(78vw,300px)] rounded-xl p-3 sm:bottom-48 sm:right-4" role="status" aria-label={`Beute: ${lootWindow.title}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="game-font text-sm font-bold text-[#ffe082]">🎁 {lootWindow.title}</div>
@@ -2962,7 +3042,7 @@ export function App() {
       {/* Stufe 30 (Ronny): Quest-/Belohnungs-Meldung klein links mittig
           über den Toasts, verschwindet nach 5 s – kein großes Fenster
           unten in der Mitte mehr. */}
-      {rewardWindow && screen === "playing" && (
+      {!IS_EDITOR_APP && rewardWindow && screen === "playing" && (
         <div className="plate-soft toast-in absolute left-2 top-[36%] z-[65] w-[min(72vw,300px)] rounded-md px-2.5 py-1.5 text-left opacity-95 sm:left-3" role="status" aria-label={`Belohnung: ${rewardWindow.title}`}>
           <div className="flex items-start justify-between gap-2">
             <div className="text-xs font-bold text-[#ffe082]">🎉 {rewardWindow.title}</div>
@@ -2987,7 +3067,7 @@ export function App() {
       )}
 
       {/* NPC-Dialog mit Antwortmöglichkeiten */}
-      {dialog && screen === "playing" && (
+      {!IS_EDITOR_APP && dialog && screen === "playing" && (
         <div className="absolute inset-x-0 bottom-0 z-[70] flex justify-center px-2 pb-safe sm:px-4" role="dialog" aria-label={`Gespräch mit ${dialog.npcName}`}>
           <div className="plate toast-in mb-2 w-[min(96vw,620px)] rounded-xl p-4">
             <div className="flex items-baseline justify-between gap-2">
@@ -3144,7 +3224,7 @@ export function App() {
         <>
           {/* HUD (Minimap, Menü-Button, Leisten) verschwindet komplett,
               sobald ein Panel, die Karte oder ein Dialog offen ist. */}
-          {!panel && !dialog && !editorActive && (
+          {!IS_EDITOR_APP && !panel && !dialog && !editorActive && (
           <Hud
             s={s}
             engine={engine}
@@ -3181,7 +3261,7 @@ export function App() {
           )}
           {/* Stufe 21: Besichtigungs-Banner (Maklerhaus) – Kauf/Abbruch
               bringt den Spieler sauber zurück zum Makler. */}
-          {viewing && !panel && !dialog && (() => {
+          {!IS_EDITOR_APP && viewing && !panel && !dialog && (() => {
             const here = engine.getMapData();
             const dist = Math.round(Math.hypot(viewing.x - here.x, viewing.z - here.z));
             const near = dist <= 25;
@@ -3248,13 +3328,13 @@ export function App() {
             );
           })()}
           {/* Fadenkreuz im Maus-Modus */}
-          {mouseActive && !panel && !dialog && !editorActive && (
+          {!IS_EDITOR_APP && mouseActive && !panel && !dialog && !editorActive && (
             <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
               <div className="h-1.5 w-1.5 rounded-full bg-white/90 shadow-[0_0_6px_rgba(0,0,0,0.9)]" />
             </div>
           )}
           {/* Sichtbare Rückmeldung: Maus-Modus aktiv (Desktop) */}
-          {mouseActive && !panel && !dialog && !editorActive && (
+          {!IS_EDITOR_APP && mouseActive && !panel && !dialog && !editorActive && (
             <div
               className="plate-soft pointer-events-none absolute left-3 top-[176px] z-30 hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold text-[#a5d6a7] sm:flex"
               role="status"
@@ -3264,7 +3344,7 @@ export function App() {
             </div>
           )}
           {/* Hinweis, wenn der Cursor frei ist (Desktop) */}
-          {!mouseActive && !panel && !dialog && !editorActive && (
+          {!IS_EDITOR_APP && !mouseActive && !panel && !dialog && !editorActive && (
             <button
               type="button"
               className="plate-soft absolute left-3 top-[176px] z-30 hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold text-[#ffe082] sm:flex"
@@ -3274,7 +3354,7 @@ export function App() {
               Klick ins Spiel, um die Maus zu fixieren · F7 = Cursor frei
             </button>
           )}
-          {panel === "barbier" && (
+          {!IS_EDITOR_APP && panel === "barbier" && (
             <PreviewDragArea
               className="absolute left-0 top-0 z-[55] h-[36dvh] w-full cursor-grab touch-none active:cursor-grabbing sm:h-full sm:w-[calc(100%-460px)]"
               onPreview={(yawDelta, distDelta) => {
@@ -3290,7 +3370,7 @@ export function App() {
           {editorActive && (
             <>
               <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
-                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor Stufe 35</span>
+                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor</span>
                 <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
                   {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen
                   {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
@@ -3300,12 +3380,24 @@ export function App() {
                     {editorInfo.selectedCount > 1 ? `${editorInfo.selectedCount} ausgewählt · ` : ""}{editorInfo.selectedName}
                   </span>
                 )}
-                <span className="hidden min-w-0 flex-1 text-[11px] leading-snug text-[#9db3a8] xl:block">
-                  WASD fliegen · C hoch · Strg runter · Shift schnell · rechte Maustaste umsehen ·
-                  Mausrad Tempo ({editorInfo.speed} m/s) · Tasten 1–6 Werkzeuge · Shift+Klick/Rahmen Mehrfach ·
-                  R drehen · +/− Größe · Entf löschen · Strg+D duplizieren · Strg+Z/Y · F anspringen
+                <span className="rounded-full border border-[#66bb6a]/50 bg-[#66bb6a]/10 px-2.5 py-1 text-[11px] font-bold text-[#c8e6c9]" title={liveStand?.sourceUrl ?? ""}>
+                  🌍 {weltOverridesInfoText(liveStand)}
                 </span>
-                <span className="flex-1 xl:hidden" />
+                <button
+                  type="button"
+                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
+                  disabled={liveBusy}
+                  onClick={() => void reloadLiveData()}
+                  title="welt-overrides.json frisch von GitHub Pages laden (Cache-Bust) und erneut anwenden – Änderungen anderer werden sichtbar"
+                >{liveBusy ? "⏳ Live-Daten laden …" : "🔄 Live-Daten neu laden"}</button>
+                <span className="flex-1" />
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => engine.editorToggleColliders?.()} title="Kollisions-Boxen anzeigen/verstecken">
+                  🧱 Kollision {(editorInfo as any).showColliders === false ? "aus" : "an"}
+                </button>
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>
+                  {editorPanelsOpen ? "◀ Panels" : "▶ Panels"}
+                </button>
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorHelpOpen(true)}>❓ Hilfe</button>
                 <button
                   type="button"
                   className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
@@ -3356,14 +3448,29 @@ export function App() {
                 <button
                   type="button"
                   className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
-                  onClick={stopEditor}
+                  onClick={IS_EDITOR_APP ? reloadEditorPage : stopEditor}
                 >
-                  Editor verlassen (Esc)
+                  {IS_EDITOR_APP ? "🔄 Editor neu starten" : "Editor verlassen (Esc)"}
                 </button>
               </div>
 
+              {editorHelpOpen && (
+                <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" onClick={() => setEditorHelpOpen(false)}>
+                  <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#c9a24b]/50 bg-[#101812] p-5 text-[#e8dcc0]" onClick={(e)=>e.stopPropagation()}>
+                    <div className="mb-3 text-xl font-black text-[#ffe082]">❓ Editor-Hilfe</div>
+                    <ul className="space-y-2 text-sm leading-relaxed">
+                      <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Tempo ({editorInfo.speed} m/s)</li>
+                      <li><b>Objekte:</b> anklicken, linke Maustaste gedrückt halten und schieben. R drehen, +/− Größe, Entf löschen, Strg+D duplizieren.</li>
+                      <li><b>Kollision:</b> 🧱-Knopf oben zeigt rote Kollisions-Boxen. Sie gehören zum Objekt und wandern beim Schieben mit.</li>
+                      <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> Palette wählen, auf Boden klicken.</li>
+                      <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
+                    </ul>
+                    <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
+                  </div>
+                </div>
+              )}
               {/* Links: Werkzeuge, Pinsel, Palette */}
-              <div className="absolute bottom-3 left-3 top-[76px] z-[70] flex w-[228px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm">
+              <div className={`absolute bottom-3 left-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[240px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
                 <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–6)</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
@@ -3530,7 +3637,7 @@ export function App() {
               </div>
 
               {/* Rechts: Objektliste mit Suche/Filter/Ansprung */}
-              <div className="absolute bottom-3 right-3 top-[76px] z-[70] flex w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm">
+              <div className={`absolute bottom-3 right-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
                 <button
                   type="button"
                   className="btn-dark min-h-9 rounded-lg text-xs font-black"
@@ -3683,7 +3790,7 @@ export function App() {
               )}
             </>
           )}
-          {panel && (
+          {!IS_EDITOR_APP && panel && (
             <PanelSheet
               panel={panel}
               close={() => setPanel(null)}
@@ -3744,7 +3851,7 @@ export function App() {
               onStartEditor={startEditor}
             />
           )}
-          {dead && (
+          {!IS_EDITOR_APP && dead && (
             <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70">
               <div className="text-center">
                 <div className="game-font text-4xl font-bold text-red-300">Du bist gefallen</div>
@@ -5386,6 +5493,14 @@ function Hud(props: {
       <div className="pointer-events-none absolute left-2 top-12 z-20 w-[min(56vw,320px)] text-left sm:left-1/2 sm:top-2 sm:w-auto sm:-translate-x-1/2 sm:text-center pt-safe" style={hudStyle(s.settings, "zone", "top center")}>
         <div className="game-font text-base font-bold sm:text-lg" style={{ textShadow: "0 2px 8px #000" }}>
           {engine.zoneName}
+          {s.pos.x <= 340 * WORLD_SCALE && (
+            <span className="ml-2 align-middle text-xs font-bold text-[#ffd54f]">
+              {regionLevelText(regionAt(s.pos.x, s.pos.z))}
+              {nextRegion(regionAt(s.pos.x, s.pos.z).id)
+                ? ` · weiter: ${nextRegion(regionAt(s.pos.x, s.pos.z).id)!.name.split(" (")[0]} ${regionLevelText(nextRegion(regionAt(s.pos.x, s.pos.z).id)!)}`
+                : ""}
+            </span>
+          )}
           {engine.inSafeZone && <span className="ml-2 align-middle text-xs font-semibold text-[#9fe8b0]">🛡️ Sichere Zone</span>}
         </div>
         <div className="text-xs text-[#cfe0d4]" style={{ textShadow: "0 1px 4px #000" }}>
@@ -8302,6 +8417,28 @@ function QuestsPanel(props: PanelProps) {
             parallel spielen. Mit <b className="text-[#ffe082]">◆ Verfolgen</b> setzt du einen
             goldenen Wegpunkt auf Minimap und Weltkarte.
           </div>
+          {/* Stufe 41: Gebiets-Levelweg auf einen Blick */}
+          <div className="rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-2">
+            <div className="game-font font-bold text-[#c9a24b]">🧭 Gebietsreise · Levelweg</div>
+            <div className="mt-1 text-xs leading-relaxed text-[#cfe0d4]">
+              Start in Grauwacht/Grauwald (Lv. 1–10), danach schickt dich die Questreihe
+              „Gebietsreise“ immer ins nächste Gebiet:
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {REGION_ROUTE.map((id, i) => {
+                const region = REGIONS.find((r) => r.id === id)!;
+                const found = isDiscoveredAt(s.discoveredCells, region.x, region.z);
+                return (
+                  <span
+                    key={id}
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${found ? "bg-[#c9a24b]/25 text-[#ffe082]" : "bg-black/50 text-[#9db3a8]"}`}
+                  >
+                    {i + 1}. {found ? region.name.split(" (")[0] : "???"} · {regionLevelText(region)}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
           {[...new Set(SIDE_QUESTS.map((q) => q.chain))].map((chain) => {
             const list = SIDE_QUESTS.filter((q) => q.chain === chain);
             const activeIdx = list.findIndex((q) => !s.sideQuestProgress[q.id]?.claimed);
@@ -8335,7 +8472,7 @@ function QuestsPanel(props: PanelProps) {
                           <div className="flex-1">
                             <Bar value={st.progress} max={q.count} color="#c9a24b" label={`${st.progress} / ${q.count}`} height={12} />
                           </div>
-                          <div className="shrink-0 text-xs text-[#9db3a8]">◆ {distance} m · empfohlen Lv. {q.recommendedLevel}</div>
+                          <div className="shrink-0 text-xs text-[#9db3a8]">◆ {distance} m · empfohlen Lv. {q.recommendedLevel}{q.levelMin ? ` · Gebiet Lv. ${q.levelMin}–${q.levelMax}` : ""}</div>
                         </div>
                         <div className="mt-1 text-xs text-[#9db3a8]">Belohnung: {rewardText(q)}</div>
                         {active && !st.claimed && (
@@ -14694,6 +14831,80 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
 // danach gecacht) – Küsten, See, Fluss, Regionen und Wege wie in der Welt,
 // statt überlappender Farb-Ovale.
 let terrainMapCache: string | null = null;
+let terrainMapImg: HTMLImageElement | null = null;
+/** Stufe 41: Terrain-Bild als <img> für die Minimap (einmalig laden). */
+function terrainMapCanvasImage(): HTMLImageElement | null {
+  if (terrainMapImg) return terrainMapImg;
+  const src = terrainMapImage();
+  if (!src) return null;
+  const img = new Image();
+  img.src = src;
+  terrainMapImg = img;
+  return img;
+}
+/** Stufe 41: großer goldener Spieler-Pfeil mit dunklem Rand + Schatten. */
+function drawPlayerArrow(
+  g: CanvasRenderingContext2D, x: number, y: number, rotate: number, size = 1,
+) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(rotate);
+  g.scale(size, size);
+  g.shadowColor = "rgba(0,0,0,0.85)";
+  g.shadowBlur = 7;
+  g.shadowOffsetY = 3;
+  const grad = g.createLinearGradient(0, -22, 0, 15);
+  grad.addColorStop(0, "#fff3b0");
+  grad.addColorStop(0.45, "#ffd54f");
+  grad.addColorStop(1, "#c9a24b");
+  g.fillStyle = grad;
+  g.strokeStyle = "#1a1408";
+  g.lineWidth = 3.4;
+  g.lineJoin = "round";
+  g.beginPath();
+  g.moveTo(0, -22); // klare Spitze in Blickrichtung
+  g.lineTo(14, 15);
+  g.lineTo(0, 7);
+  g.lineTo(-14, 15);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.shadowBlur = 0;
+  g.shadowOffsetY = 0;
+  g.fillStyle = "#1a1408";
+  g.beginPath();
+  g.arc(0, 1, 3.2, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+let discoverySetCache: { ref: string[]; len: number; set: Set<string> } | null = null;
+function discoverySet(cells: string[]): Set<string> {
+  if (discoverySetCache && discoverySetCache.ref === cells && discoverySetCache.len === cells.length) {
+    return discoverySetCache.set;
+  }
+  const set = new Set(cells);
+  discoverySetCache = { ref: cells, len: cells.length, set };
+  return set;
+}
+/** Stufe 41: Fog-Overlay für die große Karte (dunkel = unerforscht). */
+function fogMapImage(cells: string[]): string {
+  const cols = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
+  const rows = Math.ceil((MAP_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL);
+  const px = 10;
+  const canvas = document.createElement("canvas");
+  canvas.width = cols * px;
+  canvas.height = rows * px;
+  const g = canvas.getContext("2d");
+  if (!g) return "";
+  const known = new Set(cells);
+  g.fillStyle = "rgba(6,8,12,0.92)";
+  for (let cx = 0; cx < cols; cx++) {
+    for (let cz = 0; cz < rows; cz++) {
+      if (!known.has(discoveryCellKey(cx, cz))) g.fillRect(cx * px, cz * px, px, px);
+    }
+  }
+  return canvas.toDataURL("image/png");
+}
 function terrainMapImage(): string {
   if (terrainMapCache) return terrainMapCache;
   const W = 272;
@@ -14806,6 +15017,13 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const suppressClick = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapImage = useMemo(() => terrainMapImage(), []);
+  // Stufe 41: Fog of War über dem Gelände, unter allen Markern.
+  const fogImage = useMemo(
+    () => fogMapImage(s.discoveredCells ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.discoveredCells, s.discoveredCells?.length],
+  );
+  const discoveredPoi = (id: string) => (s.discoveredPois ?? []).includes(id);
   // Live-Map: Positionen alle 0,6 s frisch von der Engine holen
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 600);
@@ -14909,8 +15127,18 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             className="absolute inset-0 h-full w-full"
             style={{ imageRendering: "auto" }}
           />
+          {/* Stufe 41: unerforschte Gebiete dunkel (Quest-!/? darüber) */}
+          {fogImage && (
+            <img
+              src={fogImage}
+              alt=""
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              style={{ filter: "blur(2px)" }}
+            />
+          )}
           {/* Gebietskontrolle: dezenter Ring nur im Gebiete-Filter */}
-          {filter === "gebiete" && REGIONS.map((region) => {
+          {filter === "gebiete" && REGIONS.filter((region) => isDiscoveredAt(s.discoveredCells, region.x, region.z)).map((region) => {
             const holder = s.regionControl[region.id] ?? region.initialHolder;
             return (
               <div
@@ -14929,13 +15157,13 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   className="whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-[#e8dcc0]"
                   style={{ transform: `scale(${counter})` }}
                 >
-                  {region.name.split(" (")[0]} · {FACTIONS[holder].name}
+                  {region.name.split(" (")[0]} · {regionLevelText(region)} · {FACTIONS[holder].name}
                 </span>
               </div>
             );
           })}
           {/* Orte (Filter + entzerrte Beschriftungen) */}
-          {POIS.filter((poi) => showPoi(poi.id)).map((poi) => {
+          {POIS.filter((poi) => showPoi(poi.id) && discoveredPoi(poi.id)).map((poi) => {
             const shrineId = shrineForPoi[poi.id];
             const unlocked = shrineId ? s.shrines.includes(shrineId) : false;
             const label = majorIds.has(poi.id) || scale >= 1.55 || filter !== "alle";
@@ -14981,7 +15209,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             );
           })}
           {/* Angelstellen */}
-          {(filter === "alle" || filter === "angeln") && FISHING_SPOTS.map((spot) => {
+          {(filter === "alle" || filter === "angeln") && FISHING_SPOTS.filter((spot) => isDiscoveredAt(s.discoveredCells, spot.x, spot.z)).map((spot) => {
             const fishLvl = fishingLevelFromXp(s.fishingXp).level;
             const locked = fishLvl < spot.reqLevel;
             return (
@@ -15023,7 +15251,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           )}
           {/* Quest-NPCs live: ! verfügbar, ? abgabebereit (gold), ? läuft (grau) */}
-          {(filter === "alle" || filter === "quests") && questNpcs.map((n) => (
+          {/* Stufe 41: Quest-!/? immer sichtbar, auch auf verdeckter Karte */}
+          {questNpcs.map((n) => (
             <div
               key={`quest-${n.name}`}
               className="pointer-events-none absolute flex flex-col items-center"
@@ -15045,7 +15274,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           ))}
           {/* Händler */}
-          {filter === "haendler" && merchants.map((n) => (
+          {filter === "haendler" && merchants.filter((n) => isDiscoveredAt(s.discoveredCells, n.x, n.z)).map((n) => (
             <div
               key={`shop-${n.name}`}
               className="pointer-events-none absolute flex flex-col items-center"
@@ -15067,7 +15296,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           )}
           {/* Story-Ziel + verfolgte Quest */}
-          {(filter === "alle" || filter === "quests") && story && (
+          {story && (
             <div
               className="pointer-events-none absolute flex h-7 w-7 rotate-45 items-center justify-center border-2 border-white bg-[#7a5fd0] text-sm font-bold text-white shadow-lg"
               style={{ ...toPct(story.x, story.z), transform: `translate(-50%,-50%) rotate(45deg) scale(${counter})` }}
@@ -15076,7 +15305,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               <span className="-rotate-45">!</span>
             </div>
           )}
-          {(filter === "alle" || filter === "quests") && tracked && (
+          {tracked && (
             <div
               className="pointer-events-none absolute flex h-7 w-7 rotate-45 items-center justify-center border-2 border-white bg-[#c9a24b] text-sm font-bold text-[#1a1408] shadow-lg"
               style={{ ...toPct(tracked.x, tracked.z), transform: `translate(-50%,-50%) rotate(45deg) scale(${counter})` }}
@@ -15114,11 +15343,13 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
           {/* Spieler-Pfeil live mit Blickrichtung */}
           {live.x <= 340 * WORLD_SCALE && (
             <div
-              className="pointer-events-none absolute text-[26px] leading-none text-white"
+              className="pointer-events-none absolute text-[38px] font-black leading-none text-[#ffd54f]"
               style={{
                 ...toPct(live.x, live.z),
                 transform: `translate(-50%,-50%) rotate(${(-live.yaw * 180) / Math.PI}deg) scale(${counter})`,
-                textShadow: "0 2px 5px rgba(0,0,0,0.9)",
+                textShadow: "0 0 0 #1a1408, 0 3px 6px rgba(0,0,0,0.95), 0 0 12px rgba(255,213,79,0.8)",
+                WebkitTextStroke: "2px #1a1408",
+                zIndex: 6,
               }}
               title="Deine Position und Blickrichtung"
             >
@@ -15170,7 +15401,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⚔ Welt-Event</span>
         <span><span className="text-[#66bb6a]">●</span> echter Spieler</span>
         <span><span className="text-[#42a5f5]">●</span> Gruppe (simuliert)</span>
-        <span>▲ du (Blickrichtung)</span>
+        <span><b className="text-[#ffd54f]">▲</b> du (Blickrichtung)</span>
+        <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
       </div>
     </div>

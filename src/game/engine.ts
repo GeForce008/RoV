@@ -17,6 +17,7 @@ import * as THREE from "three";
 // aliasen (dort fehlt WebGLRenderer) – Alias muss raus (Parent).
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
+import { DISCOVERY_RADIUS, POI_DISCOVERY_RADIUS, discoveryCellsAround } from "./karte";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
 import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
@@ -111,7 +112,7 @@ let worldScaled = false;
 /** Stufe 40: Version des Shader-Warmups für den localStorage-Marker.
  *  Bei Material-/Shader-Änderungen erhöhen – dann gilt der nächste
  *  Start wieder als „kalt“ (kein Cache-Verdacht, kleine Chunks). */
-const SHADER_WARMUP_VERSION = "stufe40-v1";
+const SHADER_WARMUP_VERSION = "stufe41-v1";
 const SHADER_WARMUP_MARKER_KEY = "auralis-shader-warm-v1";
 
 const POIS_RAW = [
@@ -3320,6 +3321,8 @@ export class Engine {
   private audio: AudioContext | null = null;
   private musicTimer = 0;
   private visitedZones = new Set<string>();
+  /** Stufe 41: letzte Entdeckungszelle (Karte aufdecken, gedrosselt). */
+  private lastDiscoveryKey = "";
   // ── Stufe 6: Reittier, Welt-Events, Wildleben, Grafik/Sound ─────────────
   // Stufe 10: Begleiter/Haustier
   private companionGroup: THREE.Group | null = null;
@@ -6588,7 +6591,273 @@ export class Engine {
       label: () => this.state.guild ? `Gildenhalle betreten (${this.state.guild})` : "Gildenhalle (Gilde nötig – Menü öffnen)",
       action: () => this.enterGuildHall(),
     });
+    // Stufe 41: Riesige begehbare Halle hinter dem Tor (Außenbau in
+    // Grauwacht) – das Tor bleibt der Eingang in die Instanz.
+    this.buildGuildHallOuter();
     this.syncGuildHallVisuals();
+  }
+
+  /**
+   * Stufe 41: Die große Gildenhalle von Grauwacht als echtes, begehbares
+   * Gebäude hinter dem Tor (26 × 18 m, ca. 12 m hoch mit Dach/Türmen).
+   * Bau in RAW-Koordinaten wie alle Gebäude; Kollisions-/Boden-/Interaktions-
+   * Zentren werden mit lokalem Offset / WORLD_SCALE angelegt, damit sie nach
+   * scaleWorldPositions() exakt an den sichtbaren Wänden liegen (Größen
+   * bleiben echte Meter). Die offene Doppeltür führt in den Vorraum; von
+   * dort geht es per E in die Gildenhallen-Instanz (Bank/Trophäen/Events).
+   * Lage so gewählt, dass Gasthaus, Spielerhaus, Markthalle, Straßen und
+   * NPC-Wege frei bleiben.
+   */
+  private buildGuildHallOuter() {
+    const cx = -44;
+    const cz = 55;
+    const rot = 0.45;
+    const w = 26;
+    const d = 18;
+    const height = 8.2;
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    const y = terrainHeight(cx, cz);
+    const mats = this.materials();
+    const timber = 0x4a3520;
+    // Lokaler Offset -> RAW-Zentrum für Collider/Boden/Interaktion.
+    const rawAt = (lx: number, lz: number): [number, number] => [
+      cx + (lx * cos + lz * sin) / WORLD_SCALE,
+      cz + (-lx * sin + lz * cos) / WORLD_SCALE,
+    ];
+    const boxColliderAt = (lx: number, lz: number, ww: number, dd: number, h = height) => {
+      const [rx, rz] = rawAt(lx, lz);
+      this.addBoxCollider(rx, rz, ww, dd, rot, undefined, h + 6);
+    };
+    const circleColliderAt = (lx: number, lz: number, r: number, h = height) => {
+      const [rx, rz] = rawAt(lx, lz);
+      this.addCircleCollider(rx, rz, r, undefined, h + 6);
+    };
+
+    this.registerFootprint(cx, cz, w + 3, d + 3, rot);
+    const g = new THREE.Group();
+    g.position.set(cx, y, cz);
+    g.rotation.y = rot;
+
+    // Tiefes Steinfundament (Uferseite/Flussnähe) + Boden + Teppich
+    let minY = y;
+    for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, d / 2 + 2]] as const) {
+      const [rx, rz] = rawAt(lx, lz);
+      minY = Math.min(minY, terrainHeight(rx, rz));
+    }
+    const foundH = Math.max(2.4, y + 0.35 - (minY - 1.2));
+    this.boxMat(g, w + 1.1, foundH, d + 1.1, 0, 0.35 - foundH / 2, 0, mats.stone!);
+    this.boxMat(g, w, 0.18, d, 0, 0.26, 0, mats.woodPlanks!);
+    this.addFloor(cx, cz, w, d, rot, y + 0.38);
+    this.addBox(g, 7, 0.05, 13, 0, 0.38, 0.5, 0x5e2e35);
+    this.addBox(g, 6.2, 0.06, 12.2, 0, 0.39, 0.5, 0x7a2e2e);
+
+    // Wände mit echten Öffnungen: große Doppeltür (4,4 × 4,6 m) vorne,
+    // hohe Fenster auf zwei Ebenen an allen Seiten.
+    const thick = 0.4;
+    const winW = 1.5;
+    const winH = 2.3;
+    const frontXs = [-10, -6.2, 6.2, 10];
+    const sideZs = [-5.4, 0, 5.4];
+    const holes = (us: number[], door = false): WallHole[] => [
+      ...(door ? [{ u: 0, y: 2.3, w: 4.4, h: 4.6 }] : []),
+      ...us.flatMap((u) => [
+        { u, y: 2.7, w: winW, h: winH },
+        { u, y: 6.1, w: winW, h: winH },
+      ]),
+    ];
+    const panels: THREE.BufferGeometry[] = [];
+    const panel = (len: number, hs: WallHole[], px: number, pz: number, ry: number) => {
+      const geo = wallPanelGeometry(len, height, thick, hs);
+      geo.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(px, 0.35, pz));
+      panels.push(geo);
+    };
+    panel(w, holes(frontXs, true), 0, d / 2 - thick / 2, 0);
+    panel(w, holes(frontXs), 0, -d / 2 + thick / 2, 0);
+    panel(d - thick * 2, holes(sideZs), -w / 2 + thick / 2, 0, -Math.PI / 2);
+    panel(d - thick * 2, holes(sideZs), w / 2 - thick / 2, 0, -Math.PI / 2);
+    const wallGeo = mergeGeometries(panels.map((pp) => (pp.index ? pp.toNonIndexed() : pp)), false);
+    if (wallGeo) {
+      const wallMesh = new THREE.Mesh(wallGeo, mats.stoneWall!);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      g.add(wallMesh);
+    }
+    // Glas + Rahmen in den Fensteröffnungen
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xbfd9e8, transparent: true, opacity: 0.42, roughness: 0.12, metalness: 0.1,
+      emissive: 0xffca7a, emissiveIntensity: 0.22,
+    });
+    const windowAt = (lx: number, lz: number, ry: number) => {
+      for (const wy of [3.05, 6.45]) {
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.06), glassMat);
+        glass.position.set(lx, wy, lz);
+        glass.rotation.y = ry;
+        g.add(glass);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.22, 0.14, 0.14), mat(timber, 0.9));
+        frame.position.set(lx, wy + winH / 2 + 0.05, lz);
+        frame.rotation.y = ry;
+        g.add(frame);
+        const sill = frame.clone();
+        sill.position.y = wy - winH / 2 - 0.05;
+        g.add(sill);
+      }
+    };
+    for (const u of frontXs) { windowAt(u, d / 2 - thick / 2, 0); windowAt(u, -d / 2 + thick / 2, 0); }
+    for (const u of sideZs) { windowAt(-w / 2 + thick / 2, u, Math.PI / 2); windowAt(w / 2 - thick / 2, u, Math.PI / 2); }
+
+    // Wand-Kollision mit Türöffnung (Segmente statt Vollblock)
+    boxColliderAt(0, -d / 2, w, thick);
+    boxColliderAt(-w / 2, 0, thick, d);
+    boxColliderAt(w / 2, 0, thick, d);
+    const segW = (w - 4.4) / 2;
+    boxColliderAt(-(2.2 + segW / 2), d / 2, segW, thick);
+    boxColliderAt(2.2 + segW / 2, d / 2, segW, thick);
+
+    // Ecktürme vorne + Strebepfeiler an den Seiten
+    for (const side of [-1, 1] as const) {
+      const tx = side * (w / 2 + 0.4);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 10.6, 12), mats.stone!);
+      tower.position.set(tx, 5.3, d / 2 - 0.4);
+      tower.castShadow = true;
+      tower.receiveShadow = true;
+      g.add(tower);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2.9, 12), mats.shingleSlate!);
+      cap.position.set(tx, 12.05, d / 2 - 0.4);
+      cap.castShadow = true;
+      g.add(cap);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat(0xc9a24b, 0.35, 0.85));
+      finial.position.set(tx, 13.7, d / 2 - 0.4);
+      g.add(finial);
+      circleColliderAt(tx, d / 2 - 0.4, 2.15, 11);
+      for (const bz of [-5.4, 0, 5.4]) {
+        this.boxMat(g, 0.9, 6.4, 1.1, side * (w / 2 + 0.45), 3.2, bz, mats.stone!);
+        boxColliderAt(side * (w / 2 + 0.45), bz, 0.9, 1.1, 6.4);
+      }
+    }
+
+    // Traufbalken, großes Walmdach (wird innen ausgeblendet), Firstzier
+    this.addBox(g, w + 0.5, 0.4, d + 0.5, 0, height + 0.5, 0, timber);
+    const roofGrp = new THREE.Group();
+    const roofMesh = new THREE.Mesh(hipRoofGeometry(w, d, 3.9, 0.85), mats.shingleSlate!);
+    roofMesh.position.y = height + 0.65;
+    roofMesh.castShadow = true;
+    roofMesh.receiveShadow = true;
+    roofGrp.add(roofMesh);
+    this.addBox(roofGrp, w - d + 1.2, 0.22, 0.4, 0, height + 4.62, 0, 0xc9a24b, 0.4, 0.7);
+    roofGrp.userData.noEditorMerge = true;
+    g.add(roofGrp);
+
+    // Eingang: breite Steintreppe, offene Doppeltür, Laternen, Banner, Schild
+    for (let i = 0; i < 3; i++) {
+      this.boxMat(g, 6.4 - i * 0.7, 0.22, 1.1, 0, 0.11 + i * 0.12, d / 2 + 1.7 - i * 0.75, mats.stone!);
+    }
+    {
+      const [fx, fz] = rawAt(0, d / 2 + 1.6);
+      this.addFloor(fx, fz, 6.4, 3.2, rot, y + 0.3);
+    }
+    for (const side of [-1, 1] as const) {
+      const leaf = this.boxMat(g, 2.15, 4.5, 0.16, side * 3.05, 2.6, d / 2 - 0.85, mats.woodPlanks!);
+      leaf.rotation.y = side * -0.85; // offen nach innen
+      const lantern = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.2 }),
+      );
+      lantern.position.set(side * 3.1, 5.3, d / 2 + 0.55);
+      g.add(lantern);
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 3.6),
+        new THREE.MeshStandardMaterial({
+          color: side < 0 ? 0xc9a24b : 0x7a2e2e, side: THREE.DoubleSide, roughness: 0.9,
+        }),
+      );
+      cloth.position.set(side * 4.6, 5.6, d / 2 + 0.28);
+      cloth.castShadow = true;
+      g.add(cloth);
+      this.addBox(g, 1.7, 0.1, 0.1, side * 4.6, 7.45, d / 2 + 0.28, timber);
+    }
+    const sign = nameSprite("🏰 Gildenhalle von Grauwacht", "#ffe9b0", 1.35);
+    sign.position.set(0, height - 0.7, d / 2 + 0.7);
+    sign.visible = true;
+    g.add(sign);
+
+    // Innenraum: Säulenreihen, langer Tisch, Kamin, Banner, Kronleuchter
+    for (const px of [-8.5, 8.5]) {
+      for (const pz of [-5, 0.5, 6]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, height, 10), mats.stone!);
+        col.position.set(px, height / 2 + 0.35, pz);
+        col.castShadow = true;
+        g.add(col);
+        this.addBox(g, 1.5, 0.4, 1.5, px, 0.55, pz, 0x6a645a);
+        circleColliderAt(px, pz, 0.75);
+      }
+    }
+    this.boxMat(g, 3.6, 0.22, 11, 0, 1.25, -0.5, mats.woodPlanks!);
+    boxColliderAt(0, -0.5, 3.6, 11, 1.4);
+    for (const bx of [-2.7, 2.7]) {
+      this.addBox(g, 0.7, 0.14, 10, bx, 0.82, -0.5, 0x6b4a2a);
+      boxColliderAt(bx, -0.5, 0.7, 10, 0.9);
+    }
+    for (const cz2 of [-4, -0.5, 3]) {
+      const candle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.5 }),
+      );
+      candle.position.set(0, 1.62, cz2);
+      g.add(candle);
+    }
+    this.boxMat(g, 6, 4.4, 1.2, 0, 2.55, -d / 2 + 1.0, mats.stone!);
+    this.addBox(g, 3.2, 2.0, 0.7, 0, 1.35, -d / 2 + 1.45, 0x241a12);
+    boxColliderAt(0, -d / 2 + 1.0, 6, 1.4, 4.4);
+    const fire = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff8f00, emissive: 0xff6d00, emissiveIntensity: 2.9 }),
+    );
+    fire.position.set(0, 1.0, -d / 2 + 1.7);
+    fire.scale.set(1.5, 0.85, 0.7);
+    g.add(fire);
+    for (const side of [-1, 1] as const) {
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.6, 4.2),
+        new THREE.MeshStandardMaterial({
+          color: side < 0 ? 0x7a2e2e : 0xc9a24b, side: THREE.DoubleSide, roughness: 0.9,
+        }),
+      );
+      cloth.position.set(side * 6.5, 5.4, -d / 2 + 0.55);
+      g.add(cloth);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.55, 1.25, 12), mat(0x7a5636, 0.9));
+      barrel.position.set(side * 11, 0.98, d / 2 - 1.6);
+      barrel.castShadow = true;
+      g.add(barrel);
+      circleColliderAt(side * 11, d / 2 - 1.6, 0.68, 1.3);
+    }
+    if (!this.lowPower) {
+      const light = new THREE.PointLight(0xffd9a0, 36, 40, 1.55);
+      light.position.set(0, 6.4, 0);
+      g.add(light);
+      const fireLight = new THREE.PointLight(0xff9d3c, 26, 24, 1.6);
+      fireLight.position.set(0, 2.4, -d / 2 + 3.4);
+      g.add(fireLight);
+    }
+    this.scene.add(g);
+    this.enterableHouses.push({ x: cx, z: cz, rot, w, d, roof: roofGrp });
+    this.registerEditable(g, "haus", "🏰 Gildenhalle von Grauwacht", { merge: true });
+
+    // Vorplatz vor der Halle (Richtung Tor/Straße)
+    const [vx, vz] = rawAt(0, d / 2 + 6.5);
+    this.groundDisc(vx, vz, 7.5, mats.cobble!, 0.1);
+
+    // Von innen in die Instanz (Bank/Trophäen/Events) – Tor bleibt auch.
+    const [ix, iz] = rawAt(0, d / 2 - 3.2);
+    this.interactables.push({
+      pos: new THREE.Vector3(ix, 0, iz),
+      radius: 4.2,
+      when: () => !this.inGuildHall,
+      label: () => this.state.guild
+        ? `In die Gildenhalle (${this.state.guild}) – Bank, Trophäen & Events`
+        : "Gildenhalle (Gilde nötig – Menü öffnen)",
+      action: () => this.enterGuildHall(),
+    });
   }
 
   /**
@@ -25851,8 +26120,44 @@ export class Engine {
     };
   }
 
+  /**
+   * Stufe 41: Karte aufdecken. Beim Laufen in der offenen Welt wird ein
+   * Radius um den Spieler dauerhaft pro Charakter aufgedeckt; Orte
+   * (Städte/Dungeons/Sehenswürdigkeiten) werden bei Annäherung entdeckt
+   * und geben einmalig XP. In Instanzen/Editor/Vorschau passiert nichts.
+   */
+  private updateDiscovery() {
+    if (this.previewMode || this.editorActive) return;
+    if (this.inDungeon || this.inRaid || this.inGuildHall || this.inHouseInstance) return;
+    const p = this.player.position;
+    if (p.x > INSTANCE_X) return;
+    const cellKey = `${Math.floor(p.x / 17)}:${Math.floor(p.z / 17)}`;
+    if (cellKey === this.lastDiscoveryKey) return;
+    this.lastDiscoveryKey = cellKey;
+    const st = this.state;
+    st.discoveredCells ??= [];
+    st.discoveredPois ??= ["stadt"];
+    const known = new Set(st.discoveredCells);
+    let changed = false;
+    for (const key of discoveryCellsAround(p.x, p.z, DISCOVERY_RADIUS)) {
+      if (!known.has(key)) { known.add(key); changed = true; }
+    }
+    if (changed) st.discoveredCells = [...known];
+    for (const poi of POIS) {
+      if (st.discoveredPois.includes(poi.id)) continue;
+      if (Math.hypot(p.x - poi.x, p.z - poi.z) <= POI_DISCOVERY_RADIUS) {
+        st.discoveredPois.push(poi.id);
+        const xp = 40 + Math.min(120, st.level * 4);
+        this.hooks.toast(`🗺️ Ort entdeckt: ${poi.name} (+${xp} XP)`, "#ffe082");
+        this.gainXp(xp);
+        this.sound("chime");
+      }
+    }
+  }
+
   private updateZone() {
     if (this.previewMode) return;
+    this.updateDiscovery();
     const p = this.player.position;
     let zone = "Wildnis von Auralis";
     if (this.inRaid) zone = `${this.raidRun?.def.name ?? RAID.name} (Raid)`;

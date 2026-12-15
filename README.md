@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.0 – Stufe 40 (Editor-Menü, Kollision sichtbar, Shader-Warmup)** (Detailliertes Debug-Log: jede Ladephase mit Dauer, Klicks/Tasten/Interaktionen/Kampf/Loot/Position; Weltbau in Phasen mit echtem Ladebalken statt Freeze, Batching in Ladephase. WebGL fest, Editor wie Stufe 35.)
+Aktuelle Version: **Auralis v4.1 – Stufe 41 (Gildenhalle, Karte aufdecken, Gebietsreise)** (Riesige begehbare Gildenhalle in Grauwacht, Minimap mit echtem Gelände + goldener Spieler-Pfeil, Karte aufdecken auf Minimap und Weltkarte, Gebiets-Questfolge mit Levelbereichen. WebGL fest, Editor wie Stufe 35.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

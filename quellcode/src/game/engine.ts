@@ -17,8 +17,10 @@ import * as THREE from "three";
 // aliasen (dort fehlt WebGLRenderer) – Alias muss raus (Parent).
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
+import { DISCOVERY_RADIUS, POI_DISCOVERY_RADIUS, discoveryCellsAround } from "./karte";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
-import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer, WELT_OVERRIDES_DATEI } from "./weltOverrides";
+import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
+import { cacheBustUrl, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
 CONTRACTS,
 FACTIONS,
@@ -107,6 +109,11 @@ STARSTONES_RAW
 export const W = (v: number) => v * WORLD_SCALE;
 const INSTANCE_X = 900;
 let worldScaled = false;
+/** Stufe 40: Version des Shader-Warmups für den localStorage-Marker.
+ *  Bei Material-/Shader-Änderungen erhöhen – dann gilt der nächste
+ *  Start wieder als „kalt“ (kein Cache-Verdacht, kleine Chunks). */
+const SHADER_WARMUP_VERSION = "stufe41-v1";
+const SHADER_WARMUP_MARKER_KEY = "auralis-shader-warm-v1";
 
 const POIS_RAW = [
   { id: "stadt", name: "Grauwacht (Stadt)", x: 0, z: 72, icon: "🏰" },
@@ -1243,7 +1250,40 @@ interface EditorObject {
   pickR?: number;
   /** Stufe 34: Palette-Typ für Export neuer Objekte. */
   paletteTyp?: string;
+  /** Stufe 40: zugeordnete Collider (undefined = Zuordnung noch nicht
+   *  gelaufen, [] = geprüft, keine Collider). Wandern bei jedem
+   *  Schieben/Drehen/Skalieren/Löschen mit (syncEditorColliders). */
+  colliders?: EditorColliderLink[];
 }
+
+/** Stufe 40: Ein Collider, der fest zu einem Editor-Objekt gehört.
+ *  Gespeichert wird der Offset im Objekt-Rahmen des Originals, damit
+ *  die aktuelle Lage jederzeit deterministisch aus dem aktuellen
+ *  Objekt-Transform folgt (idempotent, auch bei Override-Reload). */
+interface EditorColliderLink {
+  collider: Collider;
+  /** Offset Collider-Zentrum → Objekt, im Original-Rahmen, durch
+   *  Original-Skalierung geteilt (Sync multipliziert mit aktueller). */
+  lx: number;
+  lz: number;
+  /** Collider-Rotation minus Objekt-Rotation (nur Box). */
+  dRot: number;
+  /** Halbbreiten/Radius bei Skalierung 1 (Originalwert / Orig-Scale). */
+  baseHw: number;
+  baseHd: number;
+  baseR: number;
+  /** Oberkante über Boden am Original-Ort (top folgt Gelände+Scale). */
+  topAboveGround: number;
+  /** Original-active (z. B. Haustür offen/zu), wird mit !deleted UND-verknüpft. */
+  activeOrig?: () => boolean;
+  /** Stufe 40: für Palette-/Import-Objekt neu erzeugt (nicht zugeordnet). */
+  owned?: boolean;
+}
+
+/** Stufe 40: Collider-Spezifikation für Export/Import (absolute Werte). */
+type EditorColliderSpec =
+  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; top?: number }
+  | { kind: "circle"; x: number; z: number; r: number; top?: number };
 type EditorTool = "auswahl" | "verschieben" | "drehen" | "skalieren" | "terrain" | "setzen";
 type EditorBrushMode = "heben" | "senken" | "glaetten" | "abflachen" | "berg" | "tal";
 interface EditorSnap {
@@ -2524,12 +2564,17 @@ function leafTexture(): THREE.CanvasTexture {
  * Gleiten entlang von Wänden entsteht dadurch von selbst. Läuft für
  * Spieler, Gegner und NPCs, damit niemand durch Häuser läuft.
  */
-const colliderGrids = new WeakMap<readonly Collider[], { len: number; cells: Map<number, [number, Collider][]> }>();
+const colliderGrids = new WeakMap<readonly Collider[], { len: number; version: number; cells: Map<number, [number, Collider][]> }>();
+/** Stufe 40: Collider werden im Editor/Override in-place verschoben
+ *  (gleiche Array-Länge) – ohne Versionszähler bliebe das 16-m-Raster
+ *  auf dem alten Ort stehen (unsichtbare Wand alt, keine Wand neu). */
+let colliderGridVersion = 0;
+function invalidateColliderGrid(): void { colliderGridVersion++; }
 /** Stufe 25 (Perf-Runde 1 portiert): 16-m-Raster statt Vollscan aller Collider.
  *  3×3-Zellen + Originalreihenfolge, damit das Ergebnis dem Vollscan entspricht. */
 function colliderCandidates(colliders: readonly Collider[], x: number, z: number): Collider[] {
   let entry = colliderGrids.get(colliders);
-  if (!entry || entry.len !== colliders.length) {
+  if (!entry || entry.len !== colliders.length || entry.version !== colliderGridVersion) {
     const cells = new Map<number, [number, Collider][]>();
     colliders.forEach((c, idx) => {
       const reach = (c.kind === "circle" ? c.r : Math.hypot(c.hw, c.hd)) + 1.2;
@@ -2543,7 +2588,7 @@ function colliderCandidates(colliders: readonly Collider[], x: number, z: number
         if (arr) arr.push([idx, c]); else cells.set(key, [[idx, c]]);
       }
     });
-    entry = { len: colliders.length, cells };
+    entry = { len: colliders.length, version: colliderGridVersion, cells };
     colliderGrids.set(colliders, entry);
   }
   const cx = Math.floor(x / 16);
@@ -2716,6 +2761,21 @@ export class Engine {
   inGuildHall = false;
   menuMode = true;
   worldReady = false;
+  /** Stufe 39: Editor-Anwendung (editor.html/Auralis-Editor.html/?editor/Marker).
+   * Engine kennt den Modus selbst, damit Weltbau-Ende keine Menü-Vorschau
+   * mehr einschaltet und startEditor() nicht am menuMode-Gate scheitert. */
+  readonly editorAppMode = typeof window !== "undefined" &&
+    isEditorAppLocation(window.location.pathname, window.location.search, hasEditorMarker(window, document));
+  /** Sichtbarer Weltbau-Fehler (statt still stehen zu bleiben, Stufe 39). */
+  worldLoadError: string | null = null;
+  /** Stand der geladenen welt-overrides.json (Version/Zeit/Quelle). */
+  weltOverridesStand: WeltOverridesInfo | null = null;
+  /** Stufe 40: Ergebnis des Shader-Warmups (Ladephase, s. unten). */
+  shaderWarmupStand: {
+    programme: number; repraesentanten: number; materialien: number;
+    dauerMs: number; cacheVerdacht: boolean; version: string;
+  } | null = null;
+  private shaderWarmupDone = false;
   private buildPromise: Promise<void> | null = null;
   private posLogAt = 0;
   private loadStartedAt = 0;
@@ -2781,6 +2841,17 @@ export class Engine {
   private editorRoadDraft: { pts: { x: number; z: number }[]; line: THREE.Line | null } | null = null;
   private editorWaypointHandles: THREE.Group | null = null;
   private editorWaypointDrag: { eo: EditorObject; index: number; planeY: number; offX: number; offZ: number } | null = null;
+  /** Stufe 40: Collider im Editor sichtbar (halbtransparent rot/orange),
+   *  standardmäßig AN, per setEditorShowColliders/editorToggleColliders. */
+  private editorShowColliders = true;
+  private editorColliderViz: THREE.Group | null = null;
+  private editorColliderVizDirty = true;
+  private editorColliderVizAt = 0;
+  private editorColliderVizCam = { x: 1e9, z: 1e9 };
+  /** Stufe 40: Collider, die schon einem Editor-Objekt gehören
+   *  (jeder Collider höchstens ein Besitzer, deterministisch). */
+  private editorColliderClaimed = new Set<Collider>();
+  private editorColliderOwner = new Map<Collider, EditorObject>();
   private editorInstRegistered = false;
   private editorDataRegistered = false;
   private editorConverted = false;
@@ -3250,6 +3321,8 @@ export class Engine {
   private audio: AudioContext | null = null;
   private musicTimer = 0;
   private visitedZones = new Set<string>();
+  /** Stufe 41: letzte Entdeckungszelle (Karte aufdecken, gedrosselt). */
+  private lastDiscoveryKey = "";
   // ── Stufe 6: Reittier, Welt-Events, Wildleben, Grafik/Sound ─────────────
   // Stufe 10: Begleiter/Haustier
   private companionGroup: THREE.Group | null = null;
@@ -3368,7 +3441,11 @@ export class Engine {
     // Stufe 37: Weltbau in Phasen mit Ladebalken statt Synchron-Freeze.
     // Zwischen Phasen wird ans UI abgegeben (rAF), Fortschritt ist echt.
     this.buildPromise = this.buildWorldAsync();
-    void this.buildPromise.catch((err) => this.logEngineError("Weltbau", err));
+    void this.buildPromise.catch((err) => {
+      this.worldLoadError = err instanceof Error ? err.message : String(err);
+      this.logEngineError("Weltbau", err);
+      try { window.dispatchEvent(new CustomEvent("auralis-world-error", { detail: { message: this.worldLoadError } })); } catch { /* egal */ }
+    });
   }
 
   /** Vorschau-Bühne an/aus: Held steht auf freiem Podest, Kamera fest darauf. */
@@ -5161,13 +5238,35 @@ export class Engine {
       await loadPhase(name, pct, fn);
       debugLog("LADEN", `Szenen-Objekte bisher: ${this.scene.children.length} Top-Level${memInfo()}`);
     }
-    await loadPhase("Editor-Stand laden (welt-overrides.json)", 99, async () => { await this.loadWeltOverrides(); });
+    await loadPhase("Live-Daten laden (welt-overrides.json von GitHub Pages)", 98, async () => {
+      // Overrides-Fehler dürfen den Weltbau nie killen (Stufe 39):
+      // Originalwelt + sichtbarer Stand statt worldReady=false für immer.
+      try { await this.loadWeltOverrides(); }
+      catch (err) {
+        this.logEngineError("Live-Daten", err);
+        this.weltOverridesStand = { ...(this.weltOverridesStand ?? weltOverridesInfo(null, "")), fehler: err instanceof Error ? err.message : String(err) };
+      }
+    });
     this.applySettings();
     this.refreshMountVisual();
     this.refreshCompanionVisual();
     const p = this.state.pos;
     this.player.position.set(p.x, this.groundHeightAt(p.x, p.z) + 0.03, p.z);
-    this.setPreviewMode(true, "right", true);
+    // Stufe 39: Im Editor keine Menü-Vorschau (Held auf Podest weit draußen)
+    // und kein menuMode-Gate – direkt Editor-fähig. Im Spiel wie bisher.
+    if (this.editorAppMode) {
+      this.previewMode = false;
+      this.menuMode = false;
+      this.uiOpen = false;
+    } else {
+      this.setPreviewMode(true, "right", true);
+    }
+    // Stufe 40: ALLE Material-Programme einmalig in der Ladephase
+    // kompilieren (nicht mehr nur nahe Repräsentanten im Hintergrund),
+    // damit es im Spiel keine Compile-Ruckler beim Sichtbarwerden gibt.
+    await loadPhase("Shader werden einmalig vorbereitet", 99, async () => {
+      await this.warmupShadersComplete();
+    });
     this.worldReady = true;
     const total = Math.round(performance.now() - this.loadStartedAt);
     loadProgress(100, "Fertig");
@@ -6492,7 +6591,273 @@ export class Engine {
       label: () => this.state.guild ? `Gildenhalle betreten (${this.state.guild})` : "Gildenhalle (Gilde nötig – Menü öffnen)",
       action: () => this.enterGuildHall(),
     });
+    // Stufe 41: Riesige begehbare Halle hinter dem Tor (Außenbau in
+    // Grauwacht) – das Tor bleibt der Eingang in die Instanz.
+    this.buildGuildHallOuter();
     this.syncGuildHallVisuals();
+  }
+
+  /**
+   * Stufe 41: Die große Gildenhalle von Grauwacht als echtes, begehbares
+   * Gebäude hinter dem Tor (26 × 18 m, ca. 12 m hoch mit Dach/Türmen).
+   * Bau in RAW-Koordinaten wie alle Gebäude; Kollisions-/Boden-/Interaktions-
+   * Zentren werden mit lokalem Offset / WORLD_SCALE angelegt, damit sie nach
+   * scaleWorldPositions() exakt an den sichtbaren Wänden liegen (Größen
+   * bleiben echte Meter). Die offene Doppeltür führt in den Vorraum; von
+   * dort geht es per E in die Gildenhallen-Instanz (Bank/Trophäen/Events).
+   * Lage so gewählt, dass Gasthaus, Spielerhaus, Markthalle, Straßen und
+   * NPC-Wege frei bleiben.
+   */
+  private buildGuildHallOuter() {
+    const cx = -44;
+    const cz = 55;
+    const rot = 0.45;
+    const w = 26;
+    const d = 18;
+    const height = 8.2;
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    const y = terrainHeight(cx, cz);
+    const mats = this.materials();
+    const timber = 0x4a3520;
+    // Lokaler Offset -> RAW-Zentrum für Collider/Boden/Interaktion.
+    const rawAt = (lx: number, lz: number): [number, number] => [
+      cx + (lx * cos + lz * sin) / WORLD_SCALE,
+      cz + (-lx * sin + lz * cos) / WORLD_SCALE,
+    ];
+    const boxColliderAt = (lx: number, lz: number, ww: number, dd: number, h = height) => {
+      const [rx, rz] = rawAt(lx, lz);
+      this.addBoxCollider(rx, rz, ww, dd, rot, undefined, h + 6);
+    };
+    const circleColliderAt = (lx: number, lz: number, r: number, h = height) => {
+      const [rx, rz] = rawAt(lx, lz);
+      this.addCircleCollider(rx, rz, r, undefined, h + 6);
+    };
+
+    this.registerFootprint(cx, cz, w + 3, d + 3, rot);
+    const g = new THREE.Group();
+    g.position.set(cx, y, cz);
+    g.rotation.y = rot;
+
+    // Tiefes Steinfundament (Uferseite/Flussnähe) + Boden + Teppich
+    let minY = y;
+    for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, d / 2 + 2]] as const) {
+      const [rx, rz] = rawAt(lx, lz);
+      minY = Math.min(minY, terrainHeight(rx, rz));
+    }
+    const foundH = Math.max(2.4, y + 0.35 - (minY - 1.2));
+    this.boxMat(g, w + 1.1, foundH, d + 1.1, 0, 0.35 - foundH / 2, 0, mats.stone!);
+    this.boxMat(g, w, 0.18, d, 0, 0.26, 0, mats.woodPlanks!);
+    this.addFloor(cx, cz, w, d, rot, y + 0.38);
+    this.addBox(g, 7, 0.05, 13, 0, 0.38, 0.5, 0x5e2e35);
+    this.addBox(g, 6.2, 0.06, 12.2, 0, 0.39, 0.5, 0x7a2e2e);
+
+    // Wände mit echten Öffnungen: große Doppeltür (4,4 × 4,6 m) vorne,
+    // hohe Fenster auf zwei Ebenen an allen Seiten.
+    const thick = 0.4;
+    const winW = 1.5;
+    const winH = 2.3;
+    const frontXs = [-10, -6.2, 6.2, 10];
+    const sideZs = [-5.4, 0, 5.4];
+    const holes = (us: number[], door = false): WallHole[] => [
+      ...(door ? [{ u: 0, y: 2.3, w: 4.4, h: 4.6 }] : []),
+      ...us.flatMap((u) => [
+        { u, y: 2.7, w: winW, h: winH },
+        { u, y: 6.1, w: winW, h: winH },
+      ]),
+    ];
+    const panels: THREE.BufferGeometry[] = [];
+    const panel = (len: number, hs: WallHole[], px: number, pz: number, ry: number) => {
+      const geo = wallPanelGeometry(len, height, thick, hs);
+      geo.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(px, 0.35, pz));
+      panels.push(geo);
+    };
+    panel(w, holes(frontXs, true), 0, d / 2 - thick / 2, 0);
+    panel(w, holes(frontXs), 0, -d / 2 + thick / 2, 0);
+    panel(d - thick * 2, holes(sideZs), -w / 2 + thick / 2, 0, -Math.PI / 2);
+    panel(d - thick * 2, holes(sideZs), w / 2 - thick / 2, 0, -Math.PI / 2);
+    const wallGeo = mergeGeometries(panels.map((pp) => (pp.index ? pp.toNonIndexed() : pp)), false);
+    if (wallGeo) {
+      const wallMesh = new THREE.Mesh(wallGeo, mats.stoneWall!);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      g.add(wallMesh);
+    }
+    // Glas + Rahmen in den Fensteröffnungen
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xbfd9e8, transparent: true, opacity: 0.42, roughness: 0.12, metalness: 0.1,
+      emissive: 0xffca7a, emissiveIntensity: 0.22,
+    });
+    const windowAt = (lx: number, lz: number, ry: number) => {
+      for (const wy of [3.05, 6.45]) {
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.06), glassMat);
+        glass.position.set(lx, wy, lz);
+        glass.rotation.y = ry;
+        g.add(glass);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.22, 0.14, 0.14), mat(timber, 0.9));
+        frame.position.set(lx, wy + winH / 2 + 0.05, lz);
+        frame.rotation.y = ry;
+        g.add(frame);
+        const sill = frame.clone();
+        sill.position.y = wy - winH / 2 - 0.05;
+        g.add(sill);
+      }
+    };
+    for (const u of frontXs) { windowAt(u, d / 2 - thick / 2, 0); windowAt(u, -d / 2 + thick / 2, 0); }
+    for (const u of sideZs) { windowAt(-w / 2 + thick / 2, u, Math.PI / 2); windowAt(w / 2 - thick / 2, u, Math.PI / 2); }
+
+    // Wand-Kollision mit Türöffnung (Segmente statt Vollblock)
+    boxColliderAt(0, -d / 2, w, thick);
+    boxColliderAt(-w / 2, 0, thick, d);
+    boxColliderAt(w / 2, 0, thick, d);
+    const segW = (w - 4.4) / 2;
+    boxColliderAt(-(2.2 + segW / 2), d / 2, segW, thick);
+    boxColliderAt(2.2 + segW / 2, d / 2, segW, thick);
+
+    // Ecktürme vorne + Strebepfeiler an den Seiten
+    for (const side of [-1, 1] as const) {
+      const tx = side * (w / 2 + 0.4);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 10.6, 12), mats.stone!);
+      tower.position.set(tx, 5.3, d / 2 - 0.4);
+      tower.castShadow = true;
+      tower.receiveShadow = true;
+      g.add(tower);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2.9, 12), mats.shingleSlate!);
+      cap.position.set(tx, 12.05, d / 2 - 0.4);
+      cap.castShadow = true;
+      g.add(cap);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat(0xc9a24b, 0.35, 0.85));
+      finial.position.set(tx, 13.7, d / 2 - 0.4);
+      g.add(finial);
+      circleColliderAt(tx, d / 2 - 0.4, 2.15, 11);
+      for (const bz of [-5.4, 0, 5.4]) {
+        this.boxMat(g, 0.9, 6.4, 1.1, side * (w / 2 + 0.45), 3.2, bz, mats.stone!);
+        boxColliderAt(side * (w / 2 + 0.45), bz, 0.9, 1.1, 6.4);
+      }
+    }
+
+    // Traufbalken, großes Walmdach (wird innen ausgeblendet), Firstzier
+    this.addBox(g, w + 0.5, 0.4, d + 0.5, 0, height + 0.5, 0, timber);
+    const roofGrp = new THREE.Group();
+    const roofMesh = new THREE.Mesh(hipRoofGeometry(w, d, 3.9, 0.85), mats.shingleSlate!);
+    roofMesh.position.y = height + 0.65;
+    roofMesh.castShadow = true;
+    roofMesh.receiveShadow = true;
+    roofGrp.add(roofMesh);
+    this.addBox(roofGrp, w - d + 1.2, 0.22, 0.4, 0, height + 4.62, 0, 0xc9a24b, 0.4, 0.7);
+    roofGrp.userData.noEditorMerge = true;
+    g.add(roofGrp);
+
+    // Eingang: breite Steintreppe, offene Doppeltür, Laternen, Banner, Schild
+    for (let i = 0; i < 3; i++) {
+      this.boxMat(g, 6.4 - i * 0.7, 0.22, 1.1, 0, 0.11 + i * 0.12, d / 2 + 1.7 - i * 0.75, mats.stone!);
+    }
+    {
+      const [fx, fz] = rawAt(0, d / 2 + 1.6);
+      this.addFloor(fx, fz, 6.4, 3.2, rot, y + 0.3);
+    }
+    for (const side of [-1, 1] as const) {
+      const leaf = this.boxMat(g, 2.15, 4.5, 0.16, side * 3.05, 2.6, d / 2 - 0.85, mats.woodPlanks!);
+      leaf.rotation.y = side * -0.85; // offen nach innen
+      const lantern = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.2 }),
+      );
+      lantern.position.set(side * 3.1, 5.3, d / 2 + 0.55);
+      g.add(lantern);
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 3.6),
+        new THREE.MeshStandardMaterial({
+          color: side < 0 ? 0xc9a24b : 0x7a2e2e, side: THREE.DoubleSide, roughness: 0.9,
+        }),
+      );
+      cloth.position.set(side * 4.6, 5.6, d / 2 + 0.28);
+      cloth.castShadow = true;
+      g.add(cloth);
+      this.addBox(g, 1.7, 0.1, 0.1, side * 4.6, 7.45, d / 2 + 0.28, timber);
+    }
+    const sign = nameSprite("🏰 Gildenhalle von Grauwacht", "#ffe9b0", 1.35);
+    sign.position.set(0, height - 0.7, d / 2 + 0.7);
+    sign.visible = true;
+    g.add(sign);
+
+    // Innenraum: Säulenreihen, langer Tisch, Kamin, Banner, Kronleuchter
+    for (const px of [-8.5, 8.5]) {
+      for (const pz of [-5, 0.5, 6]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, height, 10), mats.stone!);
+        col.position.set(px, height / 2 + 0.35, pz);
+        col.castShadow = true;
+        g.add(col);
+        this.addBox(g, 1.5, 0.4, 1.5, px, 0.55, pz, 0x6a645a);
+        circleColliderAt(px, pz, 0.75);
+      }
+    }
+    this.boxMat(g, 3.6, 0.22, 11, 0, 1.25, -0.5, mats.woodPlanks!);
+    boxColliderAt(0, -0.5, 3.6, 11, 1.4);
+    for (const bx of [-2.7, 2.7]) {
+      this.addBox(g, 0.7, 0.14, 10, bx, 0.82, -0.5, 0x6b4a2a);
+      boxColliderAt(bx, -0.5, 0.7, 10, 0.9);
+    }
+    for (const cz2 of [-4, -0.5, 3]) {
+      const candle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.5 }),
+      );
+      candle.position.set(0, 1.62, cz2);
+      g.add(candle);
+    }
+    this.boxMat(g, 6, 4.4, 1.2, 0, 2.55, -d / 2 + 1.0, mats.stone!);
+    this.addBox(g, 3.2, 2.0, 0.7, 0, 1.35, -d / 2 + 1.45, 0x241a12);
+    boxColliderAt(0, -d / 2 + 1.0, 6, 1.4, 4.4);
+    const fire = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff8f00, emissive: 0xff6d00, emissiveIntensity: 2.9 }),
+    );
+    fire.position.set(0, 1.0, -d / 2 + 1.7);
+    fire.scale.set(1.5, 0.85, 0.7);
+    g.add(fire);
+    for (const side of [-1, 1] as const) {
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.6, 4.2),
+        new THREE.MeshStandardMaterial({
+          color: side < 0 ? 0x7a2e2e : 0xc9a24b, side: THREE.DoubleSide, roughness: 0.9,
+        }),
+      );
+      cloth.position.set(side * 6.5, 5.4, -d / 2 + 0.55);
+      g.add(cloth);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.55, 1.25, 12), mat(0x7a5636, 0.9));
+      barrel.position.set(side * 11, 0.98, d / 2 - 1.6);
+      barrel.castShadow = true;
+      g.add(barrel);
+      circleColliderAt(side * 11, d / 2 - 1.6, 0.68, 1.3);
+    }
+    if (!this.lowPower) {
+      const light = new THREE.PointLight(0xffd9a0, 36, 40, 1.55);
+      light.position.set(0, 6.4, 0);
+      g.add(light);
+      const fireLight = new THREE.PointLight(0xff9d3c, 26, 24, 1.6);
+      fireLight.position.set(0, 2.4, -d / 2 + 3.4);
+      g.add(fireLight);
+    }
+    this.scene.add(g);
+    this.enterableHouses.push({ x: cx, z: cz, rot, w, d, roof: roofGrp });
+    this.registerEditable(g, "haus", "🏰 Gildenhalle von Grauwacht", { merge: true });
+
+    // Vorplatz vor der Halle (Richtung Tor/Straße)
+    const [vx, vz] = rawAt(0, d / 2 + 6.5);
+    this.groundDisc(vx, vz, 7.5, mats.cobble!, 0.1);
+
+    // Von innen in die Instanz (Bank/Trophäen/Events) – Tor bleibt auch.
+    const [ix, iz] = rawAt(0, d / 2 - 3.2);
+    this.interactables.push({
+      pos: new THREE.Vector3(ix, 0, iz),
+      radius: 4.2,
+      when: () => !this.inGuildHall,
+      label: () => this.state.guild
+        ? `In die Gildenhalle (${this.state.guild}) – Bank, Trophäen & Events`
+        : "Gildenhalle (Gilde nötig – Menü öffnen)",
+      action: () => this.enterGuildHall(),
+    });
   }
 
   /**
@@ -16339,6 +16704,7 @@ export class Engine {
   private onKeyUp = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
     this.editorKeys.delete(k);
+    if (e.key === " ") this.editorKeys.delete("space"); // Stufe 40
     this.keys.delete(k);
     const kb = this.state.settings?.keybinds ?? DEFAULT_KEYBINDS;
     if (k === "f" || k === kb.block) this.blocking = false; // Stufe 22: kein Block auf Taste 5
@@ -16855,22 +17221,360 @@ export class Engine {
         );
       }
     }
+    // Stufe 40: Nahe Collider den Objekten zuordnen, sobald Originale
+    // stehen (Welt final skaliert, vor Overrides/Editor-Bewegung).
+    this.assignEditorColliders();
+  }
+
+  // ── Stufe 40: Collider gehören zu Editor-Objekten ──────────────────
+  // Vorher zog nur applyWeltOverrides Collider per Radius-Heuristik
+  // hinterher; im Editor selbst blieben sie am alten Ort (unsichtbare
+  // Wände), neue Palette-Objekte hatten gar keine. Jetzt: jeder
+  // Collider hat höchstens einen Besitzer, der Offset zum Original
+  // ist gespeichert, syncEditorColliders() rechnet die Lage bei jedem
+  // Schieben/Drehen/Skalieren/Löschen/Undo/Import deterministisch neu.
+
+  private makeEditorColliderLink(
+    eo: EditorObject, c: Collider, owned = false,
+    local?: Partial<Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround">>,
+  ): EditorColliderLink {
+    const orig = eo.orig ?? { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
+    const dx = c.x - orig.x;
+    const dz = c.z - orig.z;
+    const cos = Math.cos(orig.rot);
+    const sin = Math.sin(orig.rot);
+    const os = orig.scale || 1;
+    const link: EditorColliderLink = {
+      collider: c,
+      lx: (dx * cos - dz * sin) / os,
+      lz: (dx * sin + dz * cos) / os,
+      dRot: (c.kind === "box" ? c.rot : orig.rot) - orig.rot,
+      baseHw: c.kind === "box" ? c.hw / os : 0,
+      baseHd: c.kind === "box" ? c.hd / os : 0,
+      baseR: c.kind === "circle" ? c.r / os : 0,
+      topAboveGround: (c.top ?? terrainHeight(c.x, c.z) + 3) - terrainHeight(c.x, c.z),
+      activeOrig: c.active,
+      owned,
+      ...local,
+    };
+    // Gelöscht = keine Kollision (Undo stellt sie wieder her), ohne
+    // das Original-active (Haustür) zu verlieren.
+    c.active = () => !eo.deleted && (link.activeOrig ? link.activeOrig() : true);
+    this.editorColliderClaimed.add(c);
+    this.editorColliderOwner.set(c, eo);
+    (eo.colliders ??= []).push(link);
+    return link;
+  }
+
+  /** Nahe, noch besitzerlose Collider den Objekten zuordnen.
+   *  Deterministisch: alle Kandidatenpaare nach Abstand/Radius
+   *  sortiert (Gleichstand: Objekt-ID, dann Collider-Ort), jeder
+   *  Collider geht an genau ein Objekt. Räumliches 16-m-Raster,
+   *  damit das auch bei tausenden Objekten/Collidern schnell bleibt.
+   *  retryEmpty: Objekte ohne Treffer erneut prüfen (nach dem
+   *  Batching-Überführen im Editor sind BBoxen wieder verfügbar). */
+  private assignEditorColliders(retryEmpty = false) {
+    const SKIP = new Set([
+      "npc", "gegner", "knoten", "weg", "safezone", "region", "ort",
+      "angelstelle", "platz", "gras", "blume", "schilf",
+    ]);
+    const pending = this.editorObjects.filter((eo) =>
+      eo.orig && !eo.proxyOnly && !eo.road && !eo.isNew && !SKIP.has(eo.typ)
+      && Math.abs(eo.orig.x) <= INSTANCE_X
+      && (eo.colliders === undefined || (retryEmpty && eo.colliders.length === 0)));
+    if (pending.length === 0) return;
+    const CELL = 16;
+    const grid = new Map<number, Collider[]>();
+    for (const c of this.colliders) {
+      if (this.editorColliderClaimed.has(c) || Math.abs(c.x) > INSTANCE_X) continue;
+      const key = (Math.floor(c.x / CELL) + 512) * 4096 + (Math.floor(c.z / CELL) + 512);
+      const arr = grid.get(key);
+      if (arr) arr.push(c); else grid.set(key, [c]);
+    }
+    type Pair = { eo: EditorObject; c: Collider; ratio: number };
+    const pairs: Pair[] = [];
+    for (const eo of pending) {
+      const radius = THREE.MathUtils.clamp(this.editorRingRadius(eo) * 1.15, 1.4, 34);
+      const ox = eo.orig!.x;
+      const oz = eo.orig!.z;
+      const i0 = Math.floor((ox - radius) / CELL);
+      const i1 = Math.floor((ox + radius) / CELL);
+      const j0 = Math.floor((oz - radius) / CELL);
+      const j1 = Math.floor((oz + radius) / CELL);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        for (const c of grid.get((i + 512) * 4096 + (j + 512)) ?? []) {
+          const dist = Math.hypot(c.x - ox, c.z - oz);
+          if (dist <= radius) pairs.push({ eo, c, ratio: dist / radius });
+        }
+      }
+    }
+    pairs.sort((a, b) =>
+      a.ratio - b.ratio
+      || (a.eo.id < b.eo.id ? -1 : a.eo.id > b.eo.id ? 1 : 0)
+      || a.c.x - b.c.x || a.c.z - b.c.z);
+    let assigned = 0;
+    for (const pair of pairs) {
+      if (this.editorColliderClaimed.has(pair.c)) continue;
+      this.makeEditorColliderLink(pair.eo, pair.c);
+      assigned++;
+    }
+    for (const eo of pending) {
+      eo.colliders ??= [];
+      // Falls das Objekt schon bewegt wurde (Override/Editor), den
+      // frisch zugeordneten Collider gleich an den aktuellen Ort holen.
+      this.syncEditorColliders(eo);
+    }
+    if (assigned > 0)
+      debugLog("EDITOR", `Collider zugeordnet: +${assigned} an ${pending.length} Objekte geprüft, besitzerlos übrig=${this.colliders.length - this.editorColliderClaimed.size} von ${this.colliders.length}`);
+  }
+
+  /** Collider eines Objekts auf dessen aktuellen Transform setzen.
+   *  Idempotent (rechnet immer vom Original-Offset), darum auch bei
+   *  Override-Reload und Undo/Redo korrekt. */
+  private syncEditorColliders(eo: EditorObject) {
+    if (!eo.colliders || eo.colliders.length === 0 || !eo.orig) return;
+    const x = eo.obj.position.x;
+    const z = eo.obj.position.z;
+    const rot = eo.obj.rotation.y;
+    const scale = eo.obj.scale.x || 1;
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    const yDelta = eo.yOffset - (eo.origYOffset ?? eo.yOffset);
+    for (const link of eo.colliders) {
+      const c = link.collider;
+      const lx = link.lx * scale;
+      const lz = link.lz * scale;
+      c.x = x + lx * cos + lz * sin;
+      c.z = z - lx * sin + lz * cos;
+      if (c.kind === "box") {
+        c.hw = link.baseHw * scale;
+        c.hd = link.baseHd * scale;
+        c.rot = rot + link.dRot;
+      } else {
+        c.r = link.baseR * scale;
+      }
+      c.top = terrainHeight(c.x, c.z)
+        + link.topAboveGround * (scale / (eo.orig.scale || 1)) + yDelta;
+    }
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+  }
+
+  /** Aktuelle Collider eines Objekts als Export-Spezifikation. */
+  private editorColliderSpecsOf(eo: EditorObject): EditorColliderSpec[] {
+    return (eo.colliders ?? []).map((link) => {
+      const c = link.collider;
+      return c.kind === "box"
+        ? { kind: "box" as const, x: r2(c.x), z: r2(c.z), hw: r2(c.hw), hd: r2(c.hd), rot: r2(c.rot), top: r2(c.top ?? 0) }
+        : { kind: "circle" as const, x: r2(c.x), z: r2(c.z), r: r2(c.r), top: r2(c.top ?? 0) };
+    });
+  }
+
+  /** Collider aus absoluten Spezifikationen erzeugen und ans Objekt
+   *  hängen (Palette/Import/Duplikat). Original des Objekts muss
+   *  stehen, damit der Offset stimmt. */
+  private createEditorColliders(eo: EditorObject, specs: EditorColliderSpec[]) {
+    eo.colliders ??= [];
+    for (const spec of specs) {
+      const c: Collider = spec.kind === "box"
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3 }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3 };
+      this.colliders.push(c);
+      this.makeEditorColliderLink(eo, c, true);
+    }
+    if (specs.length > 0) {
+      invalidateColliderGrid();
+      this.editorColliderVizDirty = true;
+      this.syncEditorColliders(eo);
+    }
+  }
+
+  /** Stufe 40: Exportierte Collider eines BESTEHENDEN Objekts anlegen.
+   *  Die Specs beschreiben die Lage am Ziel-Transform (change.neu),
+   *  der Link-Offset gilt aber ab Original – darum erst in den
+   *  Objekt-Rahmen zurückrechnen, sonst zählt die Verschiebung doppelt. */
+  private createEditorCollidersFromExport(
+    eo: EditorObject, specs: EditorColliderSpec[],
+    at: { x: number; z: number; rot: number; scale: number },
+  ) {
+    eo.colliders = [];
+    const cos = Math.cos(at.rot);
+    const sin = Math.sin(at.rot);
+    const atScale = at.scale || 1;
+    const origScale = eo.orig?.scale || 1;
+    for (const spec of specs) {
+      const c: Collider = spec.kind === "box"
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+      this.colliders.push(c);
+      const dx = spec.x - at.x;
+      const dz = spec.z - at.z;
+      this.makeEditorColliderLink(eo, c, true, {
+        lx: (dx * cos - dz * sin) / atScale,
+        lz: (dx * sin + dz * cos) / atScale,
+        dRot: (spec.kind === "box" ? spec.rot : at.rot) - at.rot,
+        baseHw: spec.kind === "box" ? spec.hw / atScale : 0,
+        baseHd: spec.kind === "box" ? spec.hd / atScale : 0,
+        baseR: spec.kind === "circle" ? spec.r / atScale : 0,
+        topAboveGround: ((spec.top ?? terrainHeight(spec.x, spec.z) + 3)
+          - terrainHeight(spec.x, spec.z)) * origScale / atScale,
+      });
+    }
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    this.syncEditorColliders(eo);
+  }
+
+  /** Standard-Collider je Palette-Typ (lokale Maße aus
+   *  buildEditorPaletteObject), als absolute Spezifikation am
+   *  aktuellen Objekt-Transform. NPC/Gegner/Teich/Weg: bewusst keine. */
+  private paletteColliderSpecs(typ: string, eo: EditorObject): EditorColliderSpec[] {
+    type Local =
+      | { kind: "box"; lx: number; lz: number; hw: number; hd: number; topAbove: number }
+      | { kind: "circle"; lx: number; lz: number; r: number; topAbove: number };
+    const defs: Record<string, Local[]> = {
+      haus: [{ kind: "box", lx: 0, lz: 0, hw: 3.5, hd: 3, topAbove: 6.4 }],
+      baum: [{ kind: "circle", lx: 0, lz: 0, r: 0.45, topAbove: 5 }],
+      felsen: [{ kind: "circle", lx: 0, lz: 0, r: 1.3, topAbove: 2 }],
+      mauer: [{ kind: "box", lx: 0, lz: 0, hw: 1.8, hd: 0.75, topAbove: 5.6 }],
+      palisade: [{ kind: "box", lx: 0, lz: 0, hw: 1.8, hd: 0.3, topAbove: 4.2 }],
+      tor: [
+        { kind: "circle", lx: -4.6, lz: 0, r: 2.1, topAbove: 8.4 },
+        { kind: "circle", lx: 4.6, lz: 0, r: 2.1, topAbove: 8.4 },
+      ],
+      station: [{ kind: "box", lx: 0, lz: 0, hw: 1.3, hd: 0.7, topAbove: 2.8 }],
+      schrein: [{ kind: "circle", lx: 0, lz: 0, r: 0.9, topAbove: 3.8 }],
+      deko: [{ kind: "box", lx: 0, lz: 0, hw: 0.8, hd: 0.55, topAbove: 1.1 }],
+      berg: [{ kind: "circle", lx: 0, lz: 0, r: 9, topAbove: 14 }],
+      turm: [{ kind: "circle", lx: 0, lz: 0, r: 2.2, topAbove: 9 }],
+    };
+    const list = defs[typ];
+    if (!list) return [];
+    const x = eo.obj.position.x;
+    const z = eo.obj.position.z;
+    const rot = eo.obj.rotation.y;
+    const scale = eo.obj.scale.x || 1;
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    return list.map((d) => {
+      const lx = d.lx * scale;
+      const lz = d.lz * scale;
+      const wx = x + lx * cos + lz * sin;
+      const wz = z - lx * sin + lz * cos;
+      const top = terrainHeight(wx, wz) + d.topAbove * scale;
+      return d.kind === "box"
+        ? { kind: "box" as const, x: wx, z: wz, hw: d.hw * scale, hd: d.hd * scale, rot, top }
+        : { kind: "circle" as const, x: wx, z: wz, r: d.r * scale, top };
+    });
+  }
+
+  /** Neuem Objekt (Palette/Duplikat/Import) seine Collider geben:
+   *  exportierte Spezifikation schlägt Standardmaß. */
+  private ensureNewObjectColliders(eo: EditorObject, specs?: EditorColliderSpec[]) {
+    if (eo.colliders && eo.colliders.length > 0) return;
+    eo.colliders = [];
+    this.createEditorColliders(eo, specs && specs.length > 0
+      ? specs
+      : this.paletteColliderSpecs(eo.paletteTyp ?? eo.typ, eo));
+  }
+
+  /** Stufe 40: Collider-Anzeige im Editor (zwei InstancedMeshes:
+   *  Boxen + Zylinder, halbtransparent, nur 240 m um die Kamera –
+   *  tausende Einzelmeshes wären Draw-Call-Selbstmord). Rot =
+   *  zugeordnet, Orange = Auswahl, Hellorange = besitzerlos
+   *  (potenzielle unsichtbare Wand, im Editor sichtbar machen). */
+  private rebuildEditorColliderViz() {
+    if (this.editorColliderViz) {
+      this.scene.remove(this.editorColliderViz);
+      this.editorColliderViz.traverse((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (mesh.isInstancedMesh) {
+          mesh.geometry.dispose();
+          (mesh.material as THREE.Material).dispose();
+          mesh.dispose();
+        }
+      });
+      this.editorColliderViz = null;
+    }
+    this.editorColliderVizDirty = false;
+    this.editorColliderVizAt = performance.now();
+    this.editorColliderVizCam = { x: this.editorCamPos.x, z: this.editorCamPos.z };
+    if (!this.editorActive || !this.editorShowColliders) return;
+    const RANGE = 240;
+    const boxes: Collider[] = [];
+    const circles: Collider[] = [];
+    for (const c of this.colliders) {
+      if (Math.abs(c.x) > INSTANCE_X) continue;
+      if (Math.hypot(c.x - this.editorCamPos.x, c.z - this.editorCamPos.z) > RANGE) continue;
+      const owner = this.editorColliderOwner.get(c);
+      if (owner?.deleted) continue;
+      if (c.active && !c.active()) continue;
+      (c.kind === "box" ? boxes : circles).push(c);
+    }
+    const group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      transparent: true, opacity: 0.26, depthWrite: false, depthTest: false,
+    });
+    const m4 = new THREE.Matrix4();
+    const quat = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+    const col = new THREE.Color();
+    const fill = (list: Collider[], geo: THREE.BufferGeometry, isBox: boolean) => {
+      if (list.length === 0) { geo.dispose(); return; }
+      const inst = new THREE.InstancedMesh(geo, mat, list.length);
+      inst.frustumCulled = false;
+      inst.renderOrder = 996;
+      inst.name = isBox ? "editor-collider-boxen" : "editor-collider-zylinder";
+      list.forEach((c, i) => {
+        const ground = terrainHeight(c.x, c.z);
+        const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 14);
+        euler.set(0, c.kind === "box" ? c.rot : 0, 0);
+        quat.setFromEuler(euler);
+        m4.compose(
+          new THREE.Vector3(c.x, ground + h / 2, c.z),
+          quat,
+          c.kind === "box"
+            ? new THREE.Vector3(c.hw * 2, h, c.hd * 2)
+            : new THREE.Vector3(c.r, h, c.r),
+        );
+        inst.setMatrixAt(i, m4);
+        const owner = this.editorColliderOwner.get(c);
+        col.setHex(owner === this.editorSelected && owner ? 0xffb300 : owner ? 0xe53935 : 0xff7043);
+        inst.setColorAt(i, col);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      group.add(inst);
+    };
+    fill(boxes, new THREE.BoxGeometry(1, 1, 1), true);
+    fill(circles, new THREE.CylinderGeometry(1, 1, 1, 14), false);
+    this.scene.add(group);
+    this.editorColliderViz = group;
   }
 
   /** Editor starten: Figur/HUD aus, freie Flugkamera an Spielerposition. */
   startEditor() {
-    if (this.editorActive || this.menuMode) return;
+    if (this.editorActive) return;
+    // Stufe 39: In der Editor-Anwendung ist menuMode kein Blocker mehr
+    // (genau daran konnte der Auto-Start still scheitern). Im Spiel
+    // bleibt das Gate: Editor nur aus dem laufenden Spiel, nicht Menü.
+    if (this.menuMode && !this.editorAppMode) return;
+    this.menuMode = false;
+    this.uiOpen = false;
+    if (this.previewMode) this.setPreviewMode(false);
     if (!this.perfReady) this.perfInit();
     this.registerDynamicEditorObjects();
     this.registerInstancedEditorObjects();
     this.registerDataEditorObjects();
     this.convertEditorBatched();
     this.captureEditorOrigins();
+    this.assignEditorColliders(true); // Stufe 40: BBoxen jetzt verfügbar
     for (const eo of this.editorObjects) {
       if (eo.home && !eo.deleted && this.editorChangeOf(eo) === null) {
         eo.obj.position.x = eo.home.x;
         eo.obj.position.z = eo.home.z;
         eo.obj.position.y = terrainHeight(eo.home.x, eo.home.z) + eo.yOffset;
+        this.syncEditorColliders(eo);
       }
       if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
     }
@@ -16887,8 +17591,10 @@ export class Engine {
     this.editorYaw = Math.PI;
     this.editorPitch = -0.42;
     this.canvas.style.cursor = "grab";
-    debugLog("EDITOR", `Gestartet, ${this.editorObjects.length} Objekte editierbar`);
-    this.hooks.toast("🛠️ Welt-Editor Stufe 34: Links Werkzeuge/Palette, oben Export. WASD fliegen, rechte Maustaste umsehen.", "#ffe082");
+    this.rebuildEditorColliderViz(); // Stufe 40
+    debugLog("EDITOR", `Gestartet, ${this.editorObjects.length} Objekte editierbar, Collider-Anzeige ${this.editorShowColliders ? "AN" : "AUS"} (${this.editorColliderClaimed.size}/${this.colliders.length} zugeordnet)`);
+    this.hooks.toast("🛠️ Welt-Editor Stufe 39: Links Werkzeuge/Palette, oben Live-Daten + Export. WASD fliegen, rechte Maustaste umsehen.", "#ffe082");
+    try { this.canvas.focus?.(); } catch { /* Fokus optional */ }
   }
 
   stopEditor() {
@@ -16909,6 +17615,7 @@ export class Engine {
     if (this.mountGroup) this.mountGroup.visible = true;
     if (this.companionGroup) this.companionGroup.visible = true;
     this.canvas.style.cursor = "";
+    this.rebuildEditorColliderViz(); // Stufe 40: editorActive=false -> Viz entfernt
     debugLog("EDITOR", `Verlassen, ${this.editorChanges().length} Objekt-Änderungen offen (Export nicht vergessen)`);
   }
 
@@ -16922,6 +17629,7 @@ export class Engine {
       this.editorSelection.push(this.editorSelected);
     this.refreshEditorRings();
     this.refreshWaypointHandles();
+    this.editorColliderVizDirty = true; // Stufe 40: Auswahl = orange
   }
 
   selectEditorObject(eo: EditorObject | null) {
@@ -17129,6 +17837,9 @@ export class Engine {
         mesh.computeBoundingSphere();
       }
     }
+    // Stufe 40: Collider wandern bei jedem Transform/Löschen mit.
+    this.syncEditorColliders(eo);
+    this.editorColliderVizDirty = true;
   }
 
   private moveEditorObject(
@@ -17371,6 +18082,7 @@ export class Engine {
       pickR: typ === "berg" ? 12 : typ === "teich" ? 7 : typ === "haus" ? 5 : typ === "tor" ? 6 : 2,
     });
     this.captureEditorOrigins();
+    this.ensureNewObjectColliders(eo); // Stufe 40: Palette-Objekt bekommt Collider
     // Teich: Gelände sanft absenken, damit das Wasser in einer Mulde liegt
     let terrainCells: [number, number][] | undefined;
     if (typ === "teich") {
@@ -17430,6 +18142,15 @@ export class Engine {
       }
     }
     this.captureEditorOrigins();
+    // Stufe 40: Duplikate bekommen die Collider ihrer Quelle (+4/+4),
+    // sonst Palette-Standardmaß.
+    created.forEach((eo, i) => {
+      const src = [...this.editorSelection][i];
+      const specs = src && !src.road && src.colliders && src.colliders.length > 0
+        ? this.editorColliderSpecsOf(src).map((spec) => ({ ...spec, x: spec.x + 4, z: spec.z + 4 }))
+        : undefined;
+      if (!eo.road) this.ensureNewObjectColliders(eo, specs);
+    });
     this.pushEditorUndoEntry({
       label: "Duplizieren",
       objs: created.map((eo) => ({ ...this.editorSnapOf(eo), deleted: true })),
@@ -18179,6 +18900,11 @@ export class Engine {
       "4": "skalieren", "5": "terrain", "6": "setzen",
     };
     if (tools[key]) { this.setEditorTool(tools[key]!); return true; }
+    // Stufe 40: Leertaste = hoch, Strg = runter, C = hoch (bleibt).
+    if (e.key === " " || key === "spacebar") {
+      e.preventDefault(); // kein Scrollen/Button-Aktivieren
+      this.editorKeys.add("space");
+    }
     if (["w", "a", "s", "d", "c"].includes(key) || e.key === "Shift" || e.key === "Control")
       this.editorKeys.add(key === "shift" ? "shift" : key === "control" ? "control" : key);
     if (key === "r") this.editorRotateSelected(e.shiftKey ? -1 : 1);
@@ -18221,12 +18947,17 @@ export class Engine {
     if (this.editorKeys.has("s")) this.editorCamPos.addScaledVector(fwd, -speed * dt);
     if (this.editorKeys.has("d")) this.editorCamPos.addScaledVector(right, speed * dt);
     if (this.editorKeys.has("a")) this.editorCamPos.addScaledVector(right, -speed * dt);
-    if (this.editorKeys.has("c")) this.editorCamPos.y += speed * dt;
+    if (this.editorKeys.has("c") || this.editorKeys.has("space")) this.editorCamPos.y += speed * dt;
     if (this.editorKeys.has("control")) this.editorCamPos.y -= speed * dt;
     this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 900);
     this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -900, 900);
     const minY = terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.6;
     this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, minY, 320);
+    // Stufe 40: Collider-Viz nachziehen (gedrosselt, 240-m-Fenster)
+    if (this.editorShowColliders && (
+      (this.editorColliderVizDirty && performance.now() - this.editorColliderVizAt > 120)
+      || Math.hypot(this.editorCamPos.x - this.editorColliderVizCam.x, this.editorCamPos.z - this.editorColliderVizCam.z) > 24
+    )) this.rebuildEditorColliderViz();
     this.camera.position.copy(this.editorCamPos);
     this.camera.rotation.order = "YXZ";
     this.camera.rotation.y = this.editorYaw;
@@ -18270,6 +19001,34 @@ export class Engine {
   setEditorSnap(on: boolean, size: number) {
     this.editorSnap = on;
     this.editorSnapSize = Math.max(0.25, size);
+  }
+
+  /** Stufe 40: Collider-Anzeige an/aus (Standard: an). */
+  setEditorShowColliders(on: boolean) {
+    this.editorShowColliders = on;
+    this.rebuildEditorColliderViz();
+    debugLog("EDITOR", `Collider-Anzeige ${on ? "AN" : "AUS"}`);
+  }
+
+  /** Stufe 40: Collider-Anzeige umschalten, gibt neuen Zustand zurück. */
+  editorToggleColliders(): boolean {
+    this.setEditorShowColliders(!this.editorShowColliders);
+    return this.editorShowColliders;
+  }
+
+  /** Stufe 40: Kamera zurück zum Spieler (Home), wie beim Editor-Start. */
+  editorHome() {
+    const p = this.player.position;
+    this.editorCamPos.set(p.x, Math.max(p.y + 14, terrainHeight(p.x, p.z) + 14), p.z + 18);
+    this.editorYaw = Math.PI;
+    this.editorPitch = -0.42;
+    this.editorColliderVizDirty = true;
+    debugLog("EDITOR", "Kamera: Home (Spielerposition)");
+  }
+
+  /** Stufe 40: Flug-Geschwindigkeit setzen (m/s, Shift = ×3,2). */
+  setEditorSpeed(speed: number) {
+    this.editorSpeed = THREE.MathUtils.clamp(speed, 4, 160);
   }
 
   setEditorPlaceTyp(typ: string) {
@@ -18368,6 +19127,7 @@ export class Engine {
         alt: null,
         neu: { x: r2(x), z: r2(z), rot: r2(rot), scale: r2(scale), yOffset: r2(eo.yOffset) },
         ...(eo.paletteTyp ? { paletteTyp: eo.paletteTyp } : {}),
+        collider: this.editorColliderSpecsOf(eo), // Stufe 40
       };
     }
     if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged) return null;
@@ -18386,6 +19146,7 @@ export class Engine {
           teile: eo.instParts.length,
         },
       } : {}),
+      collider: this.editorColliderSpecsOf(eo), // Stufe 40: absolute Lage
     };
   }
 
@@ -18410,6 +19171,10 @@ export class Engine {
       changeCount: this.editorChanges().length,
       objectCount: this.editorObjects.length,
       speed: this.editorSpeed,
+      showColliders: this.editorShowColliders, // Stufe 40
+      colliderCount: this.colliders.length,
+      colliderAssigned: this.editorColliderClaimed.size,
+      selectedColliderCount: sel?.colliders?.length ?? 0,
       tool: this.editorTool,
       brushMode: this.editorBrushMode,
       brushSize: this.editorBrushSize,
@@ -18445,6 +19210,7 @@ export class Engine {
       ...(eo.radius !== undefined ? { radius: r2(eo.radius) } : {}),
       ...(eo.deleted ? { geloescht: true } : {}),
       ...(eo.isNew ? { neu: true, paletteTyp: eo.paletteTyp ?? eo.typ } : {}),
+      colliderAnzahl: eo.colliders?.length ?? 0, // Stufe 40 (volle Daten in aenderungen/neueObjekte)
     }));
     const wege = this.editorObjects
       .filter((eo) => eo.road)
@@ -18464,6 +19230,7 @@ export class Engine {
         x: r2(eo.obj.position.x), z: r2(eo.obj.position.z),
         rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1),
         yOffset: r2(eo.yOffset),
+        collider: this.editorColliderSpecsOf(eo), // Stufe 40
       }));
     return {
       format: "auralis-welt-export",
@@ -18506,25 +19273,58 @@ export class Engine {
   // ── Stufe 35: Overrides laden + Editor direkt veröffentlichen ──────
   /** welt-overrides.json laden (gleiche Origin; im PC-Launcher Fallback
    *  auf GitHub Pages, damit Ronnys Stand auch lokal sichtbar ist). */
-  private async loadWeltOverrides() {
-    const urls: string[] = [];
-    try { urls.push(new URL(WELT_OVERRIDES_DATEI, window.location.href).href); } catch { /* ignore */ }
-    const pages = `https://geforce008.github.io/RoV/${WELT_OVERRIDES_DATEI}`;
-    if (!urls.includes(pages)) urls.push(pages);
+  /** welt-overrides.json frisch von GitHub Pages laden (Stufe 39):
+   * Live-URL immer zuerst + Cache-Bust + no-store, auch aus der lokalen
+   * Desktop-App (127.0.0.1) und als lokale Datei – sonst sieht man eine
+   * alte lokale Kopie statt der Änderungen anderer. Stand (Version/
+   * erstellt/Zeit/Quelle) landet in weltOverridesStand für die UI. */
+  private async loadWeltOverrides(): Promise<WeltOverridesInfo> {
+    const urls = weltOverridesUrls(window.location.href);
+    const fehler: string[] = [];
     for (const url of urls) {
       try {
-        const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) continue;
+        const res = await fetch(cacheBustUrl(url), { cache: "no-store" });
+        if (!res.ok) { fehler.push(`${url} → HTTP ${res.status}`); continue; }
         const data = await res.json();
-        if (weltOverridesLeer(data)) { debugLog("WELT", "welt-overrides.json leer – Originalwelt"); return; }
+        const info = weltOverridesInfo(data, url);
+        this.weltOverridesStand = info;
+        if (weltOverridesLeer(data)) {
+          debugLog("WELT", `welt-overrides.json leer (Originalwelt), Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
+          return info;
+        }
         const r = this.applyWeltOverrides(data);
-        debugLog("WELT", `Overrides angewendet: ${r.applied} Objekte, ${r.terrain} Terrain-Zellen, ${r.wege} Wege, ${r.fehler.length} unbekannt`);
+        debugLog("WELT", `Live-Overrides angewendet: ${r.applied} Objekte, ${r.terrain} Terrain-Zellen, ${r.wege} Wege, ${r.fehler.length} unbekannt, Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
         if (r.applied || r.terrain || r.wege)
-          this.hooks.toast("🌍 Veröffentlichte Welt-Änderungen geladen (Editor-Stand).", "#a5d6a7");
-        return;
-      } catch { /* nächste URL / Originalwelt */ }
+          this.hooks.toast("🌍 Live-Welt-Änderungen geladen (Editor-Stand von GitHub Pages).", "#a5d6a7");
+        return info;
+      } catch (err) {
+        fehler.push(`${url} → ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
-    debugLog("WELT", "Keine welt-overrides.json erreichbar – Originalwelt");
+    const info: WeltOverridesInfo = {
+      ...weltOverridesInfo(null, urls[0] ?? ""),
+      fehler: `nicht erreichbar (${fehler.join("; ") || "keine URL"}) – Originalwelt`,
+    };
+    this.weltOverridesStand = info;
+    debugLog("WELT", `Keine welt-overrides.json erreichbar – Originalwelt. ${info.fehler}`);
+    return info;
+  }
+
+  /** „Live-Daten neu laden“ (Editor): frisch von GitHub Pages holen und
+   * Overrides erneut anwenden, ohne Seite/Kamera zu verlieren. Absolute
+   * Werte in der Datei machen das idempotent; Undo-Stapel wird geleert
+   * (applyWeltOverrides), damit kein alter Stand zurückgeholt wird.
+   * Fehler werden zurückgegeben, nicht geschluckt. */
+  async reloadLiveWeltOverrides(): Promise<WeltOverridesInfo> {
+    const info = await this.loadWeltOverrides();
+    if (this.editorActive) {
+      for (const eo of this.editorObjects) if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
+      this.refreshEditorRings();
+      this.refreshWaypointHandles();
+    }
+    if (info.fehler) this.hooks.toast(`⚠️ Live-Daten: ${info.fehler}`, "#ef9a9a");
+    else this.hooks.toast("🔄 Live-Daten neu geladen – Änderungen anderer sind jetzt sichtbar.", "#a5d6a7");
+    return info;
   }
 
   /** Overrides auf die gebaute Welt anwenden (alle Spieler). */
@@ -18534,14 +19334,12 @@ export class Engine {
     this.registerInstancedEditorObjects();
     this.registerDataEditorObjects();
     this.captureEditorOrigins(); // Originale VOR Overrides = Export bleibt kumulativ
-    // Collider-Standorte der geänderten Objekte merken (mitziehen)
-    const d = data as { aenderungen?: { id: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number } | null }[] };
-    const vorher = new Map<string, { x: number; z: number; rot: number; scale: number; typ: string; pickR?: number }>();
-    for (const ch of d.aenderungen ?? []) {
-      const eo = this.editorById.get(ch.id);
-      if (eo) vorher.set(ch.id, { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1, typ: eo.typ, pickR: eo.pickR });
-    }
+    // Stufe 40: Collider-Zuordnung steht damit (captureEditorOrigins),
+    // importEditorExport bewegt Objekte über move/applyEditorObject,
+    // was die zugeordneten Collider exakt mitzieht – keine Radius-
+    // Heuristik mehr, keine unsichtbaren Wände am alten Ort.
     this.convertEditorBatched();
+    this.assignEditorColliders(true);
     const res = this.importEditorExport(JSON.stringify(data));
     this.editorUndoStack = [];
     this.editorRedoStack = [];
@@ -18567,34 +19365,11 @@ export class Engine {
       const eo = node.group.userData.editorObject as EditorObject | undefined;
       if (eo && !eo.deleted) { node.pos.x = eo.obj.position.x; node.pos.z = eo.obj.position.z; }
     }
-    // Collider geänderter/gelöschter Objekte mitziehen bzw. entfernen
-    const radien: Record<string, number> = { haus: 6, spielerhaus: 7, station: 5, mauer: 3, palisade: 3, tor: 4, turm: 3, schrein: 2.5, deko: 1.6, baum: 1.6, felsen: 1.8, dungeonEingang: 3 };
-    const bewegt = new Set<object>();
-    for (const ch of d.aenderungen ?? []) {
-      const alt = vorher.get(ch.id);
-      if (!alt) {
-        if (ch.aktion === "neu" && ch.neu && ["haus", "mauer", "palisade", "tor", "turm", "station", "baum", "felsen"].includes((ch as { typ?: string }).typ ?? ""))
-          this.addCircleCollider(ch.neu.x, ch.neu.z, 1.2 * (ch.neu.scale || 1));
-        continue;
-      }
-      const radius = alt.pickR ?? radien[alt.typ] ?? 2;
-      const dx = ch.neu ? ch.neu.x - alt.x : 0;
-      const dz = ch.neu ? ch.neu.z - alt.z : 0;
-      const dRot = ch.neu ? ch.neu.rot - alt.rot : 0;
-      const fScale = ch.neu ? (ch.neu.scale || 1) / (alt.scale || 1) : 1;
-      this.colliders = this.colliders.filter((c) => {
-        if (Math.hypot(c.x - alt.x, c.z - alt.z) > radius || bewegt.has(c)) return true;
-        bewegt.add(c);
-        if (ch.aktion === "geloescht") return false;
-        const ox = (c.x - alt.x) * fScale, oz = (c.z - alt.z) * fScale;
-        const cos = Math.cos(dRot), sin = Math.sin(dRot);
-        c.x = alt.x + dx + ox * cos + oz * sin;
-        c.z = alt.z + dz - ox * sin + oz * cos;
-        if (c.kind === "box") { c.hw *= fScale; c.hd *= fScale; c.rot += dRot; }
-        else c.r *= fScale;
-        return true;
-      });
-    }
+    // Stufe 40: Sicherheitssync aller Objekte (idempotent) – deckt
+    // auch Wege/Daten-Objekte und Reload mit absoluten Werten ab.
+    for (const eo of this.editorObjects) this.syncEditorColliders(eo);
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
     // Spieler auf neue Bodenhöhe setzen
     if (!this.previewMode) {
       const p = this.player.position;
@@ -18621,10 +19396,10 @@ export class Engine {
     const fehler: string[] = [];
     let data: {
       format?: string; version?: number;
-      aenderungen?: { id: string; typ?: string; name?: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string }[];
+      aenderungen?: { id: string; typ?: string; name?: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string; collider?: EditorColliderSpec[] }[];
       terrain?: { deltas?: { x: number; z: number; delta: number }[] };
       wege?: { id: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
-      neueObjekte?: { id: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number }[];
+      neueObjekte?: { id: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; collider?: EditorColliderSpec[] }[];
     };
     try {
       data = JSON.parse(text);
@@ -18651,7 +19426,7 @@ export class Engine {
       if (eo) snapshotPre(eo);
     }
     let applied = 0;
-    const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0) => {
+    const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0, colliderSpecs?: EditorColliderSpec[]) => {
       const group = this.buildEditorPaletteObject(typ);
       group.position.set(x, terrainHeight(x, z) + yOffset, z);
       group.rotation.y = rot;
@@ -18662,6 +19437,10 @@ export class Engine {
         isNew: true, paletteTyp: typ,
       });
       eo.yOffset = yOffset;
+      this.captureEditorOrigins();
+      // Stufe 40: exportierte Collider exakt übernehmen, sonst
+      // Palette-Standardmaß (Alt-Exporte ohne Collider-Daten).
+      this.ensureNewObjectColliders(eo, colliderSpecs);
       return eo;
     };
     for (const change of data.aenderungen) {
@@ -18672,6 +19451,7 @@ export class Engine {
             change.id, change.paletteTyp ?? change.typ ?? "deko",
             change.name ?? "Importiert", change.neu.x, change.neu.z,
             change.neu.rot, change.neu.scale, change.neu.yOffset ?? 0,
+            change.collider,
           );
           affected.push(created);
           applied++;
@@ -18681,6 +19461,16 @@ export class Engine {
         continue;
       }
       affected.push(eo);
+      if (change.aktion !== "geloescht" && change.collider && change.collider.length > 0
+        && (!eo.colliders || eo.colliders.length === 0) && eo.orig) {
+        // Stufe 40: Zuordnung hatte nichts gefunden, Export kennt die
+        // Collider aber – anlegen (Offset zum Original, Sync folgt).
+        // Bei Reload hat eo dann Links, also kein Duplikat.
+        this.createEditorCollidersFromExport(eo, change.collider, change.neu ?? {
+          x: eo.obj.position.x, z: eo.obj.position.z,
+          rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1,
+        });
+      }
       if (change.aktion === "geloescht") {
         eo.deleted = true;
         this.applyEditorObject(eo);
@@ -18695,7 +19485,7 @@ export class Engine {
     }
     for (const neuObj of data.neueObjekte ?? []) {
       if (this.editorById.has(neuObj.id)) continue;
-      const created = placeImported(neuObj.id, neuObj.typ, neuObj.name ?? "Importiert", neuObj.x, neuObj.z, neuObj.rot, neuObj.scale, neuObj.yOffset ?? 0);
+      const created = placeImported(neuObj.id, neuObj.typ, neuObj.name ?? "Importiert", neuObj.x, neuObj.z, neuObj.rot, neuObj.scale, neuObj.yOffset ?? 0, neuObj.collider);
       affected.push(created);
       applied++;
     }
@@ -22863,6 +23653,10 @@ export class Engine {
       g.add(glow);
     }
     this.scene.add(g);
+    // Stufe 40: Tier-2-Glow sofort als Pool-Quelle einsammeln, sonst
+    // ändert das echte PointLight bis zum nächsten Rescan (2 s) die
+    // Lichtanzahl = neue Shader-Variante + Ruckler.
+    if (this.perfReady) this.perfCollectLights();
     this.chestLids.set(key, lidPivot);
     return lidPivot;
   }
@@ -22968,6 +23762,7 @@ export class Engine {
     const light = new THREE.PointLight(0x4dd0e1, 40, 20, 1.7);
     light.position.set(x, 3, z + 2);
     this.scene.add(light);
+    if (this.perfReady) this.perfCollectLights(); // Stufe 40: s. Truhen-Glow
     const sign = nameSprite("🌀 Portal nach Grauwacht", "#7fe7d2", 1.15);
     sign.position.set(x, 6.6, z);
     this.scene.add(sign);
@@ -24517,9 +25312,13 @@ export class Engine {
       const limit = this.poolLimit();
       const want = new Set(cand.slice(0, limit).map((c) => c[1]));
       this.lightPool.forEach((slot, i) => {
-        const active = i < limit;
-        if (slot.light.visible !== active) slot.light.visible = active;
-        if (!active) { slot.src = null; slot.light.intensity = 0; }
+        // Stufe 40: Pool-Lichter bleiben IMMER sichtbar (inaktiv =
+        // Intensität 0). Sichtbarkeit würde die Lichtanzahl und damit
+        // jede Programm-Variante ändern (compile() zählt nur sichtbare
+        // Lichter) – Qualitätswechsel/Pool-Takt hätten neu kompiliert.
+        // poolLimit steuert nur noch, wie viele Quellen leuchten.
+        if (!slot.light.visible) slot.light.visible = true;
+        if (i >= limit) { slot.src = null; slot.light.intensity = 0; }
         else if (slot.src && !want.has(slot.src)) slot.src = null;
       });
       for (const src of want) {
@@ -24560,24 +25359,25 @@ export class Engine {
   start() {
     this.clockT.start();
     debugLog("START", `Engine gestartet, Qualität=${this.state.settings?.quality ?? "?"}, Renderer-Einstellung=${this.rendererSetting}`);
-    // Stufe 38: Kein blockierendes Voll-Compile der ganzen Szene mehr
-    // (Stufe 37: erster Frame = 38 s Shader-Compile im Node-Renderer).
-    // Loop startet sofort nach dem Weltbau; der erste Frame kompiliert
-    // nur, was wirklich sichtbar ist (klassischer Renderer cached
-    // Programme nach Material-Parametern), der Rest kompiliert beim
-    // Sichtbarwerden. Zusätzlich wärmt compileAsync im Hintergrund
-    // (nach Loop-Start, gechunked) die Programme naher Objekte vor.
+    // Stufe 40: Shader-Warmup komplett in der Ladephase (Stufe 38
+    // wärmte nur nahe Objekte im Hintergrund, der Rest ruckelte beim
+    // Sichtbarwerden; Stufe 37 Node-Renderer = 38 s Compile).
     void (async () => {
       const t = performance.now();
-      if (this.buildPromise) await this.buildPromise;
+      // Stufe 39: Weltbau-Fehler nicht als unhandled rejection schlucken –
+      // Loop trotzdem starten (Fehlerbild + Retry in der App), statt
+      // schwarzem Standbild ohne jede Rückmeldung.
+      if (this.buildPromise) {
+        try { await this.buildPromise; }
+        catch (err) { this.worldLoadError = err instanceof Error ? err.message : String(err); }
+      }
       debugLog("LADEN", `Weltbau-Wartezeit in start(): ${Math.round(performance.now() - t)}ms`);
       this.initRenderer();
-      if (!this.disposed) {
-        this.runLoop();
-        // Erst nach ein paar Frames (Licht-Pool-Sichtbarkeit steht,
-        // sonst falsche Licht-Anzahl in den Programmen), dann Warmup.
-        window.setTimeout(() => { void this.warmupShadersAsync(); }, 350);
-      }
+      // Stufe 40: Warmup lief schon in der Ladephase (buildWorldAsync).
+      // Nur falls der Weltbau vorher abgebrochen ist, hier nachholen –
+      // vor dem ersten Frame, nicht mehr im Hintergrund.
+      if (!this.shaderWarmupDone && !this.disposed) await this.warmupShadersComplete();
+      if (!this.disposed) this.runLoop();
     })();
   }
 
@@ -24601,96 +25401,264 @@ export class Engine {
   }
 
   /**
-   * Stufe 38: Shader-Warmup im Hintergrund (compileAsync), NICHT Teil
-   * der Ladephase und nicht blockierend für den ersten Frame.
-   * compileAsync(scene) würde synchron über alle ~24.000 Objekte /
-   * tausende Materialien laufen – deshalb nur Repräsentanten naher
-   * Objekte (<= 220 m um den Spieler, plus Himmel/Terrain/Wasser),
-   * grob nach Programm-Signatur dedupliziert (best effort: was die
-   * Signatur zu grob zusammenfasst, kompiliert eben beim
-   * Sichtbarwerden), in kleinen Chunks mit rAF-Pausen dazwischen.
-   * Dummy-Objekte mit echter Geometrie/Material, damit Parameter
-   * (Instancing, Vertexfarben, Textur-Slots) stimmen; targetScene =
-   * echte Szene für Licht-Anzahl/Nebel. KHR_parallel_shader_compile
-   * macht das Initiieren auf den meisten Treibern nicht-blockierend.
+   * Stufe 40: Shader-Warmup KOMPLETT in der Ladephase.
+   * Stufe 38 wärmte nur Repräsentanten naher Objekte (<=220 m, max. 160)
+   * im Hintergrund – alles andere kompilierte beim Sichtbarwerden
+   * (Ruckler mitten im Spiel). Jetzt:
+   * - ALLE Renderables der Szene einsammeln, auch unsichtbare/gecullte/
+   *   ferne/Instanzen (Dungeon, Vorschau-Bühne, Editor-Marker …),
+   * - nach Programm-Signatur dedupliziert (deterministisch sortiert),
+   * - plus synthetische Repräsentanten für Laufzeit-Effekte/Editor/
+   *   Palette, damit auch die keine neue Variante zur Laufzeit sind,
+   * - chunkweise compileAsync (KHR_parallel_shader_compile) mit
+   *   Fortschritt auf dem Ladebildschirm + Log je Chunk,
+   * - danach ein 1-px-Scissor-Render mit Schattenwerfer-Dummies, damit
+   *   auch die Depth-/Schatten-Programme schon kompiliert sind
+   *   (compile() allein tut das nicht),
+   * - Lichtanzahl konstant: Pool-Lichter immer sichtbar (Intensität 0
+   *   statt visible=false), Laufzeit-Lichter sofort in den Pool.
+   *   Übrige Varianten-Wechsel nur bei explizitem Qualitätswechsel
+   *   (Schatten an/aus, PCF-Typ) – der kompiliert dann bewusst neu,
+   *   statt alle Qualitäts-Varianten vorzuwärmen (×4 Programme).
+   * localStorage-Marker (Version+Qualität+Schatten+Pool): gleiche
+   * Version schon warm = Treiber-Programmcache-Verdacht, dann größere
+   * Chunks und Log sagt es; kompiliert wird trotzdem (WebGL-Programme
+   * überleben keinen Seiten-Neustart, nur der Treiber-Cache hilft).
    */
-  private async warmupShadersAsync(): Promise<void> {
-    if (this.disposed || typeof this.renderer.compileAsync !== "function") return;
+  private async warmupShadersComplete(): Promise<void> {
+    if (this.shaderWarmupDone || this.disposed) return;
     const t0 = performance.now();
+    const quality = this.state.settings?.quality ?? "hoch";
+    const shadows = this.renderer.shadowMap.enabled && this.sun.castShadow;
+    const markerValue = `${SHADER_WARMUP_VERSION}|${quality}|${shadows ? 1 : 0}|${this.lightPool.length}`;
+    let markerBefore: string | null = null;
+    try { markerBefore = window.localStorage.getItem(SHADER_WARMUP_MARKER_KEY); } catch { /* egal */ }
+    const cacheVerdacht = markerBefore === markerValue;
     try {
-      const px = this.player.position.x;
-      const pz = this.player.position.z;
-      type Cand = { obj: THREE.Object3D; mat: THREE.Material; d: number };
-      const cands: Cand[] = [];
-      const always = new Set<THREE.Object3D | null>([this.skyDome, this.terrainMesh, this.water]);
-      const wp = new THREE.Vector3();
-      this.scene.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        const isRenderable = (o as unknown as { isMesh?: boolean; isSprite?: boolean; isPoints?: boolean; isLine?: boolean });
-        if (!(isRenderable.isMesh || isRenderable.isSprite || isRenderable.isPoints || isRenderable.isLine)) return;
-        if (!o.visible && !always.has(o)) return;
-        const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-        if (!mats.length) return;
-        let d = 0;
-        if (!always.has(o)) {
-          o.getWorldPosition(wp);
-          d = Math.hypot(wp.x - px, wp.z - pz);
-          if (d > 220) return;
-        }
-        for (const mat of mats) if (mat) cands.push({ obj: o, mat, d });
-      });
-      cands.sort((a, b) => a.d - b.d);
-      const seen = new Set<string>();
-      const reps: Cand[] = [];
-      for (const c of cands) {
-        const m = c.mat as THREE.MeshStandardMaterial;
-        const sig = [
-          c.mat.type,
-          (c.obj as THREE.InstancedMesh).isInstancedMesh ? "inst" : "",
-          (c.obj as unknown as { isPoints?: boolean }).isPoints ? "pts" : "",
-          (c.obj as unknown as { isSprite?: boolean }).isSprite ? "spr" : "",
+      if (!this.perfReady) this.perfInit(); // Pool-Lichter müssen stehen
+      for (const slot of this.lightPool) slot.light.visible = true;
+      type Rep = {
+        obj: THREE.Object3D; mat: THREE.Material;
+        cast: boolean; receive: boolean; sig: string;
+      };
+      const hash = (text: string): string => {
+        let h = 5381;
+        for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+        return (h >>> 0).toString(36);
+      };
+      const signature = (obj: THREE.Object3D, mat: THREE.Material, receive: boolean): string => {
+        const mesh = obj as THREE.Mesh;
+        const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+        const attrs = geo ? Object.keys(geo.attributes).sort().join(",") : "";
+        const morphs = geo?.morphAttributes ? Object.keys(geo.morphAttributes).sort().join(",") : "";
+        const m = mat as THREE.MeshStandardMaterial & Record<string, unknown>;
+        const slots = [
+          "map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap",
+          "aoMap", "alphaMap", "bumpMap", "lightMap", "envMap",
+          "displacementMap", "clearcoatMap", "clearcoatNormalMap",
+          "sheenColorMap", "sheenRoughnessMap", "transmissionMap",
+          "thicknessMap", "specularMap", "specularColorMap", "iridescenceMap",
+        ].filter((slot) => !!m[slot]).join(",");
+        const defines = (mat as any).defines
+          ? Object.entries((mat as any).defines).sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, v]) => `${k}=${String(v)}`).join(",")
+          : "";
+        let cacheKey = "";
+        try { cacheKey = mat.customProgramCacheKey(); } catch { cacheKey = "?"; }
+        const shader = mat as THREE.ShaderMaterial;
+        const shaderHash = shader.isShaderMaterial
+          ? hash(`${shader.vertexShader}\n${shader.fragmentShader}`)
+          : "";
+        const phys = mat as THREE.MeshPhysicalMaterial;
+        return [
+          mat.type,
+          (obj as THREE.InstancedMesh).isInstancedMesh ? "inst" : "",
+          (obj as THREE.InstancedMesh).isInstancedMesh && (obj as THREE.InstancedMesh).instanceColor ? "instCol" : "",
+          (obj as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh ? "skin" : "",
+          (obj as unknown as { isPoints?: boolean }).isPoints ? "pts" : "",
+          (obj as unknown as { isSprite?: boolean }).isSprite ? "spr" : "",
+          (obj as unknown as { isLine?: boolean }).isLine ? "line" : "",
+          attrs, morphs, slots, defines, hash(cacheKey), shaderHash,
           m.vertexColors ? "vc" : "", m.flatShading ? "flat" : "",
-          m.map ? "map" : "", m.normalMap ? "nrm" : "",
-          m.roughnessMap ? "rgh" : "", m.metalnessMap ? "mtl" : "",
-          m.emissiveMap ? "emi" : "", m.aoMap ? "ao" : "",
-          m.alphaMap ? "alp" : "", m.bumpMap ? "bmp" : "",
-          m.envMap ? "env" : "", c.mat.transparent ? "tr" : "",
-          c.mat.side, m.fog ? "fog" : "",
-          // ShaderMaterial/Terrain: eigenes Programm je Cache-Key
-          (c.mat as THREE.ShaderMaterial).isShaderMaterial || c.mat.userData.auralisNoMerge
-            ? c.mat.uuid : "",
+          mat.side, (m.alphaTest ?? 0) > 0 ? "aTest" : "",
+          m.fog ? "fog" : "", mat.toneMapped ? "tone" : "",
+          m.dithering ? "dith" : "", m.wireframe ? "wire" : "",
+          String(m.shadowSide ?? ""), receive ? "recv" : "",
+          shader.isShaderMaterial && shader.lights ? "lights" : "",
+          phys.isMeshPhysicalMaterial && phys.clearcoat > 0 ? "coat" : "",
+          phys.isMeshPhysicalMaterial && phys.transmission > 0 ? "trans" : "",
+          phys.isMeshPhysicalMaterial && phys.sheen > 0 ? "sheen" : "",
+          (mat as THREE.PointsMaterial).isPointsMaterial
+            && (mat as THREE.PointsMaterial).sizeAttenuation ? "sizeAtt" : "",
         ].join("|");
-        if (seen.has(sig)) continue;
-        seen.add(sig);
-        reps.push(c);
-        if (reps.length >= 160) break;
+      };
+      const bySig = new Map<string, Rep>();
+      let materialCount = 0;
+      const addRep = (obj: THREE.Object3D, mat: THREE.Material, cast: boolean, receive: boolean) => {
+        materialCount++;
+        const sig = signature(obj, mat, receive);
+        if (!bySig.has(sig)) bySig.set(sig, { obj, mat, cast, receive, sig });
+        else if (cast) bySig.get(sig)!.cast = true; // Depth-Variante mitnehmen
+      };
+      // 1) Komplette Szene, ohne Sichtbarkeits-/Distanzfilter.
+      this.scene.traverse((o) => {
+        const r = o as unknown as {
+          isMesh?: boolean; isSprite?: boolean; isPoints?: boolean; isLine?: boolean;
+        };
+        if (!(r.isMesh || r.isSprite || r.isPoints || r.isLine)) return;
+        const mesh = o as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+        for (const mat of mats) if (mat) addRep(o, mat, !!mesh.castShadow, !!mesh.receiveShadow);
+      });
+      // 2) Laufzeit-Effekte/Editor/Palette: gleiche Material-Bauarten
+      //    wie burst()/ring()/Loot/Editor-Viz/Ringe/Palette, damit ihr
+      //    erstes Auftreten im Spiel keine neue Variante kompiliert.
+      //    (Namensschilder, Weg-Klone, Gegner-Flash teilen sich die
+      //    Programme vorhandener Materialien – nur Uniforms ändern sich.)
+      const unitBox = new THREE.BoxGeometry(1, 1, 1);
+      const synth = (obj: THREE.Object3D, cast = false, receive = false) => {
+        const mesh = obj as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) if (mat) addRep(obj, mat, cast, receive);
+      };
+      synth(new THREE.Points(unitBox, new THREE.PointsMaterial({
+        size: 0.22, map: this.softSprite(), transparent: true, depthWrite: false,
+      }))); // burst()
+      synth(new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false,
+      }))); // ring()
+      synth(new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide,
+      }))); // Loot-Strahl
+      synth(new THREE.Mesh(unitBox, new THREE.MeshStandardMaterial({
+        emissive: 0xffb74d, emissiveIntensity: 1.35, roughness: 0.25,
+      })), false, true); // Loot-Icon / Schrein-Kristall / Palette-Emissive
+      synth(new THREE.Mesh(unitBox, new THREE.MeshStandardMaterial({
+        transparent: true, opacity: 0.82, roughness: 0.15,
+      })), false, true); // Palette-Teich
+      synth(new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false,
+      }))); // Editor-Ringe/Marker
+      synth(new THREE.Line(unitBox, new THREE.LineBasicMaterial({
+        transparent: true, opacity: 0.9, depthTest: false,
+      }))); // Editor-Weg-Linien
+      { // Editor-Collider-Viz: InstancedMesh + Instanzfarben
+        const viz = new THREE.InstancedMesh(unitBox, new THREE.MeshBasicMaterial({
+          transparent: true, opacity: 0.26, depthWrite: false, depthTest: false,
+        }), 1);
+        viz.setColorAt(0, new THREE.Color(0xe53935));
+        synth(viz);
       }
-      const CHUNK = 24;
+      const reps = [...bySig.values()].sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
+      const programmeBefore = this.renderer.info.programs?.length ?? 0;
+      debugLog("LADEN",
+        `Shader-Warmup komplett: ${materialCount} Materialien -> ${reps.length} Programm-Repräsentanten, `
+        + `Qualität=${quality} Schatten=${shadows ? "an" : "aus"} PoolLichter=${this.lightPool.length} `
+        + `Version=${SHADER_WARMUP_VERSION} Cache-Verdacht=${cacheVerdacht ? "JA (Marker gleich, Treiber-Cache erwartet, große Chunks)" : "nein (kalt)"}`);
+      const dummyOf = (rep: Rep): THREE.Object3D => {
+        const src = rep.obj as THREE.Mesh;
+        let dummy: THREE.Object3D;
+        if ((rep.obj as unknown as { isSprite?: boolean }).isSprite)
+          dummy = new THREE.Sprite(rep.mat as THREE.SpriteMaterial);
+        else if ((rep.obj as THREE.InstancedMesh).isInstancedMesh) {
+          const inst = new THREE.InstancedMesh(src.geometry, rep.mat, 1);
+          if ((rep.obj as THREE.InstancedMesh).instanceColor)
+            inst.setColorAt(0, new THREE.Color(0xffffff));
+          dummy = inst;
+        } else if ((rep.obj as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) {
+          const skinned = new THREE.SkinnedMesh(src.geometry, rep.mat);
+          const skeleton = (rep.obj as THREE.SkinnedMesh).skeleton;
+          if (skeleton) skinned.bind(skeleton);
+          dummy = skinned;
+        } else if ((rep.obj as unknown as { isPoints?: boolean }).isPoints)
+          dummy = new THREE.Points(src.geometry, rep.mat as THREE.PointsMaterial);
+        else if ((rep.obj as unknown as { isLine?: boolean }).isLine)
+          dummy = new THREE.Line(src.geometry, rep.mat as THREE.LineBasicMaterial);
+        else
+          dummy = new THREE.Mesh(src.geometry, rep.mat);
+        dummy.castShadow = rep.cast;
+        dummy.receiveShadow = rep.receive;
+        dummy.frustumCulled = false;
+        return dummy;
+      };
+      // 3) Chunkweise kompilieren, Fortschritt auf dem Ladebildschirm.
+      const CHUNK = cacheVerdacht ? 48 : 16;
+      let done = 0;
       for (let i = 0; i < reps.length; i += CHUNK) {
         if (this.disposed) return;
+        const chunkT0 = performance.now();
         const warm = new THREE.Group();
-        for (const c of reps.slice(i, i + CHUNK)) {
-          const src = c.obj as THREE.Mesh;
-          let dummy: THREE.Object3D;
-          if ((c.obj as unknown as { isSprite?: boolean }).isSprite)
-            dummy = new THREE.Sprite(c.mat as THREE.SpriteMaterial);
-          else if ((c.obj as THREE.InstancedMesh).isInstancedMesh)
-            dummy = new THREE.InstancedMesh(src.geometry, c.mat, 1);
-          else if ((c.obj as unknown as { isPoints?: boolean }).isPoints)
-            dummy = new THREE.Points(src.geometry, c.mat as THREE.PointsMaterial);
-          else if ((c.obj as unknown as { isLine?: boolean }).isLine)
-            dummy = new THREE.Line(src.geometry, c.mat as THREE.LineBasicMaterial);
-          else
-            dummy = new THREE.Mesh(src.geometry, c.mat);
-          warm.add(dummy);
-        }
-        await this.renderer.compileAsync(warm, this.camera, this.scene);
-        // Zwischen Chunks ans UI/Loop abgeben, kein Dauer-Block.
+        for (const rep of reps.slice(i, i + CHUNK)) warm.add(dummyOf(rep));
+        if (typeof this.renderer.compileAsync === "function")
+          await this.renderer.compileAsync(warm, this.camera, this.scene);
+        else
+          this.renderer.compile(warm, this.camera, this.scene);
+        done = Math.min(reps.length, i + CHUNK);
+        loadProgress(99, `Shader werden einmalig vorbereitet (${done}/${reps.length})`);
+        debugLog("LADEN",
+          `Shader-Warmup ${done}/${reps.length} (${Math.round(done / reps.length * 100)}%) `
+          + `Chunk=${Math.round(performance.now() - chunkT0)}ms Programme=${this.renderer.info.programs?.length ?? 0}`);
+        // Ladebalken malen lassen, kein Dauer-Block.
         await new Promise<void>((r) => requestAnimationFrame(() => r()));
       }
-      debugLog("LADEN", `Shader-Warmup (compileAsync, Hintergrund, ${reps.length} Programm-Repräsentanten naher Objekte) fertig in ${Math.round(performance.now() - t0)}ms, Programme gesamt=${this.renderer.info.programs?.length ?? 0}`);
+      // 4) Depth-/Schatten-Programme: compile() erzeugt sie nicht.
+      //    Ein Render mit 1-px-Scissor und allen Werfer-Dummies an der
+      //    Spielerposition (im Schatten-Frustum) kompiliert sie einmalig.
+      if (shadows) {
+        const depthT0 = performance.now();
+        const depthGroup = new THREE.Group();
+        const p = this.player.position;
+        for (const rep of reps) {
+          if (!rep.cast) continue;
+          if (!(rep.obj as unknown as { isMesh?: boolean }).isMesh) continue;
+          const dummy = dummyOf(rep);
+          dummy.position.set(p.x, p.y + 1, p.z);
+          dummy.scale.setScalar(0.02);
+          depthGroup.add(dummy);
+        }
+        const sunPos = this.sun.position.clone();
+        const sunTarget = this.sun.target.position.clone();
+        this.scene.add(depthGroup);
+        this.sun.position.set(p.x + 80, p.y + 120, p.z + 40);
+        this.sun.target.position.set(p.x, p.y, p.z);
+        this.sun.target.updateMatrixWorld();
+        this.renderer.shadowMap.needsUpdate = true;
+        this.sun.shadow.needsUpdate = true;
+        const scissorWas = this.renderer.getScissorTest();
+        try {
+          this.renderer.setScissorTest(true);
+          this.renderer.setScissor(0, 0, 1, 1);
+          this.renderer.render(this.scene, this.camera);
+        } finally {
+          this.renderer.setScissorTest(scissorWas);
+          this.scene.remove(depthGroup);
+          this.sun.position.copy(sunPos);
+          this.sun.target.position.copy(sunTarget);
+          this.sun.target.updateMatrixWorld();
+          this.renderer.shadowMap.needsUpdate = true;
+          this.sun.shadow.needsUpdate = true;
+        }
+        debugLog("LADEN",
+          `Shader-Warmup Schatten-Depth: ${depthGroup.children.length} Werfer-Repräsentanten `
+          + `in ${Math.round(performance.now() - depthT0)}ms, Programme=${this.renderer.info.programs?.length ?? 0}`);
+      }
+      const dauerMs = Math.round(performance.now() - t0);
+      const programme = this.renderer.info.programs?.length ?? 0;
+      this.shaderWarmupStand = {
+        programme, repraesentanten: reps.length, materialien: materialCount,
+        dauerMs, cacheVerdacht, version: SHADER_WARMUP_VERSION,
+      };
+      this.shaderWarmupDone = true;
+      try { window.localStorage.setItem(SHADER_WARMUP_MARKER_KEY, markerValue); } catch { /* egal */ }
+      debugLog("LADEN",
+        `✔ Shader-Warmup komplett fertig in ${dauerMs}ms: ${reps.length} Repräsentanten, `
+        + `Programme ${programmeBefore} -> ${programme}, `
+        + `Cache-Verdacht=${cacheVerdacht ? `JA (${(dauerMs / Math.max(1, reps.length)).toFixed(1)}ms/Programm)` : "nein"}`);
     } catch (err) {
-      debugLog("LADEN", `Shader-Warmup übersprungen: ${err instanceof Error ? err.message : String(err)}`);
+      // Warmup darf den Spielstart nie killen: Programme kompilieren
+      // dann wie früher beim Sichtbarwerden.
+      debugLog("LADEN", `Shader-Warmup fehlgeschlagen (Spiel startet trotzdem): ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -25152,8 +26120,44 @@ export class Engine {
     };
   }
 
+  /**
+   * Stufe 41: Karte aufdecken. Beim Laufen in der offenen Welt wird ein
+   * Radius um den Spieler dauerhaft pro Charakter aufgedeckt; Orte
+   * (Städte/Dungeons/Sehenswürdigkeiten) werden bei Annäherung entdeckt
+   * und geben einmalig XP. In Instanzen/Editor/Vorschau passiert nichts.
+   */
+  private updateDiscovery() {
+    if (this.previewMode || this.editorActive) return;
+    if (this.inDungeon || this.inRaid || this.inGuildHall || this.inHouseInstance) return;
+    const p = this.player.position;
+    if (p.x > INSTANCE_X) return;
+    const cellKey = `${Math.floor(p.x / 17)}:${Math.floor(p.z / 17)}`;
+    if (cellKey === this.lastDiscoveryKey) return;
+    this.lastDiscoveryKey = cellKey;
+    const st = this.state;
+    st.discoveredCells ??= [];
+    st.discoveredPois ??= ["stadt"];
+    const known = new Set(st.discoveredCells);
+    let changed = false;
+    for (const key of discoveryCellsAround(p.x, p.z, DISCOVERY_RADIUS)) {
+      if (!known.has(key)) { known.add(key); changed = true; }
+    }
+    if (changed) st.discoveredCells = [...known];
+    for (const poi of POIS) {
+      if (st.discoveredPois.includes(poi.id)) continue;
+      if (Math.hypot(p.x - poi.x, p.z - poi.z) <= POI_DISCOVERY_RADIUS) {
+        st.discoveredPois.push(poi.id);
+        const xp = 40 + Math.min(120, st.level * 4);
+        this.hooks.toast(`🗺️ Ort entdeckt: ${poi.name} (+${xp} XP)`, "#ffe082");
+        this.gainXp(xp);
+        this.sound("chime");
+      }
+    }
+  }
+
   private updateZone() {
     if (this.previewMode) return;
+    this.updateDiscovery();
     const p = this.player.position;
     let zone = "Wildnis von Auralis";
     if (this.inRaid) zone = `${this.raidRun?.def.name ?? RAID.name} (Raid)`;

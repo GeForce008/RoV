@@ -9,6 +9,8 @@
  *  (780 m) notiert und werden zentral skaliert exportiert; die Engine
  *  baut in alten Koordinaten und skaliert danach die Szene (s. engine.ts).
  *  Instanz-Koordinaten (Dungeon/Haus/Vorschau, x~1500) nie skalieren. */
+import { sanitizeDiscoveryCells, seedDiscoveryCells } from "./karte";
+
 export const WORLD_SCALE = 1.7;
 export const scaleXZ = <T extends { x: number; z: number }>(list: T[]): T[] =>
   list.map((e) => ({ ...e, x: e.x * WORLD_SCALE, z: e.z * WORLD_SCALE }));
@@ -147,6 +149,10 @@ export interface GameState {
   quests: Record<string, { progress: number; claimed: boolean; periodKey?: string }>;
   pos: { x: number; z: number };
   shrines: string[];
+  /** Stufe 41: aufgedeckte Karten-Zellen (Fog of War), pro Charakter. */
+  discoveredCells: string[];
+  /** Stufe 41: entdeckte Orte (POI-IDs), pro Charakter. */
+  discoveredPois: string[];
   house: boolean;
   /** Haustür offen (Besucher dürfen später im Multiplayer hinein) oder geschlossen. */
   houseOpen: boolean;
@@ -2040,23 +2046,43 @@ export interface RegionDef {
   z: number;
   initialHolder: FactionId;
   bonus: string;
+  /** Stufe 41: empfohlener Levelbereich des Gebiets (Questlog/HUD/Karte). */
+  levelMin: number;
+  levelMax: number;
 }
 
 const REGIONS_RAW: RegionDef[] = [
-  { id: "grauwacht", name: "Grauwacht", x: 0, z: 72, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, 10 % Rabatt im Fraktionsladen" },
-  { id: "sturmwacht", name: "Festung Sturmwacht", x: 88, z: 14, initialHolder: "sonnenbund", bonus: "+10 % XP, Tribut und Ruhm für die Halter-Fraktion" },
-  { id: "frostmark", name: "Frostmark", x: -150, z: -185, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut" },
-  { id: "nebelmoor", name: "Nebelmoor", x: 175, z: 70, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut" },
-  { id: "sandmeer", name: "Sandmeer", x: 232, z: -58, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut" },
-  { id: "windhoehe", name: "Windhöhe", x: -198, z: -32, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut" },
-  { id: "salzhafen", name: "Salzhafen (Hafenstadt)", x: -165, z: 92, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt & Stall" },
-  { id: "aschenlande", name: "Aschenlande (Vulkanland)", x: 208, z: -188, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Obsidian & Glutkerne" },
-  { id: "rebenhain", name: "Rebenhain (Hügelland)", x: -258, z: 52, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Weinberge & Honig" },
-  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute" },
-  { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen" },
+  { id: "grauwacht", name: "Grauwacht", x: 0, z: 72, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, 10 % Rabatt im Fraktionsladen", levelMin: 1, levelMax: 10 },
+  { id: "sturmwacht", name: "Festung Sturmwacht", x: 88, z: 14, initialHolder: "sonnenbund", bonus: "+10 % XP, Tribut und Ruhm für die Halter-Fraktion", levelMin: 18, levelMax: 24 },
+  { id: "frostmark", name: "Frostmark", x: -150, z: -185, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut", levelMin: 16, levelMax: 21 },
+  { id: "nebelmoor", name: "Nebelmoor", x: 175, z: 70, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut", levelMin: 20, levelMax: 25 },
+  { id: "sandmeer", name: "Sandmeer", x: 232, z: -58, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut", levelMin: 22, levelMax: 27 },
+  { id: "windhoehe", name: "Windhöhe", x: -198, z: -32, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut", levelMin: 14, levelMax: 18 },
+  { id: "salzhafen", name: "Salzhafen (Hafenstadt)", x: -165, z: 92, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt & Stall", levelMin: 10, levelMax: 14 },
+  { id: "aschenlande", name: "Aschenlande (Vulkanland)", x: 208, z: -188, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Obsidian & Glutkerne", levelMin: 25, levelMax: 30 },
+  { id: "rebenhain", name: "Rebenhain (Hügelland)", x: -258, z: 52, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Weinberge & Honig", levelMin: 12, levelMax: 16 },
+  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute", levelMin: 28, levelMax: 34 },
+  { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen", levelMin: 32, levelMax: 40 },
 ];
 
 export const REGIONS: RegionDef[] = scaleXZ(REGIONS_RAW);
+
+/** Stufe 41: Gebiets-Reihenfolge des Levelwegs (Questfolge „Gebietsreise“). */
+export const REGION_ROUTE: string[] = [
+  "grauwacht", "salzhafen", "rebenhain", "windhoehe", "frostmark",
+  "sturmwacht", "nebelmoor", "sandmeer", "aschenlande", "pirateninsel", "dschungel",
+];
+
+export function regionLevelText(r: RegionDef): string {
+  return `Lv. ${r.levelMin}–${r.levelMax}`;
+}
+
+/** Nächstes Gebiet auf dem Levelweg (für HUD-/Quest-Hinweise). */
+export function nextRegion(id: string): RegionDef | null {
+  const i = REGION_ROUTE.indexOf(id);
+  if (i < 0 || i + 1 >= REGION_ROUTE.length) return null;
+  return REGIONS.find((r) => r.id === REGION_ROUTE[i + 1]) ?? null;
+}
 
 export function defaultRegionInfluence(): Record<string, Record<FactionId, number>> {
   const out: Record<string, Record<FactionId, number>> = {};
@@ -3517,6 +3543,9 @@ export interface SideQuestDef extends ObjectiveDef {
   x: number;
   z: number;
   recommendedLevel: number;
+  /** Stufe 41: Levelbereich des Zielgebiets (Gebietsreise). */
+  levelMin?: number;
+  levelMax?: number;
 }
 
 /** Nebenquest-Reihen je Region (Stufe 8). Reihenfolge = Kettenreihenfolge. */
@@ -3569,6 +3598,20 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_abenteuer_schatzsuche", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Gold unter Wurzeln", desc: "Ylvas Karten zeigen einen vergessenen Schatz im Grünwald westlich von Grauwacht, wo die Wölfe heulen und Moos die Steine küsst. Finde und öffne die Schatztruhe.", kind: "treasure", target: "schatz", count: 1, xp: 850, gold: 500, item: "edelstein", itemCount: 2, x: -88, z: 22, recommendedLevel: 11 },
   { id: "sq_abenteuer_angeln", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hafenmeisterin Runa", title: "Makrelen für die Kombüse", desc: "Runas Köche brauchen frischen Fisch: Angle 5× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y) und bringe den Fang zu Runa.", kind: "gather", target: "makrele", count: 5, xp: 900, gold: 520, item: "festmahl", itemCount: 2, x: -165, z: 100, recommendedLevel: 12 },
   { id: "sq_abenteuer_handwerk", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Winzerin Liese", title: "Festtafel in Rebenhain", desc: "Zum Abschluss deiner Abenteuer lädt Liese zum Fest in Rebenhain: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben) und decke die Festtafel.", kind: "craft", target: "kochen", count: 3, xp: 1100, gold: 650, item: "wein", itemCount: 2, gearQuality: 0.4, rewardTitle: "Abenteurer von Auralis", x: -258, z: 52, recommendedLevel: 14 },
+  // ── Stufe 41: Gebietsreise – der Levelweg durch alle Gebiete ──────────
+  // Start Grauwacht/Grauwald Lv. 1–10, danach schickt dich jede Quest
+  // ins nächste Gebiet. Ziele sind echte POI-IDs (visit), Geber sind die
+  // vorhandenen NPCs des jeweils vorherigen Gebiets.
+  { id: "sq_gebiet_salzhafen", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Hauptmannin Mara", title: "Der Weg nach Salzhafen", desc: "Grauwacht und der Grauwald (Lv. 1–10) haben dich stark gemacht. Jetzt ruft die Küste: Reise in die Hafenstadt Salzhafen (Lv. 10–14) im Südwesten und melde dich bei Hafenmeisterin Runa.", kind: "visit", target: "salzhafen", count: 1, xp: 650, gold: 320, x: -165, z: 92, recommendedLevel: 10, levelMin: 10, levelMax: 14 },
+  { id: "sq_gebiet_rebenhain", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Hafenmeisterin Runa", title: "Weinberge von Rebenhain", desc: "Runa schickt dich weiter ins Hügelland: Reise nach Rebenhain (Lv. 12–16) westlich von Salzhafen und sprich mit Winzerin Liese.", kind: "visit", target: "rebenhain", count: 1, xp: 800, gold: 400, x: -258, z: 52, recommendedLevel: 12, levelMin: 12, levelMax: 16 },
+  { id: "sq_gebiet_windhoehe", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Winzerin Liese", title: "Auf die Windhöhe", desc: "Liese kennt den Pass nach Norden: Steige zur Windhöhe (Lv. 14–18) hinauf und melde dich bei Bergführer Dorn am Hochland-Lager.", kind: "visit", target: "hochland", count: 1, xp: 1000, gold: 500, x: -198, z: -32, recommendedLevel: 14, levelMin: 14, levelMax: 18 },
+  { id: "sq_gebiet_frostmark", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Bergführer Dorn", title: "In die Frostmark", desc: "Dorn warnt vor dem Eis, aber der Weg führt weiter: Reise in die verschneite Frostmark (Lv. 16–21) im Nordwesten und suche Eiswächterin Freya.", kind: "visit", target: "frostmark", count: 1, xp: 1250, gold: 620, x: -150, z: -185, recommendedLevel: 16, levelMin: 16, levelMax: 21 },
+  { id: "sq_gebiet_sturmwacht", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Eiswächterin Freya", title: "Festung Sturmwacht", desc: "Freya schickt dich zurück in die Mitte des Landes: Die Festung Sturmwacht (Lv. 18–24) braucht jeden Kämpfer. Melde dich bei Festungshauptmann Brann.", kind: "visit", target: "festung", count: 1, xp: 1450, gold: 720, x: 88, z: 14, recommendedLevel: 18, levelMin: 18, levelMax: 24 },
+  { id: "sq_gebiet_nebelmoor", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Festungshauptmann Brann", title: "Ins Nebelmoor", desc: "Brann hat einen Auftrag im Osten: Reise ins Nebelmoor (Lv. 20–25) und finde Sumpfhexe Morla – pass auf die Irrlichter auf.", kind: "visit", target: "moor", count: 1, xp: 1700, gold: 850, x: 175, z: 70, recommendedLevel: 20, levelMin: 20, levelMax: 25 },
+  { id: "sq_gebiet_sandmeer", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Sumpfhexe Morla", title: "Durchs Sandmeer", desc: "Morlas Kräuter wachsen nur in der Hitze: Durchquere das Sandmeer (Lv. 22–27) im Südosten und melde dich bei Kapitänin Runa an der Oase.", kind: "visit", target: "wueste", count: 1, xp: 2000, gold: 1000, x: 232, z: -58, recommendedLevel: 22, levelMin: 22, levelMax: 27 },
+  { id: "sq_gebiet_aschenlande", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Runa", title: "Die Aschenlande", desc: "Kapitänin Runa zeigt nach Norden, wo der Himmel glüht: Reise in die Aschenlande (Lv. 25–30) mit ihren Lavafeldern und suche Aschenwächterin Kaia.", kind: "visit", target: "aschenlande", count: 1, xp: 2400, gold: 1200, x: 208, z: -188, recommendedLevel: 25, levelMin: 25, levelMax: 30 },
+  { id: "sq_gebiet_pirateninsel", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Aschenwächterin Kaia", title: "Zur Pirateninsel", desc: "Kaia kennt ein Schiff: Fahre ab Salzhafen zur Pirateninsel Sturmhafen (Lv. 28–34) und melde dich bei Kapitänin Sable.", kind: "visit", target: "pirateninsel", count: 1, xp: 2900, gold: 1450, x: -285, z: 228, recommendedLevel: 28, levelMin: 28, levelMax: 34 },
+  { id: "sq_gebiet_yumara", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Sable", title: "Yumara, die Dschungelinsel", desc: "Sables letztes Ziel für dich: Segle nach Yumara (Lv. 32–40), die grüne Dschungelinsel im Südosten, und sprich mit Priesterin Amara. Damit hast du ganz Auralis bereist!", kind: "visit", target: "dschungel", count: 1, xp: 3600, gold: 1800, gearQuality: 0.6, rewardTitle: "Weltreisender von Auralis", x: 235, z: 222, recommendedLevel: 32, levelMin: 32, levelMax: 40 },
 ];
 
 
@@ -3894,6 +3937,8 @@ export function createCharacter(init: {
     quests,
     pos: { x: 0, z: 79 * WORLD_SCALE },
     shrines: ["stadt"],
+    discoveredCells: seedDiscoveryCells([{ x: 0, z: 72 * WORLD_SCALE }]),
+    discoveredPois: ["stadt"],
     house: false,
     houseOpen: false,
     minimapZoom: 2,
@@ -4515,6 +4560,35 @@ export function normalizeState(raw: unknown): GameState | null {
   s.expertiseMilestonesClaimed = Array.isArray(s.expertiseMilestonesClaimed)
     ? [...new Set(s.expertiseMilestonesClaimed.filter((n) => typeof n === "number" && EXPERTISE_MILESTONES.some((m) => m.expertise === n)))]
     : [];
+  // Stufe-41-Migration: Karte aufdecken. Altstände: Startgebiet und alle
+  // bereits freigeschalteten Schreine gelten als entdeckt, der Rest ist
+  // dunkel und wird beim Laufen aufgedeckt. Schrein-Koordinaten roh wie
+  // in engine.ts (SHRINE_POINTS), hier skaliert.
+  const shrineCoords: Record<string, { x: number; z: number }> = {
+    stadt: { x: 0, z: 72 }, festung: { x: 88, z: 14 }, frost: { x: -150, z: -185 },
+    moor: { x: 175, z: 70 }, wueste: { x: 232, z: -58 }, hochland: { x: -198, z: -32 },
+    salzhafen: { x: -165, z: 92 }, aschenlande: { x: 208, z: -188 },
+    rebenhain: { x: -258, z: 52 }, pirateninsel: { x: -285, z: 228 }, dschungel: { x: 235, z: 222 },
+  };
+  if (!Array.isArray(s.discoveredCells)) {
+    const pts = (s.shrines ?? ["stadt"])
+      .map((id) => shrineCoords[id])
+      .filter((p): p is { x: number; z: number } => !!p)
+      .map((p) => ({ x: p.x * WORLD_SCALE, z: p.z * WORLD_SCALE }));
+    s.discoveredCells = seedDiscoveryCells(pts);
+  } else {
+    s.discoveredCells = sanitizeDiscoveryCells(s.discoveredCells);
+    if (s.discoveredCells.length === 0) {
+      s.discoveredCells = seedDiscoveryCells([{ x: 0, z: 72 * WORLD_SCALE }]);
+    }
+  }
+  if (!Array.isArray(s.discoveredPois)) {
+    // POI-IDs der Schreine entsprechen den Schrein-IDs (stadt, festung, …).
+    s.discoveredPois = [...new Set(["stadt", ...(s.shrines ?? [])])];
+  } else {
+    s.discoveredPois = [...new Set(s.discoveredPois.filter((id) => typeof id === "string" && id.length <= 64))];
+    if (!s.discoveredPois.includes("stadt")) s.discoveredPois.push("stadt");
+  }
   // Instanz-Koordinaten nie als Weltposition laden (sonst Einsinken/Clamp).
   if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z)
     || s.pos.x > 340 * WORLD_SCALE || s.pos.x < -380 * WORLD_SCALE

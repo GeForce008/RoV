@@ -3,6 +3,60 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Editor v1.5: modulares Docking-Layout + Änderungen überleben Spiel-Updates (Ronny + Muse, nur Editor)
+
+- Ronny: Editor-Menü komplett übersichtlich/modular (linke Werkzeugliste
+  war unübersichtlich, Panels lappten übereinander, rechte Liste gefiel
+  nicht), Panels selbst in Breite/Größe ziehen und verschieben können.
+  Menü-Aussehen/Übersicht wie in den Screenshots des New-World-Artikels
+  „Charakterprogression“ – **nur Editor-Design, keine
+  Charakterprogression, Spiel unverändert**.
+- Neu `quellcode/src/EditorDock.tsx`: Module **Werkzeuge / Bauen /
+  Bearbeiten / Objekte** als eigene Panels (alle bisherigen Funktionen
+  erhalten: Bauplan-Katalog, Kollision, eigene Texturen, Polygon,
+  Terrain, Publish). Kopfzeile ziehen = links/rechts andocken oder frei
+  schwebend, Kanten unten/rechts/Ecke = Breite/Höhe, ein-/ausklappen,
+  ausblenden. Oben „🧩 Layout“: Presets **Standard / Mapping /
+  Kollision / Bauen**, Module ein-/ausblenden, **Layout zurücksetzen**.
+  Layout in localStorage (`auralis-editor-layout-v15`) gespeichert.
+  Dock-Spalten zwischen kompakter Kopfleiste (52 px, einzeilig) und
+  neuer Statusleiste unten (Werkzeug/Auswahl/Änderungen/Hilfe) – keine
+  Überlappung mehr. Design: dunkle Panels, dünne Messing-Linien,
+  Diamant-Ornamente, Small-Caps-Köpfe (New-World-Menü-Look, keine
+  fremden Assets).
+- **Ursache „Editor-Änderungen nach Spiel-Updates weg“:** 
+  `welt-overrides.json` wurde seit Kollision-Neuaufbau (`4699497`)
+  nicht überschrieben – die Datei war da, aber (1) Objekt-IDs sind
+  `typ:zähler` in Registrier-Reihenfolge: fügt ein Spiel-Update
+  Objekte ein/entfernt welche, verschieben sich alle folgenden IDs und
+  Änderungen treffen falsche/gar keine Objekte; (2) Veröffentlichen
+  ersetzte die ganze Datei aus dem lokalen Editor-Stand – aus alter/
+  gecachter Basis gingen neuere Live-Änderungen verloren.
+- Behoben (Editor-Seite): **stabile Objekt-IDs** (Typ+Name+
+  Originalplatz, `stabileObjektId`) werden zusätzlich zur alten ID
+  exportiert (Spiel bleibt kompatibel); Laden bevorzugt stabile ID,
+  prüft alte ID auf Plausibilität (Typ/Alt-Position) und findet
+  verschobene Objekte per Typ+Name+Alt-Position wieder.
+  **Publish merged** (`mergeWeltOverrides`): aktuelle Live-Datei per
+  GitHub-API laden, eigene Änderungen drauf, Live-Einträge bleiben
+  erhalten, nie ältere Basis überschreiben. Publish-Dialog zeigt
+  Anzahl Änderungen + Live-Stand und warnt bei veralteter/nicht-live
+  Basis. Spiel-Seite braucht noch: beim nächsten Spiel-Build dieselbe
+  Engine (stabile IDs/Fallback sind in `engine.ts`/`weltOverrides.ts`
+  schon drin, kommen mit dem nächsten `index.html`-Build automatisch;
+  bis dahin exportiert der Editor weiter die alte ID als Schlüssel).
+- Tests: `test-editor-layout.ts` (Presets/Dock-Zonen/Layout-Säuberung),
+  `test-welt-overrides-merge.ts` (Merge erhält Live-Einträge, stabile
+  ID, Base64), Editor-Boot-Tests, Typecheck grün. Schutz-Check auf
+  `editor.html`: 12/14 grün, Audio+Cloud fehlen absichtlich
+  (Editor-Regel: kein Audio/keine Cloud im Editor). Sichtprüfung per
+  Panel-Harness-Screenshots breit/schmal + Drag/Resize/Preset-Klicks
+  (Welt-Build hängt in Software-Grafik-Headless bei ~75 %, echte
+  Sichtprüfung auf Ronnys PC steht aus).
+- Nur Editor: `editor.html` + Editor-Quellcode + HOTFIXES/README,
+  **kein `index.html`, kein `welt-overrides.json`** angefasst.
+  Basis-Head `d66b695` (Stufe 46 live, Editor v1.4).
+
 ## 2026-12-15 – Stufe 46 / v4.6 LIVE (Rainer + Muse, Spiel-Update, kein Editor-Update)
 
 - Rainer ausdruecklich: „Ja, trotzdem geklonten Quellcode ausfuehren“ –

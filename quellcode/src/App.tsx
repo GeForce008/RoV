@@ -871,6 +871,11 @@ export function App() {
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  // Stufe 33: Welt-Editor im Spiel (ESC → Editor)
+  const [editorActive, setEditorActive] = useState(false);
+  const [editorInfo, setEditorInfo] = useState<{ selectedName: string; changeCount: number; objectCount: number; speed: number }>(
+    { selectedName: "", changeCount: 0, objectCount: 0, speed: 26 },
+  );
   // Stufe 25: F7 löst die Maus bewusst – das darf kein ESC-Menü auslösen.
   const escMenuSuppressRef = useRef(0);
   // Stufe 26 Bugfix Spiegel/Barbier: Die Vorschau-Bühne steht weit außerhalb
@@ -1470,6 +1475,31 @@ export function App() {
     return () => clearInterval(iv);
   }, [addToast, saveNow]);
 
+  // Stufe 33: Editor starten/verlassen + Info-Leiste aktuell halten
+  const startEditor = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    setPanel(null);
+    setDialog(null);
+    eng.setUiOpen(false);
+    eng.startEditor();
+    setEditorActive(eng.editorActive);
+  }, []);
+  const stopEditor = useCallback(() => {
+    const eng = engineRef.current;
+    eng?.stopEditor();
+    setEditorActive(false);
+    eng?.setUiOpen(false);
+  }, []);
+  useEffect(() => {
+    if (!editorActive) return;
+    const iv = window.setInterval(() => {
+      const eng = engineRef.current;
+      if (eng) setEditorInfo(eng.getEditorInfo());
+    }, 250);
+    return () => window.clearInterval(iv);
+  }, [editorActive]);
+
   const prevPanelRef = useRef<Panel>(null);
   const prevDialogRef = useRef<DialogState | null>(null);
   useEffect(() => {
@@ -1517,6 +1547,12 @@ export function App() {
       }
       if (screen !== "playing") return;
       const k = e.key.toLowerCase();
+      // Stufe 33: Im Editor gehört die Tastatur der Engine (WASD/C/Strg),
+      // nur Esc verlässt den Editor zurück ins Spiel.
+      if (editorActive) {
+        if (k === "escape") stopEditor();
+        return;
+      }
       if (k === "f7") {
         // F7: Maus-Modus verlassen (Cursor frei) bzw. wieder hinein
         e.preventDefault();
@@ -1557,7 +1593,7 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, panel, dialog]);
+  }, [screen, panel, dialog, editorActive, stopEditor]);
 
   // Stufe 25: Esc im Pointer Lock erreicht die Seite nicht (Browser beendet
   // die Fixierung selbst). Verlust der Fixierung im Spiel = Pause-Menü öffnen,
@@ -3033,7 +3069,7 @@ export function App() {
         <>
           {/* HUD (Minimap, Menü-Button, Leisten) verschwindet komplett,
               sobald ein Panel, die Karte oder ein Dialog offen ist. */}
-          {!panel && !dialog && (
+          {!panel && !dialog && !editorActive && (
           <Hud
             s={s}
             engine={engine}
@@ -3137,13 +3173,13 @@ export function App() {
             );
           })()}
           {/* Fadenkreuz im Maus-Modus */}
-          {mouseActive && !panel && !dialog && (
+          {mouseActive && !panel && !dialog && !editorActive && (
             <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
               <div className="h-1.5 w-1.5 rounded-full bg-white/90 shadow-[0_0_6px_rgba(0,0,0,0.9)]" />
             </div>
           )}
           {/* Sichtbare Rückmeldung: Maus-Modus aktiv (Desktop) */}
-          {mouseActive && !panel && !dialog && (
+          {mouseActive && !panel && !dialog && !editorActive && (
             <div
               className="plate-soft pointer-events-none absolute left-3 top-[176px] z-30 hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold text-[#a5d6a7] sm:flex"
               role="status"
@@ -3153,7 +3189,7 @@ export function App() {
             </div>
           )}
           {/* Hinweis, wenn der Cursor frei ist (Desktop) */}
-          {!mouseActive && !panel && !dialog && (
+          {!mouseActive && !panel && !dialog && !editorActive && (
             <button
               type="button"
               className="plate-soft absolute left-3 top-[176px] z-30 hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold text-[#ffe082] sm:flex"
@@ -3173,6 +3209,43 @@ export function App() {
                 }
               }}
             />
+          )}
+          {/* Stufe 33: Editor-Leiste oben */}
+          {editorActive && (
+            <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/80 px-3 py-2 backdrop-blur-sm">
+              <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor</span>
+              <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
+                {editorInfo.objectCount} Objekte · {editorInfo.changeCount} Änderungen
+              </span>
+              {editorInfo.selectedName && (
+                <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-1 text-xs font-bold text-[#ffe082]">
+                  Ausgewählt: {editorInfo.selectedName}
+                </span>
+              )}
+              <span className="hidden min-w-0 flex-1 text-[11px] leading-snug text-[#9db3a8] lg:block">
+                WASD fliegen · C hoch · Strg runter · Shift schnell · rechte Maustaste umsehen ·
+                linke Maustaste gedrückt halten = Objekt schieben · R drehen · +/− Größe ·
+                Entf löschen · Strg+Z rückgängig · Mausrad = Tempo ({editorInfo.speed} m/s)
+              </span>
+              <span className="flex-1 lg:hidden" />
+              <button
+                type="button"
+                className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
+                onClick={() => {
+                  const n = engine.downloadEditorExport();
+                  addToast(`💾 Export gespeichert: auralis-welt-export.json (${n} Änderungen). Diese Datei an Muse schicken – er baut sie in die Spielwelt ein und veröffentlicht.`, "#a5d6a7");
+                }}
+              >
+                💾 Speichern / Export
+              </button>
+              <button
+                type="button"
+                className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
+                onClick={stopEditor}
+              >
+                Editor verlassen (Esc)
+              </button>
+            </div>
           )}
           {panel && (
             <PanelSheet
@@ -3232,6 +3305,7 @@ export function App() {
               refresh={() => setTick((t) => t + 1)}
               adminLog={(text) => addChat("System", text, "System")}
               onStartViewing={startViewing}
+              onStartEditor={startEditor}
             />
           )}
           {dead && (
@@ -5572,6 +5646,7 @@ function PanelSheet(props: {
   refresh: () => void;
   adminLog: (text: string) => void;
   onStartViewing: (v: Omit<Viewing, "returnX" | "returnZ">) => void;
+  onStartEditor: () => void;
 }) {
   const { s, engine } = props;
   const isMap = props.panel === "karte";
@@ -5639,6 +5714,15 @@ function PanelSheet(props: {
               AW {gearScore(s)}
             </span>
           </div>
+          <button
+            type="button"
+            aria-label="Welt-Editor öffnen: freie Kamera, Objekte verschieben, Export speichern"
+            title="Welt-Editor: frei fliegen, Objekte mit der Maus schieben, Export an Muse schicken"
+            className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#c9a24b] bg-[#c9a24b]/20 px-3 text-sm font-black text-[#ffe082] hover:bg-[#c9a24b]/35 sm:px-4"
+            onClick={props.onStartEditor}
+          >
+            🛠️ <span className="hidden sm:inline">Editor</span>
+          </button>
           <button
             type="button"
             aria-label="Menü schließen und weiterspielen (Esc)"

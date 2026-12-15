@@ -55,6 +55,39 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   tools/smoke.mjs, node --check), dann als Stufe 44/v4.4 live stellen
   und Live-Seite prüfen. Sichtprüfung durch Rainer steht aus.
 
+## 2026-12-15 – Editor v1.3 Bauplan-Katalog (Ronny + Muse, NICHT veröffentlicht, keine Spiel-Stufe)
+
+- Basis: Head `12a7b0f`, Merge-Stand Head `0a1a1d9` (Buddy stufe-44.html bereitgestellt, Eintrag oben erhalten), Spiel **v4.3 / Stufe 43 unverändert**
+  (kein Audio im Editor, `index.html` nicht angefasst), Editor
+  eigene Version **Editor v1.3**. `welt-overrides.json` nicht
+  angefasst, nichts veröffentlicht – vor Upload Head erneut prüfen.
+- **Bauplan-Katalog** statt Platzhalter-Palette: „📐 Bauplan wählen“
+  öffnet Katalog mit 9 Kategorien (Häuser/Bäume/Felsen/Mauern & Tore/
+  Deko/Stationen/Natur/Figuren/Wege & Kollision), Suche und
+  **3D-Vorschau-Bild je Bauplan** (echtes Modell gerendert, Name +
+  Größe + Beschreibung). 43 Baupläne in `bauplanKatalog.ts`.
+- **Echte Modelle statt Platzhalter:** 8 Häuser wie die Dorfhäuser
+  (Fachwerk mit Balkon/Gauben, Fischerhaus wie Haus von Fischerin
+  Lina, Steinhaus, Holzhütte, großes Wohnhaus, Ziegelhaus, Putzhaus
+  Rosé, Gasthaus) mit Texturen, Fensterläden, Blumenkästen, Kamin;
+  Bäume (Eiche/Tanne/Birke/Palme/Apfel/tot), Felsen (groß/Gruppe/
+  Nadel/Kristall), Mauern/Tore/Wachturm, Deko (Laterne/Bank/Brunnen/
+  Karren/Zaun/Wegweiser/Blumenbeet), Stationen-Varianten.
+- **Ghost-Vorschau in der Welt:** halbtransparentes Modell folgt der
+  Maus, grün = Platz frei, rot = Kollision/Wasser, R drehen,
+  +/− Größe, Klick setzt, Esc bricht ab. Feste Kollision passend
+  zum Bauplan (Grundfläche/Höhe), wandert mit dem Objekt.
+- Variante wird als `paletteTyp` „typ:variante“ (z. B.
+  `haus:fischer`) in Export/Overrides gespeichert – das Spiel baut
+  beim Laden exakt dasselbe Modell (gemeinsame Engine). Alte
+  paletteTyp-Werte ohne Variante bleiben gültig. **Spiel-Darstellung:**
+  dafür müssen `engine.ts`/`bauplanKatalog.ts` auch im Spiel-Code
+  landen (separat im Publish-Bericht gelistet), sonst zeigt das Spiel
+  neue Baupläne als Standardvariante.
+- Tests: Typecheck sauber, `test-bauplan.ts` (43 Baupläne),
+  Editor-Boot, Collider, Cloud ALL PASSED. Keine echte
+  Sicht-/Klickprüfung hier – Ronny prüft Katalog/Ghost auf dem PC.
+
 ## 2026-12-15 – Stufe 43 / Spiel v4.3: Sprachausgabe wieder im Spiel (Ronny + Muse)
 
 - Ronny: „Packe die Audio nun wieder in das Spiel rein, nicht in den

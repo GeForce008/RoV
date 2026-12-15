@@ -67,7 +67,8 @@ import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLeve
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
-import { speakDialog, speakQuest, speakThanks, speechSupported, stopSpeaking } from "./game/speech";
+import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
+import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
@@ -911,7 +912,7 @@ export function App() {
     selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
-    placeTyp: "baum", canUndo: false, canRedo: false, terrainCells: 0,
+    placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
     roadDraftPoints: 0, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
     colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
     selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
@@ -924,6 +925,30 @@ export function App() {
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
   const [editorOrphanOpen, setEditorOrphanOpen] = useState(false);
+  // Editor v1.3: Bauplan-Katalog (Kategorien, Suche, 3D-Vorschau)
+  const [bauplanOpen, setBauplanOpen] = useState(false);
+  const [bauplanKategorie, setBauplanKategorie] = useState<string>("Häuser");
+  const [bauplanSuche, setBauplanSuche] = useState("");
+  const [bauplanThumbs, setBauplanThumbs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!bauplanOpen) return;
+    const eng = engineRef.current;
+    if (!eng) return;
+    const fehlend = BAUPLAENE.filter((plan) =>
+      (bauplanSuche.trim() || plan.kategorie === bauplanKategorie)
+      && !(plan.id in bauplanThumbs));
+    if (fehlend.length === 0) return;
+    let abgebrochen = false;
+    const timer = window.setTimeout(() => {
+      const neu: Record<string, string> = {};
+      for (const plan of fehlend.slice(0, 10)) {
+        if (abgebrochen) break;
+        neu[plan.id] = eng.bauplanThumbnail(plan.id);
+      }
+      if (!abgebrochen) setBauplanThumbs((alt) => ({ ...alt, ...neu }));
+    }, 30);
+    return () => { abgebrochen = true; window.clearTimeout(timer); };
+  }, [bauplanOpen, bauplanKategorie, bauplanSuche, bauplanThumbs]);
   const [editorOrphanQuery, setEditorOrphanQuery] = useState("");
   // Editor v1.2: Auto-Kollision-Fix – Analyse/Vorschau-Dialog.
   // Löschen (verwaist/doppelt) ist Opt-in, Standard aus (sicher).
@@ -1411,11 +1436,10 @@ export function App() {
           eng.setUiOpen(d !== null);
           if (d) eng.exitMouseMode();
         }
-        // Stufe 43: NPC-Dialog mit vertonter Stimme des NPC (nur bei
-        // Dialogstart / neuer Zeile, kein Chat-/Toast-Spam). Schließen
-        // stoppt sofort. Im Editor gibt es kein Audio.
-        if (d && eng && !d.voiceSkip) speakDialog(d.npcName, d.voiceText ?? d.text, eng.state.settings);
-        else if (!d) stopSpeaking();
+        // Stufe 11: NPC-Dialog auf Deutsch vorlesen (nur bei Dialogstart /
+        // neuer Zeile, kein Chat-/Toast-Spam). Schließen stoppt sofort.
+        if (d && eng) speakGerman(d.text, eng.state.settings);
+        else stopSpeaking();
       },
       });
     } catch (err) {
@@ -3102,7 +3126,7 @@ export function App() {
                 className="btn-dark flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-bold"
                 onClick={() => {
                   const eng = engineRef.current;
-                  if (eng) speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
+                  if (eng) speakGerman(dialog.text, { ...eng.state.settings, voiceEnabled: true }, { force: true });
                 }}
               >
                 <Volume2 size={14} /> 🔊 Vorlesen
@@ -3501,7 +3525,7 @@ export function App() {
                       <li><b>Verwaiste Kollision:</b> rechts Liste öffnen, anspringen, per Häkchen mehrere auswählen und löschen. Neue Box-/Zylinder-Collider über die Palette setzen.</li>
                       <li><b>🔧 Kollision automatisch reparieren ({EDITOR_VERSION}):</b> oben in der Leiste. Zeigt erst einen Bericht (falsch sitzend / fehlend / verwaist / doppelt), löscht nur mit Häkchen und ist ein einziger Undo-Schritt (Strg+Z).</li>
                       <li><b>Versionen:</b> Editor {EDITOR_VERSION} ist unabhängig vom Spiel ({GAME_VERSION}). Der Editor holt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json zurück – kein Login, keine Cloud.</li>
-                      <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> Palette wählen, auf Boden klicken.</li>
+                      <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> 📐 Bauplan-Katalog öffnen, Haus/Baum/Felsen mit 3D-Vorschau wählen, Ghost folgt der Maus (grün = frei, rot = Kollision/Wasser), R drehen, +/− Größe, Klick setzt, Esc bricht ab.</li>
                       <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
                     </ul>
                     <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
@@ -3579,24 +3603,72 @@ export function App() {
                   Terrain-Werkzeug wählen, dann mit gedrückter linker Maustaste über das Gelände malen. „Flach“ ebnet auf die Höhe des ersten Klicks.
                 </p>
 
-                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Neu setzen (Palette)</div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([
-                    ["haus", "🏠 Haus"], ["baum", "🌳 Baum"], ["felsen", "🪨 Felsen"],
-                    ["mauer", "🧱 Mauer"], ["palisade", "🪵 Palisade"], ["tor", "🚪 Tor"],
-                    ["weg", "🛣️ Weg"], ["npc", "🧑 NPC"], ["gegner", "👹 Gegner"],
-                    ["station", "🔨 Station"], ["schrein", "✨ Schrein"], ["deko", "📦 Deko"],
-                    ["berg", "🏔 Berg"], ["teich", "💧 Teich"],
-                    ["kollider-box", "🧱 Box-Collider"], ["kollider-zylinder", "🧱 Zylinder-Collider"],
-                  ] as const).map(([typ, label]) => (
-                    <button
-                      key={typ}
-                      type="button"
-                      className={`min-h-9 rounded-lg px-1 text-[11px] font-bold ${editorInfo.tool === "setzen" && editorInfo.placeTyp === typ ? "btn-gold" : "btn-dark"}`}
-                      onClick={() => engine.setEditorPlaceTyp(typ)}
-                    >{label}</button>
-                  ))}
-                </div>
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Neu setzen (Bauplan-Katalog)</div>
+                <button
+                  type="button"
+                  className="btn-gold min-h-11 w-full rounded-lg text-sm font-black"
+                  onClick={() => setBauplanOpen(true)}
+                >📐 Bauplan wählen …</button>
+                {(() => {
+                  const plan = bauplanFuerPaletteTyp(editorInfo.placeTyp);
+                  return plan && editorInfo.tool === "setzen" ? (
+                    <div className={`rounded-lg border p-2 text-[11px] leading-snug ${editorInfo.ghostFrei ? "border-[#66bb6a]/60 bg-[#1b2e1b]/80" : "border-[#ef5350]/70 bg-[#2e1b1b]/80"}`}>
+                      <b className="text-[#ffe082]">{plan.name}</b> · {plan.groesse}<br />
+                      {editorInfo.ghostFrei ? "🟢 Platz frei – klicken zum Setzen." : "🔴 Da steht schon was / Wasser – trotzdem setzen geht per Klick."}<br />
+                      <span className="text-[#9db3a8]">Ghost folgt der Maus · R drehen · +/− Größe · Esc abbrechen</span>
+                    </div>
+                  ) : null;
+                })()}
+                {bauplanOpen && (
+                  <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-label="Bauplan-Katalog">
+                    <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-4 shadow-2xl">
+                      <div className="mb-2 flex items-center gap-2">
+                        <span className="game-font text-xl font-black text-[#ffe082]">📐 Bauplan-Katalog</span>
+                        <span className="text-xs text-[#9db3a8]">Vorschau wie im Spiel – erst nach Klick in die Welt wird gebaut.</span>
+                        <button type="button" className="btn-dark ml-auto min-h-9 rounded-lg px-3 text-xs font-bold"
+                          onClick={() => setBauplanOpen(false)}>✕ Schließen</button>
+                      </div>
+                      <input
+                        type="search" value={bauplanSuche} placeholder="🔎 Bauplan suchen (z. B. Fischerhaus, Tanne, Brunnen) …"
+                        className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
+                        onChange={(e) => setBauplanSuche(e.target.value)}
+                      />
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {BAUPLAN_KATEGORIEN.map((kat) => (
+                          <button key={kat} type="button"
+                            className={`min-h-9 rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
+                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); }}
+                          >{kat}</button>
+                        ))}
+                      </div>
+                      <div className="grid flex-1 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                        {BAUPLAENE
+                          .filter((plan) => bauplanSuche.trim()
+                            ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
+                            : plan.kategorie === bauplanKategorie)
+                          .map((plan) => (
+                            <button key={plan.id} type="button"
+                              className={`overflow-hidden rounded-xl border text-left ${editorInfo.placeTyp === plan.id ? "border-[#ffd54f] bg-[#2a2410]" : "border-[#3a4a42] bg-black/50"}`}
+                              onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
+                            >
+                              {bauplanThumbs[plan.id]
+                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-28 w-full object-cover" />
+                                : <div className="flex h-28 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
+                              <div className="p-2">
+                                <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
+                                <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
+                                <div className="text-[11px] leading-snug text-[#9db3a8]">{plan.beschreibung}</div>
+                              </div>
+                            </button>
+                          ))}
+                      </div>
+                      <p className="mt-2 text-[11px] text-[#9db3a8]">
+                        Nach der Wahl folgt ein halbtransparenter Bauplan (Ghost) der Maus: grün = frei, rot = Kollision/Wasser.
+                        R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 {editorInfo.roadDraftPoints > 0 && (
                   <div className="flex gap-1.5">
                     <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>
@@ -3608,7 +3680,7 @@ export function App() {
                   </div>
                 )}
                 <p className="text-[11px] leading-snug text-[#9db3a8]">
-                  Palette wählen und in die Welt klicken. Weg: mehrere Punkte klicken, dann „Weg fertig“ oder Enter.
+                  Bauplan im Katalog wählen, Ghost in der Welt positionieren und klicken. Weg: mehrere Punkte klicken, dann „Weg fertig“ oder Enter.
                   Box-/Zylinder-Collider sind eigenständige Kollision ohne Objekt.
                 </p>
 
@@ -8647,9 +8719,11 @@ function QuestsPanel(props: PanelProps) {
                         type="button"
                         aria-label={`Story-Dialog „${q.title}“ auf Deutsch vorlesen`}
                         className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold not-italic"
-                        onClick={() => speakQuest(q.giver, q.title, q.desc, q.dialogue)}
+                        onClick={() =>
+                          speakGerman(q.dialogue.join(" "), { ...s.settings, voiceEnabled: true }, { force: true })
+                        }
                       >
-                        <Volume2 size={13} /> 🔊 Quest anhören
+                        <Volume2 size={13} /> 🔊 Dialog vorlesen
                       </button>
                     </div>
                   )}
@@ -8783,11 +8857,6 @@ function QuestsPanel(props: PanelProps) {
                   <div className="shrink-0 text-xs text-[#9db3a8]">{q.giver}</div>
                 </div>
                 <div className="mt-0.5 text-sm leading-snug text-[#cfe0d4]">{locked ? "Schließe zuerst die vorherige Quest ab." : q.desc}</div>
-                {!locked && (
-                  <button type="button" aria-label={`Quest „${q.title}“ anhören`} className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold" onClick={() => speakQuest(q.giver, q.title, q.desc)}>
-                    <Volume2 size={13} /> 🔊 Quest anhören
-                  </button>
-                )}
                 <div className="mt-1.5 flex items-center gap-2">
                   <div className="flex-1">
                     <Bar value={st.progress} max={q.count} color="#c9a24b" label={`${st.progress} / ${q.count}`} height={12} />
@@ -8870,11 +8939,6 @@ function QuestsPanel(props: PanelProps) {
                         <div className="mt-0.5 text-sm leading-snug text-[#cfe0d4]">
                           {locked ? "Schließe zuerst die vorherige Quest dieser Reihe ab." : q.desc}
                         </div>
-                        {!locked && (
-                          <button type="button" aria-label={`Quest „${q.title}“ anhören`} className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold" onClick={() => speakQuest(q.giver, q.title, q.desc)}>
-                            <Volume2 size={13} /> 🔊 Quest anhören
-                          </button>
-                        )}
                         <div className="mt-1.5 flex items-center gap-2">
                           <div className="flex-1">
                             <Bar value={st.progress} max={q.count} color="#c9a24b" label={`${st.progress} / ${q.count}`} height={12} />
@@ -16328,7 +16392,17 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
     return () => window.removeEventListener("keydown", onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [capturingKey]);
-  // Stufe 43: vertonte NPC-Stimmen, keine Browser-Stimmenwahl mehr.
+  // Stufe 11: deutsche Stimmen des Browsers (laden oft erst nachträglich)
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => germanVoices());
+  useEffect(() => {
+    const refresh = () => setVoices(germanVoices());
+    refresh();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.addEventListener("voiceschanged", refresh);
+      return () => window.speechSynthesis.removeEventListener("voiceschanged", refresh);
+    }
+    return undefined;
+  }, []);
   const controls: [string, string][] = [
     ["WASD / Joystick", "Bewegen"],
     ["Maus bewegen", "Kamera drehen – Maus-Modus, keine Taste gedrückt halten"],
@@ -16466,17 +16540,54 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
               className="mt-1 w-full accent-[#c9a24b]"
             />
           </label>
+          <label className="mt-1 block">
+            Sprechtempo: {props.settings.voiceRate.toFixed(2)}×
+            <input
+              aria-label="Sprechtempo der Sprachausgabe"
+              type="range"
+              min={0.7}
+              max={1.3}
+              step={0.05}
+              value={props.settings.voiceRate}
+              onChange={(e) => props.updateSettings({ voiceRate: Number(e.target.value) })}
+              className="mt-1 w-full accent-[#c9a24b]"
+            />
+          </label>
+          <label className="mt-1 block">
+            Stimme
+            <select
+              aria-label="Deutsche Stimme wählen"
+              className="mt-1 min-h-11 w-full rounded-md border border-[#3a4a42] bg-[#1a2420] px-2 text-sm text-[#e8dcc0]"
+              value={props.settings.voiceName}
+              onChange={(e) => props.updateSettings({ voiceName: e.target.value })}
+            >
+              <option value="">Automatisch (beste deutsche Stimme)</option>
+              {voices.map((v) => (
+                <option key={`${v.name}-${v.lang}`} value={v.name}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             className="btn-dark mt-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm"
-            onClick={() => speakThanks("Hauptmannin Mara", true)}
+            onClick={() =>
+              speakGerman(
+                "Willkommen in Auralis, Reisender. Die Wachen von Grauwacht grüßen dich, und in Yumara wartet der Dschungel auf dich.",
+                { ...props.settings, voiceEnabled: true },
+                { force: true },
+              )
+            }
           >
             <Volume2 size={16} /> Stimme testen
           </button>
           <div className="mt-1 text-xs text-[#9db3a8]">
-            {speechSupported()
-              ? "Jeder Questgeber und NPC hat eine eigene deutsche Stimme: Dialoge, Begrüßungen, Questtexte und Dankeszeilen. Schließen oder Ausschalten stoppt sofort."
-              : "Sprachausgabe ist in dieser Datei nicht enthalten (nur in der Spiel-Version, nicht im Editor)."}
+            {!speechSupported()
+              ? "Dieser Browser unterstützt leider keine Sprachausgabe – Dialoge bleiben als Text lesbar."
+              : voices.length === 0
+                ? "Keine deutsche Stimme gefunden – es wird die Standardstimme des Browsers mit deutscher Aussprache versucht. In Chrome/Edge sind deutsche Stimmen meist vorhanden."
+                : "Vorgelesen wird nur bei Dialogstart und auf Wunsch (Button „Vorlesen“), nicht bei Chat oder Meldungen. Schließen stoppt sofort."}
           </div>
         </div>
         </>)}

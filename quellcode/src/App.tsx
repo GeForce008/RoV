@@ -66,6 +66,7 @@ import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
+import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
 import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
@@ -924,6 +925,11 @@ export function App() {
   // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
   const [editorOrphanOpen, setEditorOrphanOpen] = useState(false);
   const [editorOrphanQuery, setEditorOrphanQuery] = useState("");
+  // Editor v1.2: Auto-Kollision-Fix – Analyse/Vorschau-Dialog.
+  // Löschen (verwaist/doppelt) ist Opt-in, Standard aus (sicher).
+  const [colliderFixBericht, setColliderFixBericht] = useState<ColliderFixBericht | null>(null);
+  const [colliderFixVerwaisteLoeschen, setColliderFixVerwaisteLoeschen] = useState(false);
+  const [colliderFixDoppelteLoeschen, setColliderFixDoppelteLoeschen] = useState(false);
   // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishToken, setPublishToken] = useState("");
@@ -3410,6 +3416,18 @@ export function App() {
                 <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => engine.editorToggleColliders?.()} title="Kollisions-Boxen anzeigen/verstecken">
                   🧱 Kollision {(editorInfo as any).showColliders === false ? "aus" : "an"}
                 </button>
+                <button
+                  type="button"
+                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
+                  title="Kollision prüfen: falsch sitzende Collider ans Objekt zurück, fehlende Haus-/Mauer-/Tor-Kollision ergänzen, verwaiste/doppelte nur mit Häkchen löschen. Erst Vorschau, dann Bestätigung – ein Undo-Schritt."
+                  onClick={() => {
+                    setColliderFixVerwaisteLoeschen(false);
+                    setColliderFixDoppelteLoeschen(false);
+                    setColliderFixBericht(engine.editorAnalyzeColliderFix());
+                  }}
+                >
+                  🔧 Kollision automatisch reparieren
+                </button>
                 <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>
                   {editorPanelsOpen ? "◀ Panels" : "▶ Panels"}
                 </button>
@@ -3480,6 +3498,7 @@ export function App() {
                       <li><b>Kollision ({EDITOR_VERSION}):</b> 🧱-Knopf oben zeigt Kollisions-Boxen/Zylinder (rot = gehört zu Objekt, orange = Auswahl, gelb = aktiv, hellorange = verwaist). Werkzeug <b>🧱 Kollision (7)</b> wählen, dann Collider anklicken und ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Entf löschen, Strg+D duplizieren. Maße auch links im Kollision-Panel per Regler.</li>
                       <li><b>Verankerung:</b> Haus-/Mauer-/Tor-Collider wandern beim Schieben/Drehen/Skalieren des Objekts mit. Feinjustierung bleibt relativ zum Objekt, „Kollision ans Objekt zurücksetzen“ stellt den Standard wieder her.</li>
                       <li><b>Verwaiste Kollision:</b> rechts Liste öffnen, anspringen, per Häkchen mehrere auswählen und löschen. Neue Box-/Zylinder-Collider über die Palette setzen.</li>
+                      <li><b>🔧 Kollision automatisch reparieren ({EDITOR_VERSION}):</b> oben in der Leiste. Zeigt erst einen Bericht (falsch sitzend / fehlend / verwaist / doppelt), löscht nur mit Häkchen und ist ein einziger Undo-Schritt (Strg+Z).</li>
                       <li><b>Versionen:</b> Editor {EDITOR_VERSION} ist unabhängig vom Spiel ({GAME_VERSION}). Der Editor holt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json zurück – kein Login, keine Cloud.</li>
                       <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> Palette wählen, auf Boden klicken.</li>
                       <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
@@ -3918,6 +3937,161 @@ export function App() {
                   Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
               </div>
+
+              {/* Editor v1.2: Auto-Kollision-Fix – Analyse/Vorschau.
+                  Erst Bericht + Häkchen, angewendet wird nur nach
+                  Bestätigung, als ein Undo-Schritt. */}
+              {colliderFixBericht && (() => {
+                const bericht = colliderFixBericht;
+                const plan = planColliderFix(bericht, {
+                  verwaisteLoeschen: colliderFixVerwaisteLoeschen,
+                  doppelteLoeschen: colliderFixDoppelteLoeschen,
+                });
+                const beispiel = (text: string, key: string, jump?: () => void) => (
+                  <button
+                    key={key} type="button"
+                    className="btn-dark block w-full truncate rounded-lg px-2 py-1 text-left text-[11px] font-bold"
+                    title={jump ? `${text} – anspringen (Dialog schließt)` : text}
+                    onClick={() => { if (jump) { setColliderFixBericht(null); jump(); } }}
+                  >{text}</button>
+                );
+                return (
+                  <div className="absolute inset-0 z-[85] flex items-center justify-center bg-black/70 p-3">
+                    <div className="max-h-[92dvh] w-full max-w-[620px] overflow-y-auto rounded-2xl border border-[#c9a24b]/60 bg-[#101711] p-5 text-[#e6f0e8] shadow-2xl">
+                      <div className="game-font text-xl font-black text-[#ffe082]">🔧 Kollision automatisch reparieren</div>
+                      <p className="mt-2 text-sm leading-relaxed">
+                        Analyse fertig – <b>noch nichts geändert</b>. {bericht.offenGesamt.toLocaleString("de-DE")} offene Punkte gefunden.
+                        Erst mit „Reparatur anwenden“ passiert etwas, und zwar als <b>ein Undo-Schritt</b> (Strg+Z macht alles rückgängig).
+                        Export und Veröffentlichen laufen danach wie gehabt oben (nur welt-overrides.json), der Änderungs-Zähler oben zählt mit.
+                      </p>
+
+                      <div className="mt-4 rounded-xl border border-[#3a4a42] bg-black/50 p-3">
+                        <div className="font-black text-[#ffe082]">↩ Falsch sitzend: {bericht.falschSitzend.length.toLocaleString("de-DE")} Collider</div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
+                          Sitzen deutlich neben ihrem Objekt (über 0,75 m, Maß über 30 % daneben oder über 15° verdreht)
+                          und werden ans Objekt zurückgesetzt. Kleine Feinjustierung bleibt unangetastet. Zeile anklicken = anspringen.
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {bericht.falschSitzend.slice(0, 6).map((f) => beispiel(
+                            `${f.besitzerName ?? f.id} · ${f.abstand} m daneben · ${f.x}/${f.z}`,
+                            `falsch-${f.id}`,
+                            () => engine.editorSelectCollider(f.id, { jump: true, tool: true })))}
+                          {bericht.falschSitzend.length > 6 && (
+                            <div className="text-[11px] text-[#9db3a8]">… und {(bericht.falschSitzend.length - 6).toLocaleString("de-DE")} weitere</div>
+                          )}
+                          {bericht.falschSitzend.length === 0 && <div className="text-xs text-[#9db3a8]">Keine – alles sitzt am Objekt. 🎉</div>}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 rounded-xl border border-[#3a4a42] bg-black/50 p-3">
+                        <div className="font-black text-[#ffe082]">➕ Fehlende Kollision: {bericht.fehlend.length.toLocaleString("de-DE")} Objekte</div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
+                          Häuser, Mauern/Palisaden und Tore ohne (genug) Kollision bekommen passende Collider ergänzt
+                          (Haus-Wände mit Türöffnung, Mauer-Segment, Tor mit zwei Pfosten und freiem Durchgang).
+                          Gelöschte Besitzer-Collider werden stattdessen wiederhergestellt.
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {bericht.fehlend.slice(0, 6).map((f) => beispiel(
+                            `${f.name} (${f.typ}) · ${f.liveCollider}/${f.mindestAnzahl} Collider · ${f.modus === "wiederherstellen" ? "wiederherstellen" : "ergänzen"}`,
+                            `fehlend-${f.objectId}`,
+                            () => engine.editorJumpTo(f.objectId)))}
+                          {bericht.fehlend.length > 6 && (
+                            <div className="text-[11px] text-[#9db3a8]">… und {(bericht.fehlend.length - 6).toLocaleString("de-DE")} weitere</div>
+                          )}
+                          {bericht.fehlend.length === 0 && <div className="text-xs text-[#9db3a8]">Keine – Häuser, Mauern und Tore haben Kollision. 🎉</div>}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 rounded-xl border border-[#3a4a42] bg-black/50 p-3">
+                        <label className="flex cursor-pointer items-start gap-2 font-black text-[#ffe082]">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={colliderFixVerwaisteLoeschen}
+                            onChange={(e) => setColliderFixVerwaisteLoeschen(e.target.checked)}
+                          />
+                          🗑 Verwaiste/herumliegende Collider löschen: {bericht.verwaist.length.toLocaleString("de-DE")}
+                        </label>
+                        <p className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
+                          Kein Besitzer (oder Besitzer gelöscht) – potenzielle unsichtbare Wände. <b>Standard aus</b>, nur mit Häkchen löschen.
+                          Eigenständig neu gesetzte Collider ({bericht.eigenstaendig.toLocaleString("de-DE")}) zählen nicht als verwaist und bleiben immer.
+                          {" "}
+                          <button type="button" className="font-bold text-[#ffe082] underline"
+                            onClick={() => { setColliderFixBericht(null); setEditorOrphanOpen(true); }}>
+                            Verwaiste in der Liste ansehen
+                          </button>
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {bericht.verwaist.slice(0, 6).map((v) => beispiel(
+                            `${v.id} · ${v.x}/${v.z}${v.grund === "besitzer-geloescht" ? ` · Besitzer gelöscht (${v.besitzerName ?? "?"})` : ""}`,
+                            `verwaist-${v.id}`,
+                            () => engine.editorSelectCollider(v.id, { jump: true, tool: true })))}
+                          {bericht.verwaist.length > 6 && (
+                            <div className="text-[11px] text-[#9db3a8]">… und {(bericht.verwaist.length - 6).toLocaleString("de-DE")} weitere</div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 rounded-xl border border-[#3a4a42] bg-black/50 p-3">
+                        <label className="flex cursor-pointer items-start gap-2 font-black text-[#ffe082]">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={colliderFixDoppelteLoeschen}
+                            onChange={(e) => setColliderFixDoppelteLoeschen(e.target.checked)}
+                          />
+                          🗑 Doppelte Collider entfernen: {bericht.doppelt.length.toLocaleString("de-DE")}
+                        </label>
+                        <p className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
+                          Praktisch deckungsgleich übereinander. Behalten wird der Collider mit Besitzer/Original. <b>Standard aus</b>, nur mit Häkchen löschen.
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {bericht.doppelt.slice(0, 6).map((d) => beispiel(
+                            `${d.id} doppelt zu ${d.behaltenId} · ${d.x}/${d.z}${d.besitzerName ? ` · ${d.besitzerName}` : ""}`,
+                            `doppelt-${d.id}`,
+                            () => engine.editorSelectCollider(d.id, { jump: true, tool: true })))}
+                          {bericht.doppelt.length > 6 && (
+                            <div className="text-[11px] text-[#9db3a8]">… und {(bericht.doppelt.length - 6).toLocaleString("de-DE")} weitere</div>
+                          )}
+                        </div>
+                      </div>
+
+                      {bericht.bewusstGeloeschtUebersprungen > 0 && (
+                        <p className="mt-3 text-xs leading-relaxed text-[#9db3a8]">
+                          {bericht.bewusstGeloeschtUebersprungen.toLocaleString("de-DE")} Objekte haben einzelne bewusst gelöschte Collider,
+                          aber genug übrige Kollision – die bleiben gelöscht und werden nicht angefasst.
+                        </p>
+                      )}
+                      <p className="mt-3 rounded-xl border border-[#66bb6a]/50 bg-[#66bb6a]/10 p-3 text-sm font-bold leading-relaxed">
+                        Ausgewählt: {plan.gesamt.toLocaleString("de-DE")} Aktionen
+                        {" "}({plan.resetIds.length} ans Objekt zurück, {plan.restoreIds.length} wiederherstellen,
+                        {" "}{plan.ergaenzenObjectIds.length} Objekte ergänzen, {plan.deleteIds.length} löschen).
+                      </p>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="btn-gold min-h-11 flex-1 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={plan.gesamt === 0}
+                          onClick={() => {
+                            engine.editorApplyColliderFix({
+                              verwaisteLoeschen: colliderFixVerwaisteLoeschen,
+                              doppelteLoeschen: colliderFixDoppelteLoeschen,
+                            });
+                            setColliderFixBericht(null);
+                            setEditorInfo(engine.getEditorInfo());
+                          }}
+                        >
+                          🔧 Reparatur anwenden ({plan.gesamt.toLocaleString("de-DE")})
+                        </button>
+                        <button type="button" className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
+                          onClick={() => setColliderFixBericht(null)}>
+                          Abbrechen (nichts ändern)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {publishOpen && (
                 <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70 p-3">

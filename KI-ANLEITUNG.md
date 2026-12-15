@@ -82,18 +82,20 @@ von Spiel-Stufen und umgekehrt.
 Diese Bestandteile wurden nachträglich eingebaut und dürfen bei neuen Stufen **nicht verloren gehen**.
 Prüfe vor jedem Upload, ob die Marker vorhanden sind:
 
-- **Vertonte Sprachausgabe – PAUSIERT (Ronnys Entscheidung 2026-12-14):** Bei künftigen
-  Stufen wird die Sprachausgabe **weggelassen** und erst zum Schluss (fertiges Spiel)
-  komplett eingebaut. Stufe 22/23 ist die letzte mit Stimme (476 Zeilen). Neue Stufen
-  ohne `__auralisVoice` sind also **kein Fehler** und kein Blocker – niemand wartet auf
-  die Stimme. Cloud-Overlay und Performance-Patches kommen weiterhin bei jeder Stufe
-  drauf. Pipeline/Cache bleiben erhalten (476 Zeilen, Marker `__auralisVoice` im
-  Schluss-Einbau).
-  Sprachzeilen** (NPC-Dialoge, Begrüßungen, Quest-Anhören-Buttons, Dankeszeilen), Schalter
-  „Sprachausgabe: An/Aus“ + Sprach-Lautstärke unter „Hilfe & Einstellungen“, Ausschalten stoppt
-  sofort, Master-Stumm gilt auch, Spielername wird als „Reisender“ gesprochen.
-  **Kein `speechSynthesis`** (Browser-TTS) für NPC-/Quest-Sprache – das klingt schlecht und wurde
-  ausdrücklich abgelehnt. Neue NPCs/Quests müssen mit vertont werden.
+- **Vertonte Sprachausgabe – WIEDER IM SPIEL (Ronnys Entscheidung 2026-12-15,
+  Stufe 43 / v4.3):** 499 vorproduzierte deutsche MP3-**Sprachzeilen**
+  (NPC-Dialoge, Begrüßungen, Quest-Anhören-Buttons, Story-Dialoge,
+  Dankeszeilen), Schalter „Sprachausgabe: An/Aus“ + Sprach-Lautstärke unter
+  „Hilfe & Einstellungen“, Ausschalten stoppt sofort, Master-Stumm gilt auch,
+  Spielername wird als „Reisender“ gesprochen.
+  **Audio NUR in der Spiel-Datei `index.html`, NIEMALS in `editor.html`**
+  (Editor bleibt audiofrei, eigene Version). Einbau reproduzierbar mit
+  `node tools/voice-overlay.mjs <index.html>` (Pipeline
+  `~/workspace/auralis-voice`, Marker `__auralisVoice` genau einmal);
+  Spielcode-Brücke ist `quellcode/src/game/speech.ts` (ohne Runtime/Editor
+  ein No-Op). **Kein `speechSynthesis`** (Browser-TTS) für NPC-/Quest-Sprache.
+  Neue NPCs/Quests müssen mit vertont werden (Pipeline: Inventar aus
+  Quellcode, neue Zeilen erzeugen, `lines.json` aktualisieren).
 - **Cloud-Overlay** – Marker `__auralisCloud`, Quelle `tools/cloud-overlay.js`, als eigenes
   `<script>` vor `</body>` angehängt. Enthält:
   - Cloud-Konten in Firestore `accounts/{benutzername}` (und `accounts/{email}`), **jeder Account
@@ -133,14 +135,14 @@ Die Checkliste unten ist erfüllt (Hotfixes erhalten/angewendet, Tests grün).
    Blocker**: Die andere KI wendet die Hotfixes an und veröffentlicht. Die Live-
    `index.html` erst ersetzen, wenn die Hotfixes wieder drin sind.
 2. Auf der neuen Stufe wieder anwenden:
-   - Sprachausgabe **nicht** einbauen (pausiert, siehe oben – erst zum Schluss),
+   - Sprachausgabe nur ins Spiel einbauen (`node tools/voice-overlay.mjs <index.html>`, niemals in `editor.html`),
    - Cloud-Overlay aus `tools/cloud-overlay.js` vor `</body>` anhängen (genau einmal),
    - Performance-Patches aus `tools/perf-patch.mjs` anwenden (Anker/Minifier-Namen ändern sich
      je Build – Anker anpassen, jeder Patch muss exakt einmal greifen).
 3. Tests laufen lassen (siehe Checkliste), dann auf `main` veröffentlichen.
 4. `HOTFIXES.md` aktualisieren: neue Stufe, neue Sprachzeilen, angewendete Hotfixes.
 
-Hinweis: Ohne Sprachausgabe ist die `index.html` nur ~3 MB groß (mit Stimme ~22 MB). Uploads laufen
+Hinweis: Mit Sprachausgabe ist die `index.html` ~25 MB groß (Editor ohne Audio ~4 MB). Uploads laufen
 über die GitHub-Weboberfläche (Datei ersetzen auf `main`); API-/Connector-Pushes scheitern an der
 Größe (HTTP 413).
 
@@ -176,13 +178,13 @@ Größe (HTTP 413).
 ## Checkliste vor jedem Upload auf `main`
 
 - [ ] Aktuellen `main`-Stand geholt, keine fremden Änderungen überschrieben
-- [ ] Marker `__auralisCloud` vorhanden (genau einmal); `__auralisVoice` erst wieder
-      beim Schluss-Einbau der Sprachausgabe (pausiert seit 2026-12-14)
+- [ ] Marker `__auralisCloud` und `__auralisVoice` in `index.html` vorhanden
+      (je genau einmal); in `editor.html` kein `__auralisVoice`/Audio
 - [ ] Kein `speechSynthesis` für NPC-/Quest-Sprache
 - [ ] PC-Download-Button + Cloud-Button vorhanden
 - [ ] Performance-Patches angewendet (siehe `HOTFIXES.md`)
 - [ ] Tests grün: `node --check` (Bundle/Overlay), `tools/test-cloud.mjs`,
       `tools/smoke.mjs` ohne neue Fehler (`test-voice.mjs` erst wieder beim Schluss-Einbau)
-- [ ] Dateigröße plausibel (~3 MB ohne Sprachausgabe; ~22 MB erst wieder mit Stimme)
+- [ ] Dateigröße plausibel (Spiel mit Stimme ~25 MB; Editor ohne Audio ~4 MB)
 - [ ] `HOTFIXES.md` aktualisiert, Commit-Nachricht aussagekräftig
 - [ ] Nach Upload: Live-Seite https://geforce008.github.io/RoV/ prüfen (Stufe + Buttons)

@@ -10,7 +10,9 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.2 – Stufe 42 (Kollision bearbeiten, Gildenhalle, Karte aufdecken, Gebietsreise)** · **Welt-Editor Editor v1.2** (eigene Versionsnummer, unabhängig vom Spiel).
+Aktuelle Version: **Auralis v4.3 – Stufe 43 (Sprachausgabe wieder im Spiel)** · **Welt-Editor Editor v1.2** (eigene Versionsnummer, unabhängig vom Spiel, ohne Audio).
+
+Neu in Stufe 43: **Deutsche Sprachausgabe wieder im Spiel** (499 vertonte Zeilen: NPC-Dialoge, Begrüßungen, Quest-Anhören-Buttons, Story-Dialoge, Dankeszeilen), Schalter + Sprach-Lautstärke in Hilfe → Einstellungen. Audio steckt nur in der Spiel-Datei `index.html`, **nicht im Editor**.
 
 ## 🛠️ Welt-Editor (Editor v1.2, getrennt vom Spiel v4.2)
 

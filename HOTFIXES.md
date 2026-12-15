@@ -3,6 +3,28 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 43 / Spiel v4.3: Sprachausgabe wieder im Spiel (Ronny + Muse)
+
+- Ronny: „Packe die Audio nun wieder in das Spiel rein, nicht in den
+  Editor.“ Basis Head `36e2873` (Spiel v4.2, Editor v1.2). **Nur
+  Spiel-Dateien**, `editor.html`/Editor-Version unverändert,
+  `welt-overrides.json` nicht angefasst, nichts veröffentlicht –
+  vor Upload Head erneut prüfen (Schutzregel).
+- **499 vertonte deutsche Zeilen** (vorher 476, +23 neu: 18 Sidequests
+  Abenteuer/Gebietsreise, 4 legendäre Quests, 1 Dankeszeile
+  Bergführer Dorn; keine neuen NPCs/Sprecher). Dialoge, Begrüßungen,
+  Quest-Anhören (Story/Neben/Regionen), Story-Dialog bei Annahme,
+  Dankeszeile bei Abgabe, Stimme testen. Kein Browser-TTS
+  (`speechSynthesis`) für NPC-/Quest-Sprache.
+- Architektur: Audio-Runtime + MP3s nur per
+  `tools/voice-overlay.mjs` in `index.html` eingebettet
+  (`__auralisVoice` genau einmal), Spielcode-Brücke
+  `quellcode/src/game/speech.ts` ist im Editor/ohne Runtime ein No-Op.
+  Einstellungen: Sprachausgabe An/Aus + Sprach-Lautstärke, Stumm stoppt.
+  Sprechtempo/Stimmenwahl (Browser-TTS) aus den Einstellungen entfernt.
+- Ehrlich offen: Fraktions-/Gilden-/Berufsquests ohne Questgeber sind
+  nicht vertont; Sicht-/Hörprüfung auf Ronnys PC steht aus.
+
 ## 2026-12-15 – Editor v1.2 Auto-Kollision-Fix + Entkopplung (Ronny + Muse, NICHT veröffentlicht, keine Spiel-Stufe)
 
 - Basis: Head `f2ba373`, Stufe 42 / Spiel **v4.2 unverändert**

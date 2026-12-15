@@ -66,7 +66,7 @@ import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
-import { debugLogLineCount, debugLogTarget, downloadDebugLog } from "./game/debuglog";
+import { copyDebugLog, debugDetailed, debugLog, debugLogLineCount, debugLogTarget, downloadDebugLog, setDebugDetailed } from "./game/debuglog";
 import {
 GAME_VERSION,
 LOADING_TIPS,
@@ -870,6 +870,14 @@ export function App() {
   // Start-Sequenz wie bei Standardspielen: Produktion → Partner → Hauptmenü.
   const [screen, setScreen] = useState<"splash" | "partners" | "menu" | "create" | "loading" | "playing">("splash");
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
+  const [worldLoad, setWorldLoad] = useState<{ percent: number; label: string }>({ percent: 0, label: "Welt wird geladen …" });
+  useEffect(() => {
+    const onP = (e: Event) => setWorldLoad((e as CustomEvent).detail);
+    const onR = () => setWorldLoad({ percent: 100, label: "Fertig" });
+    window.addEventListener("auralis-load-progress", onP);
+    window.addEventListener("auralis-world-ready", onR);
+    return () => { window.removeEventListener("auralis-load-progress", onP); window.removeEventListener("auralis-world-ready", onR); };
+  }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   // Stufe 34: Voll-Editor im Spiel (ESC → Editor)
@@ -2243,15 +2251,18 @@ export function App() {
     setLoading({ progress: 0, tip, name: state.name });
     setScreen("loading");
     const loadStarted = performance.now();
-    // Fortschritt über requestAnimationFrame statt Timer: läuft auch dann
-    // zuverlässig, wenn der Browser Timer drosselt (Hintergrund/Embed).
+    debugLog("LADEN", `Welt betreten: ${state.name} Lv${state.level} pos=${Math.round(state.pos.x)},${Math.round(state.pos.z)} weltBereit=${eng.worldReady}`);
+    // Stufe 37: echter Fortschritt – warten bis Weltbau fertig ist,
+    // statt Fake-Balken. Ist die Welt schon da, geht es sofort los.
     const stepLoading = () => {
-      const progress = Math.min(100, (performance.now() - loadStarted) / 13);
-      setLoading({ progress: Math.floor(progress), tip, name: state.name });
-      if (progress < 100) {
+      const elapsed = performance.now() - loadStarted;
+      const progress = eng.worldReady ? 100 : Math.min(99, elapsed / 40);
+      setLoading({ progress: Math.floor(progress), tip: eng.worldReady ? tip : `Welt lädt … ${worldLoad.label} (${worldLoad.percent}%)`, name: state.name });
+      if (!eng.worldReady) {
         requestAnimationFrame(stepLoading);
         return;
       }
+      debugLog("LADEN", `Welt betreten fertig nach ${Math.round(elapsed)}ms`);
       eng.menuMode = false;
       setLoading(null);
       setScreen("playing");
@@ -2855,6 +2866,16 @@ export function App() {
   return (
     <div className={`no-select fixed inset-0 overflow-hidden bg-[#101613] text-[#e8dcc0] ${screen === "playing" && s?.settings.highContrast ? "high-contrast" : ""} ${screen === "playing" && s?.settings.reduceMotion ? "reduce-motion" : ""}`}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="3D-Spielwelt von Auralis" />
+      {worldLoad.percent < 100 && (
+        <div className="absolute inset-x-0 bottom-0 z-50 flex justify-center pb-6" role="status" aria-label="Welt lädt">
+          <div className="plate w-[min(92vw,520px)] rounded-xl p-4">
+            <div className="game-font mb-1 text-base font-bold text-[#ffe082]">🌍 Welt wird geladen … {worldLoad.percent}%</div>
+            <div className="mb-2 text-sm text-[#e8dcc0]">{worldLoad.label}</div>
+            <div className="h-3 overflow-hidden rounded bg-black/50"><div className="h-full bg-[#c9a24b] transition-all" style={{ width: `${worldLoad.percent}%` }} /></div>
+            <div className="mt-1 text-xs text-[#9db8a4]">Jede Phase wird im Debug-Log mit Dauer aufgeschrieben (auralis-debug.log).</div>
+          </div>
+        </div>
+      )}
 
       {/* Schadenszahlen */}
       {!panel && !dialog && floats.map((f) => (
@@ -5324,6 +5345,10 @@ function Hud(props: {
               onClick={() => downloadDebugLog()}>
               ⬇️ Debug-Log herunterladen (auralis-debug.log)
             </button>
+            <div className="mt-1 flex gap-1">
+              <button type="button" className="btn-dark min-h-9 flex-1 rounded-md px-2 font-sans text-sm" onClick={() => void copyDebugLog()}>📋 Log kopieren</button>
+              <button type="button" className="btn-dark min-h-9 flex-1 rounded-md px-2 font-sans text-sm" onClick={() => setDebugDetailed(!debugDetailed())}>{debugDetailed() ? "Detail-Log: AN" : "Detail-Log: AUS"}</button>
+            </div>
           </div>
         );
       })()}

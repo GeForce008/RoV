@@ -3,6 +3,58 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Rainers Stufe 43 bereitgestellt als `stufe-44.html` (Rainer + Muse, NICHT live, Merge nötig)
+
+- Rainer: „Ja, Stufe 43 auf GitHub hochladen und live stellen.“
+  Basis-Head bei Arbeitsbeginn: `12a7b0f7db594d65b00d787df7dc66bdca149fa1`
+  („Auralis v4.3 Stufe 43: Sprachausgabe wieder im Spiel, Editor ohne
+  Audio“, Ronny + Muse). **Stufe 43 / v4.3 ist damit auf `main` schon
+  vergeben** (Voice, 499 Zeilen, `index.html` ~25 MB).
+- Rainers parallel gebaute Stufe (im Spiel noch als v4.3/Stufe 43
+  gekennzeichnet) wird deshalb **nicht blind als `index.html`
+  hochgeladen** – das würde Voice, Editor v1.2-Teile, Collider-Overrides
+  und Hotfixes verlieren (KI-ANLEITUNG Goldene Regeln 2+5). Sie liegt
+  nach KI-ANLEITUNG Schritt 1 als **`stufe-44.html`** bereit und soll
+  beim Merge als **Stufe 44 / v4.4** veröffentlicht werden
+  (`GAME_VERSION` in `quellcode/src/game/sponsors.ts` + Spielversion in
+  `quellcode/package.json` + README erhöhen; `editor.html`/
+  `EDITOR_VERSION` und `welt-overrides.json` NICHT anfassen).
+- Inhalt: langsamer leveln (weniger XP, steilere Kurve ab Lv. 10),
+  47 neue Gebiets-Quests + 19 Hauptgeschichts-Zwischenquests + 13
+  Kreaturen-Quests, neue Kreaturen je Gebiet (Bären, Hirsche, Krabben,
+  Golems, Geister, Schlangen, Skorpione, Affen), Dungeon-Quest erst ab
+  erreichbarem Level (Grauwacht → Lv. 10 → Grab von Karath), Axt neu
+  modelliert, Trank-Cooldown 12 s sichtbar (Tasten 7/8), Reiten erst ab
+  Lv. 20 + Pferd springen (Leertaste/V), Schilder als gerade Holztafeln
+  (vollständig lesbar), Gildenhalle viel größer ohne freistehende Tür,
+  eigenes Haus oben in Haus & Wohnen (markieren + Hinporten 2 h
+  Cooldown, Gasthaus 1 h), Reitrennen als eigene Instanz mit Ringen/
+  NPC-Reitern/Zeit, Gasthaus-Respawn mit Wirtinnen, Markt getrennt
+  (NPC-Kauf/Spielermarkt/Statistik/Lager) + Basar mit 8 NPC-Ständen
+  (nur Standard, 18–30 % Aufschlag, Tränke je Gebiets-Level, Crafting
+  stärker) + Auktionshaus vorbereitet, Brunnen mit Deko-Wasser,
+  Fährstege mit Kapitän-NPC je Überfahrt (Karte ⛵), Karten-Pfeil mit
+  Schaft/Spitze/Richtungslinie, Angelstellen nur ★1–★5, Stillsee-Steg
+  begehbar, unsichtbare Wände bereinigt, Haus & Hauslager 4 Stufen
+  (Plätze + Gewicht, Taste Z).
+- Cloud-Overlay aus `tools/cloud-overlay.js` genau einmal angehängt
+  (Marker `__auralisCloud`). **Voice fehlt in `stufe-44.html`** – die
+  Pipeline (`~/workspace/auralis-voice`) liegt bei Ronnys KI; neue
+  NPCs/Quests (Kapitäne, Wirtinnen, Basar-Händler, neue Quests) müssen
+  vor dem Live-Gang vertont und per `tools/voice-overlay.mjs` nur in
+  die Spiel-`index.html` eingebettet werden (nie in `editor.html`).
+  Achtung: Im Artifact-Stand nutzt `speech.ts` noch Browser-TTS
+  (`speechSynthesis`) – beim Merge durch die Voice-Brücke ersetzen.
+  Performance-Patches: laut `tools/perf-patch.mjs` seit Stufe 25 im
+  Code portiert, nicht erneut anwenden.
+- Ehrlich: **Live bleibt v4.3 Voice** (`index.html` unverändert),
+  `editor.html` und `welt-overrides.json` unverändert. Nächster Schritt:
+  Merge auf neuestem `main` (Spiel-Teile App/engine/state; engine.ts
+  gemeinsam Spiel+Editor), Voice einbauen, Tests (Typecheck,
+  test:stufe41, test:collider, test:editor-boot, tools/test-cloud.mjs,
+  tools/smoke.mjs, node --check), dann als Stufe 44/v4.4 live stellen
+  und Live-Seite prüfen. Sichtprüfung durch Rainer steht aus.
+
 ## 2026-12-15 – Stufe 43 / Spiel v4.3: Sprachausgabe wieder im Spiel (Ronny + Muse)
 
 - Ronny: „Packe die Audio nun wieder in das Spiel rein, nicht in den

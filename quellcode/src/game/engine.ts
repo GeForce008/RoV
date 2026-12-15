@@ -1190,9 +1190,26 @@ interface Npc {
   questMarkerState?: QuestMarkerState | null;
 }
 
-// Stufe 33: Welt-Editor im Spiel. Jedes editierbare Objekt ist eine
+// Stufe 33/34: Welt-Editor im Spiel. Jedes editierbare Objekt ist eine
 // Gruppe mit ID/Typ/Name; Original-Transform wird beim ersten Editor-
 // Start festgehalten (echte Weltkoordinaten nach Stufe-30-Skalierung).
+// Stufe 34: zusätzlich Instanz-Teile (InstancedMesh-Matrizen), Wege mit
+// Wegpunkten, Zonen-Radius, Batching-Überführung (convertible) und
+// neu gesetzte Palette-Objekte (isNew).
+interface EditorInstPart {
+  mesh: THREE.InstancedMesh;
+  index: number;
+  /** Original-Matrix der Instanz (vor jeder Editor-Änderung). */
+  orig: THREE.Matrix4;
+}
+interface EditorRoadData {
+  pts: { x: number; z: number }[];
+  origPts: { x: number; z: number }[];
+  width: number;
+  origWidth: number;
+  paved: boolean;
+  rebuilt: boolean;
+}
 interface EditorObject {
   id: string;
   typ: string;
@@ -1200,9 +1217,42 @@ interface EditorObject {
   obj: THREE.Object3D;
   orig: { x: number; z: number; rot: number; scale: number } | null;
   yOffset: number;
+  origYOffset?: number;
   deleted: boolean;
   /** NPC/Gegner: Spawn-/Home-Position ist das Original. */
   home?: { x: number; z: number };
+  /** Stufe 34: Instanz-Objekt (Baum/Felsen/Deko/Gras …) über Matrizen. */
+  instParts?: EditorInstPart[];
+  /** Stufe 34: Proxy-Originalmatrix für Delta-Berechnung der Instanzen. */
+  instProxyOrig?: THREE.Matrix4;
+  /** Stufe 34: Weg mit Wegpunkten + Breite. */
+  road?: EditorRoadData;
+  /** Stufe 34: Zonen-Objekt (SafeZone/Region/Ort) mit Radius in Metern. */
+  radius?: number;
+  origRadius?: number;
+  /** Stufe 34: im Normalspiel gebatcht, beim Editor-Start überführt. */
+  convertible?: boolean;
+  converted?: boolean;
+  /** Stufe 34: per Palette neu gesetzt / dupliziert. */
+  isNew?: boolean;
+  /** Stufe 34: nur im Editor sichtbar (Daten-Marker: Zonen, Angel …). */
+  proxyOnly?: boolean;
+  /** Stufe 34: Auswahl-Radius fürs Anklicken (Instanzen/Proxys). */
+  pickR?: number;
+  /** Stufe 34: Palette-Typ für Export neuer Objekte. */
+  paletteTyp?: string;
+}
+type EditorTool = "auswahl" | "verschieben" | "drehen" | "skalieren" | "terrain" | "setzen";
+type EditorBrushMode = "heben" | "senken" | "glaetten" | "abflachen" | "berg" | "tal";
+interface EditorSnap {
+  id: string; x: number; z: number; rot: number; scale: number;
+  deleted: boolean; yOffset: number; radius?: number;
+}
+interface EditorUndoEntry {
+  label: string;
+  objs: EditorSnap[];
+  terrain?: [number, number][];
+  roads?: { id: string; pts: { x: number; z: number }[]; width: number; deleted: boolean }[];
 }
 
 interface Limbs {
@@ -1328,9 +1378,36 @@ export function riverWaterHeight(z: number): number {
 }
 
 const terrainMemo = new Map<number, number>();
+// ── Stufe 34: Terrain-Editor-Deltas ────────────────────────────────────
+// Sparse Höhen-Deltas über der analytischen Terrain-Formel, als Grid in
+// Laufzeit-Koordinaten (Welt 1326 m, Zellweite wie Terrain-Mesh ~2,83 m).
+// Solange kein Pinsel benutzt wurde, ist das Grid null und terrainHeight()
+// kostet exakt so viel wie vorher (Normalspiel-Perf unverändert).
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const TERRAIN_DELTA_SEG = 468;
+const TERRAIN_DELTA_SIZE = 780 * WORLD_SCALE;
+let terrainDeltaGrid: Float32Array | null = null;
+function terrainDeltaSample(x: number, z: number): number {
+  if (!terrainDeltaGrid) return 0;
+  const seg = TERRAIN_DELTA_SEG;
+  const cell = TERRAIN_DELTA_SIZE / seg;
+  const gx = Math.max(0, Math.min(seg - 0.001, (x + TERRAIN_DELTA_SIZE / 2) / cell));
+  const gz = Math.max(0, Math.min(seg - 0.001, (z + TERRAIN_DELTA_SIZE / 2) / cell));
+  const i = Math.floor(gx); const j = Math.floor(gz);
+  const fx = gx - i; const fz = gz - j;
+  const g = terrainDeltaGrid;
+  const stride = seg + 1;
+  const h00 = g[j * stride + i] ?? 0;
+  const h10 = g[j * stride + i + 1] ?? h00;
+  const h01 = g[(j + 1) * stride + i] ?? h00;
+  const h11 = g[(j + 1) * stride + i + 1] ?? h00;
+  return h00 * (1 - fx) * (1 - fz) + h10 * fx * (1 - fz) + h01 * (1 - fx) * fz + h11 * fx * fz;
+}
 /** Stufe 25 (Perf-Runde 1 in die Quelle portiert): Höhen-Memo auf 0,25-m-Raster. */
 export function terrainHeight(x: number, z: number): number {
   if (x > INSTANCE_X) return 0;
+  // Stufe 34: Editor-Terrain-Deltas (nur wenn der Pinsel benutzt wurde).
+  const delta = terrainDeltaGrid ? terrainDeltaSample(x, z) : 0;
   // Stufe 30: Nach dem Skalierungs-Pass kommen Laufzeit-Koordinaten,
   // die Formel selbst bleibt in der alten Welt definiert.
   if (worldScaled) { x /= WORLD_SCALE; z /= WORLD_SCALE; }
@@ -1338,11 +1415,11 @@ export function terrainHeight(x: number, z: number): number {
   const qz = Math.round(z * 4);
   const key = (qx + 4000) * 10000 + (qz + 4000);
   const hit = terrainMemo.get(key);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) return hit + delta;
   const h = terrainHeightRaw(qx / 4, qz / 4);
   if (terrainMemo.size > 90000) terrainMemo.clear();
   terrainMemo.set(key, h);
-  return h;
+  return h + delta;
 }
 function terrainHeightRaw(x: number, z: number): number {
   if (x > INSTANCE_X) return 0; // Dungeon-Arena
@@ -2659,7 +2736,7 @@ export class Engine {
   private lockRetryAt = 0;
   /** Panel offen: Spielfigur steht still, Cursor gehört dem Menü. */
   uiOpen = false;
-  // ── Stufe 33: Welt-Editor im Spiel (ESC → Editor) ──────────────────
+  // ── Stufe 33/34: Welt-Editor im Spiel (ESC → Editor) ───────────────
   editorActive = false;
   private editorObjects: EditorObject[] = [];
   private editorById = new Map<string, EditorObject>();
@@ -2670,11 +2747,41 @@ export class Engine {
   private editorSpeed = 26;
   private editorKeys = new Set<string>();
   private editorSelected: EditorObject | null = null;
-  private editorDrag: { eo: EditorObject; offX: number; offZ: number; moved: boolean } | null = null;
+  private editorSelection: EditorObject[] = [];
+  private editorDrag: {
+    moved: boolean; startX: number; startY: number;
+    grabX: number; grabZ: number; planeY: number;
+    starts: Map<string, { x: number; z: number; rot: number; scale: number }>;
+    centroid: { x: number; z: number };
+  } | null = null;
   private editorLook: { x: number; y: number } | null = null;
-  private editorUndoStack: { id: string; x: number; z: number; rot: number; scale: number; deleted: boolean }[] = [];
-  private editorRing: THREE.Mesh | null = null;
+  private editorUndoStack: EditorUndoEntry[] = [];
+  private editorRedoStack: EditorUndoEntry[] = [];
+  private editorRing: THREE.Group | null = null;
   private editorRay = new THREE.Raycaster();
+  // Stufe 34: Werkzeuge, Pinsel, Palette, Mehrfachauswahl, Wege, Terrain
+  private editorTool: EditorTool = "verschieben";
+  private editorBrushMode: EditorBrushMode = "heben";
+  private editorBrushSize = 18;
+  private editorBrushStrength = 1.6;
+  private editorSnap = false;
+  private editorSnapSize = 1;
+  private editorPlaceTyp = "baum";
+  private editorBrushRing: THREE.Mesh | null = null;
+  private editorBrushAt: { x: number; z: number } | null = null;
+  private editorBrushStroke: { cells: Map<number, number>; targetY: number; lastAt: number } | null = null;
+  private editorTerrainBase: Float32Array | null = null;
+  private editorMarquee: { x0: number; y0: number; x1: number; y1: number; div: HTMLDivElement } | null = null;
+  private editorRoadDraft: { pts: { x: number; z: number }[]; line: THREE.Line | null } | null = null;
+  private editorWaypointHandles: THREE.Group | null = null;
+  private editorWaypointDrag: { eo: EditorObject; index: number; planeY: number; offX: number; offZ: number } | null = null;
+  private editorInstRegistered = false;
+  private editorDataRegistered = false;
+  private editorConverted = false;
+  private editorChunks: {
+    chunk: THREE.Mesh; origGeo: THREE.BufferGeometry; rebuiltGeo: THREE.BufferGeometry | null;
+    sources: { mesh: THREE.Mesh; parent: THREE.Object3D | null; eo: EditorObject | null; start: number; count: number }[];
+  }[] = [];
   cooldowns: Record<string, number> = {}; // key -> Zeitstempel bereit
   now = 0;
   /** Aktive Statuseffekte auf dem Spieler (fürs HUD). */
@@ -4478,6 +4585,8 @@ export class Engine {
       bankRocks.count = placedR;
       bankReeds.count = placedReed;
       bankRocks.castShadow = true;
+      this.tagEditorInstanced(bankRocks, "felsen", "Uferstein", { group: "uferstein", pickR: 0.7 });
+      this.tagEditorInstanced(bankReeds, "schilf", "Schilf", { group: "uferschilf", pickR: 0.6 });
       s.add(bankRocks, bankReeds);
     }
     // Holzbrücke über den Silberfluss an der Küstenstraße (westlich von Grauwacht)
@@ -4599,6 +4708,7 @@ export class Engine {
         placed++;
       }
       reeds.count = placed;
+      this.tagEditorInstanced(reeds, "schilf", "Schilf", { group: "seeschilf", pickR: 0.6 });
       s.add(reeds);
       const shoreRockMat = this.materials().rock!;
       for (let i = 0; i < 26; i++) {
@@ -4705,6 +4815,7 @@ export class Engine {
       ringMesh.position.y = (wl !== null ? wl + 0.07 : gy + 0.07) - gy;
       g.add(ringMesh);
       this.scene.add(g);
+      this.registerEditable(g, "angelstelle", `Angelstelle: ${spot.name}`, { id: `angel:${spot.id}`, convertible: true });
     }
   }
 
@@ -5475,6 +5586,7 @@ export class Engine {
       this.torchLights.push(l);
     }
     this.scene.add(g);
+    this.registerEditable(g, "deko", "Fackel", { convertible: true });
   }
 
   private banner(x: number, z: number, colorHex: string, rot = 0) {
@@ -5493,6 +5605,7 @@ export class Engine {
     cloth.castShadow = true;
     g.add(cloth);
     this.scene.add(g);
+    this.registerEditable(g, "deko", "Banner", { convertible: true });
   }
 
   private shrine(x: number, z: number, id: string, label: string) {
@@ -6391,6 +6504,7 @@ export class Engine {
     const chimney = this.addBox(roof, 0.55, 1.9, 0.55, 0, 6.55, 0.3, 0x7d7668);
     chimney.castShadow = true;
     this.addBox(roof, 0.72, 0.16, 0.72, 0, 7.55, 0.3, 0x5a544c);
+    roof.userData.noEditorMerge = true; // Stufe 34
     g.add(roof);
     // Türflügel an der Nordkante der Öffnung, schwingt nach innen auf
     const door = new THREE.Group();
@@ -6433,6 +6547,9 @@ export class Engine {
           [0xe57373, 0xffe082, 0x7a9a4a, 0xf2a7c3][i]!);
     }
     this.scene.add(g);
+    // Stufe 34: Spielerhaus im Editor greifbar (Tür/Dach bleiben animiert)
+    door.userData.noEditorMerge = true;
+    this.registerEditable(g, "spielerhaus", "Spielerhaus am Westtor", { merge: true, id: "spielerhaus" });
     this.torch(cx + 4.2, cz - 1.6, true);
     this.torch(cx + 4.2, cz + 1.6, true);
     // Wand-Kollisionen (Ostwand in zwei Segmenten, Tür dazwischen)
@@ -7558,6 +7675,7 @@ export class Engine {
       roofGlassMesh.renderOrder = 5;
       roofGrp.add(roofGlassMesh);
     }
+    roofGrp.userData.noEditorMerge = true; // Stufe 34: Dach bleibt eigene Gruppe
     g.add(roofGrp);
     for (const side of [-1, 1]) {
       const lantern = new THREE.Mesh(
@@ -7574,6 +7692,8 @@ export class Engine {
     g.add(spr);
     this.scene.add(g);
     this.enterableHouses.push({ x, z, rot, w, d, roof: roofGrp });
+    // Stufe 34: Großgebäude (Rathaus/Gasthaus/…) im Editor greifbar
+    this.registerEditable(g, "haus", sign, { merge: true });
     return g;
   }
 
@@ -7582,7 +7702,7 @@ export class Engine {
    *  Geländehöhe gelegt – sie schwebt nirgends, endet nicht abrupt an
    *  einer Grasböschung und schließt bündig an Straßen an. Ein breiter,
    *  flacher Schotterring außen herum ist der sanfte Übergang ins Gras. */
-  private groundDisc(x: number, z: number, r: number, material: THREE.Material, lift = 0.09, apron = true, preScaled = false) {
+  private groundDisc(x: number, z: number, r: number, material: THREE.Material, lift = 0.09, apron = true, preScaled = false, parent?: THREE.Group) {
     // Stufe 30: Scheibe direkt in neuen Koordinaten bauen (Radius bleibt),
     // damit sie dem gestreckten Gelände folgt statt als Block zu wandern.
     if (!preScaled) { x *= WORLD_SCALE; z *= WORLD_SCALE; }
@@ -7625,13 +7745,34 @@ export class Engine {
       const mesh = new THREE.Mesh(geo, m);
       mesh.receiveShadow = true;
       mesh.userData.noWorldScale = true;
-      this.scene.add(mesh);
+      if (parent) {
+        // Stufe 34: Geometrie trägt Weltkoordinaten, Gruppe sitzt am
+        // Straßenmittelpunkt – Kind entsprechend versetzen.
+        mesh.position.set(-parent.position.x, 0, -parent.position.z);
+        parent.add(mesh);
+      } else {
+        mesh.position.set(-x, 0, -z);
+        discGroup.add(mesh);
+      }
     };
+    // Stufe 34: Platz/Vorplatz als editierbare Gruppe (convertible =
+    // im Normalspiel weiter gebatcht, Überführung erst im Editor).
+    const discGroup = new THREE.Group();
+    if (!parent) {
+      discGroup.position.set(x, 0, z);
+      discGroup.userData.noWorldScale = true;
+      this.scene.add(discGroup);
+    }
     if (apron) {
       // Schotter-Schulter: breiter, niedriger, erdfarben – Übergang ins Gras
       makeDisc(r + 1.7, this.materials().gravel!, Math.max(0.025, lift - 0.05), layer);
     }
     makeDisc(r, material, lift, layer + 40);
+    if (!parent) {
+      this.registerEditable(discGroup, "platz", r > 6 ? "Platz" : "Vorplatz", { convertible: true, pickR: r });
+      const eo = discGroup.userData.editorObject as EditorObject;
+      eo.radius = r; eo.origRadius = r;
+    }
   }
 
   /** Stufe 22: Gepflasterter Platz, folgt dem (geglätteten) Gelände statt
@@ -7664,6 +7805,11 @@ export class Engine {
     x1 *= WORLD_SCALE; z1 *= WORLD_SCALE; x2 *= WORLD_SCALE; z2 *= WORLD_SCALE;
     const len = Math.hypot(x2 - x1, z2 - z1);
     const mx = (x1 + x2) / 2; const mz = (z1 + z2) / 2;
+    // Stufe 34: Straße als editierbare Gruppe mit Wegpunkten (convertible)
+    const roadGroup = new THREE.Group();
+    roadGroup.position.set(mx, 0, mz);
+    roadGroup.userData.noWorldScale = true;
+    this.scene.add(roadGroup);
     const angle = Math.atan2(x2 - x1, z2 - z1);
     const y = this.terrainMeshHeight(mx, mz);
     const layer = ++this.streetLayer;
@@ -7704,10 +7850,10 @@ export class Engine {
         pos.setZ(i, this.terrainMeshHeight(wx, wz) - y + lift - edgeSink);
       }
       strip.geometry.computeVertexNormals();
-      strip.position.set(mx, y, mz);
+      strip.position.set(0, y, 0); // Stufe 34: relativ zur Weg-Gruppe
       strip.receiveShadow = true;
       strip.userData.noWorldScale = true;
-      this.scene.add(strip);
+      roadGroup.add(strip);
     };
     // Schotter-Schulter zuerst (breiter, tiefer, erdfarben)
     makeStrip(width + 2.6, 0, layered(this.materials().gravel!, 0), 0.03);
@@ -7721,8 +7867,16 @@ export class Engine {
     }
     // Kreuzungs-/Endscheiben: decken Nähte ab, runder Anschluss an
     // Plätze, Vorplätze und andere Straßen statt eckigem Abbruch.
-    this.groundDisc(x1, z1, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false, true);
-    this.groundDisc(x2, z2, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false, true);
+    this.groundDisc(x1, z1, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false, true, roadGroup);
+    this.groundDisc(x2, z2, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false, true, roadGroup);
+    this.registerEditable(roadGroup, "weg", paved ? "Pflasterstraße" : "Erdweg", {
+      convertible: true,
+      road: {
+        pts: [{ x: x1, z: z1 }, { x: x2, z: z2 }],
+        origPts: [{ x: x1, z: z1 }, { x: x2, z: z2 }],
+        width, origWidth: width, paved, rebuilt: false,
+      },
+    });
     // Boden segmentweise (alle ~3 m) auf lokaler Höhe = begehbare Rampe.
     this.floorPreScaled = true;
     const segs = Math.max(1, Math.round(len / 3));
@@ -7754,19 +7908,23 @@ export class Engine {
   private wallTower(x: number, z: number, r: number, h: number, stone: number, capColor = 0x37474f) {
     if (!this.isClearOfBuildings(x, z, r + 2.5)) return false;
     const y = terrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 10), mat(stone));
-    tower.position.set(x, y + h / 2, z);
+    tower.position.set(0, h / 2, 0);
     tower.castShadow = true;
     tower.receiveShadow = true;
-    this.scene.add(tower);
+    g.add(tower);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 1.15, h * 0.34, 10), mat(capColor));
-    cap.position.set(x, y + h + h * 0.17, z);
+    cap.position.set(0, h + h * 0.17, 0);
     cap.castShadow = true;
-    this.scene.add(cap);
+    g.add(cap);
     // Fundamentring, damit der Turm am Hang fest im Boden steht
     const base = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.35, r + 0.6, 1.6, 10), mat(0x7d7668, 0.95));
-    base.position.set(x, y - 0.55, z);
-    this.scene.add(base);
+    base.position.set(0, -0.55, 0);
+    g.add(base);
+    this.scene.add(g);
+    this.registerEditable(g, "turm", "Wachturm", { convertible: true });
     this.addCircleCollider(x, z, r);
     return true;
   }
@@ -7916,17 +8074,22 @@ export class Engine {
     spr.position.set(signX, signY + 3.05, signZ);
     this.scene.add(spr);
     this.addCircleCollider(signX, signZ, 0.3);
+    this.registerEditable(g, "steg", opts.sign, { convertible: true });
     return g;
   }
 
   /** Stufe 19: Wegweiser mit Viertel-/Ortsname. */
   private districtSign(x: number, z: number, text: string) {
     const y = terrainHeight(x, z);
-    this.addBox(this.scene, 0.16, 2.7, 0.16, x, y + 1.35, z, 0x4a3520);
-    this.addBox(this.scene, 1.7, 0.5, 0.09, x, y + 2.35, z, 0x6b4a2a);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    this.addBox(g, 0.16, 2.7, 0.16, 0, 1.35, 0, 0x4a3520);
+    this.addBox(g, 1.7, 0.5, 0.09, 0, 2.35, 0, 0x6b4a2a);
     const spr = nameSprite(text, "#ffe9b0", 0.9);
-    spr.position.set(x, y + 3.25, z);
-    this.scene.add(spr);
+    spr.position.set(0, 3.25, 0);
+    g.add(spr);
+    this.scene.add(g);
+    this.registerEditable(g, "deko", `Wegweiser: ${text}`, { convertible: true });
     this.addCircleCollider(x, z, 0.3);
   }
 
@@ -9043,6 +9206,11 @@ export class Engine {
         });
       }
       root.add(g);
+      // Stufe 34: Grundstück/Berufshaus im Editor greifbar (ID bleibt bei
+      // Rebuilds gleich, registerEditable hängt das neue Objekt ein)
+      this.registerEditable(g, "grundstueck", plot.name, {
+        id: `grundstueck:${plot.id}`, convertible: true, pickR: 7.5,
+      });
     }
     this.scene.add(root);
     this.craftPlotsGroup = root;
@@ -10638,6 +10806,7 @@ export class Engine {
       placed++;
     }
     grass.count = placed;
+    this.tagEditorInstanced(grass, "gras", "Grasbüschel", { group: "gras-extra", pickR: 0.5 });
     group.add(grass);
     // Stufe 17: Blumen mit dünnem Stiel und kleiner, abgeflachter Blüte,
     // in natürlichen Flecken statt schwebender bunter Kugeln.
@@ -10685,6 +10854,8 @@ export class Engine {
     }
     stems.count = placed;
     flowers.count = placed;
+    this.tagEditorInstanced(stems, "blume", "Blume", { group: "blume-extra", pickR: 0.45 });
+    this.tagEditorInstanced(flowers, "blume", "Blume", { group: "blume-extra", pickR: 0.45 });
     group.add(stems, flowers);
     this.scene.add(group);
     this.extraVeg = group;
@@ -10947,6 +11118,8 @@ export class Engine {
     }
     rubble.castShadow = true;
     rubble.receiveShadow = true;
+    this.tagEditorInstanced(rubble, "felsen", "Trümmerstein", { group: "ruinenschutt", pickR: 0.6 });
+    this.tagEditorInstanced(grass, "gras", "Grasbüschel", { group: "gras-ruine", pickR: 0.5 });
     this.scene.add(rubble, grass);
   }
 
@@ -10990,16 +11163,20 @@ export class Engine {
       new THREE.TorusGeometry(2.5, 0.32, 10, 28),
       new THREE.MeshStandardMaterial({ color: 0x4a3a6a, emissive: 0x7a5fd0, emissiveIntensity: 0.9, roughness: 0.4 }),
     );
-    portal.position.set(cx, py + 3, cz);
+    const portalGroup = new THREE.Group();
+    portalGroup.position.set(cx, py, cz);
+    portal.position.set(0, 3, 0);
     portal.name = "portal";
-    this.scene.add(portal);
+    portalGroup.add(portal);
     this.animated.push(portal);
     const disc = new THREE.Mesh(
       new THREE.CircleGeometry(2.3, 28),
       new THREE.MeshStandardMaterial({ color: 0x2a1a4a, emissive: 0x5a3fd0, emissiveIntensity: 1.2, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
     );
     disc.position.copy(portal.position);
-    this.scene.add(disc);
+    portalGroup.add(disc);
+    this.scene.add(portalGroup);
+    this.registerEditable(portalGroup, "dungeon-eingang", "Dungeon-Eingang: Grab von Karath", { id: "dungeon:karath" });
     const pl = new THREE.PointLight(0x7a5fd0, 20, 24, 1.7);
     pl.position.set(cx, py + 3.4, cz);
     this.scene.add(pl);
@@ -11148,6 +11325,8 @@ export class Engine {
     crates.castShadow = true;
     barrels.computeBoundingSphere();
     crates.computeBoundingSphere();
+    this.tagEditorInstanced(barrels, "deko", "Fass", { group: "fass-deko", pickR: 0.8 });
+    this.tagEditorInstanced(crates, "deko", "Kiste", { group: "kiste-deko", pickR: 0.85 });
     this.scene.add(barrels, crates);
     // Pilze an Waldrändern/Moor (Stiel + Kappe instanziiert)
     const mushCount = Math.floor(352 * scale);
@@ -11181,6 +11360,8 @@ export class Engine {
     caps.count = placedM;
     stems.computeBoundingSphere();
     caps.computeBoundingSphere();
+    this.tagEditorInstanced(stems, "deko", "Pilz", { group: "pilz-deko", pickR: 0.5 });
+    this.tagEditorInstanced(caps, "deko", "Pilz", { group: "pilz-deko", pickR: 0.5 });
     this.scene.add(stems, caps);
     // Laternen entlang von Plätzen/Wegen (Pfosten + emissive Köpfe, keine Lichter)
     const lanternSpots: [number, number][] = [];
@@ -11215,6 +11396,8 @@ export class Engine {
     lanternHeads.count = placedL;
     lanternPosts.computeBoundingSphere();
     lanternHeads.computeBoundingSphere();
+    this.tagEditorInstanced(lanternPosts, "deko", "Laterne", { group: "laterne-deko", pickR: 0.8 });
+    this.tagEditorInstanced(lanternHeads, "deko", "Laterne", { group: "laterne-deko", pickR: 0.8 });
     this.scene.add(lanternPosts, lanternHeads);
     // Zäune: gemergte Pfosten + Riegel an Feldern/Wegen
     const fenceParts: THREE.BufferGeometry[] = [];
@@ -11253,7 +11436,14 @@ export class Engine {
       const fence = new THREE.Mesh(fenceGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
       fence.castShadow = true;
       fence.receiveShadow = true;
-      this.scene.add(fence);
+      fenceGeo.computeBoundingBox();
+      const fc = fenceGeo.boundingBox!.getCenter(new THREE.Vector3());
+      const fenceGroup = new THREE.Group();
+      fenceGroup.position.set(fc.x, 0, fc.z);
+      fence.position.set(-fc.x, 0, -fc.z);
+      fenceGroup.add(fence);
+      this.scene.add(fenceGroup);
+      this.registerEditable(fenceGroup, "deko", "Zäune (gesamt)", { convertible: true, pickR: 4 });
     }
     // Karren an Orten (Bett, Räder, Deichsel, Ladung)
     const cartAt = (x: number, z: number, rot: number, load: number) => {
@@ -11292,6 +11482,7 @@ export class Engine {
         g.add(mesh);
       }
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Karren", { convertible: true });
       this.addBoxCollider(x, z, 2.0, 3.2, rot);
     };
     cartAt(W(-14), W(58), 0.4, 0);
@@ -11429,6 +11620,8 @@ export class Engine {
       });
       trunks.castShadow = true;
       branches.castShadow = true;
+      this.tagEditorInstanced(trunks, "baum", "Baum", { group: "baum-deko", pickR: 2.2 });
+      this.tagEditorInstanced(branches, "baum", "Baum", { group: "baum-deko", pickR: 2.2, idOf: (i) => Math.floor(i / 3) });
       this.scene.add(trunks, branches);
       // Blattwerk: 4 Kugeln pro Baum, instanziiert mit Farbvariation
       const blobOffsets: [number, number, number, number][] = [
@@ -11458,6 +11651,7 @@ export class Engine {
           );
         });
         blobs.castShadow = true;
+        this.tagEditorInstanced(blobs, "baum", "Baum", { group: "baum-deko", pickR: 2.2 });
         this.scene.add(blobs);
       }
       // Büsche für dichtere Vegetation
@@ -11485,6 +11679,7 @@ export class Engine {
       }
       bushes.count = placedBush;
       bushes.castShadow = true;
+      this.tagEditorInstanced(bushes, "deko", "Busch", { group: "busch-deko", pickR: 1.1 });
       this.scene.add(bushes);
     }
     // Sammelknoten: Holz (Stufe 25: Baum fällt um, Stumpf bleibt, Respawn wächst)
@@ -11641,6 +11836,7 @@ export class Engine {
       });
       rocks.castShadow = true;
       rocks.receiveShadow = true;
+      this.tagEditorInstanced(rocks, "felsen", "Felsen", { group: "felsen-natur", pickR: 1.4 });
       this.scene.add(rocks);
     }
     const dummy = new THREE.Object3D();
@@ -11669,6 +11865,7 @@ export class Engine {
       placed++;
     }
     grass.count = placed;
+    this.tagEditorInstanced(grass, "gras", "Grasbüschel", { group: "gras-natur", pickR: 0.5 });
     this.scene.add(grass);
     // Stufe 17: Blumen mit Stiel + kleiner Blüte, in Flecken
     const flowerCount = this.lowPower ? 224 : 672;
@@ -11714,6 +11911,8 @@ export class Engine {
     }
     stems.count = placedF;
     flowers.count = placedF;
+    this.tagEditorInstanced(stems, "blume", "Blume", { group: "blume-natur", pickR: 0.45 });
+    this.tagEditorInstanced(flowers, "blume", "Blume", { group: "blume-natur", pickR: 0.45 });
     this.scene.add(stems, flowers);
   }
 
@@ -12346,6 +12545,7 @@ export class Engine {
       spr.position.y = 3.7;
       g.add(spr);
       this.scene.add(g);
+      this.registerEditable(g, "aussichtspunkt", `Aussichtspunkt: ${vp.name}`, { id: `aussicht:${vp.id}`, convertible: true });
       this.addCircleCollider(vp.x, vp.z, 1.2);
       this.interactables.push({
         pos: new THREE.Vector3(vp.x, y, vp.z),
@@ -12367,20 +12567,24 @@ export class Engine {
     for (const stone of STARSTONES_RAW) {
       if (s.starstonesFound.includes(stone.id)) continue;
       const y = terrainHeight(stone.x, stone.z);
+      const g = new THREE.Group();
+      g.position.set(stone.x, y, stone.z);
       const gem = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.42),
         new THREE.MeshStandardMaterial({ color: 0xbfe3ff, emissive: 0x64b5f6, emissiveIntensity: 1.7, roughness: 0.15 }),
       );
-      gem.position.set(stone.x, y + 1.05, stone.z);
+      gem.position.set(0, 1.05, 0);
       gem.scale.y = 1.6;
       gem.name = "shrineCrystal";
-      gem.userData.baseY = y + 1.05;
-      this.scene.add(gem);
+      gem.userData.baseY = 1.05;
+      g.add(gem);
       this.animated.push(gem);
       const base = rockMesh(0.75, this.materials().rock!);
-      base.position.set(stone.x, y + 0.35, stone.z);
+      base.position.set(0, 0.35, 0);
       base.castShadow = true;
-      this.scene.add(base);
+      g.add(base);
+      this.scene.add(g);
+      this.registerEditable(g, "sternenstein", `Sternenstein (${stone.hint})`, { id: `sternenstein:${stone.id}`, convertible: true });
       this.interactables.push({
         pos: new THREE.Vector3(stone.x, y, stone.z),
         label: "Sternenstein einsammeln ✨",
@@ -12405,6 +12609,7 @@ export class Engine {
       g.rotation.y = (map.x * 7 + map.z * 3) % 3;
       const lid = this.makeChest(map.x, y, map.z, g.rotation.y, 0.95, 1, `treasure:${map.id}`);
       if (s.treasuresDug.includes(map.id)) lid.rotation.x = -1.85;
+      if (lid.parent) this.registerEditable(lid.parent, "schatz", `Schatztruhe: ${map.title}`, { id: `schatz:${map.id}`, convertible: true });
       this.addCircleCollider(map.x, map.z, 0.95);
       this.interactables.push({
         pos: new THREE.Vector3(map.x, y, map.z),
@@ -13400,37 +13605,41 @@ export class Engine {
     const ex = def.entrance.x / WORLD_SCALE; // Bau-Koordinaten (Stufe 30)
     const ez = def.entrance.z / WORLD_SCALE;
     const ey = terrainHeight(ex, ez);
+    const raidGroup = new THREE.Group();
+    raidGroup.position.set(ex, ey, ez);
     for (const side of [-3.6, 3.6]) {
       this.addCircleCollider(ex + side, ez, 1.1);
       const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 8.5, 8), mat(def.colors.wall, 0.92));
-      pillar.position.set(ex + side, terrainHeight(ex + side, ez) + 4.25, ez);
+      pillar.position.set(side, terrainHeight(ex + side, ez) - ey + 4.25, 0);
       pillar.castShadow = true;
-      this.scene.add(pillar);
+      raidGroup.add(pillar);
       const orb = new THREE.Mesh(
         new THREE.SphereGeometry(0.45, 10, 8),
         new THREE.MeshStandardMaterial({ color: glow, emissive: glow, emissiveIntensity: 2.2 }),
       );
-      orb.position.set(ex + side, terrainHeight(ex + side, ez) + 8.9, ez);
-      this.scene.add(orb);
+      orb.position.set(side, terrainHeight(ex + side, ez) - ey + 8.9, 0);
+      raidGroup.add(orb);
     }
-    this.addBox(this.scene, 9.4, 1.2, 1.8, ex, ey + 8.8, ez, def.colors.floor);
+    this.addBox(raidGroup, 9.4, 1.2, 1.8, 0, 8.8, 0, def.colors.floor);
     const worldPortal = new THREE.Mesh(
       new THREE.TorusGeometry(3, 0.38, 10, 30),
       new THREE.MeshStandardMaterial({ color: def.colors.floor, emissive: glow, emissiveIntensity: 1.3, roughness: 0.35 }),
     );
-    worldPortal.position.set(ex, ey + 3.6, ez);
+    worldPortal.position.set(0, 3.6, 0);
     worldPortal.name = "portal";
-    this.scene.add(worldPortal);
+    raidGroup.add(worldPortal);
     this.animated.push(worldPortal);
     const disc = new THREE.Mesh(
       new THREE.CircleGeometry(2.8, 30),
       new THREE.MeshStandardMaterial({ color: def.colors.floor, emissive: glow, emissiveIntensity: 0.9, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
     );
     disc.position.copy(worldPortal.position);
-    this.scene.add(disc);
+    raidGroup.add(disc);
     const sign = nameSprite(`👑 Raid: ${def.name} · ab Lv. ${raidMinLevel(def)}`, def.accent, 1.25);
-    sign.position.set(ex, ey + 10.6, ez);
-    this.scene.add(sign);
+    sign.position.set(0, 10.6, 0);
+    raidGroup.add(sign);
+    this.scene.add(raidGroup);
+    this.registerEditable(raidGroup, "raid-eingang", `Raid-Eingang: ${def.name}`, { id: `raid:${def.id}` });
     this.interactables.push({
       pos: new THREE.Vector3(ex, 0, ez),
       label: `Raid betreten: ${def.name} (10 Spieler, Mindestlevel ${raidMinLevel(def)}, empfohlen Lv. ${def.recommendedLevel})`,
@@ -13450,32 +13659,36 @@ export class Engine {
     ];
     for (const { def, x, z, color } of entrances) {
       const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
       // Felsbogen / Ruinenrahmen
       for (const side of [-3.2, 3.2]) {
         this.addCircleCollider(x + side, z, 1.1);
         const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 7.5, 8), mat(0x6a645a, 0.92));
-        pillar.position.set(x + side, terrainHeight(x + side, z) + 3.75, z);
+        pillar.position.set(side, terrainHeight(x + side, z) - y + 3.75, 0);
         pillar.castShadow = true;
-        this.scene.add(pillar);
+        g.add(pillar);
       }
-      this.addBox(this.scene, 8.4, 1.1, 1.6, x, y + 7.8, z, 0x5a544c);
+      this.addBox(g, 8.4, 1.1, 1.6, 0, 7.8, 0, 0x5a544c);
       const portal = new THREE.Mesh(
         new THREE.TorusGeometry(2.6, 0.34, 10, 28),
         new THREE.MeshStandardMaterial({ color: 0x2a3a4a, emissive: color, emissiveIntensity: 1.1, roughness: 0.4 }),
       );
-      portal.position.set(x, y + 3.1, z);
+      portal.position.set(0, 3.1, 0);
       portal.name = "portal";
-      this.scene.add(portal);
+      g.add(portal);
       this.animated.push(portal);
       const disc = new THREE.Mesh(
         new THREE.CircleGeometry(2.4, 28),
         new THREE.MeshStandardMaterial({ color: 0x16202a, emissive: color, emissiveIntensity: 0.9, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
       );
       disc.position.copy(portal.position);
-      this.scene.add(disc);
+      g.add(disc);
       const sign = nameSprite(`⚔ ${def.name} · ab Lv. ${dungeonMinLevel(def, "normal")}`, def.accent, 1.15);
-      sign.position.set(x, y + 9.3, z);
-      this.scene.add(sign);
+      sign.position.set(0, 9.3, 0);
+      g.add(sign);
+      this.scene.add(g);
+      this.registerEditable(g, "dungeon-eingang", `Dungeon-Eingang: ${def.name}`, { id: `dungeon:${def.id}` });
       this.interactables.push({
         pos: new THREE.Vector3(x, 0, z),
         label: `Expedition betreten: ${def.name} (4 Spieler, Mindestlevel ${dungeonMinLevel(def, "normal")}, empfohlen Lv. ${def.recommendedLevel})`,
@@ -13602,6 +13815,8 @@ export class Engine {
       style: WallStyle, gates: Gate[], opts: { height?: number; arc?: [number, number]; towers?: boolean } = {},
     ) => {
       const CX = W(cx); const CZ = W(cz); const RX = W(rx); const RZ = W(rz);
+      const placeName = SAFE_ZONES.reduce((best, zn) =>
+        Math.hypot(zn.x - CX, zn.z - CZ) < Math.hypot(best.x - CX, best.z - CZ) ? zn : best, SAFE_ZONES[0]!).name;
       const H = opts.height ?? (style === "stein" || style === "sandstein" ? 5.2 : 3.9);
       const [a0, a1] = opts.arc ?? [0, Math.PI * 2];
       const full = Math.abs((a1 - a0) - Math.PI * 2) < 0.01;
@@ -13661,6 +13876,7 @@ export class Engine {
             this.boxMat(seg, 1.7, 0.8, 0.85, 0, H + 1.45, off, trimMat);
           }
           this.scene.add(seg);
+          this.registerEditable(seg, "mauer", `Steinmauer ${placeName}`, { convertible: true, pickR: 2.4 });
           this.addBoxCollider(mx, mz, 1.7, len, rot, undefined, H + 1.2);
         }
       } else {
@@ -13685,6 +13901,7 @@ export class Engine {
           if (style === "frost") stakes.setColorAt(i, new THREE.Color().setHSL(0.08, 0.25, 0.32 + rng() * 0.3));
         });
         stakes.count = pts.length;
+        stakes.userData.editorNoChunk = true; // Stufe 34: Segment-Instanz-IDs stabil halten
         stakes.castShadow = true;
         stakes.receiveShadow = true;
         stakes.computeBoundingSphere();
@@ -13700,14 +13917,30 @@ export class Engine {
           if (len < 0.5) continue;
           const rot = Math.atan2(s1.x - s0.x, s1.z - s0.z);
           const gy = terrainHeight(mx, mz);
+          // Stufe 34: Segment als editierbare Gruppe (Balken + Pfahl-Instanzen)
+          const segGroup = new THREE.Group();
+          segGroup.position.set(mx, gy, mz);
+          segGroup.rotation.y = rot;
           // Balken leicht nach innen versetzt
           const inx = CX - mx; const inz = CZ - mz;
           const il = Math.hypot(inx, inz) || 1;
           for (const hy of [H * 0.38, H * 0.72]) {
-            const rail = this.boxMat(this.scene, 0.16, 0.22, len + 0.2,
-              mx + (inx / il) * 0.28, gy + hy, mz + (inz / il) * 0.28, railMat);
+            const rail = this.boxMat(segGroup, 0.16, 0.22, len + 0.2,
+              (inx / il) * 0.28, hy, (inz / il) * 0.28, railMat);
             rail.rotation.y = rot;
           }
+          this.scene.add(segGroup);
+          const eo = this.registerEditable(segGroup, "palisade", `Palisade ${placeName}`, { convertible: true, pickR: 2.2 });
+          // Pfähle dieses Winkel-Abschnitts als Instanz-Teile anhängen
+          const aLo = Math.min(s0.a, s1.a); const aHi = Math.max(s0.a, s1.a);
+          eo.instParts = [];
+          pts.forEach((pt, idx) => {
+            if (pt.a >= aLo - 0.001 && pt.a <= aHi + 0.001) {
+              const m = new THREE.Matrix4();
+              stakes.getMatrixAt(idx, m);
+              eo.instParts!.push({ mesh: stakes, index: idx, orig: m });
+            }
+          });
           this.addBoxCollider(mx, mz, 0.7, len, rot, undefined, H);
         }
       }
@@ -13717,6 +13950,9 @@ export class Engine {
         if (terrainHeight(gx, gz) < -0.15) continue;
         const rot = tangent(g.angle);
         const dx = Math.sin(rot); const dz = Math.cos(rot);
+        const gy = terrainHeight(gx, gz);
+        const gateGroup = new THREE.Group();
+        gateGroup.position.set(gx, gy, gz);
         for (const side of [-1, 1]) {
           const tx = gx + dx * side * (g.width / 2 + 1.1);
           const tz = gz + dz * side * (g.width / 2 + 1.1);
@@ -13724,42 +13960,43 @@ export class Engine {
           if (style === "stein" || style === "sandstein") {
             const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.3, H + 3.2, 10),
               style === "sandstein" ? (mats.ruinSand ?? mats.stone!) : (mats.stoneWall ?? mats.stone!));
-            tower.position.set(tx, ty + (H + 3.2) / 2 - 0.5, tz);
+            tower.position.set(tx - gx, ty - gy + (H + 3.2) / 2 - 0.5, tz - gz);
             tower.castShadow = true; tower.receiveShadow = true;
-            this.scene.add(tower);
+            gateGroup.add(tower);
             const cap = new THREE.Mesh(new THREE.ConeGeometry(2.7, 2.4, 10),
               style === "sandstein" ? mat(0xb85a26, 0.9) : (mats.shingleSlate ?? mat(0x37474f)));
-            cap.position.set(tx, ty + H + 3.9, tz);
+            cap.position.set(tx - gx, ty - gy + H + 3.9, tz - gz);
             cap.castShadow = true;
-            this.scene.add(cap);
+            gateGroup.add(cap);
             this.addCircleCollider(tx, tz, 2.2, undefined, H + 3);
           } else {
             const post = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, H + 1.6, 7), mat(0x4a3520, 0.95));
-            post.position.set(tx, ty + (H + 1.6) / 2 - 0.3, tz);
+            post.position.set(tx - gx, ty - gy + (H + 1.6) / 2 - 0.3, tz - gz);
             post.castShadow = true;
-            this.scene.add(post);
+            gateGroup.add(post);
             this.addCircleCollider(tx, tz, 0.45, undefined, H + 1.4);
           }
         }
         // Torsturz über der Öffnung
-        const gy = terrainHeight(gx, gz);
-        const lintel = this.boxMat(this.scene, 0.5, 0.55, g.width + 3.4, gx, gy + H + 1.15, gz,
+        const lintel = this.boxMat(gateGroup, 0.5, 0.55, g.width + 3.4, 0, H + 1.15, 0,
           style === "stein" || style === "sandstein" ? mats.stone! : mat(0x4a3520, 0.95));
         lintel.rotation.y = rot;
         if (g.name) {
           const spr = nameSprite(g.name, "#ffe9b0", 1.0);
-          spr.position.set(gx, gy + H + 2.6, gz);
-          this.scene.add(spr);
+          spr.position.set(0, H + 2.6, 0);
+          gateGroup.add(spr);
         }
         if (style === "pirat") {
           // Totenkopf-Flagge am Tor
-          const flag = this.boxMat(this.scene, 0.06, 1.15, 1.7, gx, gy + H + 0.35, gz, mat(0x1a1a20, 0.95));
+          const flag = this.boxMat(gateGroup, 0.06, 1.15, 1.7, 0, H + 0.35, 0, mat(0x1a1a20, 0.95));
           flag.rotation.y = rot;
           const skull = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), mat(0xf2ead8, 0.8));
-          skull.position.set(gx, gy + H + 0.45, gz);
+          skull.position.set(0, H + 0.45, 0);
           skull.scale.set(1, 0.92, 0.55);
-          this.scene.add(skull);
+          gateGroup.add(skull);
         }
+        this.scene.add(gateGroup);
+        this.registerEditable(gateGroup, "tor", g.name ?? `Tor ${placeName}`, { convertible: true, pickR: g.width / 2 + 1 });
       }
       // Wachtürme alle ~75 m (nur Steinmauern, nicht an Toren)
       if (opts.towers && (style === "stein" || style === "sandstein")) {
@@ -13771,16 +14008,20 @@ export class Engine {
           acc = 0;
           if (blocked(s1.x, s1.z) || inGate(s1.x, s1.z)) continue;
           const ty = terrainHeight(s1.x, s1.z);
+          const towerGroup = new THREE.Group();
+          towerGroup.position.set(s1.x, ty, s1.z);
           const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.8, H + 4.2, 10),
             style === "sandstein" ? (mats.ruinSand ?? mats.stone!) : (mats.stoneWall ?? mats.stone!));
-          tower.position.set(s1.x, ty + (H + 4.2) / 2 - 0.5, s1.z);
+          tower.position.set(0, (H + 4.2) / 2 - 0.5, 0);
           tower.castShadow = true; tower.receiveShadow = true;
-          this.scene.add(tower);
+          towerGroup.add(tower);
           const cap = new THREE.Mesh(new THREE.ConeGeometry(3.3, 2.8, 10),
             style === "sandstein" ? mat(0xb85a26, 0.9) : (mats.shingleSlate ?? mat(0x37474f)));
-          cap.position.set(s1.x, ty + H + 5.0, s1.z);
+          cap.position.set(0, H + 5.0, 0);
           cap.castShadow = true;
-          this.scene.add(cap);
+          towerGroup.add(cap);
+          this.scene.add(towerGroup);
+          this.registerEditable(towerGroup, "turm", `Wachturm ${placeName}`, { convertible: true });
           this.addCircleCollider(s1.x, s1.z, 2.7, undefined, H + 4);
         }
       }
@@ -13811,6 +14052,7 @@ export class Engine {
         g.add(top);
       }
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Fass-Cluster", { convertible: true });
       this.addCircleCollider(W(x), W(z), 1.15);
     };
     const crateStack = (x: number, z: number, rot = 0) => {
@@ -13822,6 +14064,7 @@ export class Engine {
       const top = this.boxMat(g, 0.8, 0.8, 0.8, -0.5, 1.46, 0.05, mats.woodPlanks!);
       top.rotation.y = 0.35;
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Kistenstapel", { convertible: true });
       this.addBoxCollider(W(x), W(z), 2.3, 1.5, rot);
     };
     const cannon = (x: number, z: number, rot: number) => {
@@ -13846,6 +14089,7 @@ export class Engine {
         g.add(ball);
       }
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Kanone", { convertible: true });
       this.addBoxCollider(W(x), W(z), 1.5, 2.4, rot);
     };
     const skullFlag = (x: number, z: number, rot = 0) => {
@@ -13866,6 +14110,7 @@ export class Engine {
         bone.rotation.z = s * 0.5;
       }
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Totenkopf-Flagge", { convertible: true });
       this.addCircleCollider(W(x), W(z), 0.35);
     };
     const fishRack = (x: number, z: number, rot = 0) => {
@@ -13887,6 +14132,7 @@ export class Engine {
       net.position.set(0, 1.0, 0.85);
       g.add(net);
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Fisch-Trockenrack", { convertible: true });
       this.addBoxCollider(W(x), W(z), 3.3, 0.7, rot);
     };
     const tent = (x: number, z: number, rot: number, color: number) => {
@@ -13902,6 +14148,7 @@ export class Engine {
       g.add(pole);
       this.boxMat(g, 2.6, 0.07, 1.7, 0, 0.05, 2.7, mat(0x9a3a4a, 0.95)); // Teppich vor dem Zelt
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Zelt", { convertible: true });
       this.addCircleCollider(W(x), W(z), 2.1);
     };
     const logPile = (x: number, z: number, rot = 0) => {
@@ -13917,6 +14164,7 @@ export class Engine {
         g.add(log);
       }
       this.scene.add(g);
+      this.registerEditable(g, "deko", "Holzstapel", { convertible: true });
       this.addBoxCollider(W(x), W(z), 3.6, 2.2, rot);
     };
     const boardwalk = (x: number, z: number, rot: number, len = 14) => {
@@ -13940,6 +14188,7 @@ export class Engine {
         }
       }
       this.scene.add(g);
+      this.registerEditable(g, "steg", "Bohlenweg", { convertible: true });
     };
 
     // ── Plätze + Wege für Orte, die bisher nur Vertexfarben hatten ──
@@ -16202,25 +16451,63 @@ export class Engine {
     this.blocking = false;
   }
 
-  // ── Stufe 33: Welt-Editor ──────────────────────────────────────────
+  // ── Stufe 34: Vollwertiger Welt-Editor ─────────────────────────────
+  // Werkzeuge: Auswahl/Verschieben/Drehen/Skalieren/Terrain-Pinsel/
+  // Palette setzen. Objekte: Häuser, Mauern/Palisaden/Tore (Batching-
+  // Überführung), Wege mit Wegpunkten, Instanzen (Bäume/Felsen/Deko/
+  // Gras … über Instanz-Matrizen), NPCs/Gegner/Knoten, Orte/Regionen/
+  // SafeZones (Daten-Marker mit Radius), Spielerhaus, Dungeon-/Raid-
+  // Eingänge, Angelstellen, Schätze, Grundstücke. Export v2 + Import.
+  // Normalspiel-Perf: Gebatchtes bleibt gebatcht, bis der Editor
+  // geöffnet wird; ohne Mauer-/Weg-Änderung wird beim Verlassen das
+  // Batching wiederhergestellt.
+
+  /** InstancedMesh für den Editor markieren (Gruppe+Instanz-ID bleibt
+   *  auch nach dem Perf-Chunking stabil, s. perfInit). */
+  private tagEditorInstanced(
+    mesh: THREE.InstancedMesh, typ: string, name: string,
+    opts: { group?: string; pickR?: number; idOf?: (i: number) => number } = {},
+  ) {
+    mesh.userData.editorInst = { typ, name, group: opts.group ?? typ, pickR: opts.pickR ?? 1 };
+    mesh.userData.editorInstIds = Array.from({ length: mesh.count }, (_, i) => (opts.idOf ? opts.idOf(i) : i));
+  }
+
   /**
-   * Objekt für den Editor registrieren. Mit merge=true werden opake
-   * Kind-Meshes je Material zu wenigen Meshes verschmolzen (lokal in
-   * der Gruppe), damit Häuser trotz Batching einzeln greifbar bleiben,
-   * ohne tausende Draw Calls zurückzubringen. Registrierte Objekte
-   * sind vom Chunk-Batching (mergeStaticMeshes) ausgenommen.
+   * Objekt für den Editor registrieren. merge=true verschmilzt opake
+   * Kind-Meshes je Material lokal (Häuser). convertible=true heißt:
+   * im Normalspiel normal batchen, beim Editor-Start aus den Chunks
+   * herauslösen (Perf unverändert, solange der Editor zu bleibt).
    */
   private registerEditable(
     obj: THREE.Object3D, typ: string, name: string,
-    opts: { merge?: boolean; id?: string; home?: { x: number; z: number } } = {},
+    opts: {
+      merge?: boolean; id?: string; home?: { x: number; z: number };
+      convertible?: boolean; road?: EditorRoadData; radius?: number;
+      proxyOnly?: boolean; isNew?: boolean; pickR?: number; paletteTyp?: string;
+    } = {},
   ): EditorObject {
     const existing = obj.userData.editorObject as EditorObject | undefined;
     if (existing) return existing;
+    if (opts.id) {
+      const byId = this.editorById.get(opts.id);
+      if (byId) {
+        // Rebuild (z. B. Berufshaus): neues Objekt unter gleicher ID einhängen
+        byId.obj = obj;
+        obj.userData.editorObject = byId;
+        obj.traverse((c) => { c.userData.editorId = byId.id; });
+        if (opts.convertible) byId.convertible = true;
+        return byId;
+      }
+    }
     if (opts.merge) this.mergeGroupLocal(obj);
     const n = (this.editorCounters[typ] = (this.editorCounters[typ] ?? 0) + 1);
     const eo: EditorObject = {
       id: opts.id ?? `${typ}:${n}`,
       typ, name, obj, orig: null, yOffset: 0, deleted: false, home: opts.home,
+      convertible: opts.convertible, road: opts.road,
+      radius: opts.radius, origRadius: opts.radius,
+      proxyOnly: opts.proxyOnly, isNew: opts.isNew,
+      pickR: opts.pickR, paletteTyp: opts.paletteTyp,
     };
     obj.userData.editorObject = eo;
     obj.traverse((c) => { c.userData.editorId = eo.id; });
@@ -16236,7 +16523,12 @@ export class Engine {
     type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
     const buckets = new Map<string, Bucket>();
     const meshes: THREE.Mesh[] = [];
-    group.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) meshes.push(o); });
+    const walk = (o: THREE.Object3D) => {
+      if (o !== group && o.userData.noEditorMerge) return; // Dach/Tür bleiben animiert
+      if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) meshes.push(o);
+      for (const c of o.children) walk(c);
+    };
+    walk(group);
     for (const m of meshes) {
       const mat = m.material as THREE.Material;
       if (Array.isArray(m.material) || !mat || mat.transparent || mat.opacity < 1) continue;
@@ -16275,8 +16567,8 @@ export class Engine {
     }
   }
 
-  /** NPCs/Gegner/Sammelknoten erst beim Editor-Start registrieren
-   *  (sie spawnen nach dem Weltbau; Home = Originalposition). */
+  /** NPCs/Gegner/Sammelknoten beim Editor-Start registrieren
+   *  (Home = Originalposition; Angelstellen laufen über ihre Marker). */
   private registerDynamicEditorObjects() {
     for (const npc of this.npcs) {
       if (npc.group.position.x > INSTANCE_X) continue;
@@ -16287,9 +16579,163 @@ export class Engine {
       this.registerEditable(e.group, "gegner", e.name, { home: { x: e.home.x, z: e.home.z } });
     }
     for (const node of this.nodes) {
-      if (node.pos.x > INSTANCE_X) continue;
+      if (node.pos.x > INSTANCE_X || node.kind === "fisch") continue;
       this.registerEditable(node.group, "knoten", node.label, { home: { x: node.pos.x, z: node.pos.z } });
     }
+  }
+
+  /** Alle markierten Instanzen als editierbare Objekte anlegen.
+   *  Mehrteilige Objekte (Baum = Stamm+Äste+Blattwerk, Pilz, Laterne,
+   *  Blume) teilen Gruppe+Instanz-ID und bewegen sich gemeinsam. */
+  private registerInstancedEditorObjects() {
+    if (this.editorInstRegistered) return;
+    this.editorInstRegistered = true;
+    const groups = new Map<string, { typ: string; name: string; pickR: number; parts: EditorInstPart[] }>();
+    const tmpM = new THREE.Matrix4();
+    this.scene.traverse((o) => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      const tag = o.userData.editorInst as { typ: string; name: string; group: string; pickR: number } | undefined;
+      if (!tag) return;
+      const ids = o.userData.editorInstIds as number[] | undefined;
+      o.updateMatrixWorld(true);
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, tmpM);
+        const world = new THREE.Matrix4().multiplyMatrices(o.matrixWorld, tmpM);
+        if (world.elements[12]! > INSTANCE_X) continue;
+        const instId = ids?.[i] ?? i;
+        const key = `${tag.group}:${instId}`;
+        let g = groups.get(key);
+        if (!g) { g = { typ: tag.typ, name: tag.name, pickR: tag.pickR, parts: [] }; groups.set(key, g); }
+        g.parts.push({ mesh: o, index: i, orig: world });
+      }
+    });
+    for (const [key, g] of groups) {
+      const proxy = new THREE.Group();
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scl = new THREE.Vector3();
+      g.parts[0]!.orig.decompose(pos, quat, scl);
+      const euler = new THREE.Euler().setFromQuaternion(quat, "YXZ");
+      proxy.position.copy(pos);
+      proxy.rotation.y = euler.y;
+      proxy.scale.setScalar(Math.max(0.05, (Math.abs(scl.x) + Math.abs(scl.z)) / 2));
+      const eo = this.registerEditable(proxy, g.typ, g.name, {
+        id: `inst:${key}`, pickR: g.pickR,
+      });
+      eo.instParts = g.parts;
+    }
+    debugLog("EDITOR", `Instanzen registriert: ${groups.size} Objekte`);
+  }
+
+  /** Daten-Marker: SafeZones (Radius), Regionen, Orte (POIs).
+   *  Nur im Editor sichtbar, verschiebbar, Radius über Skalierung. */
+  private registerDataEditorObjects() {
+    if (this.editorDataRegistered) return;
+    this.editorDataRegistered = true;
+    const makeProxy = (typ: string, name: string, id: string, x: number, z: number, radius: number, color: number) => {
+      const g = new THREE.Group();
+      g.position.set(x, terrainHeight(x, z), z);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(Math.max(0.5, radius - 0.35), radius, 72),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.45;
+      ring.renderOrder = 997;
+      g.add(ring);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.2, 7, 8),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false }),
+      );
+      pole.position.y = 3.5;
+      pole.renderOrder = 997;
+      g.add(pole);
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 12, 10),
+        new THREE.MeshBasicMaterial({ color, depthTest: false }),
+      );
+      ball.position.y = 7.3;
+      ball.renderOrder = 997;
+      g.add(ball);
+      const spr = nameSprite(name, "#ffffff", 1.0);
+      spr.position.y = 8.6;
+      g.add(spr);
+      g.visible = false;
+      this.scene.add(g);
+      this.registerEditable(g, typ, name, { id, radius, proxyOnly: true, pickR: 3.5 });
+    };
+    SAFE_ZONES.forEach((zn, i) => makeProxy("safezone", `SafeZone: ${zn.name}`, `safezone:${i}`, zn.x, zn.z, zn.r, 0x69f0ae));
+    for (const r of REGIONS) makeProxy("region", `Region: ${r.name}`, `region:${r.id}`, r.x, r.z, 55, 0xba68c8);
+    for (const poi of POIS) makeProxy("ort", `Ort: ${poi.name}`, `ort:${poi.id}`, poi.x, poi.z, 10, 0xffd54f);
+  }
+
+  /** Gebatchte Editor-Objekte aus den Chunk-Geometrien herauslösen
+   *  und ihre Original-Meshes wieder einhängen (nur im Editor). */
+  private convertEditorBatched() {
+    if (this.editorConverted) return;
+    this.editorConverted = true;
+    const attrSizes: [string, number][] = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]];
+    for (const info of this.editorChunks) {
+      if (!info.sources.some((src) => src.eo)) continue;
+      const kept = info.sources.filter((src) => !src.eo);
+      const total = kept.reduce((sum, src) => sum + src.count, 0);
+      const geo = new THREE.BufferGeometry();
+      for (const [attrName, itemSize] of attrSizes) {
+        const srcAttr = info.origGeo.attributes[attrName] as THREE.BufferAttribute | undefined;
+        const arr = new Float32Array(total * itemSize);
+        if (srcAttr) {
+          let dst = 0;
+          for (const src of kept) {
+            arr.set((srcAttr.array as Float32Array).subarray(src.start * itemSize, (src.start + src.count) * itemSize), dst);
+            dst += src.count * itemSize;
+          }
+        }
+        geo.setAttribute(attrName, new THREE.BufferAttribute(arr, itemSize));
+      }
+      geo.computeBoundingSphere();
+      info.rebuiltGeo = geo;
+      info.chunk.geometry = geo;
+      for (const src of info.sources) {
+        if (!src.eo) continue;
+        src.parent?.add(src.mesh);
+        src.eo.converted = true;
+        if (!src.eo.deleted) src.eo.obj.visible = true;
+      }
+    }
+    // Distanz-Culling für überführte Objekte nachrüsten (sonst zeichnet
+    // das Normalspiel nach Editor-Änderungen alle Mauern immer)
+    const culled = new Set(this.staticCull.map((c) => c.obj));
+    for (const eo of this.editorObjects) {
+      if (!eo.convertible || culled.has(eo.obj) || !eo.obj.parent) continue;
+      this.staticCull.push({
+        obj: eo.obj, x: eo.obj.position.x, z: eo.obj.position.z,
+        r: Math.min(60, Math.max(4, eo.pickR ?? 8)), culled: false,
+      });
+    }
+  }
+
+  /** Batching wiederherstellen, wenn keine überführte Sache geändert wurde. */
+  private restoreEditorBatchedIfClean() {
+    if (!this.editorConverted) return;
+    const dirty = this.editorObjects.some(
+      (eo) => eo.convertible && this.editorChangeOf(eo) !== null,
+    );
+    if (dirty) {
+      debugLog("EDITOR", "Mauern/Wege geändert: Objekte bleiben einzeln (Export an Muse zum Einbau)");
+      return;
+    }
+    for (const info of this.editorChunks) {
+      if (!info.rebuiltGeo) continue;
+      info.chunk.geometry = info.origGeo;
+      info.rebuiltGeo.dispose();
+      info.rebuiltGeo = null;
+      for (const src of info.sources) {
+        if (!src.eo) continue;
+        src.mesh.parent?.remove(src.mesh);
+        src.eo.converted = false;
+      }
+    }
+    this.editorConverted = false;
   }
 
   private captureEditorOrigins() {
@@ -16299,21 +16745,34 @@ export class Engine {
       const z = eo.home?.z ?? eo.obj.position.z;
       eo.orig = { x, z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
       eo.yOffset = eo.obj.position.y - terrainHeight(eo.obj.position.x, eo.obj.position.z);
+      eo.origYOffset = eo.yOffset;
+      if (eo.radius !== undefined && eo.origRadius === undefined) eo.origRadius = eo.radius;
+      if (eo.instParts && !eo.instProxyOrig) {
+        eo.instProxyOrig = new THREE.Matrix4().compose(
+          eo.obj.position.clone(),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, eo.obj.rotation.y, 0)),
+          new THREE.Vector3().setScalar(eo.obj.scale.x || 1),
+        );
+      }
     }
   }
 
   /** Editor starten: Figur/HUD aus, freie Flugkamera an Spielerposition. */
   startEditor() {
     if (this.editorActive || this.menuMode) return;
+    if (!this.perfReady) this.perfInit();
     this.registerDynamicEditorObjects();
+    this.registerInstancedEditorObjects();
+    this.registerDataEditorObjects();
+    this.convertEditorBatched();
     this.captureEditorOrigins();
-    // NPCs/Gegner auf ihre Home-Position setzen (sauberer Ausgangspunkt)
     for (const eo of this.editorObjects) {
       if (eo.home && !eo.deleted && this.editorChangeOf(eo) === null) {
         eo.obj.position.x = eo.home.x;
         eo.obj.position.z = eo.home.z;
         eo.obj.position.y = terrainHeight(eo.home.x, eo.home.z) + eo.yOffset;
       }
+      if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
     }
     this.editorActive = true;
     this.exitMouseMode();
@@ -16325,317 +16784,1771 @@ export class Engine {
     if (this.companionGroup) this.companionGroup.visible = false;
     const p = this.player.position;
     this.editorCamPos.set(p.x, Math.max(p.y + 14, terrainHeight(p.x, p.z) + 14), p.z + 18);
-    this.editorYaw = Math.PI; // Blick nach Norden (-z) auf den Spielerplatz
+    this.editorYaw = Math.PI;
     this.editorPitch = -0.42;
     this.canvas.style.cursor = "grab";
     debugLog("EDITOR", `Gestartet, ${this.editorObjects.length} Objekte editierbar`);
-    this.hooks.toast("🛠️ Welt-Editor: WASD fliegen, C hoch, Strg runter, rechte Maustaste umsehen, Objekte mit linker Maustaste ziehen.", "#ffe082");
+    this.hooks.toast("🛠️ Welt-Editor Stufe 34: Links Werkzeuge/Palette, oben Export. WASD fliegen, rechte Maustaste umsehen.", "#ffe082");
   }
 
   stopEditor() {
     if (!this.editorActive) return;
+    this.editorCancelDraft();
+    this.editorBrushStroke = null;
+    if (this.editorBrushRing) this.editorBrushRing.visible = false;
+    if (this.editorMarquee) { this.editorMarquee.div.remove(); this.editorMarquee = null; }
     this.editorActive = false;
     this.editorDrag = null;
     this.editorLook = null;
+    this.editorWaypointDrag = null;
     this.editorKeys.clear();
-    this.selectEditorObject(null);
+    this.setEditorSelection([]);
+    for (const eo of this.editorObjects) if (eo.proxyOnly) eo.obj.visible = false;
+    this.restoreEditorBatchedIfClean();
     this.player.visible = true;
     if (this.mountGroup) this.mountGroup.visible = true;
     if (this.companionGroup) this.companionGroup.visible = true;
     this.canvas.style.cursor = "";
-    debugLog("EDITOR", `Verlassen, ${this.editorChanges().length} Änderungen offen (Export nicht vergessen)`);
+    debugLog("EDITOR", `Verlassen, ${this.editorChanges().length} Objekt-Änderungen offen (Export nicht vergessen)`);
   }
 
-  private selectEditorObject(eo: EditorObject | null) {
-    this.editorSelected = eo;
+  // ── Auswahl ────────────────────────────────────────────────────────
+  private setEditorSelection(list: EditorObject[], primary?: EditorObject | null) {
+    this.editorSelection = list.filter((eo) => !eo.deleted);
+    this.editorSelected = primary !== undefined
+      ? primary
+      : (this.editorSelection[this.editorSelection.length - 1] ?? null);
+    if (this.editorSelected && !this.editorSelection.includes(this.editorSelected))
+      this.editorSelection.push(this.editorSelected);
+    this.refreshEditorRings();
+    this.refreshWaypointHandles();
+  }
+
+  selectEditorObject(eo: EditorObject | null) {
+    this.setEditorSelection(eo ? [eo] : [], eo);
+  }
+
+  private editorRingRadius(eo: EditorObject): number {
+    if (eo.proxyOnly) return 3.2;
+    if (eo.pickR) return Math.max(1.2, Math.min(30, eo.pickR + 0.7));
+    if (eo.obj.children.length > 0) {
+      const box = new THREE.Box3().setFromObject(eo.obj);
+      if (!box.isEmpty()) {
+        const size = box.getSize(new THREE.Vector3());
+        eo.pickR = Math.max(1.2, Math.min(30, Math.max(size.x, size.z) / 2));
+        return eo.pickR + 0.7;
+      }
+    }
+    return 2;
+  }
+
+  private refreshEditorRings() {
     if (this.editorRing) { this.scene.remove(this.editorRing); this.editorRing = null; }
-    if (!eo) return;
-    const box = new THREE.Box3().setFromObject(eo.obj);
-    const size = box.getSize(new THREE.Vector3());
-    const r = Math.max(1.6, Math.max(size.x, size.z) / 2 + 0.8);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(r - 0.22, r, 48),
-      new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.renderOrder = 999;
-    ring.position.set(eo.obj.position.x, terrainHeight(eo.obj.position.x, eo.obj.position.z) + 0.35, eo.obj.position.z);
-    this.scene.add(ring);
-    this.editorRing = ring;
+    if (!this.editorActive || this.editorSelection.length === 0) return;
+    const group = new THREE.Group();
+    for (const eo of this.editorSelection.slice(0, 300)) {
+      const r = this.editorRingRadius(eo);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r - 0.22, r, 48),
+        new THREE.MeshBasicMaterial({
+          color: eo === this.editorSelected ? 0xffd54f : 0x4fc3f7,
+          transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = 999;
+      ring.position.set(eo.obj.position.x, terrainHeight(eo.obj.position.x, eo.obj.position.z) + 0.35, eo.obj.position.z);
+      ring.userData.editorRingFor = eo.id;
+      group.add(ring);
+    }
+    this.scene.add(group);
+    this.editorRing = group;
   }
 
-  private editorSnapshot(eo: EditorObject) {
-    this.editorUndoStack.push({
-      id: eo.id, x: eo.obj.position.x, z: eo.obj.position.z,
-      rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1, deleted: eo.deleted,
+  private refreshWaypointHandles() {
+    if (this.editorWaypointHandles) {
+      this.scene.remove(this.editorWaypointHandles);
+      this.editorWaypointHandles = null;
+    }
+    const eo = this.editorSelected;
+    if (!this.editorActive || !eo?.road || eo.deleted) return;
+    const group = new THREE.Group();
+    eo.road.pts.forEach((pt, i) => {
+      const handle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.75, 14, 12),
+        new THREE.MeshBasicMaterial({ color: i === 0 ? 0x69f0ae : 0xffd54f, depthTest: false }),
+      );
+      handle.position.set(pt.x, terrainHeight(pt.x, pt.z) + 1.1, pt.z);
+      handle.renderOrder = 1000;
+      handle.userData.waypointIndex = i;
+      group.add(handle);
     });
+    const linePts = eo.road.pts.map((pt) => new THREE.Vector3(pt.x, terrainHeight(pt.x, pt.z) + 1.1, pt.z));
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(linePts),
+      new THREE.LineBasicMaterial({ color: 0xffd54f, depthTest: false, transparent: true, opacity: 0.9 }),
+    );
+    line.renderOrder = 1000;
+    group.add(line);
+    this.scene.add(group);
+    this.editorWaypointHandles = group;
+  }
+
+  // ── Undo/Redo (Objekte, Wege, Terrain, Erstellen) ──────────────────
+  private editorSnapOf(eo: EditorObject): EditorSnap {
+    return {
+      id: eo.id, x: eo.obj.position.x, z: eo.obj.position.z,
+      rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1,
+      deleted: eo.deleted, yOffset: eo.yOffset, radius: eo.radius,
+    };
+  }
+
+  private editorRoadSnapOf(eo: EditorObject) {
+    return {
+      id: eo.id,
+      pts: eo.road!.pts.map((pt) => ({ ...pt })),
+      width: eo.road!.width, deleted: eo.deleted,
+    };
+  }
+
+  private pushEditorUndo(
+    label: string, eos: EditorObject[],
+    extra: { terrain?: [number, number][] } = {},
+  ): EditorUndoEntry {
+    const entry: EditorUndoEntry = {
+      label,
+      objs: eos.map((eo) => this.editorSnapOf(eo)),
+      terrain: extra.terrain,
+      roads: eos.filter((eo) => eo.road).map((eo) => this.editorRoadSnapOf(eo)),
+    };
+    this.editorUndoStack.push(entry);
     if (this.editorUndoStack.length > 200) this.editorUndoStack.shift();
+    this.editorRedoStack = [];
+    return entry;
   }
 
-  private editorUndo() {
-    const snap = this.editorUndoStack.pop();
-    if (!snap) return;
-    const eo = this.editorById.get(snap.id);
-    if (!eo) return;
-    eo.deleted = snap.deleted;
-    eo.obj.visible = !snap.deleted;
-    eo.obj.userData.editorDeleted = snap.deleted;
-    this.moveEditorObject(eo, snap.x, snap.z);
-    eo.obj.rotation.y = snap.rot;
-    eo.obj.scale.setScalar(snap.scale);
-    this.selectEditorObject(eo.deleted ? null : eo);
+  private pushEditorUndoEntry(entry: EditorUndoEntry) {
+    this.editorUndoStack.push(entry);
+    if (this.editorUndoStack.length > 200) this.editorUndoStack.shift();
+    this.editorRedoStack = [];
   }
 
-  private moveEditorObject(eo: EditorObject, x: number, z: number) {
-    eo.obj.position.x = x;
-    eo.obj.position.z = z;
-    eo.obj.position.y = terrainHeight(x, z) + eo.yOffset;
+  private captureEditorEntryCurrent(entry: EditorUndoEntry): EditorUndoEntry {
+    return {
+      label: entry.label,
+      objs: entry.objs
+        .map((snap) => this.editorById.get(snap.id))
+        .filter((eo): eo is EditorObject => !!eo)
+        .map((eo) => this.editorSnapOf(eo)),
+      terrain: entry.terrain?.map(([idx]) => [idx, terrainDeltaGrid?.[idx] ?? 0] as [number, number]),
+      roads: entry.roads
+        ?.map((rs) => this.editorById.get(rs.id))
+        .filter((eo): eo is EditorObject => !!eo && !!eo.road)
+        .map((eo) => this.editorRoadSnapOf(eo)),
+    };
+  }
+
+  private applyEditorEntry(entry: EditorUndoEntry) {
+    for (const snap of entry.objs) {
+      const eo = this.editorById.get(snap.id);
+      if (!eo) continue;
+      eo.deleted = snap.deleted;
+      eo.yOffset = snap.yOffset;
+      eo.obj.rotation.y = snap.rot;
+      eo.obj.scale.setScalar(snap.scale);
+      if (snap.radius !== undefined) eo.radius = snap.radius;
+      this.moveEditorObject(eo, snap.x, snap.z, { keepRoadPts: true });
+    }
+    for (const rs of entry.roads ?? []) {
+      const eo = this.editorById.get(rs.id);
+      if (!eo?.road) continue;
+      eo.road.pts = rs.pts.map((pt) => ({ ...pt }));
+      eo.road.width = rs.width;
+      eo.deleted = rs.deleted;
+      this.rebuildEditorRoad(eo);
+      this.applyEditorObject(eo);
+    }
+    if (entry.terrain && entry.terrain.length > 0) {
+      this.ensureTerrainDelta();
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [idx, delta] of entry.terrain) {
+        terrainDeltaGrid![idx] = delta;
+        const { x, z } = this.terrainDeltaCellPos(idx);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+      }
+      this.updateTerrainMeshRegion(minX - 4, minZ - 4, maxX + 4, maxZ + 4);
+      this.reseatEditorObjectsIn(minX - 4, minZ - 4, maxX + 4, maxZ + 4);
+    }
+    this.setEditorSelection(this.editorSelection.filter((eo) => !eo.deleted), this.editorSelected?.deleted ? null : this.editorSelected);
+  }
+
+  editorUndoAction() {
+    const entry = this.editorUndoStack.pop();
+    if (!entry) { this.hooks.toast("Nichts rückgängig zu machen.", "#9db3a8"); return; }
+    this.editorRedoStack.push(this.captureEditorEntryCurrent(entry));
+    this.applyEditorEntry(entry);
+    this.hooks.toast(`↩ Rückgängig: ${entry.label}`, "#ffe082");
+  }
+
+  editorRedoAction() {
+    const entry = this.editorRedoStack.pop();
+    if (!entry) { this.hooks.toast("Nichts zu wiederholen.", "#9db3a8"); return; }
+    this.editorUndoStack.push(this.captureEditorEntryCurrent(entry));
+    this.applyEditorEntry(entry);
+    this.hooks.toast(`↪ Wiederholt: ${entry.label}`, "#ffe082");
+  }
+
+  // ── Objekt-Transform anwenden ──────────────────────────────────────
+  private applyEditorObject(eo: EditorObject) {
+    eo.obj.visible = !eo.deleted && (!eo.proxyOnly || this.editorActive);
+    eo.obj.userData.editorDeleted = eo.deleted;
+    if (eo.radius !== undefined && eo.origRadius !== undefined)
+      eo.radius = eo.origRadius * (eo.obj.scale.x || 1);
+    if (eo.instParts && eo.instProxyOrig) {
+      const proxyNow = new THREE.Matrix4().compose(
+        eo.obj.position.clone(),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, eo.obj.rotation.y, 0)),
+        new THREE.Vector3().setScalar(eo.obj.scale.x || 1),
+      );
+      const delta = proxyNow.multiply(eo.instProxyOrig.clone().invert());
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      const touched = new Set<THREE.InstancedMesh>();
+      for (const part of eo.instParts) {
+        if (eo.deleted) {
+          part.mesh.setMatrixAt(part.index, zero);
+        } else {
+          const world = delta.clone().multiply(part.orig);
+          const local = part.mesh.matrixWorld.clone().invert().multiply(world);
+          part.mesh.setMatrixAt(part.index, local);
+        }
+        touched.add(part.mesh);
+      }
+      for (const mesh of touched) {
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
+    }
+  }
+
+  private moveEditorObject(
+    eo: EditorObject, x: number, z: number,
+    opts: { keepRoadPts?: boolean } = {},
+  ) {
+    const oldX = eo.obj.position.x;
+    const oldZ = eo.obj.position.z;
+    x = THREE.MathUtils.clamp(x, -950, 950);
+    z = THREE.MathUtils.clamp(z, -950, 950);
+    eo.obj.position.set(x, terrainHeight(x, z) + eo.yOffset, z);
     if (eo.home) { eo.home.x = x; eo.home.z = z; }
-    // Distanz-Culling-Zentrum mitziehen, sonst verschwindet das Objekt
+    if (eo.road && !opts.keepRoadPts) {
+      const dx = x - oldX; const dz = z - oldZ;
+      if (dx !== 0 || dz !== 0) {
+        eo.road.pts = eo.road.pts.map((pt) => ({ x: pt.x + dx, z: pt.z + dz }));
+      }
+    }
     for (const c of this.staticCull) if (c.obj === eo.obj) { c.x = x; c.z = z; }
-    if (this.editorSelected === eo && this.editorRing)
-      this.editorRing.position.set(x, terrainHeight(x, z) + 0.35, z);
+    this.applyEditorObject(eo);
   }
 
-  /** Raycast-Auswahl: nächstes editierbares Objekt unter der Maus. */
-  private editorPick(clientX: number, clientY: number): { eo: EditorObject; point: THREE.Vector3 } | null {
+  private editorSelectionCentroid(): { x: number; z: number } {
+    const list = this.editorSelection.length ? this.editorSelection : (this.editorSelected ? [this.editorSelected] : []);
+    if (list.length === 0) return { x: this.editorCamPos.x, z: this.editorCamPos.z };
+    return {
+      x: list.reduce((sum, eo) => sum + eo.obj.position.x, 0) / list.length,
+      z: list.reduce((sum, eo) => sum + eo.obj.position.z, 0) / list.length,
+    };
+  }
+
+  /** Auswahl um Schwerpunkt drehen/skalieren (Wege: Punkte+Breite mit). */
+  private transformEditorSelection(dRot: number, scaleFactor: number, center: { x: number; z: number }) {
+    const cos = Math.cos(dRot); const sin = Math.sin(dRot);
+    const rotPt = (x: number, z: number) => {
+      const dx = (x - center.x) * scaleFactor;
+      const dz = (z - center.z) * scaleFactor;
+      return { x: center.x + dx * cos + dz * sin, z: center.z - dx * sin + dz * cos };
+    };
+    for (const eo of this.editorSelection) {
+      const p = rotPt(eo.obj.position.x, eo.obj.position.z);
+      eo.obj.rotation.y += dRot;
+      const maxScale = eo.proxyOnly ? 4 : 4;
+      eo.obj.scale.setScalar(THREE.MathUtils.clamp((eo.obj.scale.x || 1) * scaleFactor, 0.15, maxScale));
+      if (eo.road) {
+        eo.road.pts = eo.road.pts.map((pt) => rotPt(pt.x, pt.z));
+        eo.road.width = THREE.MathUtils.clamp(eo.road.width * scaleFactor, 1.5, 16);
+        this.moveEditorObject(eo, p.x, p.z, { keepRoadPts: true });
+        this.rebuildEditorRoad(eo);
+      } else {
+        this.moveEditorObject(eo, p.x, p.z);
+      }
+    }
+    this.refreshEditorRings();
+    this.refreshWaypointHandles();
+  }
+
+  editorRotateSelected(dir: number) {
+    if (this.editorSelection.length === 0) return;
+    this.pushEditorUndo("Drehen", this.editorSelection);
+    this.transformEditorSelection(dir * Math.PI / 12, 1, this.editorSelectionCentroid());
+  }
+
+  editorScaleSelected(factor: number) {
+    if (this.editorSelection.length === 0) return;
+    this.pushEditorUndo("Skalieren", this.editorSelection);
+    this.transformEditorSelection(0, factor, this.editorSelectionCentroid());
+  }
+
+  editorHeightSelected(delta: number) {
+    if (this.editorSelection.length === 0) return;
+    this.pushEditorUndo("Höhe ändern", this.editorSelection);
+    for (const eo of this.editorSelection) {
+      eo.yOffset += delta;
+      this.moveEditorObject(eo, eo.obj.position.x, eo.obj.position.z, { keepRoadPts: true });
+    }
+  }
+
+  editorDeleteSelected() {
+    if (this.editorSelection.length === 0) return;
+    const list = [...this.editorSelection];
+    this.pushEditorUndo("Löschen", list);
+    for (const eo of list) {
+      eo.deleted = true;
+      this.applyEditorObject(eo);
+    }
+    this.setEditorSelection([]);
+    this.hooks.toast(`🗑️ ${list.length} Objekt(e) gelöscht (Strg+Z macht es rückgängig).`, "#ef9a9a");
+  }
+
+  // ── Palette: neue Objekte setzen ───────────────────────────────────
+  private buildEditorPaletteObject(typ: string): THREE.Group {
+    const g = new THREE.Group();
+    const add = (mesh: THREE.Mesh, x = 0, y = 0, z = 0) => {
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+    const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) =>
+      add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color)), x, y, z);
+    const cyl = (r0: number, r1: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 10) =>
+      add(new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat(color)), x, y, z);
+    switch (typ) {
+      case "haus": {
+        box(7, 3.6, 6, 0xe0d0ae, 0, 1.8, 0);
+        const roof = add(new THREE.Mesh(new THREE.ConeGeometry(5.4, 2.8, 4), mat(0x8a3b2e)), 0, 5, 0);
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(1, 1, 0.86);
+        box(1.2, 2.2, 0.15, 0x5d4023, 0, 1.1, 3.05);
+        box(1, 1, 0.12, 0x9fc6d8, -2, 2.1, 3.05);
+        box(1, 1, 0.12, 0x9fc6d8, 2, 2.1, 3.05);
+        break;
+      }
+      case "baum": {
+        cyl(0.22, 0.42, 3.2, 0x5d4630, 0, 1.6, 0, 8);
+        add(new THREE.Mesh(new THREE.IcosahedronGeometry(2.0, 1), mat(0x4a7a34, 0.95)), 0, 4.6, 0);
+        add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 1), mat(0x5a8a3e, 0.95)), -1.1, 3.9, 0.4);
+        add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 1), mat(0x3f6b2e, 0.95)), 1.1, 4.0, -0.3);
+        break;
+      }
+      case "felsen": {
+        const rock = add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 0), mat(0x7d7668, 0.95)), 0, 0.9, 0);
+        rock.scale.set(1.15, 0.75, 0.95);
+        rock.rotation.set(0.4, 0.8, 0.2);
+        break;
+      }
+      case "mauer": {
+        box(3.6, 5.2, 1.5, 0x8a8578, 0, 2.6, 0);
+        box(3.9, 0.45, 1.9, 0x7d7668, 0, 5.4, 0);
+        for (const off of [-1.2, 0, 1.2]) box(0.85, 0.8, 1.7, 0x7d7668, off, 6.0, 0);
+        break;
+      }
+      case "palisade": {
+        for (let i = 0; i < 6; i++) {
+          const x = -1.5 + i * 0.6;
+          cyl(0.16, 0.21, 3.9, 0x5d4023, x, 1.95, 0, 7);
+          add(new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.55, 7), mat(0x5d4023)), x, 4.15, 0);
+        }
+        box(3.6, 0.22, 0.16, 0x4a3520, 0, 1.5, -0.28);
+        box(3.6, 0.22, 0.16, 0x4a3520, 0, 2.8, -0.28);
+        break;
+      }
+      case "tor": {
+        for (const side of [-1, 1]) {
+          cyl(1.9, 2.3, 8.4, 0x8a8578, side * 4.6, 4.2, 0, 10);
+          add(new THREE.Mesh(new THREE.ConeGeometry(2.7, 2.4, 10), mat(0x37474f)), side * 4.6, 9.6, 0);
+        }
+        box(0.55, 0.6, 12.4, 0x7d7668, 0, 7.6, 0).rotation.y = Math.PI / 2;
+        break;
+      }
+      case "npc":
+      case "gegner": {
+        const cloth = typ === "npc" ? 0x3d6b8a : 0x5a2e2e;
+        cyl(0.32, 0.42, 1.15, cloth, 0, 1.05, 0, 10);
+        add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(0xf2c9a0)), 0, 1.95, 0);
+        box(0.22, 0.75, 0.22, cloth, -0.52, 1.15, 0);
+        box(0.22, 0.75, 0.22, cloth, 0.52, 1.15, 0);
+        box(0.26, 0.55, 0.26, 0x3a3a42, -0.2, 0.28, 0);
+        box(0.26, 0.55, 0.26, 0x3a3a42, 0.2, 0.28, 0);
+        if (typ === "gegner") {
+          for (const side of [-1, 1]) {
+            const horn = add(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 6), mat(0xe8dcc0)), side * 0.28, 2.3, 0);
+            horn.rotation.z = side * -0.5;
+          }
+        }
+        break;
+      }
+      case "station": {
+        box(2.6, 0.25, 1.4, 0x6b4a2a, 0, 1.0, 0);
+        for (const sx of [-1.1, 1.1]) for (const sz of [-0.55, 0.55]) box(0.18, 1.0, 0.18, 0x5d4023, sx, 0.5, sz);
+        box(0.9, 0.45, 0.5, 0x3a3a42, -0.5, 1.35, 0);
+        for (const sx of [-1.4, 1.4]) cyl(0.09, 0.11, 3.0, 0x5d4023, sx, 1.5, -0.7, 7);
+        const roof = box(3.4, 0.14, 2.2, 0x8a3b2e, 0, 3.1, 0);
+        roof.rotation.x = 0.14;
+        break;
+      }
+      case "schrein": {
+        box(2.2, 0.4, 2.2, 0x8a8578, 0, 0.2, 0);
+        cyl(0.16, 0.42, 3.4, 0x9a958a, 0, 2.1, 0, 6);
+        const crystal = add(new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42),
+          new THREE.MeshStandardMaterial({ color: 0x7fe7d2, emissive: 0x1fbfa5, emissiveIntensity: 1.6, roughness: 0.2 }),
+        ), 0, 4.15, 0);
+        crystal.name = "shrineCrystal";
+        crystal.userData.baseY = 4.15;
+        this.animated.push(crystal);
+        break;
+      }
+      case "berg": {
+        const peak = add(new THREE.Mesh(new THREE.ConeGeometry(14, 16, 9), mat(0x6f6a63, 0.98)), 0, 7.2, 0);
+        peak.rotation.y = 0.4;
+        add(new THREE.Mesh(new THREE.ConeGeometry(5.2, 6, 9), mat(0xe8ecec, 0.9)), 0, 12.4, 0).rotation.y = 0.4;
+        break;
+      }
+      case "teich": {
+        const water = new THREE.Mesh(
+          new THREE.CircleGeometry(7, 36),
+          new THREE.MeshStandardMaterial({ color: 0x3a7ca8, transparent: true, opacity: 0.82, roughness: 0.15 }),
+        );
+        water.rotation.x = -Math.PI / 2;
+        water.position.y = 0.32;
+        water.receiveShadow = true;
+        g.add(water);
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          const stone = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), mat(0x7d7668, 0.95)),
+            Math.sin(a) * 7.2, 0.25, Math.cos(a) * 7.2);
+          stone.scale.y = 0.6;
+        }
+        break;
+      }
+      default: { // deko
+        cyl(0.44, 0.38, 0.98, 0x9a7448, -0.55, 0.49, 0, 11);
+        box(0.9, 0.9, 0.9, 0x8a6a4a, 0.6, 0.45, 0.2);
+        break;
+      }
+    }
+    return g;
+  }
+
+  private editorPlaceObject(typ: string, x: number, z: number): EditorObject {
+    if (this.editorSnap) {
+      x = Math.round(x / this.editorSnapSize) * this.editorSnapSize;
+      z = Math.round(z / this.editorSnapSize) * this.editorSnapSize;
+    }
+    const group = this.buildEditorPaletteObject(typ);
+    group.position.set(x, terrainHeight(x, z), z);
+    group.rotation.y = this.editorYaw + Math.PI;
+    this.scene.add(group);
+    const names: Record<string, string> = {
+      haus: "Neues Haus", baum: "Neuer Baum", felsen: "Neuer Felsen", mauer: "Neue Mauer",
+      palisade: "Neue Palisade", tor: "Neues Tor", npc: "Neuer NPC", gegner: "Neuer Gegner",
+      station: "Neue Station", schrein: "Neuer Schrein", deko: "Neue Deko",
+      berg: "Neuer Berg", teich: "Neuer Teich",
+    };
+    const eo = this.registerEditable(group, typ, names[typ] ?? `Neu: ${typ}`, {
+      isNew: true, paletteTyp: typ,
+      pickR: typ === "berg" ? 12 : typ === "teich" ? 7 : typ === "haus" ? 5 : typ === "tor" ? 6 : 2,
+    });
+    this.captureEditorOrigins();
+    // Teich: Gelände sanft absenken, damit das Wasser in einer Mulde liegt
+    let terrainCells: [number, number][] | undefined;
+    if (typ === "teich") {
+      terrainCells = this.applyTerrainDeltaDisc(x, z, 8.5, -1.5);
+    }
+    this.pushEditorUndoEntry({
+      label: `${names[typ] ?? typ} gesetzt`,
+      objs: [{ ...this.editorSnapOf(eo), deleted: true }],
+      terrain: terrainCells,
+    });
+    this.setEditorSelection([eo], eo);
+    return eo;
+  }
+
+  editorDuplicateSelected() {
+    if (this.editorSelection.length === 0) return;
+    const created: EditorObject[] = [];
+    for (const src of [...this.editorSelection]) {
+      const x = src.obj.position.x + 4;
+      const z = src.obj.position.z + 4;
+      if (src.road) {
+        const group = new THREE.Group();
+        const pts = src.road.pts.map((pt) => ({ x: pt.x + 4, z: pt.z + 4 }));
+        group.position.set(x, 0, z);
+        group.userData.noWorldScale = true;
+        this.scene.add(group);
+        const eo = this.registerEditable(group, "weg", `${src.name} (Kopie)`, {
+          isNew: true, paletteTyp: "weg",
+          road: { pts, origPts: pts.map((pt) => ({ ...pt })), width: src.road.width, origWidth: src.road.width, paved: src.road.paved, rebuilt: false },
+        });
+        this.rebuildEditorRoad(eo);
+        created.push(eo);
+      } else if (src.instParts || src.proxyOnly || src.typ === "npc" || src.typ === "gegner") {
+        const paletteTyp = ["baum", "felsen", "mauer", "palisade", "tor", "npc", "gegner", "station", "schrein", "haus"]
+          .includes(src.typ) ? src.typ : "deko";
+        const group = this.buildEditorPaletteObject(paletteTyp);
+        group.position.set(x, terrainHeight(x, z) + src.yOffset, z);
+        group.rotation.y = src.obj.rotation.y;
+        group.scale.setScalar(src.obj.scale.x || 1);
+        this.scene.add(group);
+        const eo = this.registerEditable(group, src.typ, `${src.name} (Kopie)`, {
+          isNew: true, paletteTyp, pickR: src.pickR,
+        });
+        eo.yOffset = src.yOffset;
+        created.push(eo);
+      } else {
+        const clone = src.obj.clone(true);
+        clone.traverse((c) => { delete c.userData.editorObject; delete c.userData.editorId; });
+        clone.position.set(x, terrainHeight(x, z) + src.yOffset, z);
+        clone.visible = true;
+        this.scene.add(clone);
+        const eo = this.registerEditable(clone, src.typ, `${src.name} (Kopie)`, {
+          isNew: true, paletteTyp: src.paletteTyp ?? src.typ, pickR: src.pickR,
+        });
+        eo.yOffset = src.yOffset;
+        created.push(eo);
+      }
+    }
+    this.captureEditorOrigins();
+    this.pushEditorUndoEntry({
+      label: "Duplizieren",
+      objs: created.map((eo) => ({ ...this.editorSnapOf(eo), deleted: true })),
+    });
+    this.setEditorSelection(created, created[created.length - 1] ?? null);
+    this.hooks.toast(`⧉ ${created.length} Objekt(e) dupliziert.`, "#a5d6a7");
+  }
+
+  // ── Wege ───────────────────────────────────────────────────────────
+  private rebuildEditorRoad(eo: EditorObject) {
+    if (!eo.road) return;
+    const road = eo.road;
+    road.rebuilt = true;
+    const mid = {
+      x: road.pts.reduce((sum, pt) => sum + pt.x, 0) / road.pts.length,
+      z: road.pts.reduce((sum, pt) => sum + pt.z, 0) / road.pts.length,
+    };
+    eo.obj.position.set(mid.x, 0, mid.z);
+    eo.yOffset = -terrainHeight(mid.x, mid.z);
+    for (const child of [...eo.obj.children]) {
+      eo.obj.remove(child);
+      child.traverse((c) => {
+        if (c instanceof THREE.Mesh) {
+          c.geometry.dispose();
+          if (c.userData.editorRoadMat) (c.material as THREE.Material).dispose();
+        }
+      });
+    }
+    const mats = this.materials();
+    const ribbon = (width: number, material: THREE.Material, lift: number, offset = 0) => {
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      let vert = 0;
+      for (let s = 0; s < road.pts.length - 1; s++) {
+        const a = road.pts[s]!;
+        const b = road.pts[s + 1]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const steps = Math.max(1, Math.round(len / 2));
+        const dx = (b.x - a.x) / (len || 1);
+        const dz = (b.z - a.z) / (len || 1);
+        const px = dz; const pz = -dx;
+        const cross = [-0.5, -0.18, 0.18, 0.5];
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const cx = a.x + (b.x - a.x) * t + px * offset;
+          const cz = a.z + (b.z - a.z) * t + pz * offset;
+          for (const cf of cross) {
+            const wx = cx + px * cf * width;
+            const wz = cz + pz * cf * width;
+            const edgeSink = Math.pow(Math.abs(cf) * 2, 2) * 0.06;
+            positions.push(wx - mid.x, this.terrainMeshHeight(wx, wz) + lift - edgeSink, wz - mid.z);
+            uvs.push(wx / 2.6, wz / 2.6);
+          }
+          if (i > 0) {
+            const base = vert + (i - 1) * 4;
+            for (let k = 0; k < 3; k++) {
+              indices.push(base + k, base + k + 4, base + k + 1, base + k + 1, base + k + 4, base + k + 5);
+            }
+          }
+        }
+        vert += (steps + 1) * 4;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const m = (material as THREE.MeshStandardMaterial).clone();
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -6;
+      m.polygonOffsetUnits = -6;
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.receiveShadow = true;
+      mesh.userData.editorRoadMat = true;
+      mesh.userData.noWorldScale = true;
+      eo.obj.add(mesh);
+    };
+    ribbon(road.width + 2.6, mats.gravel!, 0.03);
+    ribbon(road.width, road.paved ? mats.cobble! : mats.dirt!, 0.07);
+    if (road.paved) {
+      ribbon(0.45, mat(0x6e675c, 0.95), 0.115, -road.width / 2 - 0.22);
+      ribbon(0.45, mat(0x6e675c, 0.95), 0.115, road.width / 2 + 0.22);
+    }
+    for (const pt of road.pts) {
+      const discGeo = new THREE.CircleGeometry(road.width / 2 + 0.25, 28);
+      discGeo.rotateX(-Math.PI / 2);
+      const posAttr = discGeo.attributes.position as THREE.BufferAttribute;
+      const uvAttr = discGeo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const wx = pt.x + posAttr.getX(i);
+        const wz = pt.z + posAttr.getZ(i);
+        posAttr.setY(i, this.terrainMeshHeight(wx, wz) + 0.08);
+        uvAttr.setXY(i, wx / 2.6, wz / 2.6);
+      }
+      discGeo.computeVertexNormals();
+      const m = ((road.paved ? mats.cobble! : mats.dirt!) as THREE.MeshStandardMaterial).clone();
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -6;
+      m.polygonOffsetUnits = -6;
+      const disc = new THREE.Mesh(discGeo, m);
+      disc.position.set(pt.x - mid.x, 0, pt.z - mid.z);
+      disc.receiveShadow = true;
+      disc.userData.editorRoadMat = true;
+      eo.obj.add(disc);
+    }
+    eo.obj.traverse((c) => { c.userData.editorId = eo.id; });
+    this.refreshWaypointHandles();
+  }
+
+  editorAddWaypoint() {
+    const eo = this.editorSelected;
+    if (!eo?.road) { this.hooks.toast("Erst einen Weg auswählen.", "#9db3a8"); return; }
+    this.pushEditorUndo("Wegpunkt hinzufügen", [eo]);
+    let bestSeg = 0; let bestLen = -1;
+    for (let i = 0; i < eo.road.pts.length - 1; i++) {
+      const len = Math.hypot(eo.road.pts[i + 1]!.x - eo.road.pts[i]!.x, eo.road.pts[i + 1]!.z - eo.road.pts[i]!.z);
+      if (len > bestLen) { bestLen = len; bestSeg = i; }
+    }
+    const a = eo.road.pts[bestSeg]!;
+    const b = eo.road.pts[bestSeg + 1]!;
+    eo.road.pts.splice(bestSeg + 1, 0, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+    this.rebuildEditorRoad(eo);
+  }
+
+  editorDeleteWaypoint() {
+    const eo = this.editorSelected;
+    if (!eo?.road) { this.hooks.toast("Erst einen Weg auswählen.", "#9db3a8"); return; }
+    if (eo.road.pts.length <= 2) { this.hooks.toast("Ein Weg braucht mindestens 2 Wegpunkte.", "#ef9a9a"); return; }
+    this.pushEditorUndo("Wegpunkt löschen", [eo]);
+    eo.road.pts.splice(eo.road.pts.length - 2, 1);
+    this.rebuildEditorRoad(eo);
+  }
+
+  editorSetRoadWidth(width: number) {
+    const eo = this.editorSelected;
+    if (!eo?.road) return;
+    this.pushEditorUndo("Wegbreite ändern", [eo]);
+    eo.road.width = THREE.MathUtils.clamp(width, 1.5, 16);
+    this.rebuildEditorRoad(eo);
+  }
+
+  private editorRoadDraftAddPoint(x: number, z: number) {
+    if (!this.editorRoadDraft) this.editorRoadDraft = { pts: [], line: null };
+    this.editorRoadDraft.pts.push({ x, z });
+    this.refreshRoadDraftPreview();
+    this.hooks.toast(`🛣️ Wegpunkt ${this.editorRoadDraft.pts.length} gesetzt – weitere klicken, dann „Weg fertig“ (oder Enter).`, "#ffe082");
+  }
+
+  private refreshRoadDraftPreview() {
+    if (!this.editorRoadDraft) return;
+    if (this.editorRoadDraft.line) {
+      this.scene.remove(this.editorRoadDraft.line);
+      this.editorRoadDraft.line.geometry.dispose();
+    }
+    const pts = this.editorRoadDraft.pts.map(
+      (pt) => new THREE.Vector3(pt.x, terrainHeight(pt.x, pt.z) + 1.2, pt.z),
+    );
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0x69f0ae, depthTest: false }),
+    );
+    line.renderOrder = 1000;
+    this.scene.add(line);
+    this.editorRoadDraft.line = line;
+  }
+
+  editorFinishRoad() {
+    const draft = this.editorRoadDraft;
+    if (!draft || draft.pts.length < 2) {
+      this.hooks.toast("Ein neuer Weg braucht mindestens 2 Wegpunkte (Palette: Weg, dann in die Welt klicken).", "#ef9a9a");
+      return;
+    }
+    const pts = draft.pts.map((pt) => ({ ...pt }));
+    this.editorCancelDraft();
+    const group = new THREE.Group();
+    group.userData.noWorldScale = true;
+    this.scene.add(group);
+    const eo = this.registerEditable(group, "weg", "Neuer Weg", {
+      isNew: true, paletteTyp: "weg",
+      road: { pts, origPts: pts.map((pt) => ({ ...pt })), width: 4.5, origWidth: 4.5, paved: false, rebuilt: false },
+    });
+    this.rebuildEditorRoad(eo);
+    this.captureEditorOrigins();
+    this.pushEditorUndoEntry({
+      label: "Neuer Weg",
+      objs: [{ ...this.editorSnapOf(eo), deleted: true }],
+      roads: [{ id: eo.id, pts: pts.map((pt) => ({ ...pt })), width: 4.5, deleted: true }],
+    });
+    this.setEditorSelection([eo], eo);
+    this.hooks.toast("🛣️ Neuer Weg angelegt – Wegpunkte ziehen, Breite links einstellen.", "#a5d6a7");
+  }
+
+  editorCancelDraft() {
+    if (this.editorRoadDraft?.line) {
+      this.scene.remove(this.editorRoadDraft.line);
+      this.editorRoadDraft.line.geometry.dispose();
+    }
+    this.editorRoadDraft = null;
+  }
+
+  // ── Terrain-Pinsel ─────────────────────────────────────────────────
+  private ensureTerrainDelta() {
+    if (!terrainDeltaGrid) {
+      terrainDeltaGrid = new Float32Array((TERRAIN_DELTA_SEG + 1) * (TERRAIN_DELTA_SEG + 1));
+    }
+    if (!this.editorTerrainBase && this.terrainGrid) {
+      this.editorTerrainBase = new Float32Array(this.terrainGrid);
+    }
+  }
+
+  private terrainDeltaCellPos(idx: number): { x: number; z: number } {
+    const stride = TERRAIN_DELTA_SEG + 1;
+    const i = idx % stride;
+    const j = Math.floor(idx / stride);
+    const cell = TERRAIN_DELTA_SIZE / TERRAIN_DELTA_SEG;
+    return { x: -TERRAIN_DELTA_SIZE / 2 + i * cell, z: -TERRAIN_DELTA_SIZE / 2 + j * cell };
+  }
+
+  private terrainBaseHeightAt(x: number, z: number): number {
+    return terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE);
+  }
+
+  /** Mesh-Vertices + Physik-Grid im Rechteck aus Basis+Delta neu setzen. */
+  private updateTerrainMeshRegion(minX: number, minZ: number, maxX: number, maxZ: number) {
+    if (!this.terrainMesh || !this.terrainGrid || !this.editorTerrainBase) return;
+    const seg = this.terrainSeg;
+    const size = 780 * WORLD_SCALE;
+    const cell = size / seg;
+    const geo = this.terrainMesh.geometry as THREE.BufferGeometry;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    const i0 = Math.max(0, Math.floor((minX + size / 2) / cell));
+    const i1 = Math.min(seg, Math.ceil((maxX + size / 2) / cell));
+    const j0 = Math.max(0, Math.floor((minZ + size / 2) / cell));
+    const j1 = Math.min(seg, Math.ceil((maxZ + size / 2) / cell));
+    const stride = seg + 1;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const idx = j * stride + i;
+        const x = -size / 2 + i * cell;
+        const z = -size / 2 + j * cell;
+        const h = this.editorTerrainBase[idx]! + terrainDeltaSample(x, z);
+        this.terrainGrid[idx] = h;
+        pos.setY(idx, h);
+      }
+    }
+    // Lokale Normalen aus dem Höhen-Grid (kein Voll-Recompute pro Strich)
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const idx = j * stride + i;
+        const hL = this.terrainGrid[j * stride + Math.max(0, i - 1)]!;
+        const hR = this.terrainGrid[j * stride + Math.min(seg, i + 1)]!;
+        const hU = this.terrainGrid[Math.max(0, j - 1) * stride + i]!;
+        const hD = this.terrainGrid[Math.min(seg, j + 1) * stride + i]!;
+        const nx = -(hR - hL) / (2 * cell);
+        const nz = -(hD - hU) / (2 * cell);
+        const inv = 1 / Math.hypot(nx, 1, nz);
+        nor.setXYZ(idx, nx * inv, inv, nz * inv);
+      }
+    }
+    pos.needsUpdate = true;
+    nor.needsUpdate = true;
+  }
+
+  private reseatEditorObjectsIn(minX: number, minZ: number, maxX: number, maxZ: number) {
+    for (const eo of this.editorObjects) {
+      if (eo.deleted) continue;
+      const x = eo.obj.position.x;
+      const z = eo.obj.position.z;
+      if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
+      if (eo.road) {
+        if (eo.road.pts.some((pt) => pt.x >= minX && pt.x <= maxX && pt.z >= minZ && pt.z <= maxZ))
+          this.rebuildEditorRoad(eo);
+        continue;
+      }
+      this.moveEditorObject(eo, x, z, { keepRoadPts: true });
+    }
+    this.refreshEditorRings();
+    this.refreshWaypointHandles();
+  }
+
+  /** Delta-Scheibe direkt anwenden (Teich-Mulde), alte Zellen für Undo. */
+  private applyTerrainDeltaDisc(cx: number, cz: number, radius: number, amount: number): [number, number][] {
+    this.ensureTerrainDelta();
+    const old: [number, number][] = [];
+    const cell = TERRAIN_DELTA_SIZE / TERRAIN_DELTA_SEG;
+    const stride = TERRAIN_DELTA_SEG + 1;
+    const i0 = Math.max(0, Math.floor((cx - radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const i1 = Math.min(TERRAIN_DELTA_SEG, Math.ceil((cx + radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const j0 = Math.max(0, Math.floor((cz - radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const j1 = Math.min(TERRAIN_DELTA_SEG, Math.ceil((cz + radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const x = -TERRAIN_DELTA_SIZE / 2 + i * cell;
+        const z = -TERRAIN_DELTA_SIZE / 2 + j * cell;
+        const d = Math.hypot(x - cx, z - cz) / radius;
+        if (d >= 1) continue;
+        const idx = j * stride + i;
+        old.push([idx, terrainDeltaGrid![idx]!]);
+        terrainDeltaGrid![idx] = terrainDeltaGrid![idx]! + amount * (0.5 + 0.5 * Math.cos(d * Math.PI));
+      }
+    }
+    this.updateTerrainMeshRegion(cx - radius - 4, cz - radius - 4, cx + radius + 4, cz + radius + 4);
+    return old;
+  }
+
+  private applyEditorBrush(cx: number, cz: number, dt: number) {
+    const stroke = this.editorBrushStroke;
+    if (!stroke) return;
+    this.ensureTerrainDelta();
+    const radius = this.editorBrushSize;
+    const strength = this.editorBrushStrength;
+    const mode = this.editorBrushMode;
+    const cell = TERRAIN_DELTA_SIZE / TERRAIN_DELTA_SEG;
+    const stride = TERRAIN_DELTA_SEG + 1;
+    const i0 = Math.max(0, Math.floor((cx - radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const i1 = Math.min(TERRAIN_DELTA_SEG, Math.ceil((cx + radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const j0 = Math.max(0, Math.floor((cz - radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const j1 = Math.min(TERRAIN_DELTA_SEG, Math.ceil((cz + radius + TERRAIN_DELTA_SIZE / 2) / cell));
+    const snapshot = mode === "glaetten" ? new Float32Array(terrainDeltaGrid!) : null;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const x = -TERRAIN_DELTA_SIZE / 2 + i * cell;
+        const z = -TERRAIN_DELTA_SIZE / 2 + j * cell;
+        const dist = Math.hypot(x - cx, z - cz);
+        if (dist > radius) continue;
+        const t = dist / radius;
+        const fall = smooth01(1 - t);
+        const idx = j * stride + i;
+        if (!stroke.cells.has(idx)) stroke.cells.set(idx, terrainDeltaGrid![idx]!);
+        const cur = terrainDeltaGrid![idx]!;
+        let next = cur;
+        if (mode === "heben") next = cur + strength * dt * fall;
+        else if (mode === "senken") next = cur - strength * dt * fall;
+        else if (mode === "berg") next = cur + strength * 2.4 * dt * Math.exp(-t * t * 3.2);
+        else if (mode === "tal") next = cur - strength * 2.4 * dt * Math.exp(-t * t * 3.2);
+        else if (mode === "abflachen") {
+          const targetDelta = stroke.targetY - this.terrainBaseHeightAt(x, z);
+          next = cur + (targetDelta - cur) * Math.min(1, strength * dt * 0.9) * fall;
+        } else if (mode === "glaetten" && snapshot) {
+          const avg = (
+            snapshot[idx]! +
+            snapshot[j * stride + Math.max(0, i - 1)]! +
+            snapshot[j * stride + Math.min(TERRAIN_DELTA_SEG, i + 1)]! +
+            snapshot[Math.max(0, j - 1) * stride + i]! +
+            snapshot[Math.min(TERRAIN_DELTA_SEG, j + 1) * stride + i]!
+          ) / 5;
+          // Gesamt-Höhe glätten: Delta Richtung Nachbar-Mittel der Gesamthöhe
+          const baseHere = this.terrainBaseHeightAt(x, z);
+          const targetDelta = avg + (this.terrainBaseHeightAt(x, z) - baseHere);
+          next = cur + (targetDelta - cur) * Math.min(1, strength * dt * 1.4) * fall;
+        }
+        terrainDeltaGrid![idx] = THREE.MathUtils.clamp(next, -40, 90);
+      }
+    }
+    this.updateTerrainMeshRegion(cx - radius - 4, cz - radius - 4, cx + radius + 4, cz + radius + 4);
+  }
+
+  private editorTerrainDeltas(): { x: number; z: number; delta: number }[] {
+    if (!terrainDeltaGrid) return [];
+    const out: { x: number; z: number; delta: number }[] = [];
+    for (let idx = 0; idx < terrainDeltaGrid.length; idx++) {
+      const delta = terrainDeltaGrid[idx]!;
+      if (Math.abs(delta) <= 0.02) continue;
+      const { x, z } = this.terrainDeltaCellPos(idx);
+      out.push({
+        x: Math.round(x * 10) / 10,
+        z: Math.round(z * 10) / 10,
+        delta: Math.round(delta * 100) / 100,
+      });
+    }
+    return out;
+  }
+
+  // ── Picking ────────────────────────────────────────────────────────
+  private editorRayFromClient(clientX: number, clientY: number) {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.editorRay.setFromCamera(ndc, this.camera);
-    this.editorRay.far = 900;
-    const roots = this.editorObjects.filter((e) => !e.deleted && e.obj.visible).map((e) => e.obj);
-    const hits = this.editorRay.intersectObjects(roots, true);
+    this.editorRay.far = 1400;
+    return this.editorRay;
+  }
+
+  private editorPick(clientX: number, clientY: number): { eo: EditorObject; point: THREE.Vector3 } | null {
+    const ray = this.editorRayFromClient(clientX, clientY);
+    // Wegpunkt-Griffe zuerst
+    if (this.editorWaypointHandles) {
+      const handleHits = ray.intersectObjects(this.editorWaypointHandles.children, false);
+      for (const hit of handleHits) {
+        if (hit.object.userData.waypointIndex !== undefined && this.editorSelected?.road)
+          return { eo: this.editorSelected, point: hit.point };
+      }
+    }
+    const roots = this.editorObjects
+      .filter((eo) => !eo.deleted && eo.obj.visible && eo.obj.parent && eo.obj.children.length > 0 && !eo.proxyOnly)
+      .map((eo) => eo.obj);
+    const hits = ray.intersectObjects(roots, true);
+    let meshHit: { eo: EditorObject; point: THREE.Vector3; dist: number } | null = null;
     for (const hit of hits) {
       if (!(hit.object instanceof THREE.Mesh)) continue;
       let cur: THREE.Object3D | null = hit.object;
       while (cur && !cur.userData.editorObject) cur = cur.parent;
       const eo = cur?.userData.editorObject as EditorObject | undefined;
-      if (eo && !eo.deleted) return { eo, point: hit.point };
+      if (eo && !eo.deleted) { meshHit = { eo, point: hit.point, dist: hit.distance }; break; }
+    }
+    // Instanzen + Daten-Marker per Kugel-Test (keine Proxy-Meshes nötig)
+    let instHit: { eo: EditorObject; point: THREE.Vector3; score: number } | null = null;
+    const origin = ray.ray.origin;
+    const dir = ray.ray.direction;
+    for (const eo of this.editorObjects) {
+      if (eo.deleted || (!eo.instParts && !eo.proxyOnly)) continue;
+      if (eo.instParts && eo.obj.children.length > 0) continue; // Palisade: Mesh-Pick
+      const p = eo.obj.position;
+      const centerY = p.y + (eo.typ === "baum" ? 3 : eo.proxyOnly ? 3.5 : eo.typ === "gras" || eo.typ === "blume" ? 0.3 : 0.9);
+      const r = Math.max(0.5, (eo.pickR ?? 1) * (eo.obj.scale.x || 1));
+      const ox = p.x - origin.x; const oy = centerY - origin.y; const oz = p.z - origin.z;
+      const tca = ox * dir.x + oy * dir.y + oz * dir.z;
+      if (tca < 0) continue;
+      const d2 = ox * ox + oy * oy + oz * oz - tca * tca;
+      if (d2 > r * r) continue;
+      const penalty = eo.typ === "gras" || eo.typ === "blume" || eo.typ === "schilf" ? 9
+        : eo.proxyOnly ? 5 : eo.typ === "deko" ? 2.5 : 0;
+      const score = tca + penalty;
+      if (!instHit || score < instHit.score) {
+        instHit = {
+          eo, score,
+          point: new THREE.Vector3(origin.x + dir.x * tca, origin.y + dir.y * tca, origin.z + dir.z * tca),
+        };
+      }
+    }
+    if (instHit && (!meshHit || instHit.score < meshHit.dist))
+      return { eo: instHit.eo, point: instHit.point };
+    return meshHit ? { eo: meshHit.eo, point: meshHit.point } : null;
+  }
+
+  private editorGroundPoint(clientX: number, clientY: number, planeY: number): THREE.Vector3 | null {
+    const ray = this.editorRayFromClient(clientX, clientY);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+    const out = new THREE.Vector3();
+    return ray.ray.intersectPlane(plane, out) ? out : null;
+  }
+
+  /** Mauspunkt auf dem echten Gelände (iterativ über Terrainhöhe). */
+  private editorTerrainPoint(clientX: number, clientY: number): THREE.Vector3 | null {
+    let planeY = this.editorCamPos.y - 20;
+    let point: THREE.Vector3 | null = null;
+    for (let i = 0; i < 4; i++) {
+      point = this.editorGroundPoint(clientX, clientY, planeY);
+      if (!point) return null;
+      planeY = terrainHeight(point.x, point.z);
+    }
+    if (point) point.y = terrainHeight(point.x, point.z);
+    return point;
+  }
+
+  private editorWaypointPick(clientX: number, clientY: number): number | null {
+    if (!this.editorWaypointHandles) return null;
+    const ray = this.editorRayFromClient(clientX, clientY);
+    const hits = ray.intersectObjects(this.editorWaypointHandles.children, false);
+    for (const hit of hits) {
+      const idx = hit.object.userData.waypointIndex as number | undefined;
+      if (idx !== undefined) return idx;
     }
     return null;
   }
 
-  /** Maus auf Bodenebene (fürs Ziehen) projizieren. */
-  private editorGroundPoint(clientX: number, clientY: number, planeY: number): THREE.Vector3 | null {
-    const rect = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    this.editorRay.setFromCamera(ndc, this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
-    const out = new THREE.Vector3();
-    return this.editorRay.ray.intersectPlane(plane, out) ? out : null;
-  }
-
-  /** Editor-Maus: links Objekt ziehen, rechts umsehen. true = verbraucht. */
+  // ── Maus im Editor ─────────────────────────────────────────────────
   private editorPointerDown(e: PointerEvent): boolean {
     if (!this.editorActive) return false;
-    if (e.button === 2) {
+    if (e.button === 2 || (e.button === 0 && e.altKey && this.editorTool !== "setzen")) {
       this.editorLook = { x: e.clientX, y: e.clientY };
-      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* egal */ }
       return true;
     }
     if (e.button !== 0) return true;
-    const pick = this.editorPick(e.clientX, e.clientY);
-    if (pick) {
-      this.selectEditorObject(pick.eo);
-      this.editorSnapshot(pick.eo);
-      const ground = this.editorGroundPoint(e.clientX, e.clientY, pick.eo.obj.position.y);
-      this.editorDrag = {
-        eo: pick.eo,
-        offX: ground ? pick.eo.obj.position.x - ground.x : 0,
-        offZ: ground ? pick.eo.obj.position.z - ground.z : 0,
-        moved: false,
+    if (this.editorTool === "terrain") {
+      const point = this.editorTerrainPoint(e.clientX, e.clientY);
+      if (!point) return true;
+      this.editorBrushAt = { x: point.x, z: point.z };
+      this.editorBrushStroke = {
+        cells: new Map(), targetY: point.y, lastAt: performance.now(),
       };
-      this.canvas.style.cursor = "grabbing";
-      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* egal */ }
-    } else {
-      this.selectEditorObject(null);
+      this.applyEditorBrush(point.x, point.z, 1 / 30);
+      return true;
     }
+    if (this.editorTool === "setzen") {
+      if (this.editorPlaceTyp === "weg") {
+        const point = this.editorTerrainPoint(e.clientX, e.clientY);
+        if (point) this.editorRoadDraftAddPoint(point.x, point.z);
+        return true;
+      }
+      const point = this.editorTerrainPoint(e.clientX, e.clientY);
+      if (point) this.editorPlaceObject(this.editorPlaceTyp, point.x, point.z);
+      return true;
+    }
+    // Wegpunkt ziehen
+    const waypointIndex = this.editorWaypointPick(e.clientX, e.clientY);
+    if (waypointIndex !== null && this.editorSelected?.road) {
+      const pt = this.editorSelected.road.pts[waypointIndex]!;
+      this.pushEditorUndo("Wegpunkt ziehen", [this.editorSelected]);
+      this.editorWaypointDrag = {
+        eo: this.editorSelected, index: waypointIndex,
+        planeY: terrainHeight(pt.x, pt.z),
+        offX: 0, offZ: 0,
+      };
+      const ground = this.editorGroundPoint(e.clientX, e.clientY, this.editorWaypointDrag.planeY);
+      if (ground) {
+        this.editorWaypointDrag.offX = pt.x - ground.x;
+        this.editorWaypointDrag.offZ = pt.z - ground.z;
+      }
+      return true;
+    }
+    const hit = this.editorPick(e.clientX, e.clientY);
+    if (e.shiftKey && hit) {
+      const list = this.editorSelection.includes(hit.eo)
+        ? this.editorSelection.filter((eo) => eo !== hit.eo)
+        : [...this.editorSelection, hit.eo];
+      this.setEditorSelection(list, hit.eo);
+      return true;
+    }
+    if (!hit) {
+      if (e.shiftKey || this.editorTool === "auswahl") {
+        const div = document.createElement("div");
+        div.style.cssText = "position:fixed;border:1.5px solid #ffd54f;background:rgba(255,213,79,.14);z-index:65;pointer-events:none";
+        document.body.appendChild(div);
+        this.editorMarquee = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, div };
+      } else {
+        this.setEditorSelection([]);
+      }
+      return true;
+    }
+    if (!this.editorSelection.includes(hit.eo))
+      this.setEditorSelection([hit.eo], hit.eo);
+    else
+      this.setEditorSelection(this.editorSelection, hit.eo);
+    if (this.editorTool === "auswahl") return true;
+    const centroid = this.editorSelectionCentroid();
+    const starts = new Map<string, { x: number; z: number; rot: number; scale: number }>();
+    for (const eo of this.editorSelection) {
+      starts.set(eo.id, {
+        x: eo.obj.position.x, z: eo.obj.position.z,
+        rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1,
+      });
+    }
+    const planeY = terrainHeight(centroid.x, centroid.z);
+    const ground = this.editorGroundPoint(e.clientX, e.clientY, planeY);
+    this.editorDrag = {
+      startX: e.clientX, startY: e.clientY,
+      grabX: ground?.x ?? centroid.x, grabZ: ground?.z ?? centroid.z,
+      planeY, centroid, starts, moved: false,
+    };
     return true;
   }
 
   private editorPointerMove(e: PointerEvent): boolean {
     if (!this.editorActive) return false;
     if (this.editorLook) {
-      const dx = e.clientX - this.editorLook.x;
-      const dy = e.clientY - this.editorLook.y;
+      this.editorYaw -= (e.clientX - this.editorLook.x) * 0.0042;
+      this.editorPitch = THREE.MathUtils.clamp(
+        this.editorPitch - (e.clientY - this.editorLook.y) * 0.0042, -1.45, 1.45,
+      );
       this.editorLook = { x: e.clientX, y: e.clientY };
-      this.editorYaw -= dx * 0.0042 * this.sensitivity;
-      this.editorPitch = THREE.MathUtils.clamp(this.editorPitch - dy * 0.0036 * this.sensitivity, -1.45, 1.45);
       return true;
     }
-    if (this.editorDrag) {
-      const eo = this.editorDrag.eo;
-      const ground = this.editorGroundPoint(e.clientX, e.clientY, eo.obj.position.y);
-      if (ground) {
-        const nx = THREE.MathUtils.clamp(ground.x + this.editorDrag.offX, -900, 900);
-        const nz = THREE.MathUtils.clamp(ground.z + this.editorDrag.offZ, -900, 900);
-        if (Math.hypot(nx - eo.obj.position.x, nz - eo.obj.position.z) > 0.01) this.editorDrag.moved = true;
-        this.moveEditorObject(eo, nx, nz);
+    if (this.editorTool === "terrain") {
+      const point = this.editorTerrainPoint(e.clientX, e.clientY);
+      this.editorBrushAt = point ? { x: point.x, z: point.z } : null;
+      if (point && this.editorBrushStroke) {
+        const now = performance.now();
+        const dt = Math.min(0.1, Math.max(1 / 240, (now - this.editorBrushStroke.lastAt) / 1000));
+        this.editorBrushStroke.lastAt = now;
+        this.applyEditorBrush(point.x, point.z, dt);
       }
       return true;
     }
-    return true;
-  }
-
-  private editorPointerUp(e: PointerEvent): boolean {
-    if (!this.editorActive) return false;
-    if (e.button === 2) this.editorLook = null;
-    if (e.button === 0 && this.editorDrag) {
-      if (!this.editorDrag.moved) this.editorUndoStack.pop(); // nur angeklickt
-      this.editorDrag = null;
-      this.canvas.style.cursor = "grab";
+    if (this.editorMarquee) {
+      const m = this.editorMarquee;
+      m.x1 = e.clientX; m.y1 = e.clientY;
+      m.div.style.left = `${Math.min(m.x0, m.x1)}px`;
+      m.div.style.top = `${Math.min(m.y0, m.y1)}px`;
+      m.div.style.width = `${Math.abs(m.x1 - m.x0)}px`;
+      m.div.style.height = `${Math.abs(m.y1 - m.y0)}px`;
+      return true;
     }
+    if (this.editorWaypointDrag) {
+      const drag = this.editorWaypointDrag;
+      const ground = this.editorGroundPoint(e.clientX, e.clientY, drag.planeY);
+      if (ground && drag.eo.road) {
+        let x = ground.x + drag.offX;
+        let z = ground.z + drag.offZ;
+        if (this.editorSnap) {
+          x = Math.round(x / this.editorSnapSize) * this.editorSnapSize;
+          z = Math.round(z / this.editorSnapSize) * this.editorSnapSize;
+        }
+        drag.eo.road.pts[drag.index] = { x, z };
+        this.rebuildEditorRoad(drag.eo);
+      }
+      return true;
+    }
+    if (!this.editorDrag) return true;
+    const drag = this.editorDrag;
+    if (Math.abs(e.clientX - drag.startX) + Math.abs(e.clientY - drag.startY) > 2)
+      drag.moved = true;
+    if (drag.moved && !(drag as { undoPushed?: boolean }).undoPushed) {
+      (drag as { undoPushed?: boolean }).undoPushed = true;
+      this.pushEditorUndo(
+        this.editorTool === "drehen" ? "Drehen" : this.editorTool === "skalieren" ? "Skalieren" : "Verschieben",
+        this.editorSelection,
+      );
+    }
+    if (this.editorTool === "drehen") {
+      let dRot = (e.clientX - drag.startX) * 0.01;
+      if (this.editorSnap) dRot = Math.round(dRot / (Math.PI / 12)) * (Math.PI / 12);
+      const cos = Math.cos(dRot); const sin = Math.sin(dRot);
+      for (const eo of this.editorSelection) {
+        const start = drag.starts.get(eo.id)!;
+        const dx = start.x - drag.centroid.x;
+        const dz = start.z - drag.centroid.z;
+        eo.obj.rotation.y = start.rot + dRot;
+        if (eo.road && Math.abs(dRot) > 0.0001) {
+          // Wegpunkte um Schwerpunkt mitdrehen: aus Original-Snap nicht
+          // verfügbar → inkrementell über Delta zum letzten Frame
+          const last = (drag as { lastRot?: number }).lastRot ?? 0;
+          const step = dRot - last;
+          const sc = Math.cos(step); const ss = Math.sin(step);
+          eo.road.pts = eo.road.pts.map((pt) => {
+            const px = pt.x - drag.centroid.x;
+            const pz = pt.z - drag.centroid.z;
+            return { x: drag.centroid.x + px * sc + pz * ss, z: drag.centroid.z - px * ss + pz * sc };
+          });
+          this.moveEditorObject(eo, drag.centroid.x + dx * cos + dz * sin, drag.centroid.z - dx * sin + dz * cos, { keepRoadPts: true });
+          this.rebuildEditorRoad(eo);
+        } else {
+          this.moveEditorObject(eo, drag.centroid.x + dx * cos + dz * sin, drag.centroid.z - dx * sin + dz * cos);
+        }
+      }
+      (drag as { lastRot?: number }).lastRot = dRot;
+    } else if (this.editorTool === "skalieren") {
+      let factor = Math.max(0.1, 1 + (drag.startY - e.clientY) * 0.005);
+      if (this.editorSnap) factor = Math.round(factor * 10) / 10;
+      for (const eo of this.editorSelection) {
+        const start = drag.starts.get(eo.id)!;
+        eo.obj.scale.setScalar(THREE.MathUtils.clamp(start.scale * factor, 0.15, 4));
+        this.applyEditorObject(eo);
+      }
+    } else {
+      const ground = this.editorGroundPoint(e.clientX, e.clientY, drag.planeY);
+      if (!ground) return true;
+      let dx = ground.x - drag.grabX;
+      let dz = ground.z - drag.grabZ;
+      if (this.editorSnap) {
+        dx = Math.round(dx / this.editorSnapSize) * this.editorSnapSize;
+        dz = Math.round(dz / this.editorSnapSize) * this.editorSnapSize;
+      }
+      for (const eo of this.editorSelection) {
+        const start = drag.starts.get(eo.id)!;
+        this.moveEditorObject(eo, start.x + dx, start.z + dz);
+      }
+    }
+    this.refreshEditorRings();
+    this.refreshWaypointHandles();
     return true;
   }
 
-  /** Editor-Tasten: WASD/C/Strg fliegen, R drehen, +/- Größe, Entf, Strg+Z. */
+  private editorPointerUp(_e?: PointerEvent): boolean {
+    if (!this.editorActive) return false;
+    if (this.editorLook) { this.editorLook = null; return true; }
+    if (this.editorBrushStroke) {
+      const stroke = this.editorBrushStroke;
+      this.editorBrushStroke = null;
+      const cells = [...stroke.cells.entries()] as [number, number][];
+      if (cells.length > 0) {
+        this.pushEditorUndoEntry({ label: "Terrain-Pinsel", objs: [], terrain: cells });
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const [idx] of cells) {
+          const { x, z } = this.terrainDeltaCellPos(idx);
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        }
+        this.reseatEditorObjectsIn(minX - 6, minZ - 6, maxX + 6, maxZ + 6);
+      }
+      return true;
+    }
+    if (this.editorMarquee) {
+      const m = this.editorMarquee;
+      m.div.remove();
+      this.editorMarquee = null;
+      const minX = Math.min(m.x0, m.x1); const maxX = Math.max(m.x0, m.x1);
+      const minY = Math.min(m.y0, m.y1); const maxY = Math.max(m.y0, m.y1);
+      if (maxX - minX < 4 && maxY - minY < 4) { this.setEditorSelection([]); return true; }
+      const rect = this.canvas.getBoundingClientRect();
+      const picked: EditorObject[] = [];
+      const v = new THREE.Vector3();
+      for (const eo of this.editorObjects) {
+        if (eo.deleted) continue;
+        v.copy(eo.obj.position).project(this.camera);
+        if (v.z > 1) continue;
+        const sx = rect.left + ((v.x + 1) / 2) * rect.width;
+        const sy = rect.top + ((1 - v.y) / 2) * rect.height;
+        if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) picked.push(eo);
+        if (picked.length >= 600) break;
+      }
+      this.setEditorSelection(picked, picked[picked.length - 1] ?? null);
+      if (picked.length >= 600)
+        this.hooks.toast("Rahmenauswahl auf 600 Objekte begrenzt – kleineren Rahmen ziehen oder Filter nutzen.", "#ffe082");
+      else if (picked.length > 0)
+        this.hooks.toast(`${picked.length} Objekte ausgewählt (Shift+Klick für einzelne dazu/weg).`, "#ffe082");
+      return true;
+    }
+    this.editorWaypointDrag = null;
+    this.editorDrag = null;
+    return true;
+  }
+
   private editorKeyDown(e: KeyboardEvent): boolean {
     if (!this.editorActive) return false;
-    const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); this.editorUndo(); return true; }
-    if (k === "control" || k === "shift") { this.editorKeys.add(k); return true; }
-    if (e.ctrlKey || e.metaKey) return true; // Browser-Shortcuts nicht kaputtmachen
-    this.editorKeys.add(k);
-    const eo = this.editorSelected;
-    if (eo && !eo.deleted) {
-      if (k === "r") {
-        this.editorSnapshot(eo);
-        eo.obj.rotation.y += (e.shiftKey ? -1 : 1) * Math.PI / 12;
-      } else if (k === "+" || k === "=" || k === "-") {
-        this.editorSnapshot(eo);
-        const f = k === "-" ? 0.92 : 1.08;
-        eo.obj.scale.setScalar(THREE.MathUtils.clamp((eo.obj.scale.x || 1) * f, 0.3, 3.5));
-        this.selectEditorObject(eo);
-      } else if (k === "delete" || k === "backspace") {
-        this.editorSnapshot(eo);
-        eo.deleted = true;
-        eo.obj.visible = false;
-        eo.obj.userData.editorDeleted = true;
-        this.selectEditorObject(null);
-        this.hooks.toast(`🗑️ ${eo.name} gelöscht (Strg+Z macht es rückgängig).`, "#ef9a9a");
-      }
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return false;
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && key === "z") {
+      e.preventDefault();
+      if (e.shiftKey) this.editorRedoAction(); else this.editorUndoAction();
+      return true;
     }
-    if (["w", "a", "s", "d", "c", " "].includes(k)) e.preventDefault();
+    if ((e.ctrlKey || e.metaKey) && key === "y") { e.preventDefault(); this.editorRedoAction(); return true; }
+    if ((e.ctrlKey || e.metaKey) && key === "d") { e.preventDefault(); this.editorDuplicateSelected(); return true; }
+    if (key === "escape") {
+      if (this.editorRoadDraft) {
+        this.editorCancelDraft();
+        (window as unknown as { __auralisEditorEscConsumed?: number }).__auralisEditorEscConsumed = Date.now();
+        return true;
+      }
+      if (this.editorMarquee) {
+        this.editorMarquee.div.remove();
+        this.editorMarquee = null;
+        (window as unknown as { __auralisEditorEscConsumed?: number }).__auralisEditorEscConsumed = Date.now();
+        return true;
+      }
+      return false; // App beendet den Editor mit Esc
+    }
+    if (key === "enter" && this.editorRoadDraft) { this.editorFinishRoad(); return true; }
+    const tools: Record<string, EditorTool> = {
+      "1": "auswahl", "2": "verschieben", "3": "drehen",
+      "4": "skalieren", "5": "terrain", "6": "setzen",
+    };
+    if (tools[key]) { this.setEditorTool(tools[key]!); return true; }
+    if (["w", "a", "s", "d", "c"].includes(key) || e.key === "Shift" || e.key === "Control")
+      this.editorKeys.add(key === "shift" ? "shift" : key === "control" ? "control" : key);
+    if (key === "r") this.editorRotateSelected(e.shiftKey ? -1 : 1);
+    else if (key === "+" || key === "=") {
+      if (this.editorTool === "terrain") this.editorBrushSize = Math.min(90, this.editorBrushSize + 3);
+      else this.editorScaleSelected(1.1);
+    } else if (key === "-") {
+      if (this.editorTool === "terrain") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
+      else this.editorScaleSelected(1 / 1.1);
+    } else if (key === "[") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
+    else if (key === "]") this.editorBrushSize = Math.min(90, this.editorBrushSize + 3);
+    else if (e.key === "Delete" || e.key === "Backspace") this.editorDeleteSelected();
+    else if (key === "f") this.editorJumpToSelected();
+    else if (e.key === "PageUp") this.editorHeightSelected(0.5);
+    else if (e.key === "PageDown") this.editorHeightSelected(-0.5);
+    else if (e.key.startsWith("Arrow")) {
+      if (this.editorSelection.length === 0) return true;
+      e.preventDefault();
+      const step = e.shiftKey ? 2 : 0.5;
+      const dx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
+      const dz = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
+      this.pushEditorUndo("Fein verschieben", this.editorSelection);
+      for (const eo of this.editorSelection)
+        this.moveEditorObject(eo, eo.obj.position.x + dx, eo.obj.position.z + dz);
+      this.refreshEditorRings();
+      this.refreshWaypointHandles();
+    }
     return true;
   }
 
   private updateEditor(dt: number) {
-    const keys = this.editorKeys;
-    const speed = this.editorSpeed * (keys.has("shift") ? 3.2 : 1);
-    const sin = Math.sin(this.editorYaw);
-    const cos = Math.cos(this.editorYaw);
-    // Blickrichtung (Yaw 0 = Norden/-z), rechts dazu senkrecht
-    const fwd = new THREE.Vector3(-sin * Math.cos(this.editorPitch), Math.sin(this.editorPitch), -cos * Math.cos(this.editorPitch));
-    const right = new THREE.Vector3(cos, 0, -sin);
-    const move = new THREE.Vector3();
-    if (keys.has("w")) move.add(fwd);
-    if (keys.has("s")) move.sub(fwd);
-    if (keys.has("d")) move.add(right);
-    if (keys.has("a")) move.sub(right);
-    if (keys.has("c") || keys.has(" ")) move.y += 1;
-    if (keys.has("control")) move.y -= 1;
-    if (move.lengthSq() > 0) {
-      move.normalize().multiplyScalar(speed * dt);
-      this.editorCamPos.add(move);
-    }
-    this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -950, 950);
-    this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -950, 950);
-    const minY = terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.2;
+    const speed = this.editorSpeed * (this.editorKeys.has("shift") ? 3.2 : 1);
+    const fwd = new THREE.Vector3(
+      -Math.sin(this.editorYaw) * Math.cos(this.editorPitch),
+      Math.sin(this.editorPitch),
+      -Math.cos(this.editorYaw) * Math.cos(this.editorPitch),
+    );
+    const right = new THREE.Vector3(Math.cos(this.editorYaw), 0, -Math.sin(this.editorYaw));
+    if (this.editorKeys.has("w")) this.editorCamPos.addScaledVector(fwd, speed * dt);
+    if (this.editorKeys.has("s")) this.editorCamPos.addScaledVector(fwd, -speed * dt);
+    if (this.editorKeys.has("d")) this.editorCamPos.addScaledVector(right, speed * dt);
+    if (this.editorKeys.has("a")) this.editorCamPos.addScaledVector(right, -speed * dt);
+    if (this.editorKeys.has("c")) this.editorCamPos.y += speed * dt;
+    if (this.editorKeys.has("control")) this.editorCamPos.y -= speed * dt;
+    this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 900);
+    this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -900, 900);
+    const minY = terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.6;
     this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, minY, 320);
     this.camera.position.copy(this.editorCamPos);
-    const look = this.editorCamPos.clone().add(fwd);
-    this.camera.lookAt(look);
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.y = this.editorYaw;
+    this.camera.rotation.x = this.editorPitch;
+    this.camera.rotation.z = 0;
     this.updateSky(dt);
-    // Ausgewähltes Objekt: Ring folgt (z. B. nach Drehen/Skalieren)
-    if (this.editorSelected && this.editorRing) {
-      const o = this.editorSelected.obj.position;
-      this.editorRing.position.set(o.x, terrainHeight(o.x, o.z) + 0.35, o.z);
+    if (this.editorTool === "terrain" && this.editorBrushAt) {
+      if (!this.editorBrushRing) {
+        this.editorBrushRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.92, 1, 64),
+          new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }),
+        );
+        this.editorBrushRing.rotation.x = -Math.PI / 2;
+        this.editorBrushRing.renderOrder = 999;
+        this.scene.add(this.editorBrushRing);
+      }
+      this.editorBrushRing.visible = true;
+      this.editorBrushRing.scale.setScalar(this.editorBrushSize);
+      this.editorBrushRing.position.set(
+        this.editorBrushAt.x,
+        terrainHeight(this.editorBrushAt.x, this.editorBrushAt.z) + 0.6,
+        this.editorBrushAt.z,
+      );
+    } else if (this.editorBrushRing) {
+      this.editorBrushRing.visible = false;
     }
   }
 
+  // ── Öffentliche Editor-API für die UI (App.tsx) ────────────────────
+  setEditorTool(tool: EditorTool) {
+    this.editorTool = tool;
+    if (tool !== "terrain" && this.editorBrushRing) this.editorBrushRing.visible = false;
+  }
+
+  setEditorBrush(mode: EditorBrushMode, size: number, strength: number) {
+    this.editorBrushMode = mode;
+    this.editorBrushSize = THREE.MathUtils.clamp(size, 3, 90);
+    this.editorBrushStrength = THREE.MathUtils.clamp(strength, 0.2, 8);
+  }
+
+  setEditorSnap(on: boolean, size: number) {
+    this.editorSnap = on;
+    this.editorSnapSize = Math.max(0.25, size);
+  }
+
+  setEditorPlaceTyp(typ: string) {
+    this.editorPlaceTyp = typ;
+    this.editorTool = "setzen";
+    if (typ !== "weg") this.editorCancelDraft();
+  }
+
+  editorJumpTo(id: string) {
+    const eo = this.editorById.get(id);
+    if (!eo) return;
+    this.setEditorSelection([eo], eo);
+    const x = eo.obj.position.x;
+    const z = eo.obj.position.z;
+    const dist = Math.max(16, (eo.pickR ?? 4) * 4);
+    this.editorCamPos.set(x, terrainHeight(x, z) + dist * 0.75, z + dist);
+    this.editorYaw = Math.PI;
+    this.editorPitch = -0.6;
+  }
+
+  private editorJumpToSelected() {
+    if (this.editorSelected) this.editorJumpTo(this.editorSelected.id);
+  }
+
+  editorSelectById(id: string) {
+    const eo = this.editorById.get(id);
+    if (eo) this.setEditorSelection([eo], eo);
+  }
+
+  editorListObjects(query: string, typ: string, limit = 120) {
+    const q = query.trim().toLowerCase();
+    const camX = this.editorCamPos.x;
+    const camZ = this.editorCamPos.z;
+    const rows: { id: string; typ: string; name: string; x: number; z: number; dist: number; deleted: boolean; changed: boolean }[] = [];
+    for (const eo of this.editorObjects) {
+      if (typ !== "alle" && eo.typ !== typ) continue;
+      if (q && !eo.name.toLowerCase().includes(q) && !eo.id.toLowerCase().includes(q) && !eo.typ.includes(q)) continue;
+      rows.push({
+        id: eo.id, typ: eo.typ, name: eo.name,
+        x: Math.round(eo.obj.position.x), z: Math.round(eo.obj.position.z),
+        dist: Math.round(Math.hypot(eo.obj.position.x - camX, eo.obj.position.z - camZ)),
+        deleted: eo.deleted,
+        changed: this.editorChangeOf(eo) !== null,
+      });
+    }
+    rows.sort((a, b) => a.dist - b.dist);
+    return { total: rows.length, rows: rows.slice(0, limit) };
+  }
+
+  editorSetSelectedRadius(radius: number) {
+    const eo = this.editorSelected;
+    if (!eo || eo.origRadius === undefined) return;
+    this.pushEditorUndo("Radius ändern", [eo]);
+    const scale = THREE.MathUtils.clamp(radius / eo.origRadius, 0.15, 4);
+    eo.obj.scale.setScalar(scale);
+    this.applyEditorObject(eo);
+    this.refreshEditorRings();
+  }
+
+  editorSetSelectedTransform(patch: { x?: number; z?: number; rotDeg?: number; scale?: number }) {
+    const eo = this.editorSelected;
+    if (!eo) return;
+    this.pushEditorUndo("Werte ändern", [eo]);
+    if (patch.rotDeg !== undefined) eo.obj.rotation.y = patch.rotDeg * Math.PI / 180;
+    if (patch.scale !== undefined) eo.obj.scale.setScalar(THREE.MathUtils.clamp(patch.scale, 0.15, 4));
+    this.moveEditorObject(
+      eo,
+      patch.x !== undefined ? patch.x : eo.obj.position.x,
+      patch.z !== undefined ? patch.z : eo.obj.position.z,
+    );
+    this.refreshEditorRings();
+    this.refreshWaypointHandles();
+  }
+
+  // ── Export v2 / Import ─────────────────────────────────────────────
   private editorChangeOf(eo: EditorObject) {
     if (!eo.orig) return null;
-    const cur = {
-      x: Math.round(eo.obj.position.x * 10) / 10,
-      z: Math.round(eo.obj.position.z * 10) / 10,
-      rot: Math.round(eo.obj.rotation.y * 1000) / 1000,
-      scale: Math.round((eo.obj.scale.x || 1) * 1000) / 1000,
-    };
-    const alt = {
-      x: Math.round(eo.orig.x * 10) / 10,
-      z: Math.round(eo.orig.z * 10) / 10,
-      rot: Math.round(eo.orig.rot * 1000) / 1000,
-      scale: Math.round(eo.orig.scale * 1000) / 1000,
-    };
-    if (eo.deleted) return { id: eo.id, typ: eo.typ, name: eo.name, aktion: "geloescht", alt, neu: cur };
-    const moved = Math.abs(cur.x - alt.x) > 0.05 || Math.abs(cur.z - alt.z) > 0.05;
-    const changed = moved || Math.abs(cur.rot - alt.rot) > 0.001 || Math.abs(cur.scale - alt.scale) > 0.001;
-    if (!changed) return null;
-    return { id: eo.id, typ: eo.typ, name: eo.name, aktion: moved ? "verschoben" : "geaendert", alt, neu: cur };
-  }
-
-  editorChanges() {
-    this.captureEditorOrigins();
-    return this.editorObjects.map((eo) => this.editorChangeOf(eo)).filter(Boolean);
-  }
-
-  /** Info für die Editor-Leiste in App.tsx. */
-  getEditorInfo() {
-    const counts: Record<string, number> = {};
-    for (const eo of this.editorObjects) counts[eo.typ] = (counts[eo.typ] ?? 0) + 1;
+    const x = eo.obj.position.x;
+    const z = eo.obj.position.z;
+    const rot = eo.obj.rotation.y;
+    const scale = eo.obj.scale.x || 1;
+    const moved = Math.abs(x - eo.orig.x) > 0.05 || Math.abs(z - eo.orig.z) > 0.05;
+    const rotated = Math.abs(rot - eo.orig.rot) > 0.01;
+    const scaled = Math.abs(scale - eo.orig.scale) > 0.01;
+    const heightChanged = Math.abs(eo.yOffset - (eo.origYOffset ?? eo.yOffset)) > 0.05;
+    const roadChanged = !!eo.road && (
+      eo.road.rebuilt ||
+      Math.abs(eo.road.width - eo.road.origWidth) > 0.05 ||
+      eo.road.pts.length !== eo.road.origPts.length ||
+      eo.road.pts.some((pt, i) => Math.abs(pt.x - eo.road!.origPts[i]!.x) > 0.05 || Math.abs(pt.z - eo.road!.origPts[i]!.z) > 0.05)
+    );
+    if (eo.isNew) {
+      if (eo.deleted) return null;
+      return {
+        id: eo.id, typ: eo.typ, name: eo.name, aktion: "neu" as const,
+        alt: null,
+        neu: { x: r2(x), z: r2(z), rot: r2(rot), scale: r2(scale), yOffset: r2(eo.yOffset) },
+        ...(eo.paletteTyp ? { paletteTyp: eo.paletteTyp } : {}),
+      };
+    }
+    if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged) return null;
     return {
-      active: this.editorActive,
-      selectedName: this.editorSelected ? `${this.editorSelected.name} (${this.editorSelected.typ})` : "",
-      changeCount: this.editorActive || this.editorObjects.length ? this.editorChanges().length : 0,
-      objectCount: this.editorObjects.length,
-      counts,
-      speed: Math.round(this.editorSpeed),
+      id: eo.id, typ: eo.typ, name: eo.name,
+      aktion: eo.deleted ? ("geloescht" as const) : ("geaendert" as const),
+      alt: { x: r2(eo.orig.x), z: r2(eo.orig.z), rot: r2(eo.orig.rot), scale: r2(eo.orig.scale) },
+      neu: eo.deleted ? null : {
+        x: r2(x), z: r2(z), rot: r2(rot), scale: r2(scale), yOffset: r2(eo.yOffset),
+        ...(eo.radius !== undefined ? { radius: r2(eo.radius) } : {}),
+      },
+      ...(eo.instParts ? {
+        instanz: {
+          gruppe: eo.id.replace(/^inst:/, ""),
+          index: Number(eo.id.split(":").pop()) || 0,
+          teile: eo.instParts.length,
+        },
+      } : {}),
     };
   }
 
-  /** Export-Datei herunterladen + in localStorage sichern. */
-  downloadEditorExport(): number {
-    this.registerDynamicEditorObjects();
-    this.captureEditorOrigins();
+  private editorChanges() {
+    const out = [];
+    for (const eo of this.editorObjects) {
+      const change = this.editorChangeOf(eo);
+      if (change) out.push(change);
+    }
+    return out;
+  }
+
+  getEditorInfo() {
+    const sel = this.editorSelected;
+    const terrainCells = terrainDeltaGrid
+      ? terrainDeltaGrid.reduce((sum, d) => sum + (Math.abs(d) > 0.02 ? 1 : 0), 0)
+      : 0;
+    return {
+      selectedName: sel ? `${sel.name} (${sel.typ})` : null,
+      selectedId: sel?.id ?? null,
+      selectedCount: this.editorSelection.length,
+      changeCount: this.editorChanges().length,
+      objectCount: this.editorObjects.length,
+      speed: this.editorSpeed,
+      tool: this.editorTool,
+      brushMode: this.editorBrushMode,
+      brushSize: this.editorBrushSize,
+      brushStrength: this.editorBrushStrength,
+      snap: this.editorSnap,
+      snapSize: this.editorSnapSize,
+      placeTyp: this.editorPlaceTyp,
+      canUndo: this.editorUndoStack.length > 0,
+      canRedo: this.editorRedoStack.length > 0,
+      terrainCells,
+      roadDraftPoints: this.editorRoadDraft?.pts.length ?? 0,
+      selected: sel ? {
+        id: sel.id, typ: sel.typ, name: sel.name,
+        x: r2(sel.obj.position.x), z: r2(sel.obj.position.z),
+        rotDeg: Math.round(sel.obj.rotation.y * 180 / Math.PI),
+        scale: r2(sel.obj.scale.x || 1),
+        yOffset: r2(sel.yOffset),
+        radius: sel.radius !== undefined ? r2(sel.radius) : null,
+        isRoad: !!sel.road,
+        roadWidth: sel.road ? r2(sel.road.width) : null,
+        roadPoints: sel.road?.pts.length ?? 0,
+        deleted: sel.deleted,
+      } : null,
+    };
+  }
+
+  private buildEditorExport() {
     const aenderungen = this.editorChanges();
     const alleObjekte = this.editorObjects.map((eo) => ({
       id: eo.id, typ: eo.typ, name: eo.name,
-      x: Math.round(eo.obj.position.x * 10) / 10,
-      z: Math.round(eo.obj.position.z * 10) / 10,
-      rot: Math.round(eo.obj.rotation.y * 1000) / 1000,
-      scale: Math.round((eo.obj.scale.x || 1) * 1000) / 1000,
-      geloescht: eo.deleted,
+      x: r2(eo.obj.position.x), z: r2(eo.obj.position.z),
+      rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1),
+      ...(eo.radius !== undefined ? { radius: r2(eo.radius) } : {}),
+      ...(eo.deleted ? { geloescht: true } : {}),
+      ...(eo.isNew ? { neu: true, paletteTyp: eo.paletteTyp ?? eo.typ } : {}),
     }));
-    const data = {
+    const wege = this.editorObjects
+      .filter((eo) => eo.road)
+      .map((eo) => ({
+        id: eo.id, name: eo.name,
+        punkte: eo.road!.pts.map((pt) => ({ x: r2(pt.x), z: r2(pt.z) })),
+        breite: r2(eo.road!.width),
+        gepflastert: eo.road!.paved,
+        geloescht: eo.deleted,
+        neu: !!eo.isNew,
+      }));
+    const neueObjekte = this.editorObjects
+      .filter((eo) => eo.isNew && !eo.deleted && !eo.road)
+      .map((eo) => ({
+        id: eo.id, typ: eo.paletteTyp ?? eo.typ, name: eo.name,
+        x: r2(eo.obj.position.x), z: r2(eo.obj.position.z),
+        rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1),
+        yOffset: r2(eo.yOffset),
+      }));
+    return {
       format: "auralis-welt-export",
-      version: 1,
-      quelle: "spiel-editor-stufe33",
+      version: 2,
+      quelle: "spiel-editor-stufe34",
       erstellt: new Date().toISOString(),
-      hinweis: "Koordinaten = echte Welt (Stufe 30, x1,7). alt = Original, neu = Ronnys Position. Muse baut aenderungen in quellcode ein und veroeffentlicht.",
+      hinweis: "Echte Weltkoordinaten (Welt 1,7x). terrain.deltas = Höhenänderung in Metern je Rasterzelle (x/z = Zellmittelpunkt). An Muse schicken zum Einbau in die nächste Stufe.",
       aenderungen,
       alleObjekte,
+      terrain: {
+        seg: TERRAIN_DELTA_SEG,
+        groesse: TERRAIN_DELTA_SIZE,
+        zellweite: r2(TERRAIN_DELTA_SIZE / TERRAIN_DELTA_SEG),
+        deltas: this.editorTerrainDeltas(),
+      },
+      wege,
+      neueObjekte,
     };
-    const text = JSON.stringify(data, null, 2);
-    try { localStorage.setItem("auralis-welt-export-v1", text); } catch { /* Speicher voll egal */ }
+  }
+
+  downloadEditorExport() {
+    const data = this.buildEditorExport();
+    const text = JSON.stringify(data, null, 1);
+    try { localStorage.setItem("auralis-welt-export-v2", text); } catch { /* zu groß: Datei reicht */ }
     const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "auralis-welt-export.json";
-    document.body.appendChild(a);
     a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    debugLog("EDITOR", `Export: ${aenderungen.length} Änderungen, ${alleObjekte.length} Objekte`);
-    return aenderungen.length;
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    this.hooks.toast(
+      `💾 Export v2: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen, ${data.wege.length} Wege. Datei an Muse schicken!`,
+      "#a5d6a7",
+    );
+    debugLog("EDITOR", `Export v2: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen`);
   }
 
+  /** Export-Datei (v1 oder v2) wieder einspielen. */
+  importEditorExport(text: string): { ok: boolean; applied: number; terrain: number; wege: number; fehler: string[] } {
+    const fehler: string[] = [];
+    let data: {
+      format?: string; version?: number;
+      aenderungen?: { id: string; typ?: string; name?: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string }[];
+      terrain?: { deltas?: { x: number; z: number; delta: number }[] };
+      wege?: { id: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
+      neueObjekte?: { id: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number }[];
+    };
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { ok: false, applied: 0, terrain: 0, wege: 0, fehler: ["Datei ist kein gültiges JSON."] };
+    }
+    if (data.format !== "auralis-welt-export" || !Array.isArray(data.aenderungen)) {
+      return { ok: false, applied: 0, terrain: 0, wege: 0, fehler: ["Kein Auralis-Welt-Export (format/aenderungen fehlt)."] };
+    }
+    const affected: EditorObject[] = [];
+    const preSnaps: EditorSnap[] = [];
+    const preRoads: { id: string; pts: { x: number; z: number }[]; width: number; deleted: boolean }[] = [];
+    const snapshotPre = (eo: EditorObject) => {
+      if (preSnaps.some((snap) => snap.id === eo.id)) return;
+      preSnaps.push(this.editorSnapOf(eo));
+      if (eo.road) preRoads.push(this.editorRoadSnapOf(eo));
+    };
+    for (const change of data.aenderungen) {
+      const eo = this.editorById.get(change.id);
+      if (eo) snapshotPre(eo);
+    }
+    for (const weg of data.wege ?? []) {
+      const eo = this.editorById.get(weg.id);
+      if (eo) snapshotPre(eo);
+    }
+    let applied = 0;
+    const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0) => {
+      const group = this.buildEditorPaletteObject(typ);
+      group.position.set(x, terrainHeight(x, z) + yOffset, z);
+      group.rotation.y = rot;
+      group.scale.setScalar(scale || 1);
+      this.scene.add(group);
+      const eo = this.registerEditable(group, typ, name, {
+        id: this.editorById.has(id) ? undefined : id,
+        isNew: true, paletteTyp: typ,
+      });
+      eo.yOffset = yOffset;
+      return eo;
+    };
+    for (const change of data.aenderungen) {
+      const eo = this.editorById.get(change.id);
+      if (!eo) {
+        if (change.aktion === "neu" && change.neu) {
+          const created = placeImported(
+            change.id, change.paletteTyp ?? change.typ ?? "deko",
+            change.name ?? "Importiert", change.neu.x, change.neu.z,
+            change.neu.rot, change.neu.scale, change.neu.yOffset ?? 0,
+          );
+          affected.push(created);
+          applied++;
+        } else {
+          fehler.push(`Unbekannte ID: ${change.id}`);
+        }
+        continue;
+      }
+      affected.push(eo);
+      if (change.aktion === "geloescht") {
+        eo.deleted = true;
+        this.applyEditorObject(eo);
+      } else if (change.neu) {
+        eo.deleted = false;
+        eo.obj.rotation.y = change.neu.rot;
+        eo.obj.scale.setScalar(change.neu.scale || 1);
+        if (change.neu.yOffset !== undefined) eo.yOffset = change.neu.yOffset;
+        this.moveEditorObject(eo, change.neu.x, change.neu.z);
+      }
+      applied++;
+    }
+    for (const neuObj of data.neueObjekte ?? []) {
+      if (this.editorById.has(neuObj.id)) continue;
+      const created = placeImported(neuObj.id, neuObj.typ, neuObj.name ?? "Importiert", neuObj.x, neuObj.z, neuObj.rot, neuObj.scale, neuObj.yOffset ?? 0);
+      affected.push(created);
+      applied++;
+    }
+    let wege = 0;
+    for (const weg of data.wege ?? []) {
+      let eo = this.editorById.get(weg.id);
+      if (!eo && weg.neu) {
+        const group = new THREE.Group();
+        group.userData.noWorldScale = true;
+        this.scene.add(group);
+        eo = this.registerEditable(group, "weg", weg.name ?? "Importierter Weg", {
+          id: weg.id, isNew: true, paletteTyp: "weg",
+          road: {
+            pts: weg.punkte.map((pt) => ({ ...pt })),
+            origPts: weg.punkte.map((pt) => ({ ...pt })),
+            width: weg.breite, origWidth: weg.breite,
+            paved: !!weg.gepflastert, rebuilt: false,
+          },
+        });
+      }
+      if (!eo?.road) { fehler.push(`Weg unbekannt: ${weg.id}`); continue; }
+      affected.push(eo);
+      eo.road.pts = weg.punkte.map((pt) => ({ ...pt }));
+      eo.road.width = weg.breite;
+      eo.deleted = !!weg.geloescht;
+      this.rebuildEditorRoad(eo);
+      this.applyEditorObject(eo);
+      wege++;
+    }
+    let terrainCount = 0;
+    const terrainOld: [number, number][] = [];
+    if (data.terrain?.deltas?.length) {
+      this.ensureTerrainDelta();
+      const cell = TERRAIN_DELTA_SIZE / TERRAIN_DELTA_SEG;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const d of data.terrain.deltas) {
+        const i = Math.round((d.x + TERRAIN_DELTA_SIZE / 2) / cell);
+        const j = Math.round((d.z + TERRAIN_DELTA_SIZE / 2) / cell);
+        if (i < 0 || j < 0 || i > TERRAIN_DELTA_SEG || j > TERRAIN_DELTA_SEG) continue;
+        const idx = j * (TERRAIN_DELTA_SEG + 1) + i;
+        terrainOld.push([idx, terrainDeltaGrid![idx]!]);
+        terrainDeltaGrid![idx] = d.delta;
+        minX = Math.min(minX, d.x); maxX = Math.max(maxX, d.x);
+        minZ = Math.min(minZ, d.z); maxZ = Math.max(maxZ, d.z);
+        terrainCount++;
+      }
+      if (terrainCount > 0) {
+        this.updateTerrainMeshRegion(minX - 6, minZ - 6, maxX + 6, maxZ + 6);
+        this.reseatEditorObjectsIn(minX - 6, minZ - 6, maxX + 6, maxZ + 6);
+      }
+    }
+    this.captureEditorOrigins();
+    if (affected.length > 0 || terrainOld.length > 0) {
+      const createdSnaps = affected
+        .filter((eo) => !preSnaps.some((snap) => snap.id === eo.id))
+        .map((eo) => ({ ...this.editorSnapOf(eo), deleted: true }));
+      this.pushEditorUndoEntry({
+        label: "Import",
+        objs: [...preSnaps, ...createdSnaps],
+        roads: preRoads.length ? preRoads : undefined,
+        terrain: terrainOld.length ? terrainOld : undefined,
+      });
+    }
+    this.refreshEditorRings();
+    this.refreshWaypointHandles();
+    debugLog("EDITOR", `Import: ${applied} Objekte, ${terrainCount} Terrain-Zellen, ${wege} Wege, ${fehler.length} Fehler`);
+    return { ok: true, applied, terrain: terrainCount, wege, fehler };
+  }
 
 
   private bindInput() {
@@ -22068,11 +23981,60 @@ export class Engine {
       let cur: THREE.Object3D | null = o;
       while (cur) {
         if (excludeRoots.has(cur)) return true;
-        if (cur.userData.editorObject) return true; // Stufe 33: Editor-Objekte einzeln lassen
+        const eo = cur.userData.editorObject as EditorObject | undefined;
+        if (eo && !eo.convertible) return true; // Stufe 34: convertible wird gebatcht + im Editor überführt
         cur = cur.parent;
       }
       return false;
     };
+    // Stufe 34: Alles Übrige, was greifbar ist, automatisch als
+    // convertible Editor-Objekt registrieren (einzelne Fässer, Zelte,
+    // Säulen, Stege …). Gebatcht wird trotzdem – Perf unverändert.
+    {
+      const animatedSet = new Set<THREE.Object3D>(this.animated);
+      const autoBox = new THREE.Box3();
+      const autoSize = new THREE.Vector3();
+      const autoCenter = new THREE.Vector3();
+      let autoCount = 0;
+      for (const root of [...this.scene.children]) {
+        if (root instanceof THREE.InstancedMesh) continue;
+        if (!root.visible || isExcluded(root)) continue;
+        if (Math.abs(root.position.x) > INSTANCE_X) continue;
+        let skip = false;
+        root.traverse((c) => {
+          if (skip) return;
+          if (c.userData.editorObject || c instanceof THREE.InstancedMesh) skip = true;
+          else if (animatedSet.has(c) || c.name === "portal" || c.name === "wheel" || c.name === "lighthouse") skip = true;
+        });
+        if (skip) continue;
+        autoBox.setFromObject(root);
+        if (autoBox.isEmpty()) continue;
+        autoBox.getSize(autoSize);
+        autoBox.getCenter(autoCenter);
+        const maxDim = Math.max(autoSize.x, autoSize.z);
+        if (maxDim < 0.25 || maxDim > 90 || autoSize.y > 60) continue;
+        if (Math.abs(autoCenter.x) > 720 || Math.abs(autoCenter.z) > 720) continue;
+        let target: THREE.Object3D = root;
+        if (Math.abs(root.position.x) < 0.01 && Math.abs(root.position.z) < 0.01 &&
+            (Math.abs(autoCenter.x) > 1 || Math.abs(autoCenter.z) > 1)) {
+          const wrapper = new THREE.Group();
+          wrapper.position.set(autoCenter.x, 0, autoCenter.z);
+          wrapper.userData.noWorldScale = true;
+          this.scene.add(wrapper);
+          wrapper.add(root);
+          root.position.set(-autoCenter.x, root.position.y, -autoCenter.z);
+          target = wrapper;
+        }
+        const label = root.name && root.name.length > 2 && !root.name.startsWith("stufe")
+          ? root.name : "Deko-Objekt";
+        this.registerEditable(target, "deko", label, {
+          convertible: true,
+          pickR: Math.max(0.8, Math.min(30, maxDim / 2)),
+        });
+        autoCount++;
+      }
+      debugLog("EDITOR", `Auto-registrierte Deko-Objekte: ${autoCount}`);
+    }
     type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
     const buckets = new Map<string, Bucket>();
     const CELL = 55;
@@ -22097,6 +24059,8 @@ export class Engine {
     for (const b of buckets.values()) {
       if (b.meshes.length < 4) continue;
       const parts: THREE.BufferGeometry[] = [];
+      const sources: { mesh: THREE.Mesh; parent: THREE.Object3D | null; eo: EditorObject | null; start: number; count: number }[] = [];
+      let vertCursor = 0;
       let tris = 0;
       for (const m of b.meshes) {
         let g = (m.geometry as THREE.BufferGeometry).clone();
@@ -22115,6 +24079,14 @@ export class Engine {
         g.applyMatrix4(m.matrixWorld);
         parts.push(g);
         tris += n / 3;
+        let eoCur: THREE.Object3D | null = m;
+        while (eoCur && !eoCur.userData.editorObject) eoCur = eoCur.parent;
+        sources.push({
+          mesh: m, parent: m.parent,
+          eo: (eoCur?.userData.editorObject as EditorObject | undefined) ?? null,
+          start: vertCursor, count: n,
+        });
+        vertCursor += n;
       }
       const merged = mergeGeometries(parts, false);
       for (const g of parts) g.dispose();
@@ -22127,6 +24099,8 @@ export class Engine {
       mesh.name = "stufe29-merged";
       mesh.userData.perfMerged = true;
       this.scene.add(mesh);
+      if (sources.some((src) => src.eo))
+        this.editorChunks.push({ chunk: mesh, origGeo: merged, rebuiltGeo: null, sources });
       for (const m of b.meshes) m.parent?.remove(m);
       this.perfStats.mergedMeshes += b.meshes.length;
       this.perfStats.mergedChunks++;
@@ -22164,7 +24138,7 @@ export class Engine {
         this.perfStats.instancedMeshes++;
         const count = mesh.count;
         const parent = mesh.parent;
-        if (!parent || count < 80) continue;
+        if (!parent || count < 80 || mesh.userData.editorNoChunk) continue;
         const arr = mesh.instanceMatrix.array as Float32Array;
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
         for (let i = 0; i < count; i++) {
@@ -22193,6 +24167,8 @@ export class Engine {
           chunk.visible = mesh.visible;
           chunk.name = mesh.name;
           chunk.userData = { ...mesh.userData, perfChunk: true };
+          if (Array.isArray(mesh.userData.editorInstIds))
+            chunk.userData.editorInstIds = indices.map((i) => (mesh.userData.editorInstIds as number[])[i]);
           indices.forEach((srcIdx, dstIdx) => {
             mesh.getMatrixAt(srcIdx, tmpM);
             chunk.setMatrixAt(dstIdx, tmpM);

@@ -1,0 +1,16 @@
+rules_version = '2';
+// Auralis Live-Welt (Stufe 46.2): Editor schreibt welt/live + welt/chunk<N>,
+// Spiel liest öffentlich. WICHTIG: RONNY_UID durch Ronnys Firebase-UID
+// ersetzen (steht nach erstem Live-Veröffentlichen in der Editor-Meldung),
+// sonst kann jeder angemeldete Account die Welt überschreiben!
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /welt/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == "RONNY_UID";
+    }
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

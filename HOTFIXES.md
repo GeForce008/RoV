@@ -3,6 +3,35 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 46.2 / v4.6.2 + Editor v1.6: Schiffe nur im Editor, Live-Welt ohne Token, kein Editor im Spiel (Ronny + Muse)
+
+- Ronny: komische Schiffe überall/unter der Map – alle 13 Welt-Schiffe
+  entfernt (Grauwacht 3 Boote, Salzhafen 5, Sturmhafen 3, Yumara 2;
+  Fährstege/Kapitäne/Reise-Interaktion bleiben). Roter Torus-Ring ums
+  Schiff (Bug) entfernt. Schiffe nur noch Bauplan-Katalog Kategorie
+  **Schiffe**: Segelschiff/Piratenschiff/Fährschiff/Segelboot mit
+  Vorschau/Ghost (darf aufs Wasser), fester Kollision, Wasser/Land.
+- **Live-Welt ohne GitHub-Token:** Editor veröffentlicht per
+  Auralis-Account-Login (einmalig, Session bleibt) nach Firestore
+  `welt/live` + `welt/chunk<N>`; Spiel lädt neueren Stand
+  (Firestore vs. `welt-overrides.json` Fallback) und pollt alle 20 s –
+  neue Welt wird ohne Charakterverlust angewendet + Hinweis.
+  GitHub-Token-Weg bleibt optionaler Fallback. **Einmalig nötig:**
+  `firestore.rules` in Firebase-Console setzen, RONNY_UID ersetzen
+  (UID steht nach erstem Veröffentlichen in der Meldung) – sonst
+  kann jeder angemeldete Account schreiben.
+- **Kein Editor im Spiel:** ESC-Menü-Button entfernt, Editor-Start im
+  Spiel gesperrt. Welt bearbeiten nur Desktop-Editor-App
+  (`editor.html`); Veröffentlichen zusätzlich per Account geschützt.
+- **Editor-Menü oben neu:** kein horizontales Scrollen mehr,
+  Dropdowns **Datei/Ansicht/Werkzeuge/Layout/Hilfe**, Panels modular
+  wie v1.5. Veröffentlichen-Button bleibt oben rechts.
+- 46.1-Fix in quellcode übernommen (spawnNpcs nur einmal,
+  Lösch-Debugzeile) – Schutz-Check 17/17. Audio 499 extern
+  `voice-audio-1..8.js?v=462`, Cloud einmal, welt-overrides unverändert.
+- Ehrlich offen: Firestore-Regeln/UID + Sichtprüfung Ronny
+  (Schiffe weg, Bauplan setzen, Live-Veröffentlichen, Spieler-Update).
+
 ## 2026-12-15 – Stufe 46.1 / v4.6.1 Lösch-Fix (Ronny + Muse, Spiel-Update, kein Editor-Update)
 
 - Ronny: Objekte im Editor entfernt, live getestet weg – nach dem

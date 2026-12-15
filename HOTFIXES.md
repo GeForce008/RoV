@@ -3,6 +3,16 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Offene Fehler: Minimap-Wasser falsch, Spieler-Pfeil (Rainer + Muse, für die andere KI)
+
+- Rainer meldete per Screenshot: Auf der Minimap steht Wasser, obwohl
+  dort in der Welt Erde/Land ist – Minimap stimmt nicht mit der Welt
+  überein, bitte Kartenbild aus echter Welt/Höhenkarte erzeugen.
+- Der Spieler ist auf der Minimap nur ein weißes Dreieck, Blickrichtung
+  kaum erkennbar. Bitte deutlicher Pfeil mit Spitze in Blickrichtung,
+  mit Rand/Schatten.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
+
 ## 2026-12-15 – Offener Fehler: Gildenhalle fehlt (Rainer + Muse, für die andere KI)
 
 - Rainer meldete per Screenshot (Gildenhalle von Grauwacht, Stufe 37):

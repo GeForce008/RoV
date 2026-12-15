@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v2.9 – Stufe 29 (Debug-Log-Fix)** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+**Auralis v3.0 – Stufe 30 (Große Welt)** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -145,6 +145,18 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Bounding-Box, Welt-Meshes in Instanzen aus, F9-Diagnose
   (GPU/Draw Calls/Dreiecke/PixelRatio) + Debug-Log
   (`src/game/debuglog.ts`, POST /__auralis/log nur lokal).
+- Stufe 30 (v3.0): Welt 1,7x linear (780 m → 1326 m, Fläche ~2,9x).
+  Bau-Regime: build-Funktionen + Daten-Literale bleiben in alten
+  Koordinaten, `scaleWorldPositions()` in engine.ts zieht Szene/
+  Kollision/Böden/Interaktionen um den Ursprung auseinander (Größen
+  bleiben), Straßen/Plätze werden direkt neu gebaut, Terrain-Formel
+  rechnet Laufzeit-Koordinaten intern zurück. Datensätze in state.ts
+  werden zentral skaliert exportiert (`WORLD_SCALE`, `*_RAW` = Bau-
+  Koordinaten). Instanz-Schwelle x > 900 (Instanzen x~1500 nie
+  skalieren). Save-Version 2: v1-Positionen werden in
+  `normalizeState` skaliert migriert. Biom-Atmosphäre (Licht/Nebel/
+  Partikel) blendet über `biomeWeights()` weich über. Quest-/
+  Belohnungs-Meldungen klein links mittig, 5 s.
 - Stufe 29 (v2.9): Debug-Log-Fix, kein Gameplay:
   START/GPU/FEHLER sofort senden (Versions-Heartbeat mit Origin),
   Fetch-Fehler → Retry mit Backoff statt dauerhaft aus,

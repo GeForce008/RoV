@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.3 – Stufe 33 (Welt-Optik & Dörfer)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
+**Auralis v3.4 – Stufe 34 (Voll-Editor: Terrain, Mauern, Wege, Palette)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -130,6 +130,34 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Hash im Spielstand gespeichert; im Code steht kein fester Code.
 
 ## Stand dieser Module
+
+- Stufe 34 (v3.4): Vollwertiger Welt-Editor (ESC → 🛠️ Editor).
+  Terrain-Pinsel (Heben/Senken/Glätten/Abflachen/Berg/Tal, Größe/
+  Stärke, Ring, live Mesh+Physik über Delta-Grid 468² über der
+  Terrain-Formel, Export als Deltas). Alle Objekte editierbar:
+  Häuser/Spielerhaus, Mauern/Palisaden (Pfahl-Instanzen)/Tore/Türme,
+  Wege als Polylinien (Wegpunkte ziehen/hinzufügen/löschen, Breite,
+  neu per Palette, löschen), prozedurale Deko/Bäume/Felsen/Gras/
+  Blumen/Schilf einzeln über Instanz-Matrizen (stabile Instanz-IDs
+  überleben das Perf-Chunking), NPCs/Gegner/Knoten, Stationen,
+  Schreine, Dungeon-/Raid-Eingänge, Angelstellen, Schätze,
+  Grundstücke, Aussichtspunkte, Sternensteine, Plätze, Stege,
+  Fackeln/Banner plus Auto-Registrierung aller übrigen Top-Level-
+  Objekte als Deko. Orte/Regionen/SafeZones als Editor-Marker mit
+  Radius (Skalierung = Radius). Palette: Haus/Baum/Felsen/Mauer/
+  Palisade/Tor/Weg/NPC/Gegner/Station/Schrein/Deko/Berg/Teich
+  (Teich senkt Terrain). Werkzeuge Auswahl/Schieben/Drehen/Größe/
+  Terrain/Setzen (Tasten 1–6), Mehrfachauswahl Shift+Klick+Rahmen,
+  Undo/Redo (Objekte/Wege/Terrain/Erstellen), Snap-Raster,
+  Objektliste Suche/Typ-Filter/Ansprung, Zahlenfelder x/z/Drehung/
+  Größe, Radius-/Wegbreiten-Regler. UI links Werkzeuge, oben
+  Export/Import/Verlassen, Hilfe Deutsch. Export v2
+  (aenderungen/alleObjekte/terrain-Deltas/wege/neueObjekte) +
+  Import (v1+v2). Normalspiel-Perf unverändert: convertible
+  Objekte werden weiter gebatcht und erst im Editor aus den
+  Chunks überführt; ohne Mauer-/Weg-Änderung wird das Batching
+  beim Verlassen wiederhergestellt. Delta-Grid existiert erst
+  nach erstem Pinselstrich.
 
 - Stufe 22 (v2.3): Wege ohne Überlappung mit Rampen, Häuser weiter
   auseinander, größere/schärfere Schrift, Tasten 5/6 aus der

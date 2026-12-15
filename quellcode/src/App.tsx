@@ -232,7 +232,8 @@ sanitizeHudLayout,
 type HudElementId,
 type HudElementLayout,
 RESERVED_KEYS,
-type KeybindId
+type KeybindId,
+WORLD_SCALE
 } from "./game/state";
 
 /** Stufe 22: HUD-Editor – gespeicherte Position/Größe/Sichtbarkeit anwenden. */
@@ -895,7 +896,7 @@ export function App() {
   const showReward = useCallback((title: string, entries: { icon: string; name: string; detail: string; color: string; count: number }[]) => {
     setRewardWindow({ title, entries });
     if (rewardTimerRef.current) window.clearTimeout(rewardTimerRef.current);
-    rewardTimerRef.current = window.setTimeout(() => setRewardWindow(null), 12000);
+    rewardTimerRef.current = window.setTimeout(() => setRewardWindow(null), 5000); // Stufe 30: klein links mittig, 5 s
   }, []);
   const [floats, setFloats] = useState<FloatT[]>([]);
   const [chat, setChat] = useState<ChatMsg[]>([
@@ -1045,12 +1046,12 @@ export function App() {
             const next = cur.filter((x) => x.id !== toast.id);
             const queued = toastQueueRef.current.shift();
             if (queued) {
-              setTimeout(() => setToasts((c2) => c2.filter((x) => x.id !== queued.id)), 4200);
+              setTimeout(() => setToasts((c2) => c2.filter((x) => x.id !== queued.id)), 5000);
               return [...next, queued];
             }
             return next;
           });
-        }, 4200);
+        }, 5000); // Stufe 30: Meldungen 5 s, klein links mittig
         return [...t, toast];
       }
       // Warteschlange: Wichtiges vorn, Rest hinten, max. 4 wartend
@@ -1294,7 +1295,7 @@ export function App() {
       name: "Rainer", gender: "m", skin: 1, hair: 0, hairColor: 1,
       faction: "sonnenbund", primary: "schwert", secondary: "bogen",
     });
-    preview.pos = { x: 18, z: 32 };
+    preview.pos = { x: 18 * WORLD_SCALE, z: 32 * WORLD_SCALE };
     const engine = new Engine(canvasRef.current, preview, {
       float: (x, y, text, color, big) => {
         const id = uid++;
@@ -1809,13 +1810,14 @@ export function App() {
     g.fillRect(0, 0, W, W);
     g.fillStyle = "rgba(107,86,54,0.55)";
     g.beginPath();
-    g.arc(...P(0, 72), 34 * scale, 0, Math.PI * 2);
+    g.arc(...P(0, 72 * WORLD_SCALE), 34 * WORLD_SCALE * scale, 0, Math.PI * 2);
     g.fill();
     // Biome der neuen Regionen auf der Minimap
     const biome = (x: number, z: number, r: number, color: string) => {
+      // Stufe 30: Biom-Angaben alte Koordinaten, Karte neue Welt
       g.fillStyle = color;
       g.beginPath();
-      g.arc(...P(x, z), r * scale, 0, Math.PI * 2);
+      g.arc(...P(x * WORLD_SCALE, z * WORLD_SCALE), r * WORLD_SCALE * scale, 0, Math.PI * 2);
       g.fill();
     };
     biome(-160, -205, 95, "rgba(232,240,244,0.9)"); // Frostmark (Schnee)
@@ -1829,7 +1831,7 @@ export function App() {
     biome(-258, 52, 95, "rgba(95,145,66,0.8)"); // Rebenhain (Hügelland)
     g.fillStyle = "rgba(29,95,115,0.9)";
     g.beginPath();
-    const seaCorners: [number, number][] = [[-460, 102], [460, 102], [460, 460], [-460, 460]];
+    const seaCorners: [number, number][] = [[-460, 102], [460, 102], [460, 460], [-460, 460]].map(([x, z]) => [x! * WORLD_SCALE, z! * WORLD_SCALE] as [number, number]);
     seaCorners.forEach(([sx, sz], idx) => {
       const [qx, qy] = P(sx, sz);
       if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy);
@@ -1837,11 +1839,11 @@ export function App() {
     g.closePath();
     g.fill();
     g.beginPath();
-    g.arc(...P(-34, -42), 24 * scale, 0, Math.PI * 2);
+    g.arc(...P(-34 * WORLD_SCALE, -42 * WORLD_SCALE), 24 * WORLD_SCALE * scale, 0, Math.PI * 2);
     g.fill();
     // Silberfluss als Linie (Kanal westlich um Grauwacht)
     g.strokeStyle = "rgba(77,179,201,0.95)";
-    g.lineWidth = Math.max(3, 4.6 * scale);
+    g.lineWidth = Math.max(3, 4.6 * WORLD_SCALE * scale);
     g.lineCap = "round";
     g.beginPath();
     RIVER_PATH.forEach(([rx, rz], idx) => {
@@ -2154,7 +2156,7 @@ export function App() {
     // im Wasser – auf den Grauwacht-Spawn zurücksetzen. Echte Instanzen
     // (Haus/Gilde/Dungeons) liegen bei x=1500, aber anderen z-Werten.
     if (Math.abs(state.pos.x - 1500) < 20 && Math.abs(state.pos.z - 1260) < 20) {
-      state.pos = { x: 0, z: 79 };
+      state.pos = { x: 0, z: 79 * WORLD_SCALE };
     }
     eng.state = state;
     eng.setPreviewMode(false);
@@ -2846,36 +2848,30 @@ export function App() {
         </div>
       )}
 
-      {/* Stufe 17: Belohnungs-Fenster bei Quest-/Event-/Erfolg-Abgabe */}
+      {/* Stufe 30 (Ronny): Quest-/Belohnungs-Meldung klein links mittig
+          über den Toasts, verschwindet nach 5 s – kein großes Fenster
+          unten in der Mitte mehr. */}
       {rewardWindow && screen === "playing" && (
-        <div className="plate toast-in absolute bottom-[260px] left-1/2 z-[65] w-[min(88vw,340px)] -translate-x-1/2 rounded-xl p-3 sm:bottom-48" role="status" aria-label={`Belohnung: ${rewardWindow.title}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="game-font text-sm font-bold text-[#ffe082]">🎉 {rewardWindow.title}</div>
+        <div className="plate-soft toast-in absolute left-2 top-[36%] z-[65] w-[min(72vw,300px)] rounded-md px-2.5 py-1.5 text-left opacity-95 sm:left-3" role="status" aria-label={`Belohnung: ${rewardWindow.title}`}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-xs font-bold text-[#ffe082]">🎉 {rewardWindow.title}</div>
             <button
               type="button"
-              aria-label="Belohnungs-Fenster schließen"
-              className="btn-dark min-h-8 min-w-8 rounded-md px-2 text-sm"
+              aria-label="Meldung schließen"
+              className="btn-dark min-h-6 min-w-6 shrink-0 rounded px-1 text-[11px]"
               onClick={() => setRewardWindow(null)}
             >✕</button>
           </div>
-          <div className="mt-1 text-xs font-bold text-[#9db3a8]">Belohnung erhalten:</div>
-          <ul className="mt-1.5 flex flex-col gap-1">
+          <ul className="mt-0.5 flex flex-col">
             {rewardWindow.entries.map((e, i) => (
-              <li key={i} className="flex items-center gap-2 text-sm">
+              <li key={i} className="flex items-center gap-1.5 text-xs">
                 <span aria-hidden="true">{e.icon}</span>
                 <span className="font-semibold" style={{ color: e.color }}>{e.name}</span>
-                {e.detail && <span className="text-xs text-[#9db3a8]">{e.detail}</span>}
+                {e.detail && <span className="text-[11px] text-[#9db3a8]">{e.detail}</span>}
                 <span className="ml-auto font-bold text-[#e8dcc0]">+{e.count}</span>
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            className="btn-gold mt-2.5 min-h-10 w-full rounded-md text-sm font-bold"
-            onClick={() => setRewardWindow(null)}
-          >
-            Schließen
-          </button>
         </div>
       )}
 
@@ -14172,7 +14168,7 @@ function terrainMapImage(): string {
   if (terrainMapCache) return terrainMapCache;
   const W = 272;
   const H = 264;
-  const step = 2.5;
+  const step = 2.5 * WORLD_SCALE; // Stufe 30: Welt 1156 x 1122 m auf gleicher Leinwand
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -14182,7 +14178,7 @@ function terrainMapImage(): string {
   const heights = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      heights[j * W + i] = terrainHeight(-340 + i * step, -340 + j * step);
+      heights[j * W + i] = terrainHeight(-340 * WORLD_SCALE + i * step, -340 * WORLD_SCALE + j * step);
     }
   }
   const mix = (a: number[], b: number[], t: number) => [
@@ -14192,8 +14188,9 @@ function terrainMapImage(): string {
   ];
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      const x = -340 + i * step;
-      const z = -340 + j * step;
+      // Farb-/Biom-Logik in alten Koordinaten (Übergänge bleiben weich)
+      const x = (-340 * WORLD_SCALE + i * step) / WORLD_SCALE;
+      const z = (-340 * WORLD_SCALE + j * step) / WORLD_SCALE;
       const h = heights[j * W + i]!;
       const hx = heights[j * W + Math.min(W - 1, i + 1)]! - h;
       const shade = Math.max(-0.32, Math.min(0.32, -hx * 0.16));
@@ -14229,8 +14226,8 @@ function terrainMapImage(): string {
     }
   }
   g.putImageData(img, 0, 0);
-  const toPx = (x: number) => ((x + 340) / 680) * W;
-  const toPy = (z: number) => ((z + 340) / 660) * H;
+  const toPx = (x: number) => ((x + 340 * WORLD_SCALE) / (680 * WORLD_SCALE)) * W;
+  const toPy = (z: number) => ((z + 340 * WORLD_SCALE) / (660 * WORLD_SCALE)) * H;
   // Wege/Straßen
   g.strokeStyle = "rgba(214,192,150,0.9)";
   g.lineCap = "round";
@@ -14239,7 +14236,9 @@ function terrainMapImage(): string {
     [-165, 92, -258, 52], [228, -48, 208, -188], [-98, 48, -84, -20],
     [0, 72, 88, 14], [88, 14, 132, 18], [-98, 48, -72, 6], [0, 72, -38, 68],
   ];
-  for (const [x1, z1, x2, z2] of roads) {
+  for (const [rx1, rz1, rx2, rz2] of roads) {
+    const x1 = rx1 * WORLD_SCALE; const z1 = rz1 * WORLD_SCALE;
+    const x2 = rx2 * WORLD_SCALE; const z2 = rz2 * WORLD_SCALE;
     g.lineWidth = 1.6;
     g.beginPath();
     g.moveTo(toPx(x1), toPy(z1));
@@ -14284,8 +14283,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   }, []);
   const live = engine.getMapData();
   const toPct = (x: number, z: number) => ({
-    left: `${((x + 340) / 680) * 100}%`,
-    top: `${((z + 340) / 660) * 100}%`,
+    left: `${((x + 340 * WORLD_SCALE) / (680 * WORLD_SCALE)) * 100}%`,
+    top: `${((z + 340 * WORLD_SCALE) / (660 * WORLD_SCALE)) * 100}%`,
   });
   const zoom = (next: number) => setScale(Math.max(1, Math.min(3.4, next)));
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
@@ -14310,8 +14309,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     setScale(nextScale);
     if (el) {
       setOffset({
-        x: -(((live.x + 340) / 680) - 0.5) * el.clientWidth * nextScale,
-        y: -(((live.z + 340) / 660) - 0.5) * el.clientHeight * nextScale,
+        x: -(((live.x + 340 * WORLD_SCALE) / (680 * WORLD_SCALE)) - 0.5) * el.clientWidth * nextScale,
+        y: -(((live.z + 340 * WORLD_SCALE) / (660 * WORLD_SCALE)) - 0.5) * el.clientHeight * nextScale,
       });
     }
   };
@@ -14434,8 +14433,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   s.gold -= 10;
                   engine.clearModes();
                   const arrival: Record<string, [number, number]> = {
-                    dschungel: [232, 214],
-                    pirateninsel: [-282, 212],
+                    dschungel: [232 * WORLD_SCALE, 214 * WORLD_SCALE],
+                    pirateninsel: [-282 * WORLD_SCALE, 212 * WORLD_SCALE],
                   };
                   const [ax, az] = arrival[poi.id] ?? [poi.x + 6, poi.z + 6];
                   engine.teleportTo(ax, az, poi.name);
@@ -14583,7 +14582,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           ))}
           {/* Spieler-Pfeil live mit Blickrichtung */}
-          {live.x <= 340 && (
+          {live.x <= 340 * WORLD_SCALE && (
             <div
               className="pointer-events-none absolute text-[26px] leading-none text-white"
               style={{

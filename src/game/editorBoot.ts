@@ -13,6 +13,16 @@ export const LIVE_WELT_OVERRIDES_URL =
   "https://geforce008.github.io/RoV/welt-overrides.json";
 export const LIVE_EDITOR_URL = "https://geforce008.github.io/RoV/editor.html";
 
+/** Stufe 41: Der Editor hat eine EIGENE Versionsnummer, unabhängig vom
+ *  Spiel (GAME_VERSION in sponsors.ts, aktuell v4.2 / Stufe 42).
+ *  Editor v1.1 = Kollision bearbeiten. Die Desktop-App lädt editor.html
+ *  live von GitHub Pages, Editor-Updates kommen also ohne Spiel-Update
+ *  und ohne Launcher-Update an. Der Editor holt nur die Live-Weltdaten
+ *  (welt-overrides.json) und veröffentlicht Änderungen nur dorthin
+ *  zurück – kein Spiel-Login, keine Cloud, kein HUD. */
+export const EDITOR_VERSION = "Editor v1.1";
+export const EDITOR_VERSION_NUMMER = "1.1";
+
 /** Editor-Anwendung? Marker (Build) schlägt alles, sonst Dateiname/?editor. */
 export function isEditorAppLocation(
   pathname: string,
@@ -93,6 +103,8 @@ export type WeltOverridesInfo = {
   terrainZellen: number;
   wege: number;
   neueObjekte: number;
+  /** Stufe 41: colliderAenderungen in der Datei (0 bei alten Ständen). */
+  kollision: number;
   leer: boolean;
   fehler?: string;
 };
@@ -105,20 +117,21 @@ export function weltOverridesInfo(
   const d = (data && typeof data === "object" ? data : {}) as {
     version?: unknown; erstellt?: unknown;
     aenderungen?: unknown[]; terrain?: { deltas?: unknown[] };
-    wege?: unknown[]; neueObjekte?: unknown[];
+    wege?: unknown[]; neueObjekte?: unknown[]; colliderAenderungen?: unknown[];
   };
   const aenderungen = Array.isArray(d.aenderungen) ? d.aenderungen.length : 0;
   const terrainZellen = Array.isArray(d.terrain?.deltas) ? d.terrain.deltas.length : 0;
   const wege = Array.isArray(d.wege) ? d.wege.length : 0;
   const neueObjekte = Array.isArray(d.neueObjekte) ? d.neueObjekte.length : 0;
+  const kollision = Array.isArray(d.colliderAenderungen) ? d.colliderAenderungen.length : 0;
   return {
     sourceUrl,
     live: sourceUrl.startsWith(LIVE_WELT_OVERRIDES_URL),
     version: typeof d.version === "number" ? d.version : null,
     erstellt: typeof d.erstellt === "string" && d.erstellt ? d.erstellt : null,
     fetchedAt: fetchedAt.toISOString(),
-    aenderungen, terrainZellen, wege, neueObjekte,
-    leer: aenderungen + terrainZellen + wege + neueObjekte === 0,
+    aenderungen, terrainZellen, wege, neueObjekte, kollision,
+    leer: aenderungen + terrainZellen + wege + neueObjekte + kollision === 0,
   };
 }
 
@@ -132,7 +145,7 @@ export function weltOverridesInfoText(info: WeltOverridesInfo | null): string {
   const geholt = new Date(info.fetchedAt).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin" });
   const inhalt = info.leer
     ? "leer (Originalwelt)"
-    : `${info.aenderungen} Änderungen · ${info.terrainZellen} Terrain · ${info.wege} Wege · ${info.neueObjekte} neu`;
+    : `${info.aenderungen} Änderungen · ${info.terrainZellen} Terrain · ${info.wege} Wege · ${info.neueObjekte} neu${info.kollision ? ` · ${info.kollision} Kollision` : ""}`;
   return `Live-Daten ${info.live ? "(GitHub Pages)" : "(Fallback, nicht live!)"}` +
     `${info.version !== null ? ` v${info.version}` : ""} · Stand ${stand} · ${inhalt} · geladen ${geholt}`;
 }

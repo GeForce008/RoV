@@ -20,7 +20,13 @@ import { texturMaterial } from "./texturen";
 import { DISCOVERY_RADIUS, POI_DISCOVERY_RADIUS, discoveryCellsAround } from "./karte";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
 import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
-import { cacheBustUrl, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
+import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
+import {
+  autoColliderLocals, gateColliderLocals, localFromWorld, matchColliderChange,
+  specOf, specsEqual, worldFromLocal,
+  type ColliderChange, type ColliderSpec, type LocalCollider,
+} from "./colliderEditor";
+import { GAME_VERSION } from "./sponsors";
 import {
 CONTRACTS,
 FACTIONS,
@@ -112,7 +118,7 @@ let worldScaled = false;
 /** Stufe 40: Version des Shader-Warmups für den localStorage-Marker.
  *  Bei Material-/Shader-Änderungen erhöhen – dann gilt der nächste
  *  Start wieder als „kalt“ (kein Cache-Verdacht, kleine Chunks). */
-const SHADER_WARMUP_VERSION = "stufe41-v1";
+const SHADER_WARMUP_VERSION = "stufe42-v1";
 const SHADER_WARMUP_MARKER_KEY = "auralis-shader-warm-v1";
 
 const POIS_RAW = [
@@ -1254,6 +1260,10 @@ interface EditorObject {
    *  gelaufen, [] = geprüft, keine Collider). Wandern bei jedem
    *  Schieben/Drehen/Skalieren/Löschen mit (syncEditorColliders). */
   colliders?: EditorColliderLink[];
+  /** Stufe 41: Zuordnungs-Stufe (0=offen, 1=vor Batching-Überführung,
+   *  2=final mit BBoxen). Verhindert, dass Häuser nur einen Teil ihrer
+   *  Collider bekommen, weil BBoxen im Batching fehlten. */
+  colliderAssignStage?: number;
 }
 
 /** Stufe 40: Ein Collider, der fest zu einem Editor-Objekt gehört.
@@ -1278,23 +1288,55 @@ interface EditorColliderLink {
   activeOrig?: () => boolean;
   /** Stufe 40: für Palette-/Import-Objekt neu erzeugt (nicht zugeordnet). */
   owned?: boolean;
+  /** Stufe 41: Datensatz dieses Colliders (ID/Original/gelöscht). */
+  record?: EditorColliderRecord;
 }
 
-/** Stufe 40: Collider-Spezifikation für Export/Import (absolute Werte). */
-type EditorColliderSpec =
-  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; top?: number }
-  | { kind: "circle"; x: number; z: number; r: number; top?: number };
-type EditorTool = "auswahl" | "verschieben" | "drehen" | "skalieren" | "terrain" | "setzen";
+/** Stufe 41: Jeder Collider ist ein eigenes, editierbares Objekt mit
+ *  stabiler ID und Original-Snapshot. Besitzer-Collider wandern über
+ *  ihren Link mit dem Objekt und sind relativ feinjustierbar;
+ *  verwaiste/eigenständige Collider (owner=null) stehen für sich. */
+interface EditorColliderRecord {
+  id: string;
+  collider: Collider;
+  owner: EditorObject | null;
+  link: EditorColliderLink | null;
+  /** Original-Lage vor jeder Änderung; null = neu gesetzt (Palette/
+   *  Duplikat/eigenständig), existiert in der Originalwelt nicht. */
+  origSpec: EditorColliderSpec | null;
+  /** Standard-Link ohne Feinjustierung (Reset-Ziel). */
+  origLink: Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround"> | null;
+  /** Automatisch ergänzt (Haus/Mauer/Tor/… ohne Collider): Spiel
+   *  erzeugt ihn selbst, Export nur bei Änderung/Löschung. */
+  auto?: boolean;
+  deleted: boolean;
+}
+
+/** Stufe 40/41: Collider-Spezifikation für Export/Import (absolute
+ *  Werte, mit stabiler Collider-ID). */
+type EditorColliderSpec = ColliderSpec;
+/** Stufe 41: Kollision-Werkzeug (Collider anklicken/ziehen/drehen). */
+type EditorTool = "auswahl" | "verschieben" | "drehen" | "skalieren" | "terrain" | "setzen" | "kollision";
 type EditorBrushMode = "heben" | "senken" | "glaetten" | "abflachen" | "berg" | "tal";
 interface EditorSnap {
   id: string; x: number; z: number; rot: number; scale: number;
   deleted: boolean; yOffset: number; radius?: number;
+}
+/** Stufe 41: Collider-Snapshot für Undo/Redo. */
+interface EditorColliderSnap {
+  id: string;
+  spec: EditorColliderSpec | null; // null = gelöscht
+  ownerId: string | null;
+  origSpec: EditorColliderSpec | null;
+  auto?: boolean;
+  link: EditorColliderRecord["origLink"];
 }
 interface EditorUndoEntry {
   label: string;
   objs: EditorSnap[];
   terrain?: [number, number][];
   roads?: { id: string; pts: { x: number; z: number }[]; width: number; deleted: boolean }[];
+  colliders?: EditorColliderSnap[];
 }
 
 interface Limbs {
@@ -2852,6 +2894,24 @@ export class Engine {
    *  (jeder Collider höchstens ein Besitzer, deterministisch). */
   private editorColliderClaimed = new Set<Collider>();
   private editorColliderOwner = new Map<Collider, EditorObject>();
+  /** Stufe 41: Collider-Datensätze (ID/Original/Besitzer/gelöscht),
+   *  aktive Collider-Auswahl + Mehrfachauswahl (verwaiste Liste). */
+  private editorColliderRecords: EditorColliderRecord[] = [];
+  private editorColliderByCollider = new Map<Collider, EditorColliderRecord>();
+  private editorColliderById = new Map<string, EditorColliderRecord>();
+  private editorColliderRecordsReady = false;
+  private editorColliderCounter = 0;
+  private editorSelectedCollider: EditorColliderRecord | null = null;
+  private editorColliderSelection: EditorColliderRecord[] = [];
+  private editorColliderDrag: {
+    records: EditorColliderRecord[]; moved: boolean;
+    startX: number; startY: number; grabX: number; grabZ: number; planeY: number;
+    starts: Map<string, EditorColliderSpec>; undoPushed?: boolean;
+  } | null = null;
+  private editorColliderVizBoxes: EditorColliderRecord[] = [];
+  private editorColliderVizCircles: EditorColliderRecord[] = [];
+  private editorColliderHighlight: THREE.Mesh | null = null;
+  private editorColliderUndoCoalesce = { key: "", at: 0 };
   private editorInstRegistered = false;
   private editorDataRegistered = false;
   private editorConverted = false;
@@ -5238,6 +5298,17 @@ export class Engine {
       await loadPhase(name, pct, fn);
       debugLog("LADEN", `Szenen-Objekte bisher: ${this.scene.children.length} Top-Level${memInfo()}`);
     }
+    // Stufe 41: Kollision zuordnen + fehlende ergänzen, BEVOR Live-
+    // Daten angewendet werden – auch wenn welt-overrides.json leer ist
+    // (Häuser/Mauern/Tore haben dann im Spiel trotzdem Kollision).
+    // Batching kurz überführen (BBoxen), danach wiederherstellen.
+    await loadPhase("Kollision zuordnen (Häuser, Mauern, Tore)", 98, () => {
+      // Kein Batching-Überführen hier (Kosten): Typ-Radien + Footprints
+      // reichen für Zuordnung/Auto; finale Zuordnung mit BBoxen läuft
+      // bei Overrides/Editor-Start nach dem Überführen.
+      this.captureEditorOrigins();
+      debugLog("EDITOR", `Kollision bereit: ${this.editorColliderClaimed.size}/${this.colliders.length} zugeordnet, ${this.editorColliderRecords.filter((r) => !r.deleted && !r.owner).length} verwaist`);
+    });
     await loadPhase("Live-Daten laden (welt-overrides.json von GitHub Pages)", 98, async () => {
       // Overrides-Fehler dürfen den Weltbau nie killen (Stufe 39):
       // Originalwelt + sichtbarer Stand statt worldReady=false für immer.
@@ -17221,22 +17292,70 @@ export class Engine {
         );
       }
     }
-    // Stufe 40: Nahe Collider den Objekten zuordnen, sobald Originale
+    // Stufe 40/41: Nahe Collider den Objekten zuordnen, sobald Originale
     // stehen (Welt final skaliert, vor Overrides/Editor-Bewegung).
     this.assignEditorColliders();
   }
 
-  // ── Stufe 40: Collider gehören zu Editor-Objekten ──────────────────
-  // Vorher zog nur applyWeltOverrides Collider per Radius-Heuristik
-  // hinterher; im Editor selbst blieben sie am alten Ort (unsichtbare
-  // Wände), neue Palette-Objekte hatten gar keine. Jetzt: jeder
-  // Collider hat höchstens einen Besitzer, der Offset zum Original
-  // ist gespeichert, syncEditorColliders() rechnet die Lage bei jedem
-  // Schieben/Drehen/Skalieren/Löschen/Undo/Import deterministisch neu.
+  // ── Stufe 40/41: Collider gehören zu Editor-Objekten + sind selbst
+  // editierbar (Editor v1.1) ──────────────────────────────────────────
+  // Jeder Collider hat höchstens einen Besitzer, der Offset zum
+  // Original ist gespeichert, syncEditorColliders() rechnet die Lage
+  // bei jedem Schieben/Drehen/Skalieren/Löschen/Undo/Import neu.
+  // Stufe 41: Zusätzlich hat jeder Collider einen Datensatz mit
+  // stabiler ID + Original-Snapshot – damit sind Collider einzeln
+  // anklickbar/verschiebbar/drehbar/resizebar/löschbar/duplizierbar,
+  // verwaiste Collider (kein Besitzer) listbar, und Export/Overrides
+  // (colliderAenderungen, Version 4) bilden neu/geändert/gelöscht
+  // exakt ab, auch ohne Besitzer.
+
+  /** Datensätze für alle Welt-Collider einmalig anlegen (stabile IDs
+   *  col:<Index> + Original-Snapshot, vor jeder Bewegung/Override).
+   *  Später erzeugte Collider (Palette/Auto/Import/Duplikat) bekommen
+   *  ihren Datensatz bei der Erzeugung; dynamische Spiel-Collider
+   *  (Eskorten-Wagen) bewusst keinen. */
+  private ensureColliderRecords() {
+    if (this.editorColliderRecordsReady) return;
+    this.editorColliderRecordsReady = true;
+    this.colliders.forEach((c, i) => {
+      if (Math.abs(c.x) > INSTANCE_X) return; // Instanz-Inhalt, kein Editor
+      const rec: EditorColliderRecord = {
+        id: `col:${i}`, collider: c, owner: null, link: null,
+        origSpec: specOf(c), origLink: null, deleted: false,
+      };
+      this.editorColliderRecords.push(rec);
+      this.editorColliderByCollider.set(c, rec);
+      this.editorColliderById.set(rec.id, rec);
+    });
+    debugLog("EDITOR", `Collider-Datensätze: ${this.editorColliderRecords.length} (stabile IDs + Original-Snapshot)`);
+  }
+
+  private registerColliderRecord(
+    c: Collider, opts: {
+      id?: string; owner?: EditorObject | null;
+      origSpec?: EditorColliderSpec | null; auto?: boolean; deleted?: boolean;
+    } = {},
+  ): EditorColliderRecord {
+    let id = opts.id;
+    if (!id || this.editorColliderById.has(id)) {
+      do { id = `kollision-neu-${++this.editorColliderCounter}`; }
+      while (this.editorColliderById.has(id));
+    }
+    const rec: EditorColliderRecord = {
+      id, collider: c, owner: opts.owner ?? null, link: null,
+      origSpec: opts.origSpec ?? null, origLink: null,
+      auto: opts.auto, deleted: !!opts.deleted,
+    };
+    this.editorColliderRecords.push(rec);
+    this.editorColliderByCollider.set(c, rec);
+    this.editorColliderById.set(id, rec);
+    return rec;
+  }
 
   private makeEditorColliderLink(
     eo: EditorObject, c: Collider, owned = false,
     local?: Partial<Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround">>,
+    recordOpts?: { id?: string; origSpec?: EditorColliderSpec | null; auto?: boolean },
   ): EditorColliderLink {
     const orig = eo.orig ?? { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
     const dx = c.x - orig.x;
@@ -17257,44 +17376,118 @@ export class Engine {
       owned,
       ...local,
     };
-    // Gelöscht = keine Kollision (Undo stellt sie wieder her), ohne
-    // das Original-active (Haustür) zu verlieren.
-    c.active = () => !eo.deleted && (link.activeOrig ? link.activeOrig() : true);
+    // Datensatz: vorhandener (zugeordneter Welt-Collider) oder neu.
+    let rec = this.editorColliderByCollider.get(c);
+    if (!rec) {
+      rec = this.registerColliderRecord(c, {
+        id: recordOpts?.id, owner: eo,
+        origSpec: recordOpts && "origSpec" in recordOpts ? recordOpts.origSpec : null,
+        auto: recordOpts?.auto,
+      });
+    }
+    rec.owner = eo;
+    rec.link = link;
+    if (recordOpts?.auto) rec.auto = true;
+    link.record = rec;
+    // Standard-Link (Reset-Ziel) nur beim ersten Anhängen festhalten;
+    // Feinjustierung ändert link, nie origLink.
+    if (!rec.origLink) {
+      rec.origLink = {
+        lx: link.lx, lz: link.lz, dRot: link.dRot,
+        baseHw: link.baseHw, baseHd: link.baseHd, baseR: link.baseR,
+        topAboveGround: link.topAboveGround,
+      };
+    }
+    // Gelöscht (Objekt oder Collider einzeln) = keine Kollision,
+    // ohne das Original-active (Haustür) zu verlieren.
+    c.active = () => !eo.deleted && !rec!.deleted && (link.activeOrig ? link.activeOrig() : true);
     this.editorColliderClaimed.add(c);
     this.editorColliderOwner.set(c, eo);
     (eo.colliders ??= []).push(link);
     return link;
   }
 
+  /** Collider von seinem Besitzer lösen (Datensatz bleibt, wird verwaist). */
+  private detachColliderRecord(rec: EditorColliderRecord) {
+    const eo = rec.owner;
+    if (eo?.colliders && rec.link)
+      eo.colliders = eo.colliders.filter((l) => l !== rec.link);
+    this.editorColliderClaimed.delete(rec.collider);
+    this.editorColliderOwner.delete(rec.collider);
+    rec.owner = null;
+    rec.link = null;
+    rec.origLink = null;
+  }
+
+  /** Suchradius für die Zuordnung je Typ (Stufe 41: vorher nur
+   *  Ring-Radius – Großgebäude-Wände/Möbel und Torpfosten lagen
+   *  außerhalb, BBoxen fehlten im Batching ganz). */
+  private editorAssignRadius(eo: EditorObject): number {
+    const base = THREE.MathUtils.clamp(this.editorRingRadius(eo) * 1.15, 1.4, 34);
+    switch (eo.typ) {
+      case "haus":
+      case "spielerhaus": {
+        const fp = this.nearestFootprint(eo.orig!.x, eo.orig!.z);
+        return Math.max(base, 9, fp ? Math.max(fp.hw, fp.hd) + 2.5 : 0);
+      }
+      case "tor": return Math.max(base, (eo.pickR ?? 4) + 3.5);
+      case "mauer":
+      case "palisade": return Math.max(base, 4.5);
+      case "station":
+      case "schrein":
+      case "turm": return Math.max(base, 3.5);
+      default: return base;
+    }
+  }
+
+  private nearestFootprint(x: number, z: number) {
+    let best: { x: number; z: number; hw: number; hd: number; rot: number } | null = null;
+    let bestDist = 4;
+    for (const fp of this.buildingFootprints) {
+      const d = Math.hypot(fp.x - x, fp.z - z);
+      if (d < bestDist) { bestDist = d; best = fp; }
+    }
+    return best;
+  }
+
   /** Nahe, noch besitzerlose Collider den Objekten zuordnen.
-   *  Deterministisch: alle Kandidatenpaare nach Abstand/Radius
-   *  sortiert (Gleichstand: Objekt-ID, dann Collider-Ort), jeder
-   *  Collider geht an genau ein Objekt. Räumliches 16-m-Raster,
-   *  damit das auch bei tausenden Objekten/Collidern schnell bleibt.
-   *  retryEmpty: Objekte ohne Treffer erneut prüfen (nach dem
-   *  Batching-Überführen im Editor sind BBoxen wieder verfügbar). */
-  private assignEditorColliders(retryEmpty = false) {
+   *  Deterministisch über Score (Abstand/Radius + Typ-Strafe, damit
+   *  Häuser/Mauern/Tore ihre Collider vor Deko bekommen, Deko aber
+   *  ihren eigenen Mittelpunkt behält). final=true läuft nach dem
+   *  Batching-Überführen (BBoxen verfügbar) und holt auch Objekte
+   *  nach, die vorher nur einen Teil bekommen hatten (Stufe 41). */
+  private assignEditorColliders(final = false) {
+    this.ensureColliderRecords();
     const SKIP = new Set([
       "npc", "gegner", "knoten", "weg", "safezone", "region", "ort",
       "angelstelle", "platz", "gras", "blume", "schilf",
     ]);
+    const stage = final ? 2 : 1;
     const pending = this.editorObjects.filter((eo) =>
       eo.orig && !eo.proxyOnly && !eo.road && !eo.isNew && !SKIP.has(eo.typ)
       && Math.abs(eo.orig.x) <= INSTANCE_X
-      && (eo.colliders === undefined || (retryEmpty && eo.colliders.length === 0)));
+      && (eo.colliderAssignStage ?? 0) < stage);
     if (pending.length === 0) return;
     const CELL = 16;
     const grid = new Map<number, Collider[]>();
     for (const c of this.colliders) {
       if (this.editorColliderClaimed.has(c) || Math.abs(c.x) > INSTANCE_X) continue;
+      const rec = this.editorColliderByCollider.get(c);
+      // Gelöschte/geänderte/eigenständige Collider nie still neu
+      // einem Besitzer unterschieben (Ronny hat sie bewusst so gesetzt).
+      if (rec && (rec.deleted || rec.origSpec === null)) continue;
+      if (rec?.origSpec && !specsEqual(specOf(c), rec.origSpec, 0.35)) continue;
       const key = (Math.floor(c.x / CELL) + 512) * 4096 + (Math.floor(c.z / CELL) + 512);
       const arr = grid.get(key);
       if (arr) arr.push(c); else grid.set(key, [c]);
     }
-    type Pair = { eo: EditorObject; c: Collider; ratio: number };
+    const penalty = (typ: string) =>
+      ["haus", "spielerhaus", "mauer", "palisade", "tor", "station", "schrein", "turm"].includes(typ) ? 0
+        : ["deko", "baum", "felsen"].includes(typ) ? 0.35 : 0.7;
+    type Pair = { eo: EditorObject; c: Collider; score: number };
     const pairs: Pair[] = [];
     for (const eo of pending) {
-      const radius = THREE.MathUtils.clamp(this.editorRingRadius(eo) * 1.15, 1.4, 34);
+      const radius = this.editorAssignRadius(eo);
       const ox = eo.orig!.x;
       const oz = eo.orig!.z;
       const i0 = Math.floor((ox - radius) / CELL);
@@ -17304,12 +17497,12 @@ export class Engine {
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
         for (const c of grid.get((i + 512) * 4096 + (j + 512)) ?? []) {
           const dist = Math.hypot(c.x - ox, c.z - oz);
-          if (dist <= radius) pairs.push({ eo, c, ratio: dist / radius });
+          if (dist <= radius) pairs.push({ eo, c, score: dist / radius + penalty(eo.typ) });
         }
       }
     }
     pairs.sort((a, b) =>
-      a.ratio - b.ratio
+      a.score - b.score
       || (a.eo.id < b.eo.id ? -1 : a.eo.id > b.eo.id ? 1 : 0)
       || a.c.x - b.c.x || a.c.z - b.c.z);
     let assigned = 0;
@@ -17320,17 +17513,146 @@ export class Engine {
     }
     for (const eo of pending) {
       eo.colliders ??= [];
+      eo.colliderAssignStage = stage;
       // Falls das Objekt schon bewegt wurde (Override/Editor), den
       // frisch zugeordneten Collider gleich an den aktuellen Ort holen.
       this.syncEditorColliders(eo);
     }
-    if (assigned > 0)
-      debugLog("EDITOR", `Collider zugeordnet: +${assigned} an ${pending.length} Objekte geprüft, besitzerlos übrig=${this.colliders.length - this.editorColliderClaimed.size} von ${this.colliders.length}`);
+    // Stufe 41: Häuser/Mauern/Tore/Stationen/Schreine/Türme ohne
+    // (genug) Collider bekommen passende eigene Kollision.
+    const autoAdded = this.ensureAutoColliders(pending, final);
+    if (assigned > 0 || autoAdded > 0)
+      debugLog("EDITOR", `Collider zugeordnet: +${assigned} an ${pending.length} Objekte geprüft, auto-ergänzt=${autoAdded}, besitzerlos übrig=${this.colliders.length - this.editorColliderClaimed.size} von ${this.colliders.length}`);
+  }
+
+  /** Lokale BBox eines Objekts (Meshes, ohne Sprites), für Auto-Maße. */
+  private editorLocalBBox(eo: EditorObject) {
+    eo.obj.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(eo.obj.matrixWorld).invert();
+    const box = new THREE.Box3();
+    const tmp = new THREE.Box3();
+    let found = false;
+    eo.obj.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+      const geo = o.geometry as THREE.BufferGeometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      if (!geo.boundingBox) return;
+      tmp.copy(geo.boundingBox).applyMatrix4(
+        new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      box.union(tmp);
+      found = true;
+    });
+    if (!found || box.isEmpty()) return null;
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    if (size.x > 90 || size.z > 90) return null;
+    return { sizeX: size.x, sizeZ: size.z, sizeY: size.y, centerX: center.x, centerZ: center.z };
+  }
+
+  /** Stufe 41: Fehlende Kollision automatisch ergänzen (owned,
+   *  exportierbar, im Spiel genauso erzeugt): Haus = Grundflächen-
+   *  Wände mit Türöffnung, Mauer/Palisade = Segment, Tor = 2 Pfosten
+   *  mit freiem Durchgang, Station/Schrein/Turm = passendes Maß.
+   *  Nie ergänzen, wenn Ronny Collider dieses Objekts gelöscht hat. */
+  private ensureAutoColliders(objects: EditorObject[], final: boolean): number {
+    let added = 0;
+    for (const eo of objects) {
+      if (eo.deleted || eo.isNew || !eo.orig) continue;
+      const live = (eo.colliders ?? []).filter((l) => !l.record?.deleted);
+      const hasDeleted = (eo.colliders ?? []).some((l) => l.record?.deleted);
+      if (hasDeleted) continue;
+      const need = eo.typ === "tor" ? live.length < 2
+        : ["haus", "spielerhaus", "mauer", "palisade", "station", "schrein", "turm"].includes(eo.typ)
+          ? live.length === 0 : false;
+      if (!need) continue;
+      // Haus ohne Footprint und ohne BBox (Batching) erst final
+      // ergänzen, sonst doppelte Wände neben den echten Collidern.
+      const bbox = this.editorLocalBBox(eo);
+      const fp = (eo.typ === "haus" || eo.typ === "spielerhaus")
+        ? this.nearestFootprint(eo.orig.x, eo.orig.z) : null;
+      if (!final && eo.typ === "haus" && !fp && !bbox) continue;
+      let locals: LocalCollider[] = [];
+      if (eo.typ === "tor") {
+        if (live.length === 1) {
+          // Zweiten Pfosten gegenüber dem vorhandenen ergänzen.
+          const l = live[0]!;
+          const r = l.collider.kind === "circle" ? l.baseR : 1.2;
+          locals = [{ kind: "circle", lx: -l.lx, lz: -l.lz, r, topAbove: l.topAboveGround }];
+        } else {
+          locals = gateColliderLocals(...this.gatePostLocals(eo));
+        }
+      } else {
+        const fpLocal = fp ? (() => {
+          const loc = localFromWorld(fp.x, fp.z, eo.orig!);
+          return { hw: fp.hw, hd: fp.hd, lx: loc.lx, lz: loc.lz, dRot: fp.rot - eo.orig!.rot };
+        })() : null;
+        locals = autoColliderLocals(eo.typ, bbox, fpLocal);
+      }
+      for (const local of locals) {
+        const spec = this.localColliderSpec(eo, local, true);
+        const c: Collider = spec.kind === "box"
+          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
+          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+        this.colliders.push(c);
+        const idx = (eo.colliders?.length ?? 0);
+        this.makeEditorColliderLink(eo, c, true, {
+          lx: local.lx, lz: local.lz,
+          dRot: local.kind === "box" ? local.dRot : 0,
+          baseHw: local.kind === "box" ? local.hw : 0,
+          baseHd: local.kind === "box" ? local.hd : 0,
+          baseR: local.kind === "circle" ? local.r : 0,
+          topAboveGround: local.topAbove,
+        }, { id: `auto:${eo.id}:${idx}`, origSpec: specOf(c), auto: true });
+        added++;
+      }
+      if (locals.length > 0) this.syncEditorColliders(eo);
+    }
+    if (added > 0) {
+      invalidateColliderGrid();
+      this.editorColliderVizDirty = true;
+    }
+    return added;
+  }
+
+  /** Torpfosten-Positionen lokal: zwei am weitesten auseinander
+   *  liegende Mesh-Zentren (Türme/Pfosten), Fallback ±x über pickR. */
+  private gatePostLocals(eo: EditorObject): [{ lx: number; lz: number }, { lx: number; lz: number }] {
+    eo.obj.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(eo.obj.matrixWorld).invert();
+    const centers: { lx: number; lz: number }[] = [];
+    const v = new THREE.Vector3();
+    eo.obj.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+      o.getWorldPosition(v).applyMatrix4(inv);
+      centers.push({ lx: v.x, lz: v.z });
+    });
+    let best: [{ lx: number; lz: number }, { lx: number; lz: number }] | null = null;
+    let bestDist = 3;
+    for (let i = 0; i < centers.length; i++) for (let j = i + 1; j < centers.length; j++) {
+      const d = Math.hypot(centers[i]!.lx - centers[j]!.lx, centers[i]!.lz - centers[j]!.lz);
+      if (d > bestDist) { bestDist = d; best = [centers[i]!, centers[j]!]; }
+    }
+    if (best) return best;
+    const off = (eo.pickR ?? 4) + 0.1;
+    return [{ lx: -off, lz: 0 }, { lx: off, lz: 0 }];
+  }
+
+  /** Absolute Spec eines lokalen Colliders am Original (atOrig) oder
+   *  am aktuellen Objekt-Transform. */
+  private localColliderSpec(eo: EditorObject, local: LocalCollider, atOrig: boolean): EditorColliderSpec {
+    const t = atOrig && eo.orig
+      ? eo.orig
+      : { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
+    const w = worldFromLocal(local.lx, local.lz, t);
+    const top = terrainHeight(w.x, w.z) + local.topAbove * (t.scale || 1);
+    return local.kind === "box"
+      ? { kind: "box", x: w.x, z: w.z, hw: local.hw * t.scale, hd: local.hd * t.scale, rot: t.rot + local.dRot, top }
+      : { kind: "circle", x: w.x, z: w.z, r: local.r * t.scale, top };
   }
 
   /** Collider eines Objekts auf dessen aktuellen Transform setzen.
    *  Idempotent (rechnet immer vom Original-Offset), darum auch bei
-   *  Override-Reload und Undo/Redo korrekt. */
+   *  Override-Reload und Undo/Redo korrekt. Gelöschte bleiben raus. */
   private syncEditorColliders(eo: EditorObject) {
     if (!eo.colliders || eo.colliders.length === 0 || !eo.orig) return;
     const x = eo.obj.position.x;
@@ -17341,6 +17663,7 @@ export class Engine {
     const sin = Math.sin(rot);
     const yDelta = eo.yOffset - (eo.origYOffset ?? eo.yOffset);
     for (const link of eo.colliders) {
+      if (link.record?.deleted) continue;
       const c = link.collider;
       const lx = link.lx * scale;
       const lz = link.lz * scale;
@@ -17360,27 +17683,31 @@ export class Engine {
     this.editorColliderVizDirty = true;
   }
 
-  /** Aktuelle Collider eines Objekts als Export-Spezifikation. */
+  /** Aktuelle Collider eines Objekts als Export-Spezifikation
+   *  (ohne einzeln gelöschte, mit stabiler ID). */
   private editorColliderSpecsOf(eo: EditorObject): EditorColliderSpec[] {
-    return (eo.colliders ?? []).map((link) => {
-      const c = link.collider;
-      return c.kind === "box"
-        ? { kind: "box" as const, x: r2(c.x), z: r2(c.z), hw: r2(c.hw), hd: r2(c.hd), rot: r2(c.rot), top: r2(c.top ?? 0) }
-        : { kind: "circle" as const, x: r2(c.x), z: r2(c.z), r: r2(c.r), top: r2(c.top ?? 0) };
-    });
+    return (eo.colliders ?? [])
+      .filter((link) => !link.record?.deleted)
+      .map((link) => specOf(link.collider, link.record?.id));
   }
 
   /** Collider aus absoluten Spezifikationen erzeugen und ans Objekt
    *  hängen (Palette/Import/Duplikat). Original des Objekts muss
    *  stehen, damit der Offset stimmt. */
-  private createEditorColliders(eo: EditorObject, specs: EditorColliderSpec[]) {
+  private createEditorColliders(
+    eo: EditorObject, specs: EditorColliderSpec[],
+    opts: { origSpecMode?: "neu" | "spec" } = {},
+  ) {
     eo.colliders ??= [];
     for (const spec of specs) {
       const c: Collider = spec.kind === "box"
         ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3 }
         : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3 };
       this.colliders.push(c);
-      this.makeEditorColliderLink(eo, c, true);
+      this.makeEditorColliderLink(eo, c, true, undefined, {
+        id: spec.id,
+        origSpec: opts.origSpecMode === "spec" ? specOf(c) : null,
+      });
     }
     if (specs.length > 0) {
       invalidateColliderGrid();
@@ -17389,17 +17716,19 @@ export class Engine {
     }
   }
 
-  /** Stufe 40: Exportierte Collider eines BESTEHENDEN Objekts anlegen.
-   *  Die Specs beschreiben die Lage am Ziel-Transform (change.neu),
-   *  der Link-Offset gilt aber ab Original – darum erst in den
-   *  Objekt-Rahmen zurückrechnen, sonst zählt die Verschiebung doppelt. */
+  /** Stufe 40/41: Exportierte Collider eines BESTEHENDEN Objekts
+   *  anlegen. Die Specs beschreiben die Lage am Ziel-Transform
+   *  (change.neu), der Link-Offset gilt aber ab Original – darum erst
+   *  in den Objekt-Rahmen zurückrechnen, sonst zählt die Verschiebung
+   *  doppelt. */
   private createEditorCollidersFromExport(
     eo: EditorObject, specs: EditorColliderSpec[],
     at: { x: number; z: number; rot: number; scale: number },
   ) {
     eo.colliders = [];
-    const cos = Math.cos(at.rot);
-    const sin = Math.sin(at.rot);
+    // Stufe 41: Bereits bekannte Collider-IDs nicht doppelt anlegen –
+    // colliderAenderungen hängt sie gleich korrekt an/ändert sie.
+    specs = specs.filter((spec) => !spec.id || !this.editorColliderById.has(spec.id));
     const atScale = at.scale || 1;
     const origScale = eo.orig?.scale || 1;
     for (const spec of specs) {
@@ -17407,18 +17736,25 @@ export class Engine {
         ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
         : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
       this.colliders.push(c);
-      const dx = spec.x - at.x;
-      const dz = spec.z - at.z;
-      this.makeEditorColliderLink(eo, c, true, {
-        lx: (dx * cos - dz * sin) / atScale,
-        lz: (dx * sin + dz * cos) / atScale,
+      const loc = localFromWorld(spec.x, spec.z, at);
+      const link = this.makeEditorColliderLink(eo, c, true, {
+        lx: loc.lx,
+        lz: loc.lz,
         dRot: (spec.kind === "box" ? spec.rot : at.rot) - at.rot,
         baseHw: spec.kind === "box" ? spec.hw / atScale : 0,
         baseHd: spec.kind === "box" ? spec.hd / atScale : 0,
         baseR: spec.kind === "circle" ? spec.r / atScale : 0,
         topAboveGround: ((spec.top ?? terrainHeight(spec.x, spec.z) + 3)
           - terrainHeight(spec.x, spec.z)) * origScale / atScale,
-      });
+      }, { id: spec.id, origSpec: null });
+      // Alt-Export ohne colliderAenderungen: Original-Lage aus dem
+      // Link am Original-Transform ableiten (Reset/Diff-Basis).
+      if (link.record && eo.orig) {
+        const w = worldFromLocal(link.lx, link.lz, eo.orig);
+        link.record.origSpec = spec.kind === "box"
+          ? { kind: "box", x: r2(w.x), z: r2(w.z), hw: r2(link.baseHw * origScale), hd: r2(link.baseHd * origScale), rot: r2(eo.orig.rot + link.dRot), top: r2(terrainHeight(w.x, w.z) + link.topAboveGround) }
+          : { kind: "circle", x: r2(w.x), z: r2(w.z), r: r2(link.baseR * origScale), top: r2(terrainHeight(w.x, w.z) + link.topAboveGround) };
+      }
     }
     invalidateColliderGrid();
     this.editorColliderVizDirty = true;
@@ -17478,11 +17814,12 @@ export class Engine {
       : this.paletteColliderSpecs(eo.paletteTyp ?? eo.typ, eo));
   }
 
-  /** Stufe 40: Collider-Anzeige im Editor (zwei InstancedMeshes:
-   *  Boxen + Zylinder, halbtransparent, nur 240 m um die Kamera –
-   *  tausende Einzelmeshes wären Draw-Call-Selbstmord). Rot =
-   *  zugeordnet, Orange = Auswahl, Hellorange = besitzerlos
-   *  (potenzielle unsichtbare Wand, im Editor sichtbar machen). */
+  /** Stufe 40/41: Collider-Anzeige im Editor (zwei InstancedMeshes:
+   *  Boxen + Zylinder, halbtransparent, nur 240 m um die Kamera).
+   *  Rot = Besitzer, Orange = Besitzer ausgewählt, Gelb = aktiver
+   *  Collider, Lila = Mehrfachauswahl, Hellorange = verwaist.
+   *  Instanz-Index -> Datensatz, damit Anklicken (Raycast auf das
+   *  InstancedMesh, instanceId) den Collider direkt auswählt. */
   private rebuildEditorColliderViz() {
     if (this.editorColliderViz) {
       this.scene.remove(this.editorColliderViz);
@@ -17496,21 +17833,26 @@ export class Engine {
       });
       this.editorColliderViz = null;
     }
+    this.editorColliderVizBoxes = [];
+    this.editorColliderVizCircles = [];
     this.editorColliderVizDirty = false;
     this.editorColliderVizAt = performance.now();
     this.editorColliderVizCam = { x: this.editorCamPos.x, z: this.editorCamPos.z };
+    this.refreshColliderHighlight();
     if (!this.editorActive || !this.editorShowColliders) return;
     const RANGE = 240;
-    const boxes: Collider[] = [];
-    const circles: Collider[] = [];
-    for (const c of this.colliders) {
-      if (Math.abs(c.x) > INSTANCE_X) continue;
+    const boxes: EditorColliderRecord[] = [];
+    const circles: EditorColliderRecord[] = [];
+    for (const rec of this.editorColliderRecords) {
+      const c = rec.collider;
+      if (rec.deleted || Math.abs(c.x) > INSTANCE_X) continue;
       if (Math.hypot(c.x - this.editorCamPos.x, c.z - this.editorCamPos.z) > RANGE) continue;
-      const owner = this.editorColliderOwner.get(c);
-      if (owner?.deleted) continue;
+      if (rec.owner?.deleted) continue;
       if (c.active && !c.active()) continue;
-      (c.kind === "box" ? boxes : circles).push(c);
+      (c.kind === "box" ? boxes : circles).push(rec);
     }
+    this.editorColliderVizBoxes = boxes;
+    this.editorColliderVizCircles = circles;
     const group = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({
       transparent: true, opacity: 0.26, depthWrite: false, depthTest: false,
@@ -17519,13 +17861,14 @@ export class Engine {
     const quat = new THREE.Quaternion();
     const euler = new THREE.Euler();
     const col = new THREE.Color();
-    const fill = (list: Collider[], geo: THREE.BufferGeometry, isBox: boolean) => {
+    const fill = (list: EditorColliderRecord[], geo: THREE.BufferGeometry, isBox: boolean) => {
       if (list.length === 0) { geo.dispose(); return; }
       const inst = new THREE.InstancedMesh(geo, mat, list.length);
       inst.frustumCulled = false;
       inst.renderOrder = 996;
       inst.name = isBox ? "editor-collider-boxen" : "editor-collider-zylinder";
-      list.forEach((c, i) => {
+      list.forEach((rec, i) => {
+        const c = rec.collider;
         const ground = terrainHeight(c.x, c.z);
         const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 14);
         euler.set(0, c.kind === "box" ? c.rot : 0, 0);
@@ -17538,8 +17881,11 @@ export class Engine {
             : new THREE.Vector3(c.r, h, c.r),
         );
         inst.setMatrixAt(i, m4);
-        const owner = this.editorColliderOwner.get(c);
-        col.setHex(owner === this.editorSelected && owner ? 0xffb300 : owner ? 0xe53935 : 0xff7043);
+        col.setHex(
+          rec === this.editorSelectedCollider ? 0xffea00
+            : this.editorColliderSelection.includes(rec) ? 0xba68c8
+              : rec.owner && rec.owner === this.editorSelected ? 0xffb300
+                : rec.owner ? 0xe53935 : 0xff7043);
         inst.setColorAt(i, col);
       });
       inst.instanceMatrix.needsUpdate = true;
@@ -17550,6 +17896,533 @@ export class Engine {
     fill(circles, new THREE.CylinderGeometry(1, 1, 1, 14), false);
     this.scene.add(group);
     this.editorColliderViz = group;
+  }
+
+  /** Aktiver Collider als helles Einzel-Mesh (folgt dem Ziehen sofort,
+   *  auch wenn die Instanz-Anzeige gedrosselt nachzieht). */
+  private refreshColliderHighlight() {
+    if (this.editorColliderHighlight) {
+      this.scene.remove(this.editorColliderHighlight);
+      this.editorColliderHighlight.geometry.dispose();
+      (this.editorColliderHighlight.material as THREE.Material).dispose();
+      this.editorColliderHighlight = null;
+    }
+    const rec = this.editorSelectedCollider;
+    if (!this.editorActive || !this.editorShowColliders || !rec || rec.deleted) return;
+    const c = rec.collider;
+    const ground = terrainHeight(c.x, c.z);
+    const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 14);
+    const mesh = new THREE.Mesh(
+      c.kind === "box" ? new THREE.BoxGeometry(1, 1, 1) : new THREE.CylinderGeometry(1, 1, 1, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0xffea00, transparent: true, opacity: 0.4,
+        depthWrite: false, depthTest: false, wireframe: c.kind === "box",
+      }),
+    );
+    mesh.position.set(c.x, ground + h / 2, c.z);
+    mesh.rotation.y = c.kind === "box" ? c.rot : 0;
+    mesh.scale.set(c.kind === "box" ? c.hw * 2 : c.r, h, c.kind === "box" ? c.hd * 2 : c.r);
+    mesh.renderOrder = 998;
+    mesh.name = "editor-collider-aktiv";
+    this.scene.add(mesh);
+    this.editorColliderHighlight = mesh;
+  }
+
+  // ── Stufe 41: Collider einzeln bearbeiten (Editor v1.1) ───────────
+
+  private colliderSummary(rec: EditorColliderRecord) {
+    const c = rec.collider;
+    const ground = terrainHeight(c.x, c.z);
+    return {
+      id: rec.id,
+      kind: c.kind,
+      x: r2(c.x), z: r2(c.z),
+      breite: c.kind === "box" ? r2(c.hw * 2) : null,
+      tiefe: c.kind === "box" ? r2(c.hd * 2) : null,
+      radius: c.kind === "circle" ? r2(c.r) : null,
+      hoehe: r2(Math.max(0.2, (c.top ?? ground + 3) - ground)),
+      rotationDeg: c.kind === "box" ? Math.round(c.rot * 180 / Math.PI) : 0,
+      besitzerId: rec.owner?.id ?? null,
+      besitzerName: rec.owner ? `${rec.owner.name} (${rec.owner.typ})` : null,
+      verwaist: !rec.owner,
+      neu: rec.origSpec === null,
+      auto: !!rec.auto,
+      aktiv: rec === this.editorSelectedCollider,
+      ausgewaehlt: this.editorColliderSelection.includes(rec),
+      geaendert: this.colliderChangeOf(rec) !== null,
+    };
+  }
+
+  /** Collider auswählen (aktiv = Tastatur/Ziehen wirken auf ihn).
+   *  Besitzer wird mit ausgewählt, damit Objekt+Collider sichtbar sind. */
+  private selectColliderRecord(
+    rec: EditorColliderRecord | null,
+    opts: { add?: boolean; keepObjectSelection?: boolean } = {},
+  ) {
+    if (!rec) {
+      this.editorSelectedCollider = null;
+      if (!opts.add) this.editorColliderSelection = [];
+    } else {
+      this.editorSelectedCollider = rec;
+      if (opts.add) {
+        if (!this.editorColliderSelection.includes(rec))
+          this.editorColliderSelection.push(rec);
+      } else if (!this.editorColliderSelection.includes(rec)) {
+        this.editorColliderSelection = [rec];
+      }
+      if (rec.owner && !opts.keepObjectSelection)
+        this.setEditorSelection([rec.owner], rec.owner);
+    }
+    this.editorColliderVizDirty = true;
+    this.refreshColliderHighlight();
+  }
+
+  /** Öffentlich für UI: Collider per ID aktivieren (+ optional anspringen). */
+  editorSelectCollider(id: string, opts: { jump?: boolean; add?: boolean; tool?: boolean } = {}) {
+    const rec = this.editorColliderById.get(id);
+    if (!rec || rec.deleted) return;
+    this.selectColliderRecord(rec, { add: opts.add });
+    if (opts.tool) this.editorTool = "kollision";
+    if (opts.jump) this.editorJumpToCollider(id);
+  }
+
+  editorJumpToCollider(id: string) {
+    const rec = this.editorColliderById.get(id);
+    if (!rec) return;
+    this.selectColliderRecord(rec);
+    const c = rec.collider;
+    const dist = Math.max(14, (c.kind === "box" ? Math.max(c.hw, c.hd) : c.r) * 5);
+    this.editorCamPos.set(c.x, terrainHeight(c.x, c.z) + dist * 0.75, c.z + dist);
+    this.editorYaw = Math.PI;
+    this.editorPitch = -0.6;
+    this.editorColliderVizDirty = true;
+  }
+
+  /** Verwaiste Collider (hellorange, kein Besitzer): Liste/Filter,
+   *  nächste zuerst, mit Mehrfachauswahl zum Löschen. */
+  editorListOrphanColliders(query: string, limit = 120) {
+    const q = query.trim().toLowerCase();
+    const rows = [];
+    for (const rec of this.editorColliderRecords) {
+      if (rec.deleted || rec.owner || Math.abs(rec.collider.x) > INSTANCE_X) continue;
+      const sum = this.colliderSummary(rec);
+      if (q && !rec.id.toLowerCase().includes(q) && !rec.collider.kind.includes(q)
+        && !`${sum.x}/${sum.z}`.includes(q)) continue;
+      rows.push({
+        ...sum,
+        dist: Math.round(Math.hypot(rec.collider.x - this.editorCamPos.x, rec.collider.z - this.editorCamPos.z)),
+      });
+    }
+    rows.sort((a, b) => a.dist - b.dist);
+    return { total: rows.length, rows: rows.slice(0, limit) };
+  }
+
+  editorToggleColliderSelection(id: string) {
+    const rec = this.editorColliderById.get(id);
+    if (!rec || rec.deleted) return;
+    if (this.editorColliderSelection.includes(rec)) {
+      this.editorColliderSelection = this.editorColliderSelection.filter((r) => r !== rec);
+      if (this.editorSelectedCollider === rec)
+        this.editorSelectedCollider = this.editorColliderSelection[this.editorColliderSelection.length - 1] ?? null;
+    } else {
+      this.editorColliderSelection.push(rec);
+      this.editorSelectedCollider = rec;
+    }
+    this.editorColliderVizDirty = true;
+    this.refreshColliderHighlight();
+  }
+
+  editorClearColliderSelection() {
+    this.selectColliderRecord(null);
+  }
+
+  private colliderSnapOf(rec: EditorColliderRecord): EditorColliderSnap {
+    return {
+      id: rec.id,
+      spec: rec.deleted ? null : specOf(rec.collider),
+      ownerId: rec.owner?.id ?? null,
+      origSpec: rec.origSpec,
+      auto: rec.auto,
+      link: rec.link ? {
+        lx: rec.link.lx, lz: rec.link.lz, dRot: rec.link.dRot,
+        baseHw: rec.link.baseHw, baseHd: rec.link.baseHd, baseR: rec.link.baseR,
+        topAboveGround: rec.link.topAboveGround,
+      } : null,
+    };
+  }
+
+  private pushColliderUndo(label: string, records: EditorColliderRecord[], coalesceKey?: string) {
+    const now = performance.now();
+    if (coalesceKey && this.editorColliderUndoCoalesce.key === coalesceKey
+      && now - this.editorColliderUndoCoalesce.at < 1200) {
+      this.editorColliderUndoCoalesce.at = now;
+      return;
+    }
+    this.editorColliderUndoCoalesce = { key: coalesceKey ?? "", at: now };
+    this.pushEditorUndoEntry({
+      label, objs: [],
+      colliders: records.map((rec) => this.colliderSnapOf(rec)),
+    });
+  }
+
+  /** Absolute Spec auf einen Datensatz anwenden (Besitzer: Link relativ
+   *  zum aktuellen Objekt-Transform neu rechnen = Feinjustierung,
+   *  wandert danach weiter mit dem Objekt). */
+  private applyColliderSpec(rec: EditorColliderRecord, spec: EditorColliderSpec) {
+    const c = rec.collider;
+    // Formwechsel Box<->Zylinder gibt es nicht (Palette legt neu an);
+    // Spec-Form muss zur Collider-Form passen, sonst Werte übernehmen.
+    c.x = THREE.MathUtils.clamp(spec.x, -950, 950);
+    c.z = THREE.MathUtils.clamp(spec.z, -950, 950);
+    if (c.kind === "box" && spec.kind === "box") {
+      c.hw = THREE.MathUtils.clamp(spec.hw, 0.1, 40);
+      c.hd = THREE.MathUtils.clamp(spec.hd, 0.1, 40);
+      c.rot = spec.rot;
+    } else if (c.kind === "circle" && spec.kind === "circle") {
+      c.r = THREE.MathUtils.clamp(spec.r, 0.1, 40);
+    }
+    c.top = spec.top ?? terrainHeight(c.x, c.z) + 3;
+    if (rec.owner && rec.link) {
+      const eo = rec.owner;
+      const scale = eo.obj.scale.x || 1;
+      const loc = localFromWorld(c.x, c.z, {
+        x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale,
+      });
+      rec.link.lx = loc.lx;
+      rec.link.lz = loc.lz;
+      if (c.kind === "box") {
+        rec.link.dRot = c.rot - eo.obj.rotation.y;
+        rec.link.baseHw = c.hw / scale;
+        rec.link.baseHd = c.hd / scale;
+      } else {
+        rec.link.baseR = c.r / scale;
+      }
+      const yDelta = eo.yOffset - (eo.origYOffset ?? eo.yOffset);
+      rec.link.topAboveGround = ((c.top - terrainHeight(c.x, c.z)) - yDelta)
+        * ((eo.orig?.scale || 1) / scale);
+    }
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    this.refreshColliderHighlight();
+  }
+
+  private deleteColliderRecord(rec: EditorColliderRecord) {
+    if (rec.deleted) return;
+    rec.deleted = true;
+    const idx = this.colliders.indexOf(rec.collider);
+    if (idx >= 0) this.colliders.splice(idx, 1);
+    if (this.editorSelectedCollider === rec) this.editorSelectedCollider = null;
+    this.editorColliderSelection = this.editorColliderSelection.filter((r) => r !== rec);
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    this.refreshColliderHighlight();
+  }
+
+  private restoreColliderRecord(rec: EditorColliderRecord) {
+    if (!rec.deleted) return;
+    rec.deleted = false;
+    if (!this.colliders.includes(rec.collider)) this.colliders.push(rec.collider);
+    if (rec.owner) this.syncEditorColliders(rec.owner);
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+  }
+
+  /** Aktive/ausgewählte Collider löschen (Entf, Panel, Verwaisten-Liste). */
+  editorDeleteSelectedColliders() {
+    const list = this.editorColliderSelection.length > 0
+      ? [...this.editorColliderSelection]
+      : this.editorSelectedCollider ? [this.editorSelectedCollider] : [];
+    const live = list.filter((rec) => !rec.deleted);
+    if (live.length === 0) return;
+    this.pushColliderUndo("Kollision löschen", live);
+    for (const rec of live) this.deleteColliderRecord(rec);
+    this.hooks.toast(`🗑️ ${live.length} Collider gelöscht (Strg+Z macht es rückgängig). Export merkt sich die Löschung.`, "#ef9a9a");
+  }
+
+  /** Collider duplizieren (Strg+D): Kopie +2/+2 m, gleicher Besitzer
+   *  oder eigenständig, sofort aktiv zum Ziehen. */
+  editorDuplicateSelectedColliders() {
+    const list = this.editorColliderSelection.length > 0
+      ? [...this.editorColliderSelection]
+      : this.editorSelectedCollider ? [this.editorSelectedCollider] : [];
+    const live = list.filter((rec) => !rec.deleted);
+    if (live.length === 0) return;
+    const created: EditorColliderRecord[] = [];
+    for (const src of live) {
+      const spec = specOf(src.collider);
+      spec.x += 2; spec.z += 2;
+      if (spec.top !== undefined) spec.top += terrainHeight(spec.x, spec.z) - terrainHeight(src.collider.x, src.collider.z);
+      const c: Collider = spec.kind === "box"
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+      this.colliders.push(c);
+      if (src.owner) {
+        const link = this.makeEditorColliderLink(src.owner, c, true, undefined, { origSpec: null });
+        this.applyColliderSpec(link.record!, spec);
+        created.push(link.record!);
+      } else {
+        const rec = this.registerColliderRecord(c, { origSpec: null });
+        c.active = () => !rec.deleted;
+        created.push(rec);
+      }
+    }
+    this.pushEditorUndoEntry({
+      label: "Kollision duplizieren", objs: [],
+      colliders: created.map((rec) => ({ ...this.colliderSnapOf(rec), spec: null })),
+    });
+    this.editorColliderSelection = created;
+    this.selectColliderRecord(created[created.length - 1] ?? null, { add: true });
+    this.editorTool = "kollision";
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    this.hooks.toast(`⧉ ${created.length} Collider dupliziert – gleich ziehen oder Maße im Kollision-Panel ändern.`, "#a5d6a7");
+  }
+
+  /** „Kollision ans Objekt zurücksetzen“: Feinjustierung verwerfen,
+   *  Standard-Link wiederherstellen. */
+  editorResetSelectedCollider() {
+    const rec = this.editorSelectedCollider;
+    if (!rec || !rec.owner || !rec.link || !rec.origLink) {
+      this.hooks.toast("Zurücksetzen geht nur bei einem Collider mit Besitzer (Haus/Mauer/Tor …).", "#9db3a8");
+      return;
+    }
+    this.pushColliderUndo("Kollision zurücksetzen", [rec]);
+    Object.assign(rec.link, rec.origLink);
+    this.restoreColliderRecord(rec);
+    this.syncEditorColliders(rec.owner);
+    this.refreshColliderHighlight();
+    this.hooks.toast(`↩ Kollision sitzt wieder standardmäßig an ${rec.owner.name}.`, "#a5d6a7");
+  }
+
+  /** Maße/Lage aus dem Kollision-Panel setzen (Regler + Zahlenfelder). */
+  editorSetSelectedCollider(patch: {
+    x?: number; z?: number; breite?: number; tiefe?: number;
+    radius?: number; hoehe?: number; rotationDeg?: number;
+  }) {
+    const rec = this.editorSelectedCollider;
+    if (!rec || rec.deleted) return;
+    const key = `collider-panel:${rec.id}:${Object.keys(patch).sort().join(",")}`;
+    this.pushColliderUndo("Kollision ändern", [rec], key);
+    const c = rec.collider;
+    const spec = specOf(c);
+    if (patch.x !== undefined) spec.x = patch.x;
+    if (patch.z !== undefined) spec.z = patch.z;
+    if (spec.kind === "box") {
+      if (patch.breite !== undefined) spec.hw = Math.max(0.1, patch.breite / 2);
+      if (patch.tiefe !== undefined) spec.hd = Math.max(0.1, patch.tiefe / 2);
+      if (patch.rotationDeg !== undefined) spec.rot = patch.rotationDeg * Math.PI / 180;
+    } else if (patch.radius !== undefined) {
+      spec.r = Math.max(0.1, patch.radius);
+    }
+    if (patch.hoehe !== undefined)
+      spec.top = terrainHeight(spec.x, spec.z) + THREE.MathUtils.clamp(patch.hoehe, 0.2, 30);
+    this.applyColliderSpec(rec, spec);
+  }
+
+  editorRotateSelectedCollider(dir: number) {
+    const rec = this.editorSelectedCollider;
+    if (!rec || rec.deleted) return;
+    if (rec.collider.kind !== "box") {
+      this.hooks.toast("Ein Zylinder-Collider braucht keine Drehung (rund).", "#9db3a8");
+      return;
+    }
+    this.pushColliderUndo("Kollision drehen", [rec]);
+    const spec = specOf(rec.collider);
+    if (spec.kind === "box") spec.rot += dir * Math.PI / 12;
+    this.applyColliderSpec(rec, spec);
+  }
+
+  editorScaleSelectedCollider(factor: number) {
+    const rec = this.editorSelectedCollider;
+    if (!rec || rec.deleted) return;
+    this.pushColliderUndo("Kollision Größe", [rec], `collider-scale:${rec.id}`);
+    const spec = specOf(rec.collider);
+    if (spec.kind === "box") { spec.hw *= factor; spec.hd *= factor; }
+    else spec.r *= factor;
+    this.applyColliderSpec(rec, spec);
+  }
+
+  editorHeightSelectedCollider(delta: number) {
+    const rec = this.editorSelectedCollider;
+    if (!rec || rec.deleted) return;
+    this.pushColliderUndo("Kollision Höhe", [rec], `collider-height:${rec.id}`);
+    const c = rec.collider;
+    const spec = specOf(c);
+    const hoehe = Math.max(0.2, Math.min(30, (c.top ?? terrainHeight(c.x, c.z) + 3) - terrainHeight(c.x, c.z) + delta));
+    spec.top = terrainHeight(c.x, c.z) + hoehe;
+    this.applyColliderSpec(rec, spec);
+  }
+
+  /** Palette: eigenständigen Box-/Zylinder-Collider setzen. */
+  private editorPlaceCollider(kind: "box" | "circle", x: number, z: number) {
+    if (this.editorSnap) {
+      x = Math.round(x / this.editorSnapSize) * this.editorSnapSize;
+      z = Math.round(z / this.editorSnapSize) * this.editorSnapSize;
+    }
+    const rot = this.editorYaw + Math.PI;
+    const c: Collider = kind === "box"
+      ? { kind: "box", x, z, hw: 1.5, hd: 1.0, rot, top: terrainHeight(x, z) + 3 }
+      : { kind: "circle", x, z, r: 1.2, top: terrainHeight(x, z) + 3 };
+    this.colliders.push(c);
+    const rec = this.registerColliderRecord(c, { origSpec: null });
+    c.active = () => !rec.deleted;
+    this.pushEditorUndoEntry({
+      label: kind === "box" ? "Box-Collider gesetzt" : "Zylinder-Collider gesetzt", objs: [],
+      colliders: [{ ...this.colliderSnapOf(rec), spec: null }],
+    });
+    this.editorColliderSelection = [rec];
+    this.selectColliderRecord(rec);
+    this.editorTool = "kollision";
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    this.hooks.toast(kind === "box"
+      ? "🧱 Box-Collider gesetzt – ziehen, R drehen, Maße links im Kollision-Panel."
+      : "🧱 Zylinder-Collider gesetzt – ziehen, Maße links im Kollision-Panel.", "#a5d6a7");
+    return rec;
+  }
+
+  /** Änderung eines Datensatzes für Export/Overrides (null = unverändert).
+   *  Besitzer-Collider zählen nur bei Feinjustierung (Link != Standard),
+   *  reines Mitwandern mit dem Objekt trägt die Objekt-Änderung. */
+  private colliderChangeOf(rec: EditorColliderRecord): ColliderChange | null {
+    const base = {
+      id: rec.id,
+      besitzerId: rec.owner?.id ?? null,
+      besitzerName: rec.owner?.name ?? null,
+    };
+    if (rec.deleted) {
+      // Neu gesetzter und wieder gelöschter Collider: nichts zu melden.
+      if (rec.origSpec === null) return null;
+      return { ...base, aktion: "geloescht", alt: rec.origSpec, neu: null };
+    }
+    const neu = specOf(rec.collider, rec.id);
+    if (rec.origSpec === null) {
+      return { ...base, aktion: "neu", alt: null, neu, standard: this.colliderStandardSpec(rec) };
+    }
+    if (rec.owner && rec.link && rec.origLink) {
+      const l = rec.link;
+      const o = rec.origLink;
+      const feinjustiert = Math.abs(l.lx - o.lx) > 0.03 || Math.abs(l.lz - o.lz) > 0.03
+        || Math.abs(l.dRot - o.dRot) > 0.01
+        || Math.abs(l.baseHw - o.baseHw) > 0.02 || Math.abs(l.baseHd - o.baseHd) > 0.02
+        || Math.abs(l.baseR - o.baseR) > 0.02
+        || Math.abs(l.topAboveGround - o.topAboveGround) > 0.05;
+      if (!feinjustiert) return null;
+      return {
+        ...base, aktion: "geaendert", alt: rec.origSpec, neu,
+        standard: this.colliderStandardSpec(rec),
+      };
+    }
+    if (specsEqual(neu, rec.origSpec)) return null;
+    return { ...base, aktion: "geaendert", alt: rec.origSpec, neu };
+  }
+
+  /** Standard-Lage (ohne Feinjustierung) am aktuellen Besitzer. */
+  private colliderStandardSpec(rec: EditorColliderRecord): EditorColliderSpec | null {
+    if (!rec.owner || !rec.origLink) return null;
+    const eo = rec.owner;
+    const o = rec.origLink;
+    const scale = eo.obj.scale.x || 1;
+    const w = worldFromLocal(o.lx, o.lz, {
+      x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale,
+    });
+    const yDelta = eo.yOffset - (eo.origYOffset ?? eo.yOffset);
+    const top = terrainHeight(w.x, w.z)
+      + o.topAboveGround * (scale / (eo.orig?.scale || 1)) + yDelta;
+    return rec.collider.kind === "box"
+      ? { kind: "box", x: r2(w.x), z: r2(w.z), hw: r2(o.baseHw * scale), hd: r2(o.baseHd * scale), rot: r2(eo.obj.rotation.y + o.dRot), top: r2(top) }
+      : { kind: "circle", x: r2(w.x), z: r2(w.z), r: r2(o.baseR * scale), top: r2(top) };
+  }
+
+  private colliderChanges(): ColliderChange[] {
+    const out: ColliderChange[] = [];
+    for (const rec of this.editorColliderRecords) {
+      if (Math.abs(rec.collider.x) > INSTANCE_X && rec.origSpec === null) continue;
+      if (rec.owner?.isNew && rec.owner.deleted) continue;
+      const change = this.colliderChangeOf(rec);
+      if (change) out.push(change);
+    }
+    return out;
+  }
+
+  /** Collider-Änderungen aus Export/Overrides anwenden (idempotent,
+   *  alte Dateien ohne Feld laufen gar nicht erst hierher). */
+  private applyColliderChanges(changes: ColliderChange[]): { applied: number; fehler: string[] } {
+    const fehler: string[] = [];
+    let applied = 0;
+    for (const change of changes) {
+      if (!change || typeof change.id !== "string") continue;
+      const candidates = this.editorColliderRecords.map((rec) => ({
+        id: rec.id, spec: specOf(rec.collider), origSpec: rec.origSpec, deleted: rec.deleted,
+      }));
+      const idx = matchColliderChange(candidates, change);
+      let rec = idx >= 0 ? this.editorColliderRecords[idx]! : null;
+      if (!rec) {
+        if (change.aktion === "geloescht" && change.alt) {
+          // Grabstein: Löschung bleibt auch ohne gefundenes Ziel im
+          // Export erhalten (kumulativ, Reload-sicher).
+          const c: Collider = change.alt.kind === "box"
+            ? { kind: "box", x: change.alt.x, z: change.alt.z, hw: change.alt.hw, hd: change.alt.hd, rot: change.alt.rot, top: change.alt.top }
+            : { kind: "circle", x: change.alt.x, z: change.alt.z, r: change.alt.r, top: change.alt.top };
+          rec = this.registerColliderRecord(c, {
+            id: change.id, origSpec: change.alt, deleted: true,
+          });
+          const owner = change.besitzerId ? this.editorById.get(change.besitzerId) : undefined;
+          if (owner) this.makeEditorColliderLink(owner, c, true, undefined, { origSpec: change.alt });
+          applied++;
+          continue;
+        }
+        if (!change.neu) { fehler.push(`Collider unbekannt: ${change.id}`); continue; }
+        const spec = change.neu;
+        const c: Collider = spec.kind === "box"
+          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
+          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+        this.colliders.push(c);
+        rec = this.registerColliderRecord(c, {
+          id: change.id,
+          origSpec: change.aktion === "neu" ? null : change.alt,
+        });
+        c.active = () => !rec!.deleted;
+      }
+      // Besitzer angleichen (Objekt-Import lief vorher).
+      const owner = change.besitzerId ? this.editorById.get(change.besitzerId) : undefined;
+      if (owner && rec.owner !== owner) {
+        this.detachColliderRecord(rec);
+        this.makeEditorColliderLink(owner, rec.collider, true, undefined, {
+          origSpec: change.aktion === "neu" ? null : change.alt,
+        });
+      } else if (!owner && rec.owner) {
+        // Verwaist/eigenständig bleibt es auch nach Reload – die
+        // Zuordnung vor dem Import darf ihn nicht still adoptieren.
+        this.detachColliderRecord(rec);
+        rec.collider.active = () => !rec!.deleted;
+      }
+      if (change.aktion !== "neu" && change.alt) rec.origSpec = change.alt;
+      if (change.aktion === "neu") rec.origSpec = null;
+      if (change.aktion === "geloescht") {
+        this.deleteColliderRecord(rec);
+      } else if (change.neu) {
+        this.restoreColliderRecord(rec);
+        this.applyColliderSpec(rec, change.neu);
+        // Standard-Link aus der Datei übernehmen (Reset nach Reload).
+        if (change.standard && rec.owner && rec.link) {
+          const keep = specOf(rec.collider);
+          this.applyColliderSpec(rec, change.standard);
+          rec.origLink = {
+            lx: rec.link.lx, lz: rec.link.lz, dRot: rec.link.dRot,
+            baseHw: rec.link.baseHw, baseHd: rec.link.baseHd, baseR: rec.link.baseR,
+            topAboveGround: rec.link.topAboveGround,
+          };
+          this.applyColliderSpec(rec, keep);
+        }
+      }
+      applied++;
+    }
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    if (applied > 0)
+      debugLog("EDITOR", `Collider-Änderungen angewendet: ${applied}, Fehler=${fehler.length}`);
+    return { applied, fehler };
   }
 
   /** Editor starten: Figur/HUD aus, freie Flugkamera an Spielerposition. */
@@ -17592,8 +18465,8 @@ export class Engine {
     this.editorPitch = -0.42;
     this.canvas.style.cursor = "grab";
     this.rebuildEditorColliderViz(); // Stufe 40
-    debugLog("EDITOR", `Gestartet, ${this.editorObjects.length} Objekte editierbar, Collider-Anzeige ${this.editorShowColliders ? "AN" : "AUS"} (${this.editorColliderClaimed.size}/${this.colliders.length} zugeordnet)`);
-    this.hooks.toast("🛠️ Welt-Editor Stufe 39: Links Werkzeuge/Palette, oben Live-Daten + Export. WASD fliegen, rechte Maustaste umsehen.", "#ffe082");
+    debugLog("EDITOR", `Gestartet (${EDITOR_VERSION}, Spiel ${GAME_VERSION}), ${this.editorObjects.length} Objekte editierbar, Collider-Anzeige ${this.editorShowColliders ? "AN" : "AUS"} (${this.editorColliderClaimed.size}/${this.colliders.length} zugeordnet, ${this.editorColliderRecords.filter((r) => !r.deleted && !r.owner).length} verwaist)`);
+    this.hooks.toast(`🛠️ Welt-Editor ${EDITOR_VERSION}: Links Werkzeuge/Palette/Kollision, oben Live-Daten + Export. WASD fliegen, rechte Maustaste umsehen.`, "#ffe082");
     try { this.canvas.focus?.(); } catch { /* Fokus optional */ }
   }
 
@@ -17605,6 +18478,8 @@ export class Engine {
     if (this.editorMarquee) { this.editorMarquee.div.remove(); this.editorMarquee = null; }
     this.editorActive = false;
     this.editorDrag = null;
+    this.editorColliderDrag = null;
+    this.selectColliderRecord(null);
     this.editorLook = null;
     this.editorWaypointDrag = null;
     this.editorKeys.clear();
@@ -17627,6 +18502,14 @@ export class Engine {
       : (this.editorSelection[this.editorSelection.length - 1] ?? null);
     if (this.editorSelected && !this.editorSelection.includes(this.editorSelected))
       this.editorSelection.push(this.editorSelected);
+    // Stufe 41: Aktiver Collider gehört zur Auswahl – bei fremder
+    // Objekt-Auswahl nicht heimlich weiter auf ihn wirken.
+    if (this.editorSelectedCollider?.owner
+      && !this.editorSelection.includes(this.editorSelectedCollider.owner)) {
+      this.editorSelectedCollider = null;
+      this.editorColliderSelection = this.editorColliderSelection.filter(
+        (rec) => rec.owner && this.editorSelection.includes(rec.owner));
+    }
     this.refreshEditorRings();
     this.refreshWaypointHandles();
     this.editorColliderVizDirty = true; // Stufe 40: Auswahl = orange
@@ -17753,6 +18636,11 @@ export class Engine {
         ?.map((rs) => this.editorById.get(rs.id))
         .filter((eo): eo is EditorObject => !!eo && !!eo.road)
         .map((eo) => this.editorRoadSnapOf(eo)),
+      // Stufe 41: Collider-Stand für Redo festhalten.
+      colliders: entry.colliders
+        ?.map((snap) => this.editorColliderById.get(snap.id))
+        .filter((rec): rec is EditorColliderRecord => !!rec)
+        .map((rec) => this.colliderSnapOf(rec)),
     };
   }
 
@@ -17788,7 +18676,43 @@ export class Engine {
       this.updateTerrainMeshRegion(minX - 4, minZ - 4, maxX + 4, maxZ + 4);
       this.reseatEditorObjectsIn(minX - 4, minZ - 4, maxX + 4, maxZ + 4);
     }
+    // Stufe 41: Collider-Snapshots wiederherstellen (Lage/Maße/
+    // gelöscht/Besitzer-Link), auch neu erzeugte wieder entfernen.
+    for (const snap of entry.colliders ?? []) {
+      let rec = this.editorColliderById.get(snap.id);
+      if (!rec && snap.spec) {
+        const spec = snap.spec;
+        const c: Collider = spec.kind === "box"
+          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
+          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+        this.colliders.push(c);
+        rec = this.registerColliderRecord(c, { id: snap.id, origSpec: snap.origSpec, auto: snap.auto });
+        c.active = () => !rec!.deleted;
+      }
+      if (!rec) continue;
+      const owner = snap.ownerId ? this.editorById.get(snap.ownerId) : undefined;
+      if (owner && rec.owner !== owner) {
+        this.detachColliderRecord(rec);
+        this.makeEditorColliderLink(owner, rec.collider, true, snap.link ?? undefined, { origSpec: snap.origSpec });
+      } else if (!snap.ownerId && rec.owner) {
+        this.detachColliderRecord(rec);
+        rec.collider.active = () => !rec!.deleted;
+      }
+      rec.origSpec = snap.origSpec;
+      if (snap.spec === null) {
+        this.deleteColliderRecord(rec);
+      } else {
+        this.restoreColliderRecord(rec);
+        if (rec.link && snap.link) Object.assign(rec.link, snap.link);
+        this.applyColliderSpec(rec, snap.spec);
+        if (rec.owner) this.syncEditorColliders(rec.owner);
+      }
+    }
     this.setEditorSelection(this.editorSelection.filter((eo) => !eo.deleted), this.editorSelected?.deleted ? null : this.editorSelected);
+    if (this.editorSelectedCollider?.deleted) this.editorSelectedCollider = null;
+    this.editorColliderSelection = this.editorColliderSelection.filter((rec) => !rec.deleted);
+    this.editorColliderVizDirty = true;
+    this.refreshColliderHighlight();
   }
 
   editorUndoAction() {
@@ -18621,6 +19545,37 @@ export class Engine {
     return null;
   }
 
+  /** Stufe 41: Collider per Raycast auf die Anzeige-InstancedMeshes
+   *  anklicken (instanceId -> Datensatz). Nächster Treffer gewinnt. */
+  private editorPickCollider(clientX: number, clientY: number): EditorColliderRecord | null {
+    if (!this.editorShowColliders || !this.editorColliderViz) return null;
+    const ray = this.editorRayFromClient(clientX, clientY);
+    const hits = ray.intersectObjects(this.editorColliderViz.children, false);
+    for (const hit of hits) {
+      const inst = hit.object as THREE.InstancedMesh;
+      if (!inst.isInstancedMesh || hit.instanceId === undefined) continue;
+      const list = inst.name === "editor-collider-boxen"
+        ? this.editorColliderVizBoxes : this.editorColliderVizCircles;
+      const rec = list[hit.instanceId];
+      if (rec && !rec.deleted) return rec;
+    }
+    return null;
+  }
+
+  private startColliderDrag(e: PointerEvent, records: EditorColliderRecord[]) {
+    const first = records[0]!;
+    const planeY = terrainHeight(first.collider.x, first.collider.z);
+    const ground = this.editorGroundPoint(e.clientX, e.clientY, planeY);
+    this.editorColliderDrag = {
+      records, moved: false,
+      startX: e.clientX, startY: e.clientY,
+      grabX: ground?.x ?? first.collider.x,
+      grabZ: ground?.z ?? first.collider.z,
+      planeY,
+      starts: new Map(records.map((rec) => [rec.id, specOf(rec.collider)])),
+    };
+  }
+
   // ── Maus im Editor ─────────────────────────────────────────────────
   private editorPointerDown(e: PointerEvent): boolean {
     if (!this.editorActive) return false;
@@ -18646,7 +19601,34 @@ export class Engine {
         return true;
       }
       const point = this.editorTerrainPoint(e.clientX, e.clientY);
-      if (point) this.editorPlaceObject(this.editorPlaceTyp, point.x, point.z);
+      if (point && (this.editorPlaceTyp === "kollider-box" || this.editorPlaceTyp === "kollider-zylinder")) {
+        this.editorPlaceCollider(this.editorPlaceTyp === "kollider-box" ? "box" : "circle", point.x, point.z);
+      } else if (point) this.editorPlaceObject(this.editorPlaceTyp, point.x, point.z);
+      return true;
+    }
+    // Stufe 41: Collider anklicken. Im Kollision-Werkzeug wirkt Ziehen
+    // auf den Collider selbst; verwaiste/eigenständige Collider lassen
+    // sich in jedem Werkzeug ziehen (kein Besitzer zum Schieben). Mit
+    // Besitzer + anderem Werkzeug wählt der Klick Objekt+Collider und
+    // Ziehen schiebt das Objekt (Collider wandert mit).
+    const colliderHit = this.editorPickCollider(e.clientX, e.clientY);
+    if (colliderHit && (this.editorTool === "kollision" || !colliderHit.owner
+      || ((this.editorTool === "drehen" || this.editorTool === "skalieren")
+        && this.editorSelectedCollider === colliderHit))) {
+      if (e.shiftKey) {
+        this.editorToggleColliderSelection(colliderHit.id);
+        return true;
+      }
+      if (!this.editorColliderSelection.includes(colliderHit))
+        this.editorColliderSelection = [colliderHit];
+      this.selectColliderRecord(colliderHit, { add: true });
+      if (this.editorTool !== "auswahl")
+        this.startColliderDrag(e, [...this.editorColliderSelection]);
+      return true;
+    }
+    if (this.editorTool === "kollision") {
+      // Kollision-Werkzeug: Klick ins Leere hebt Collider-Auswahl auf.
+      if (!e.shiftKey) this.selectColliderRecord(null);
       return true;
     }
     // Wegpunkt ziehen
@@ -18689,6 +19671,14 @@ export class Engine {
       this.setEditorSelection([hit.eo], hit.eo);
     else
       this.setEditorSelection(this.editorSelection, hit.eo);
+    // Stufe 41: Angeklickter Besitzer-Collider wird im Panel gezeigt
+    // (aktiv erst im Kollision-Werkzeug / per Panel-Klick).
+    if (colliderHit?.owner === hit.eo) {
+      this.editorSelectedCollider = colliderHit;
+      this.editorColliderSelection = [colliderHit];
+      this.editorColliderVizDirty = true;
+      this.refreshColliderHighlight();
+    }
     if (this.editorTool === "auswahl") return true;
     const centroid = this.editorSelectionCentroid();
     const starts = new Map<string, { x: number; z: number; rot: number; scale: number }>();
@@ -18736,6 +19726,56 @@ export class Engine {
       m.div.style.top = `${Math.min(m.y0, m.y1)}px`;
       m.div.style.width = `${Math.abs(m.x1 - m.x0)}px`;
       m.div.style.height = `${Math.abs(m.y1 - m.y0)}px`;
+      return true;
+    }
+    if (this.editorColliderDrag) {
+      const drag = this.editorColliderDrag;
+      if (Math.abs(e.clientX - drag.startX) + Math.abs(e.clientY - drag.startY) > 2)
+        drag.moved = true;
+      if (drag.moved && !drag.undoPushed) {
+        drag.undoPushed = true;
+        this.pushColliderUndo("Kollision ziehen", drag.records);
+      }
+      if (drag.moved) {
+        // Drehen-/Größe-Werkzeug wirkt auch auf Collider; sonst schieben.
+        if (this.editorTool === "drehen") {
+          let dRot = (e.clientX - drag.startX) * 0.01;
+          if (this.editorSnap) dRot = Math.round(dRot / (Math.PI / 12)) * (Math.PI / 12);
+          for (const rec of drag.records) {
+            const start = drag.starts.get(rec.id)!;
+            const spec = { ...start };
+            if (spec.kind === "box") spec.rot = start.kind === "box" ? start.rot + dRot : dRot;
+            this.applyColliderSpec(rec, spec);
+          }
+        } else if (this.editorTool === "skalieren") {
+          let factor = Math.max(0.1, 1 + (drag.startY - e.clientY) * 0.005);
+          if (this.editorSnap) factor = Math.round(factor * 10) / 10;
+          for (const rec of drag.records) {
+            const start = drag.starts.get(rec.id)!;
+            const spec = { ...start };
+            if (spec.kind === "box" && start.kind === "box") { spec.hw = start.hw * factor; spec.hd = start.hd * factor; }
+            else if (spec.kind === "circle" && start.kind === "circle") spec.r = start.r * factor;
+            this.applyColliderSpec(rec, spec);
+          }
+        } else {
+          const ground = this.editorGroundPoint(e.clientX, e.clientY, drag.planeY);
+          if (ground) {
+            let dx = ground.x - drag.grabX;
+            let dz = ground.z - drag.grabZ;
+            if (this.editorSnap) {
+              dx = Math.round(dx / this.editorSnapSize) * this.editorSnapSize;
+              dz = Math.round(dz / this.editorSnapSize) * this.editorSnapSize;
+            }
+            for (const rec of drag.records) {
+              const start = drag.starts.get(rec.id)!;
+              const spec = { ...start, x: start.x + dx, z: start.z + dz };
+              if (spec.top !== undefined)
+                spec.top = spec.top + terrainHeight(spec.x, spec.z) - terrainHeight(start.x, start.z);
+              this.applyColliderSpec(rec, spec);
+            }
+          }
+        }
+      }
       return true;
     }
     if (this.editorWaypointDrag) {
@@ -18865,6 +19905,7 @@ export class Engine {
     }
     this.editorWaypointDrag = null;
     this.editorDrag = null;
+    this.editorColliderDrag = null;
     return true;
   }
 
@@ -18879,7 +19920,15 @@ export class Engine {
       return true;
     }
     if ((e.ctrlKey || e.metaKey) && key === "y") { e.preventDefault(); this.editorRedoAction(); return true; }
-    if ((e.ctrlKey || e.metaKey) && key === "d") { e.preventDefault(); this.editorDuplicateSelected(); return true; }
+    if ((e.ctrlKey || e.metaKey) && key === "d") {
+      e.preventDefault();
+      // Stufe 41: Im Kollision-Werkzeug / bei aktivem verwaistem
+      // Collider dupliziert Strg+D den Collider, sonst das Objekt.
+      if (this.editorTool === "kollision" || (this.editorSelectedCollider && !this.editorSelectedCollider.owner))
+        this.editorDuplicateSelectedColliders();
+      else this.editorDuplicateSelected();
+      return true;
+    }
     if (key === "escape") {
       if (this.editorRoadDraft) {
         this.editorCancelDraft();
@@ -18897,7 +19946,7 @@ export class Engine {
     if (key === "enter" && this.editorRoadDraft) { this.editorFinishRoad(); return true; }
     const tools: Record<string, EditorTool> = {
       "1": "auswahl", "2": "verschieben", "3": "drehen",
-      "4": "skalieren", "5": "terrain", "6": "setzen",
+      "4": "skalieren", "5": "terrain", "6": "setzen", "7": "kollision",
     };
     if (tools[key]) { this.setEditorTool(tools[key]!); return true; }
     // Stufe 40: Leertaste = hoch, Strg = runter, C = hoch (bleibt).
@@ -18907,30 +19956,55 @@ export class Engine {
     }
     if (["w", "a", "s", "d", "c"].includes(key) || e.key === "Shift" || e.key === "Control")
       this.editorKeys.add(key === "shift" ? "shift" : key === "control" ? "control" : key);
-    if (key === "r") this.editorRotateSelected(e.shiftKey ? -1 : 1);
-    else if (key === "+" || key === "=") {
+    // Stufe 41: Tastatur wirkt auf den Collider, wenn das Kollision-
+    // Werkzeug aktiv ist oder ein verwaister Collider ausgewählt ist.
+    const colliderKeys = !!this.editorSelectedCollider
+      && (this.editorTool === "kollision" || !this.editorSelectedCollider.owner);
+    if (key === "r") {
+      if (colliderKeys) this.editorRotateSelectedCollider(e.shiftKey ? -1 : 1);
+      else this.editorRotateSelected(e.shiftKey ? -1 : 1);
+    } else if (key === "+" || key === "=") {
       if (this.editorTool === "terrain") this.editorBrushSize = Math.min(90, this.editorBrushSize + 3);
+      else if (colliderKeys) this.editorScaleSelectedCollider(1.1);
       else this.editorScaleSelected(1.1);
     } else if (key === "-") {
       if (this.editorTool === "terrain") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
+      else if (colliderKeys) this.editorScaleSelectedCollider(1 / 1.1);
       else this.editorScaleSelected(1 / 1.1);
     } else if (key === "[") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
     else if (key === "]") this.editorBrushSize = Math.min(90, this.editorBrushSize + 3);
-    else if (e.key === "Delete" || e.key === "Backspace") this.editorDeleteSelected();
-    else if (key === "f") this.editorJumpToSelected();
-    else if (e.key === "PageUp") this.editorHeightSelected(0.5);
-    else if (e.key === "PageDown") this.editorHeightSelected(-0.5);
-    else if (e.key.startsWith("Arrow")) {
-      if (this.editorSelection.length === 0) return true;
+    else if (e.key === "Delete" || e.key === "Backspace") {
+      if (colliderKeys || this.editorTool === "kollision") this.editorDeleteSelectedColliders();
+      else this.editorDeleteSelected();
+    } else if (key === "f") {
+      if (colliderKeys && this.editorSelectedCollider)
+        this.editorJumpToCollider(this.editorSelectedCollider.id);
+      else this.editorJumpToSelected();
+    } else if (e.key === "PageUp") {
+      if (colliderKeys) this.editorHeightSelectedCollider(0.5);
+      else this.editorHeightSelected(0.5);
+    } else if (e.key === "PageDown") {
+      if (colliderKeys) this.editorHeightSelectedCollider(-0.5);
+      else this.editorHeightSelected(-0.5);
+    } else if (e.key.startsWith("Arrow")) {
       e.preventDefault();
       const step = e.shiftKey ? 2 : 0.5;
       const dx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
       const dz = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
-      this.pushEditorUndo("Fein verschieben", this.editorSelection);
-      for (const eo of this.editorSelection)
-        this.moveEditorObject(eo, eo.obj.position.x + dx, eo.obj.position.z + dz);
-      this.refreshEditorRings();
-      this.refreshWaypointHandles();
+      if (colliderKeys && this.editorSelectedCollider) {
+        const rec = this.editorSelectedCollider;
+        this.pushColliderUndo("Kollision fein verschieben", [rec], `collider-nudge:${rec.id}`);
+        const spec = specOf(rec.collider);
+        spec.x += dx; spec.z += dz;
+        this.applyColliderSpec(rec, spec);
+      } else {
+        if (this.editorSelection.length === 0) return true;
+        this.pushEditorUndo("Fein verschieben", this.editorSelection);
+        for (const eo of this.editorSelection)
+          this.moveEditorObject(eo, eo.obj.position.x + dx, eo.obj.position.z + dz);
+        this.refreshEditorRings();
+        this.refreshWaypointHandles();
+      }
     }
     return true;
   }
@@ -19130,7 +20204,11 @@ export class Engine {
         collider: this.editorColliderSpecsOf(eo), // Stufe 40
       };
     }
-    if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged) return null;
+    // Stufe 41: Reine Collider-Feijustierung/-Löschung/-Ergänzung am
+    // Objekt ist auch eine Änderung (Export + Zähler + Liste).
+    const colliderChanged = (eo.colliders ?? []).some(
+      (link) => link.record && this.colliderChangeOf(link.record) !== null);
+    if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged && !colliderChanged) return null;
     return {
       id: eo.id, typ: eo.typ, name: eo.name,
       aktion: eo.deleted ? ("geloescht" as const) : ("geaendert" as const),
@@ -19161,6 +20239,21 @@ export class Engine {
 
   getEditorInfo() {
     const sel = this.editorSelected;
+    const objectChanges = this.editorChanges();
+    const colliderChanges = this.colliderChanges();
+    const changedOwnerIds = new Set(objectChanges.map((c) => c.id));
+    // Collider-Änderungen ohne Objekt-Änderung (verwaist/eigenständig)
+    // zählen extra, Besitzer-Änderungen nicht doppelt.
+    const standaloneColliderChanges = colliderChanges.filter(
+      (c) => !c.besitzerId || !changedOwnerIds.has(c.besitzerId)).length;
+    const activeCollider = this.editorSelectedCollider && !this.editorSelectedCollider.deleted
+      ? this.editorSelectedCollider : null;
+    const selColliders = (sel?.colliders ?? [])
+      .filter((link) => link.record && !link.record.deleted)
+      .map((link) => this.colliderSummary(link.record!));
+    const panelCollider = activeCollider
+      ?? (sel?.colliders ?? []).find((link) => link.record && !link.record.deleted)?.record
+      ?? null;
     const terrainCells = terrainDeltaGrid
       ? terrainDeltaGrid.reduce((sum, d) => sum + (Math.abs(d) > 0.02 ? 1 : 0), 0)
       : 0;
@@ -19168,13 +20261,23 @@ export class Engine {
       selectedName: sel ? `${sel.name} (${sel.typ})` : null,
       selectedId: sel?.id ?? null,
       selectedCount: this.editorSelection.length,
-      changeCount: this.editorChanges().length,
+      changeCount: objectChanges.length + standaloneColliderChanges,
+      colliderChangeCount: colliderChanges.length,
       objectCount: this.editorObjects.length,
       speed: this.editorSpeed,
       showColliders: this.editorShowColliders, // Stufe 40
       colliderCount: this.colliders.length,
       colliderAssigned: this.editorColliderClaimed.size,
-      selectedColliderCount: sel?.colliders?.length ?? 0,
+      selectedColliderCount: selColliders.length,
+      // Stufe 41: Kollision-Panel + Verwaisten-Liste
+      editorVersion: EDITOR_VERSION,
+      gameVersion: GAME_VERSION,
+      selectedCollider: panelCollider ? this.colliderSummary(panelCollider) : null,
+      selectedColliderActive: !!activeCollider && activeCollider === panelCollider,
+      selectedObjectColliders: selColliders,
+      colliderSelectionCount: this.editorColliderSelection.filter((r) => !r.deleted).length,
+      orphanColliderCount: this.editorColliderRecords.filter(
+        (r) => !r.deleted && !r.owner && Math.abs(r.collider.x) <= INSTANCE_X).length,
       tool: this.editorTool,
       brushMode: this.editorBrushMode,
       brushSize: this.editorBrushSize,
@@ -19210,7 +20313,7 @@ export class Engine {
       ...(eo.radius !== undefined ? { radius: r2(eo.radius) } : {}),
       ...(eo.deleted ? { geloescht: true } : {}),
       ...(eo.isNew ? { neu: true, paletteTyp: eo.paletteTyp ?? eo.typ } : {}),
-      colliderAnzahl: eo.colliders?.length ?? 0, // Stufe 40 (volle Daten in aenderungen/neueObjekte)
+      colliderAnzahl: (eo.colliders ?? []).filter((l) => !l.record?.deleted).length,
     }));
     const wege = this.editorObjects
       .filter((eo) => eo.road)
@@ -19234,10 +20337,14 @@ export class Engine {
       }));
     return {
       format: "auralis-welt-export",
-      version: 2,
-      quelle: "spiel-editor-stufe35",
+      // Stufe 41: Export v3 mit colliderAenderungen; Import liest
+      // weiter v1/v2 (ohne Feld) und Overrides bis Version 3.
+      version: 3,
+      quelle: "auralis-welt-editor",
+      editorVersion: EDITOR_VERSION,
+      spielVersion: GAME_VERSION,
       erstellt: new Date().toISOString(),
-      hinweis: "Echte Weltkoordinaten (Welt 1,7x). terrain.deltas = Höhenänderung in Metern je Rasterzelle (x/z = Zellmittelpunkt). Backup-Datei; veröffentlicht wird als welt-overrides.json ins GitHub-Repo.",
+      hinweis: "Echte Weltkoordinaten (Welt 1,7x). terrain.deltas = Höhenänderung in Metern je Rasterzelle (x/z = Zellmittelpunkt). colliderAenderungen = jede Collider-Änderung (neu/geändert/gelöscht, auch verwaist/eigenständig). Backup-Datei; veröffentlicht wird nur als welt-overrides.json ins GitHub-Repo.",
       aenderungen,
       alleObjekte,
       terrain: {
@@ -19248,6 +20355,7 @@ export class Engine {
       },
       wege,
       neueObjekte,
+      colliderAenderungen: this.colliderChanges(),
     };
   }
 
@@ -19263,10 +20371,10 @@ export class Engine {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     this.hooks.toast(
-      `💾 Export: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen. Backup-Datei gespeichert.`,
+      `💾 Export: ${data.aenderungen.length} Änderungen, ${data.colliderAenderungen.length} Collider-Änderungen, ${data.terrain.deltas.length} Terrain-Zellen. Backup-Datei gespeichert.`,
       "#a5d6a7",
     );
-    debugLog("EDITOR", `Export v2: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen`);
+    debugLog("EDITOR", `Export v3 (${EDITOR_VERSION}): ${data.aenderungen.length} Änderungen, ${data.colliderAenderungen.length} Collider-Änderungen, ${data.terrain.deltas.length} Terrain-Zellen`);
   }
 
 
@@ -19293,8 +20401,8 @@ export class Engine {
           return info;
         }
         const r = this.applyWeltOverrides(data);
-        debugLog("WELT", `Live-Overrides angewendet: ${r.applied} Objekte, ${r.terrain} Terrain-Zellen, ${r.wege} Wege, ${r.fehler.length} unbekannt, Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
-        if (r.applied || r.terrain || r.wege)
+        debugLog("WELT", `Live-Overrides angewendet: ${r.applied} Objekte, ${r.terrain} Terrain-Zellen, ${r.wege} Wege, ${r.kollision} Collider-Änderungen, ${r.fehler.length} unbekannt, Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
+        if (r.applied || r.terrain || r.wege || r.kollision)
           this.hooks.toast("🌍 Live-Welt-Änderungen geladen (Editor-Stand von GitHub Pages).", "#a5d6a7");
         return info;
       } catch (err) {
@@ -19391,8 +20499,9 @@ export class Engine {
     return res;
   }
 
-  /** Export-Datei (v1 oder v2) wieder einspielen. */
-  importEditorExport(text: string): { ok: boolean; applied: number; terrain: number; wege: number; fehler: string[] } {
+  /** Export-Datei (v1/v2/v3) bzw. Overrides (bis v4) einspielen.
+   *  Alte Dateien ohne colliderAenderungen: Stufe-40-Verhalten. */
+  importEditorExport(text: string): { ok: boolean; applied: number; terrain: number; wege: number; kollision: number; fehler: string[] } {
     const fehler: string[] = [];
     let data: {
       format?: string; version?: number;
@@ -19400,14 +20509,15 @@ export class Engine {
       terrain?: { deltas?: { x: number; z: number; delta: number }[] };
       wege?: { id: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
       neueObjekte?: { id: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; collider?: EditorColliderSpec[] }[];
+      colliderAenderungen?: ColliderChange[];
     };
     try {
       data = JSON.parse(text);
     } catch {
-      return { ok: false, applied: 0, terrain: 0, wege: 0, fehler: ["Datei ist kein gültiges JSON."] };
+      return { ok: false, applied: 0, terrain: 0, wege: 0, kollision: 0, fehler: ["Datei ist kein gültiges JSON."] };
     }
     if ((data.format !== "auralis-welt-export" && data.format !== "auralis-welt-overrides") || !Array.isArray(data.aenderungen)) {
-      return { ok: false, applied: 0, terrain: 0, wege: 0, fehler: ["Kein Auralis-Welt-Export (format/aenderungen fehlt)."] };
+      return { ok: false, applied: 0, terrain: 0, wege: 0, kollision: 0, fehler: ["Kein Auralis-Welt-Export (format/aenderungen fehlt)."] };
     }
     const affected: EditorObject[] = [];
     const preSnaps: EditorSnap[] = [];
@@ -19424,6 +20534,17 @@ export class Engine {
     for (const weg of data.wege ?? []) {
       const eo = this.editorById.get(weg.id);
       if (eo) snapshotPre(eo);
+    }
+    // Stufe 41: Collider-Vorstand für Import-Undo (Ziel per ID/alt-Match).
+    const preColliderSnaps: EditorColliderSnap[] = [];
+    for (const change of data.colliderAenderungen ?? []) {
+      const candidates = this.editorColliderRecords.map((rec) => ({
+        id: rec.id, spec: specOf(rec.collider), origSpec: rec.origSpec, deleted: rec.deleted,
+      }));
+      const idx = matchColliderChange(candidates, change);
+      const rec = idx >= 0 ? this.editorColliderRecords[idx] : undefined;
+      if (rec && !preColliderSnaps.some((snap) => snap.id === rec.id))
+        preColliderSnaps.push(this.colliderSnapOf(rec));
     }
     let applied = 0;
     const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0, colliderSpecs?: EditorColliderSpec[]) => {
@@ -19537,22 +20658,39 @@ export class Engine {
         this.reseatEditorObjectsIn(minX - 6, minZ - 6, maxX + 6, maxZ + 6);
       }
     }
+    // Stufe 41: Collider-Änderungen zuletzt exakt anwenden (nach
+    // Objekt-/Terrain-Bewegung), inkl. eigenständiger/verwaister und
+    // gelöschter Collider. Fehlt das Feld (alte Datei), bleibt alles
+    // wie Stufe 40.
+    let kollision = 0;
+    if (Array.isArray(data.colliderAenderungen) && data.colliderAenderungen.length > 0) {
+      const res = this.applyColliderChanges(data.colliderAenderungen);
+      kollision = res.applied;
+      fehler.push(...res.fehler);
+    }
     this.captureEditorOrigins();
-    if (affected.length > 0 || terrainOld.length > 0) {
+    if (affected.length > 0 || terrainOld.length > 0 || kollision > 0) {
       const createdSnaps = affected
         .filter((eo) => !preSnaps.some((snap) => snap.id === eo.id))
         .map((eo) => ({ ...this.editorSnapOf(eo), deleted: true }));
+      const createdColliderSnaps = (data.colliderAenderungen ?? [])
+        .map((change) => this.editorColliderById.get(change.id))
+        .filter((rec): rec is EditorColliderRecord => !!rec
+          && !preColliderSnaps.some((snap) => snap.id === rec.id))
+        .map((rec) => ({ ...this.colliderSnapOf(rec), spec: null }));
       this.pushEditorUndoEntry({
         label: "Import",
         objs: [...preSnaps, ...createdSnaps],
         roads: preRoads.length ? preRoads : undefined,
         terrain: terrainOld.length ? terrainOld : undefined,
+        colliders: [...preColliderSnaps, ...createdColliderSnaps].length
+          ? [...preColliderSnaps, ...createdColliderSnaps] : undefined,
       });
     }
     this.refreshEditorRings();
     this.refreshWaypointHandles();
-    debugLog("EDITOR", `Import: ${applied} Objekte, ${terrainCount} Terrain-Zellen, ${wege} Wege, ${fehler.length} Fehler`);
-    return { ok: true, applied, terrain: terrainCount, wege, fehler };
+    debugLog("EDITOR", `Import: ${applied} Objekte, ${terrainCount} Terrain-Zellen, ${wege} Wege, ${kollision} Collider-Änderungen, ${fehler.length} Fehler`);
+    return { ok: true, applied, terrain: terrainCount, wege, kollision, fehler };
   }
 
 

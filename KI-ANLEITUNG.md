@@ -25,6 +25,29 @@ blockiert, statt sie zu ermöglichen. Ab jetzt gilt kurz und klar:
 - Jede Änderung wie gehabt kurz in `HOTFIXES.md` eintragen
   (Datum, wer/welche KI, was, warum) – dokumentieren, nicht blockieren.
 
+## Schutz-Check + Backup vor jedem Live-Update (Ronny, 2026-12-15)
+
+Technischer Schutz statt Text-Vertrag – blockiert keine neuen Inhalte,
+nur Rückschritte wie Stufe 44:
+
+- **Vor jedem Live-Gang** die fertige Datei prüfen:
+  `node tools/schutz-check.mjs index.html`
+  Der Check verlangt u. a. 1326-m-Welt, PBR-Texturen, Biome, Audio
+  499 Zeilen, Cloud genau einmal, Save v1+v2, Editor-Overrides,
+  Batching, Shader-Warmup, Debug-Log, Karte aufdecken – und verbietet
+  Artifact-Tunnel, WebGPU und Auto-Qualität. **Exit 1 = nicht live**,
+  erst auf neuestem `main` aus aktuellem `quellcode/` neu bauen/mergen.
+- **Backup vor jedem Update:** alten Live-Stand sichern, bevor er
+  ersetzt wird (Git-Tag `backup/stufe-<N>` auf den bisherigen Head
+  oder Kopie als `backup/stufe-<N>.html`), damit ein kaputtes Update
+  in Minuten zurückgerollt werden kann.
+- **Basis immer neuester `main`** (Schutzregel unten: Head vor Upload
+  erneut prüfen, bei Änderung mergen statt überschreiben).
+- **Getrennte Bereiche:** Kumpel macht Spiel/Funktionen (`index.html`
+  + Spielcode), Ronny Mapping/Editor (`editor.html` +
+  `welt-overrides.json`). Spiel-Updates lassen den Editor unverändert
+  und umgekehrt.
+
 ## Goldene Regeln
 
 1. **Vor jeder Arbeit:** Diese Datei + `HOTFIXES.md` lesen und den **aktuellen Stand von `main` holen**.

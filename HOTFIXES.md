@@ -3,6 +3,24 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Schutz-Check + Backup-Regel (Ronny + Muse, nur Tools/Doku)
+
+- Ronny: Verhindern, dass sich beide KIs gegenseitig neue Sachen
+  wegballern – technisch statt per Changelog-Vertrag, neue Inhalte
+  bleiben ausdrücklich erwünscht.
+- Neu `tools/schutz-check.mjs`: prüft fertige `index.html` vor dem
+  Live-Gang (1326-m-Welt, PBR-Texturen, Biome, Audio 499, Cloud
+  genau einmal, Save v1+v2, Editor-Overrides, Batching,
+  Shader-Warmup, Debug-Log, Karte aufdecken; kein Artifact-Tunnel/
+  WebGPU/Auto-Qualität). Exit 1 mit klarer Liste = nicht live.
+- Getestet: Stufe 45 besteht alle 14 Punkte (Exit 0), das
+  Stufe-44-Bundle fällt mit 11 fehlenden Punkten durch (Exit 1).
+- `KI-ANLEITUNG.md`: kurze Regel – vor Live Schutz-Check laufen
+  lassen, Backup alter Stand (Tag `backup/stufe-<N>` oder
+  `backup/stufe-<N>.html`), Basis neuester `main`, getrennte
+  Bereiche Kumpel Spiel / Ronny Editor.
+- Keine Spiel-/Editor-Änderung, alle älteren Einträge erhalten.
+
 ## 2026-12-15 – Stufe 46 / v4.6 ERWEITERT: großes Update komplett eingemergt (Rainer + Muse, NICHT live)
 
 - Rainer: „ich meinte den großen update nicht nur den fix“ – das gesamte

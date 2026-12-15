@@ -19,7 +19,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
 import { DISCOVERY_RADIUS, POI_DISCOVERY_RADIUS, discoveryCellsAround } from "./karte";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
-import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
+import { buildWeltOverrides, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
   analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld,
@@ -1281,6 +1281,10 @@ interface EditorRoadData {
 }
 interface EditorObject {
   id: string;
+  /** Editor v1.5: stabile ID (Typ+Name+Originalplatz), überlebt
+   *  ID-Verschiebungen durch Spiel-Updates. Alte id bleibt Export-
+   *  Schlüssel fürs Spiel, stabileId hat beim Laden Vorrang. */
+  stabileId?: string;
   typ: string;
   name: string;
   obj: THREE.Object3D;
@@ -2977,6 +2981,7 @@ export class Engine {
   editorActive = false;
   private editorObjects: EditorObject[] = [];
   private editorById = new Map<string, EditorObject>();
+  private editorByStabileId = new Map<string, EditorObject>();
   private editorCounters: Record<string, number> = {};
   private editorCamPos = new THREE.Vector3();
   private editorYaw = 0;
@@ -18041,6 +18046,7 @@ export class Engine {
       merge?: boolean; id?: string; home?: { x: number; z: number };
       convertible?: boolean; road?: EditorRoadData; radius?: number;
       proxyOnly?: boolean; isNew?: boolean; pickR?: number; paletteTyp?: string;
+      stabileId?: string;
     } = {},
   ): EditorObject {
     const existing = obj.userData.editorObject as EditorObject | undefined;
@@ -18058,8 +18064,19 @@ export class Engine {
     }
     if (opts.merge) this.mergeGroupLocal(obj);
     const n = (this.editorCounters[typ] = (this.editorCounters[typ] ?? 0) + 1);
+    // Editor v1.5: stabile ID aus Originalplatz (Home/Weg-Anfang/Position).
+    const stabilPos = opts.home ?? (opts.road?.pts[0]
+      ? { x: opts.road.pts[0].x, z: opts.road.pts[0].z }
+      : { x: obj.position.x, z: obj.position.z });
+    let stabileId = opts.stabileId ?? stabileObjektId(typ, name, stabilPos.x, stabilPos.z);
+    if (this.editorByStabileId.has(stabileId)) {
+      let k = 2;
+      while (this.editorByStabileId.has(`${stabileId}#${k}`)) k++;
+      stabileId = `${stabileId}#${k}`;
+    }
     const eo: EditorObject = {
       id: opts.id ?? `${typ}:${n}`,
+      stabileId,
       typ, name, obj, orig: null, yOffset: 0, deleted: false, home: opts.home,
       convertible: opts.convertible, road: opts.road,
       radius: opts.radius, origRadius: opts.radius,
@@ -18070,6 +18087,7 @@ export class Engine {
     obj.traverse((c) => { c.userData.editorId = eo.id; });
     this.editorObjects.push(eo);
     this.editorById.set(eo.id, eo);
+    if (eo.stabileId) this.editorByStabileId.set(eo.stabileId, eo);
     return eo;
   }
 
@@ -21863,7 +21881,7 @@ export class Engine {
     if (eo.isNew) {
       if (eo.deleted) return null;
       return {
-        id: eo.id, typ: eo.typ, name: eo.name, aktion: "neu" as const,
+        id: eo.id, stabileId: eo.stabileId, typ: eo.typ, name: eo.name, aktion: "neu" as const,
         alt: null,
         neu: { x: r2(x), z: r2(z), rot: r2(rot), scale: r2(scale), yOffset: r2(eo.yOffset) },
         ...(eo.paletteTyp ? { paletteTyp: eo.paletteTyp } : {}),
@@ -21880,7 +21898,7 @@ export class Engine {
       || JSON.stringify(eo.polygon ?? null) !== JSON.stringify(eo.origPolygon ?? null);
     if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged && !colliderChanged && !extrasChanged) return null;
     return {
-      id: eo.id, typ: eo.typ, name: eo.name,
+      id: eo.id, stabileId: eo.stabileId, typ: eo.typ, name: eo.name,
       aktion: eo.deleted ? ("geloescht" as const) : ("geaendert" as const),
       alt: { x: r2(eo.orig.x), z: r2(eo.orig.z), rot: r2(eo.orig.rot), scale: r2(eo.orig.scale) },
       neu: eo.deleted ? null : {
@@ -22223,7 +22241,7 @@ export class Engine {
   private buildEditorExport() {
     const aenderungen = this.editorChanges();
     const alleObjekte = this.editorObjects.map((eo) => ({
-      id: eo.id, typ: eo.typ, name: eo.name,
+      id: eo.id, stabileId: eo.stabileId, typ: eo.typ, name: eo.name,
       x: r2(eo.obj.position.x), z: r2(eo.obj.position.z),
       rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1),
       ...(eo.radius !== undefined ? { radius: r2(eo.radius) } : {}),
@@ -22234,7 +22252,7 @@ export class Engine {
     const wege = this.editorObjects
       .filter((eo) => eo.road)
       .map((eo) => ({
-        id: eo.id, name: eo.name,
+        id: eo.id, stabileId: eo.stabileId, name: eo.name,
         punkte: eo.road!.pts.map((pt) => ({ x: r2(pt.x), z: r2(pt.z) })),
         breite: r2(eo.road!.width),
         gepflastert: eo.road!.paved,
@@ -22245,7 +22263,7 @@ export class Engine {
     const neueObjekte = this.editorObjects
       .filter((eo) => eo.isNew && !eo.deleted && !eo.road)
       .map((eo) => ({
-        id: eo.id, typ: eo.paletteTyp ?? eo.typ, name: eo.name,
+        id: eo.id, stabileId: eo.stabileId, typ: eo.paletteTyp ?? eo.typ, name: eo.name,
         x: r2(eo.obj.position.x), z: r2(eo.obj.position.z),
         rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1),
         yOffset: r2(eo.yOffset),
@@ -22415,11 +22433,51 @@ export class Engine {
   async publishEditorToGithub(token: string): Promise<{ ok: boolean; message: string; commitUrl?: string }> {
     this.downloadEditorExport();
     const overrides = buildWeltOverrides(this.buildEditorExport());
-    const res = await uploadWeltOverrides(token, overrides);
+    const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null);
     debugLog("EDITOR", res.ok ? "Welt veröffentlicht (GitHub)" : `Veröffentlichen fehlgeschlagen: ${res.message}`);
     if (res.ok) this.hooks.toast("🚀 Welt veröffentlicht! Kurz warten, dann Update-Button/Neustart.", "#a5d6a7");
     else this.hooks.toast(`⚠️ ${res.message}`, "#ef9a9a");
     return res;
+  }
+
+
+  /** Editor v1.5: Objekt zu einer gespeicherten Änderung finden.
+   *  Reihenfolge: stabile ID → alte ID (nur wenn Typ/Alt-Position
+   *  plausibel passen) → Typ+Name+Alt-Position (nächstes Objekt).
+   *  Fängt ID-Verschiebungen durch Spiel-Updates ab, statt Änderungen
+   *  still auf falsche Objekte anzuwenden oder zu verlieren. */
+  private findEditorObjectForChange(change: {
+    id: string; stabileId?: string; typ?: string; name?: string;
+    alt?: { x: number; z: number } | null;
+  }): EditorObject | undefined {
+    if (change.stabileId) {
+      const byStable = this.editorByStabileId.get(change.stabileId);
+      if (byStable) return byStable;
+    }
+    const byId = this.editorById.get(change.id);
+    const origPos = (eo: EditorObject) => eo.orig ?? eo.home
+      ?? (eo.road?.origPts[0] ? { x: eo.road.origPts[0].x, z: eo.road.origPts[0].z } : null)
+      ?? { x: eo.obj.position.x, z: eo.obj.position.z };
+    if (byId) {
+      if (!change.alt) return byId;
+      const p = origPos(byId);
+      const dist = Math.hypot(p.x - change.alt.x, p.z - change.alt.z);
+      // ID existiert, zeigt aber weit weg + anderer Name = ID wurde
+      // durch ein Spiel-Update verschoben → nicht blind anwenden.
+      if (dist <= 6 || (change.name && byId.name === change.name)) return byId;
+    }
+    if (!change.alt) return byId;
+    let best: EditorObject | undefined;
+    let bestDist = Infinity;
+    for (const eo of this.editorObjects) {
+      if (eo.isNew) continue;
+      if (change.typ && eo.typ !== change.typ) continue;
+      const p = origPos(eo);
+      const dist = Math.hypot(p.x - change.alt.x, p.z - change.alt.z);
+      const nameBonus = change.name && eo.name === change.name ? 0 : 2;
+      if (dist + nameBonus < bestDist) { bestDist = dist + nameBonus; best = eo; }
+    }
+    return best && bestDist <= 4 ? best : byId;
   }
 
   /** Export-Datei (v1/v2/v3) bzw. Overrides (bis v4) einspielen.
@@ -22428,10 +22486,10 @@ export class Engine {
     const fehler: string[] = [];
     let data: {
       format?: string; version?: number;
-      aenderungen?: { id: string; typ?: string; name?: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string; collider?: EditorColliderSpec[]; textur?: TexturAnwendung | null; polygon?: PolygonDeform | null }[];
+      aenderungen?: { id: string; stabileId?: string; typ?: string; name?: string; alt?: { x: number; z: number } | null; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string; collider?: EditorColliderSpec[]; textur?: TexturAnwendung | null; polygon?: PolygonDeform | null }[];
       terrain?: { deltas?: { x: number; z: number; delta: number }[] };
-      wege?: { id: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
-      neueObjekte?: { id: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; collider?: EditorColliderSpec[] }[];
+      wege?: { id: string; stabileId?: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
+      neueObjekte?: { id: string; stabileId?: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; collider?: EditorColliderSpec[] }[];
       colliderAenderungen?: ColliderChange[];
       texturen?: EditorTextur[];
       bodenPatches?: { id: string; x: number; z: number; anwendung: TexturAnwendung }[];
@@ -22454,11 +22512,14 @@ export class Engine {
       if (eo.road) preRoads.push(this.editorRoadSnapOf(eo));
     };
     for (const change of data.aenderungen) {
-      const eo = this.editorById.get(change.id);
+      const eo = this.findEditorObjectForChange(change);
       if (eo) snapshotPre(eo);
     }
     for (const weg of data.wege ?? []) {
-      const eo = this.editorById.get(weg.id);
+      const eo = this.findEditorObjectForChange({
+        id: weg.id, stabileId: weg.stabileId, typ: "weg", name: weg.name,
+        alt: weg.punkte?.[0] ?? null,
+      });
       if (eo) snapshotPre(eo);
     }
     // Stufe 41: Collider-Vorstand für Import-Undo (Ziel per ID/alt-Match).
@@ -22502,7 +22563,10 @@ export class Engine {
       return eo;
     };
     for (const change of data.aenderungen) {
-      const eo = this.editorById.get(change.id);
+      const eo = change.aktion === "neu" && !this.editorById.has(change.id)
+        && !(change.stabileId && this.editorByStabileId.has(change.stabileId))
+        ? undefined
+        : this.findEditorObjectForChange(change);
       if (!eo) {
         if (change.aktion === "neu" && change.neu) {
           const created = placeImported(
@@ -22545,13 +22609,17 @@ export class Engine {
     }
     for (const neuObj of data.neueObjekte ?? []) {
       if (this.editorById.has(neuObj.id)) continue;
+      if (neuObj.stabileId && this.editorByStabileId.has(neuObj.stabileId)) continue;
       const created = placeImported(neuObj.id, neuObj.typ, neuObj.name ?? "Importiert", neuObj.x, neuObj.z, neuObj.rot, neuObj.scale, neuObj.yOffset ?? 0, neuObj.collider);
       affected.push(created);
       applied++;
     }
     let wege = 0;
     for (const weg of data.wege ?? []) {
-      let eo = this.editorById.get(weg.id);
+      let eo = this.findEditorObjectForChange({
+        id: weg.id, stabileId: weg.stabileId, typ: "weg", name: weg.name,
+        alt: weg.punkte?.[0] ?? null,
+      });
       if (!eo && weg.neu) {
         const group = new THREE.Group();
         group.userData.noWorldScale = true;

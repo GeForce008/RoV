@@ -89,9 +89,10 @@ type FetchFn = typeof fetch;
  *  ersetzen). Token kommt vom Aufrufer, wird hier nie gespeichert/geloggt. */
 export async function uploadWeltOverrides(
   token: string,
-  overrides: unknown,
+  overrides: ReturnType<typeof buildWeltOverrides>,
   fetchFn: FetchFn = fetch,
   jetzt = new Date(),
+  basisErstellt: string | null = null,
 ): Promise<GithubUploadResult> {
   const clean = token.trim();
   if (!clean) return { ok: false, message: "Kein GitHub-Token eingetragen." };
@@ -102,17 +103,25 @@ export async function uploadWeltOverrides(
     "X-GitHub-Api-Version": "2022-11-28",
   };
   let sha: string | undefined;
+  let liveDaten: unknown = null;
   try {
     const getRes = await fetchFn(`${api}?ref=main`, { headers });
     if (getRes.ok) {
-      const info = (await getRes.json()) as { sha?: string };
+      const info = (await getRes.json()) as { sha?: string; content?: string; encoding?: string };
       sha = info.sha;
+      // Editor v1.5: aktuelle Live-Datei wirklich lesen und mergen,
+      // statt sie aus evtl. alter lokaler Basis komplett zu ersetzen.
+      if (info.content) {
+        try { liveDaten = JSON.parse(base64Utf8Decode(info.content)); } catch { liveDaten = null; }
+      }
     } else if (getRes.status !== 404) {
       return { ok: false, message: githubFehler(getRes.status, "Datei-Stand abfragen") };
     }
   } catch {
     return { ok: false, message: "Keine Verbindung zu GitHub (offline?). Exportdatei ist als Backup gespeichert." };
   }
+  const merge = mergeWeltOverrides(liveDaten, overrides, jetzt);
+  const basisVeraltet = !!(basisErstellt && merge.liveErstellt && merge.liveErstellt > basisErstellt);
   const datum = jetzt.toLocaleString("de-DE", { timeZone: "Europe/Berlin" });
   try {
     const putRes = await fetchFn(api, {
@@ -120,7 +129,7 @@ export async function uploadWeltOverrides(
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
         message: `Welt-Editor veröffentlicht (${datum})`,
-        content: base64Utf8(JSON.stringify(overrides, null, 1)),
+        content: base64Utf8(JSON.stringify(merge.overrides, null, 1)),
         branch: "main",
         ...(sha ? { sha } : {}),
       }),
@@ -131,7 +140,14 @@ export async function uploadWeltOverrides(
       ok: true,
       commitUrl: info.commit?.html_url ?? `https://github.com/${GITHUB_REPO}/commits/main`,
       message:
-        "Veröffentlicht! GitHub Pages braucht kurz (meist unter einer Minute). " +
+        "Veröffentlicht! " +
+        (merge.erhalten > 0
+          ? `${merge.erhalten} Live-Einträge aus dem aktuellen Stand wurden per Merge erhalten (nicht überschrieben). `
+          : "") +
+        (basisVeraltet
+          ? "Hinweis: Die Live-Datei war neuer als deine Editor-Basis – der Merge hat beides zusammengeführt, bitte „Live-Daten neu laden“ prüfen. "
+          : "") +
+        "GitHub Pages braucht kurz (meist unter einer Minute). " +
         "Danach Update-Button drücken bzw. Spiel neu starten – dann sehen alle die neue Welt.",
     };
   } catch {
@@ -145,4 +161,92 @@ function githubFehler(status: number, schritt: string): string {
   if (status === 404) return `${schritt} fehlgeschlagen: Repo/Datei nicht gefunden oder Token gilt nicht für GeForce008/RoV.`;
   if (status === 409 || status === 422) return `${schritt} fehlgeschlagen: Datei wurde gerade von jemand anderem geändert. Bitte noch einmal auf Veröffentlichen drücken.`;
   return `${schritt} fehlgeschlagen: GitHub antwortete mit Fehler ${status}. Exportdatei ist als Backup gespeichert.`;
+}
+
+/** Editor v1.5: Stabile Objekt-ID aus Typ + Name + Originalposition.
+ *  Die alte ID (`typ:zähler`) hängt an der Registrier-Reihenfolge – fügt
+ *  ein Spiel-Update Objekte ein/entfernt welche, verschieben sich alle
+ *  folgenden IDs und welt-overrides.json trifft falsche/gar keine
+ *  Objekte (Ronnys „Änderungen nach Spiel-Update weg“). Die stabile ID
+ *  bleibt gleich, solange Typ/Name/Originalplatz gleich bleiben. Sie wird
+ *  zusätzlich zur alten ID exportiert (Spiel bleibt kompatibel), beim
+ *  Laden hat sie Vorrang, alte ID + Alt-Position sind Fallback. */
+export function stabileObjektId(typ: string, name: string, x: number, z: number): string {
+  const slug = name.toLowerCase()
+    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "objekt";
+  const r = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+  return `s:${typ}:${slug}@${r(x)},${r(z)}`;
+}
+
+type Eintrag = Record<string, unknown> & { id?: unknown; stabileId?: unknown };
+const eintragKey = (e: Eintrag) =>
+  typeof e.stabileId === "string" && e.stabileId ? e.stabileId
+  : typeof e.id === "string" ? e.id : JSON.stringify(e);
+
+/** Listen vereinigen: Live-Einträge bleiben, lokale gewinnen bei
+ *  gleichem Schlüssel. So löscht ein Publish aus älterer Basis nie
+ *  Änderungen, die inzwischen live dazugekommen sind. */
+function mergeListe(live: unknown, lokal: unknown): unknown[] {
+  const out = new Map<string, unknown>();
+  for (const e of Array.isArray(live) ? live : []) out.set(eintragKey(e as Eintrag), e);
+  for (const e of Array.isArray(lokal) ? lokal : []) out.set(eintragKey(e as Eintrag), e);
+  return [...out.values()];
+}
+
+export type MergeErgebnis = {
+  overrides: ReturnType<typeof buildWeltOverrides> & { basisErstellt?: string | null };
+  /** Live-Einträge, die nur durch den Merge erhalten blieben. */
+  erhalten: number;
+  liveErstellt: string | null;
+};
+
+/** Editor v1.5 Publish-Merge: aktuelle Live-Datei + lokale Änderungen.
+ *  Nie mehr ganze Datei aus (evtl. alter) lokaler Basis überschreiben. */
+export function mergeWeltOverrides(
+  live: unknown,
+  lokal: ReturnType<typeof buildWeltOverrides>,
+  jetzt = new Date(),
+): MergeErgebnis {
+  const l = (live && typeof live === "object" ? live : {}) as WeltExport & {
+    terrain?: { seg?: number; groesse?: number; zellweite?: number; deltas?: { x: number; z: number; delta: number }[] };
+  };
+  const aenderungen = mergeListe(l.aenderungen, lokal.aenderungen);
+  const wege = mergeListe(l.wege, lokal.wege);
+  const neueObjekte = mergeListe(l.neueObjekte, lokal.neueObjekte);
+  const colliderAenderungen = mergeListe(l.colliderAenderungen, lokal.colliderAenderungen);
+  const texturen = mergeListe(l.texturen, lokal.texturen);
+  const bodenPatches = mergeListe(l.bodenPatches, lokal.bodenPatches);
+  const eigenBauplaene = mergeListe(l.eigenBauplaene, lokal.eigenBauplaene);
+  const deltaMap = new Map<string, unknown>();
+  for (const d of l.terrain?.deltas ?? []) deltaMap.set(`${d.x},${d.z}`, d);
+  for (const d of (lokal.terrain as { deltas?: { x: number; z: number }[] })?.deltas ?? [])
+    deltaMap.set(`${d.x},${d.z}`, d);
+  const lokalKeys = new Set([
+    ...(lokal.aenderungen as Eintrag[]).map(eintragKey),
+    ...(lokal.colliderAenderungen as Eintrag[]).map(eintragKey),
+    ...(lokal.neueObjekte as Eintrag[]).map(eintragKey),
+  ]);
+  const erhalten = [...(l.aenderungen ?? []), ...(l.colliderAenderungen ?? []), ...(l.neueObjekte ?? [])]
+    .filter((e) => !lokalKeys.has(eintragKey(e as Eintrag))).length;
+  return {
+    overrides: {
+      ...lokal,
+      erstellt: jetzt.toISOString(),
+      basisErstellt: typeof l.erstellt === "string" ? l.erstellt : null,
+      aenderungen, wege: wege as typeof lokal.wege, neueObjekte, colliderAenderungen,
+      texturen, bodenPatches, eigenBauplaene,
+      terrain: { ...(lokal.terrain as object), deltas: [...deltaMap.values()] },
+    },
+    erhalten,
+    liveErstellt: typeof l.erstellt === "string" ? l.erstellt : null,
+  };
+}
+
+/** Base64 (GitHub Contents-API) UTF-8-sicher zurück in Text. */
+export function base64Utf8Decode(b64: string): string {
+  const bin = atob(b64.replace(/\s/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
 }

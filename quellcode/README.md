@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v4.3 – Stufe 43 (Sprachausgabe wieder im Spiel)** · **Welt-Editor Editor v1.2** (eigene Version, Auto-Kollision-Fix) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v4.3 – Stufe 43 (Sprachausgabe im Spiel)** · **Welt-Editor Editor v1.3** (eigene Version, Bauplan-Katalog) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -64,7 +64,8 @@ bun run dev                # bauen + lokal spielen: http://localhost:4173
 bun run build              # dist/index.html + main.js + main.css
 bun run build:einzeldatei  # dist/auralis-einzeldatei.html + dist/editor.html (Editor-App mit Marker)
 bun run test:editor-boot   # Editor-Erkennung/Live-Daten-Logik (Stufe 39)
-bun run test:collider      # Collider-Logik/Overrides v4 + Auto-Fix (Editor v1.2)
+bun run test:collider      # Collider-Logik/Overrides v4 + Auto-Fix
+bun ./scripts/test-bauplan.ts  # Bauplan-Katalog (Editor v1.3)
 ```
 
 ## Neue Stufe veröffentlichen (aus den Modulen)

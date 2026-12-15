@@ -3,6 +3,39 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 39 Editor repariert & Live-Daten (Ronny + Muse, Teil A, nicht veröffentlicht)
+
+- Ronny: „Editor funktioniert überhaupt gar nicht.“ Hauptursache gefunden:
+  Stufe 38 erkannte den Editor nur per `pathname.endsWith("editor.html")`
+  (case-sensitiv) – die ausgelieferte Datei heißt aber
+  `Auralis-Editor.html` (großes E), Browser-Downloads oft
+  `editor (1).html`. Dann startete die Datei als normales Spiel mit
+  Splash/Login/Menü statt im Editor. Fix: eingebauter Marker in
+  `editor.html` (meta + `window.__AURALIS_EDITOR_APP`, überlebt
+  Umbenennen) plus case-insensitive Dateinamen-Erkennung + `?editor`
+  (`quellcode/src/game/editorBoot.ts`, testbar).
+- Weitere stille Blocker entfernt: Weltbau-Ende schaltete stur die
+  Menü-Vorschau ein, `Engine.startEditor()` scheiterte still am
+  `menuMode`-Gate, Weltbau-/Engine-Fehler wurden nur geloggt
+  (`worldReady` blieb für immer false, Intervall ohne Rückmeldung),
+  HUD/Panel/Dialog/Maus-Hinweise konnten über dem Editor liegen, Esc
+  fiel aus der Editor-App ins Spiel, Autosave hätte den Vorschau-
+  Charakter gespeichert. Jetzt: Engine kennt `editorAppMode` selbst,
+  Editor startet direkt (kein Login/Menü/HUD), sichtbarer Lade-/
+  Fehlerstatus mit „Editor neu laden“/erneut versuchen (60-s-Timeout),
+  Esc bleibt im Editor, kein Autosave/Session-/Charakter-Load.
+- Live-Daten: `welt-overrides.json` wird immer zuerst frisch von
+  GitHub Pages geladen (Cache-Bust + `no-store`), auch aus der lokalen
+  Desktop-App (127.0.0.1) und als lokale Datei; relative URL nur noch
+  Offline-Fallback. Editor-Kopfleiste zeigt Version/Stand (erstellt)/
+  Inhalt/Geladen-Zeit/Quelle und Button „🔄 Live-Daten neu laden“
+  (frisch holen + Overrides erneut anwenden, Warnung bei eigenen
+  Änderungen; Fehler sichtbar statt geschluckt).
+- Version v3.9 / Stufe 39 (sponsors/package/README). Tests:
+  `bun run test:editor-boot`, Typecheck, Einzeldatei-Build,
+  jsdom-Smoke editor.html + index.html (WebGL-Stub bis Editor aktiv).
+  Veröffentlichung macht ein anderer Teil – hier nur Arbeitskopie.
+
 ## 2026-12-15 – Stufe 38 Ladezeit-Fix & Editor als eigene Anwendung (Ronny + Muse)
 
 - Log-Befund: Weltbau 13,6 s, danach „Shader kompilieren (erster Frame)“

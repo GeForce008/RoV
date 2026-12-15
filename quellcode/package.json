@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.6 – Stufe 46 LIVE: großes Update komplett (langsamer leveln, mehr Quests/Kreaturen, Haus&Lager 4 Stufen Taste Z, Basar, Gasthaus-Respawn, Reitrennen-Instanz, Teleports, Fährstege, Brunnen, Pferd springen) + Fixes (NPC-Kauf nur beim NPC, Hauslager nur im Haus, Charakter repariert); Schutz-Check bestanden, Editor v1.4 getrennt/unverändert, Audio 499 extern voice-audio-1..8.js",
+  "description": "Auralis v4.6 – Stufe 46: großes Update komplett eingemergt (langsamer leveln, mehr Quests/Kreaturen, Haus&Lager, Basar, Gasthaus, Reitrennen, Teleport, Stege, Brunnen, Pferd springen) + Fixes (NPC-Kauf nur beim NPC, Hauslager nur im Haus, Charakter repariert); NICHT live, Live-Build/Merge durch andere KI nötig, Editor v1.5 getrennt (modulares Docking-Layout, stabile IDs, Merge-Publish)",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -28,7 +28,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:editor-boot": "bun ./scripts/test-editor-boot.ts",
     "test:collider": "bun ./scripts/test-collider.ts",
-    "test:stufe41": "bun ./scripts/test-stufe41.ts"
+    "test:stufe41": "bun ./scripts/test-stufe41.ts",
+    "test:editor-layout": "bun ./scripts/test-editor-layout.ts",
+    "test:welt-overrides-merge": "bun ./scripts/test-welt-overrides-merge.ts"
   },
   "type": "module",
   "version": "4.6.0"

@@ -861,6 +861,12 @@ function trackedTarget(s: GameState): { x: number; z: number; label: string } | 
 /** Minimap-Zoomstufen: sichtbarer Radius in Metern (0 = weit … 4 = nah). */
 const MINIMAP_RANGES = [150, 105, 72, 46, 30];
 
+/** Stufe 38: Editor als eigene Anwendung (editor.html / ?editor=1).
+ * Startet direkt im Welt-Editor, ohne Splash/Menü/Login. Im Spiel öffnet
+ * der ESC-Editor-Knopf diese Anwendung in einem neuen Tab. */
+export const IS_EDITOR_APP = typeof window !== "undefined" &&
+  (window.location.pathname.endsWith("editor.html") || new URLSearchParams(window.location.search).has("editor"));
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
@@ -868,7 +874,7 @@ export function App() {
   const queryClient = useQueryClient();
 
   // Start-Sequenz wie bei Standardspielen: Produktion → Partner → Hauptmenü.
-  const [screen, setScreen] = useState<"splash" | "partners" | "menu" | "create" | "loading" | "playing">("splash");
+  const [screen, setScreen] = useState<"splash" | "partners" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "splash");
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [worldLoad, setWorldLoad] = useState<{ percent: number; label: string }>({ percent: 0, label: "Welt wird geladen …" });
   useEffect(() => {
@@ -1507,6 +1513,15 @@ export function App() {
 
   // Stufe 33: Editor starten/verlassen + Info-Leiste aktuell halten
   const startEditor = useCallback(() => {
+    if (!IS_EDITOR_APP) {
+      // Stufe 38: Editor ist eigene Anwendung – im Spiel nur öffnen.
+      const url = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+        ? "https://geforce008.github.io/RoV/editor.html"
+        : new URL("editor.html", window.location.href).href;
+      window.open(url, "_blank");
+      addToast("🛠️ Editor-Anwendung geöffnet (neuer Tab). Dort bauen, dann Speichern & Veröffentlichen.", "#ffe082");
+      return;
+    }
     const eng = engineRef.current;
     if (!eng) return;
     setPanel(null);
@@ -1521,6 +1536,20 @@ export function App() {
     setEditorActive(false);
     eng?.setUiOpen(false);
   }, []);
+  // Stufe 38: Editor-Anwendung startet Editor automatisch, sobald Welt da ist.
+  useEffect(() => {
+    if (!IS_EDITOR_APP) return;
+    const iv = window.setInterval(() => {
+      const eng = engineRef.current;
+      if (eng && eng.worldReady && !eng.editorActive) {
+        eng.menuMode = false;
+        eng.setPreviewMode(false);
+        startEditor();
+      }
+      if (eng?.editorActive) window.clearInterval(iv);
+    }, 300);
+    return () => window.clearInterval(iv);
+  }, [startEditor]);
   useEffect(() => {
     if (!editorActive) return;
     const iv = window.setInterval(() => {

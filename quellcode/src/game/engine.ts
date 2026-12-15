@@ -28,6 +28,7 @@ import {
   type ColliderSpec, type LocalCollider,
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
+import { applyVoiceSettings, speakGreeting, speakStoryDialogue, speakThanks } from "./speech";
 import { bauplanFuerPaletteTyp, parsePaletteTyp } from "./bauplanKatalog";
 import {
   clampPolygon, deformierePunkt, eigenBauplanId, polygonIstStandard,
@@ -66,6 +67,8 @@ activeTrophies,
 armorWeight,
 effectiveAttrs,
 houseComfort,
+houseStageDef,
+houseStageOf,
 
 gearScore,
 maxHp,
@@ -107,7 +110,13 @@ STATIONS_RAW,
 FISHING_SPOTS_RAW,
 TREASURE_MAPS_RAW,
 VIEWPOINTS_RAW,
-STARSTONES_RAW
+STARSTONES_RAW,
+DISCOVERY_XP,
+POTION_EFFECTS,
+HEAL_POTIONS_BEST_FIRST,
+MANA_POTIONS_BEST_FIRST,
+BAZAAR_STALLS,
+npcShopForNpcName
 } from "./state";
 
 /** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
@@ -166,6 +175,34 @@ const POIS_RAW = [
 ] as const;
 
 export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
+
+/**
+ * Stufe 43: Jede Meeres-Überfahrt hat ihren eigenen großen Steg mit
+ * Kapitän-NPC und Karten-Markierung (⛵ auf Minimap + Weltkarte).
+ */
+const FERRY_PIERS_RAW = [
+  { id: "salz-yumara", from: "Salzhafen", to: "Yumara", captain: "Kapitänin Ilka", cost: 60, x: -192, z: 136 },
+  { id: "salz-sturm", from: "Salzhafen", to: "Sturmhafen", captain: "Kapitän Joren", cost: 40, x: -178, z: 136 },
+  { id: "sturm-salz", from: "Sturmhafen", to: "Salzhafen", captain: "Kapitän Roan", cost: 40, x: -285, z: 184 },
+  { id: "yumara-salz", from: "Yumara", to: "Salzhafen", captain: "Kapitänin Tia", cost: 60, x: 235, z: 184 },
+] as const;
+/** Fährstege in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
+export const FERRY_PIERS = FERRY_PIERS_RAW.map((p) => ({ ...p, x: p.x * WORLD_SCALE, z: p.z * WORLD_SCALE }));
+
+/**
+ * Stufe 43: Gasthäuser als Respawn-Punkt wie in New World – bei der
+ * Wirtin am Gasthaus mit E setzen, nach dem Tod dort erwachen.
+ * x/z = Punkt vor der Gasthaustür, an dem man erwacht.
+ */
+const INNS_RAW = [
+  { id: "grauwacht", name: "Gasthaus „Zum Goldenen Krug“", city: "Grauwacht", innkeeper: "Wirtin Hanna", x: -26.5, z: 52 },
+  { id: "salzhafen", name: "Gasthaus „Zur Salzgischt“", city: "Salzhafen", innkeeper: "Wirtin Grete", x: -184, z: 79.5 },
+  { id: "rebenhain", name: "Gasthaus Rebenkrug", city: "Rebenhain", innkeeper: "Wirtin Rosa", x: -258, z: 46 },
+  { id: "sturmhafen", name: "Taverne „Zum goldenen Anker“", city: "Sturmhafen", innkeeper: "Wirtin Coco", x: -294, z: 217.5 },
+  { id: "yumara", name: "Gasthaus „Zur Orchidee“", city: "Yumara", innkeeper: "Wirtin Lani", x: 246, z: 216 },
+] as const;
+/** Gasthäuser in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
+export const INNS = INNS_RAW.map((inn) => ({ ...inn, x: inn.x * WORLD_SCALE, z: inn.z * WORLD_SCALE }));
 
 /** Schnellreise-Schreine mit Position (für Respawn am nächsten Schrein). */
 const SHRINE_POINTS_RAW = [
@@ -410,6 +447,10 @@ export interface DialogState {
   npcName: string;
   role: string;
   text: string;
+  /** Stufe 44/46: roher Dialogtext, wie er vertont wurde ({player}/{name}). */
+  voiceText?: string;
+  /** Stufe 44/46: Dialogstimme einmal überspringen (Story-Dialog läuft). */
+  voiceSkip?: boolean;
   options: { id: string; label: string }[];
 }
 interface DialogOption {
@@ -1094,6 +1135,9 @@ export const PLAYER_HOUSE = { x: -30 * WORLD_SCALE, z: 70 * WORLD_SCALE, doorX: 
 export const HOUSE_INSTANCE = { x: 1500, z: -420, w: 34, d: 26 } as const;
 /** Stufe 9: Gildenhalle als eigene begehbare Instanz + Eingang in Grauwacht. */
 export const PREVIEW_STAGE = { x: 1500, z: 1260 };
+
+/** Stufe 43/46 (großes Update): Eigene Renn-Instanz/Division (Wald + Berge, NPC-Reiter). */
+export const RACE_INSTANCE = { x: 1500, z: 320 } as const;
 const GUILD_HALL = { x: 1500, z: -980, w: 46, d: 34, entranceX: -38 * WORLD_SCALE, entranceZ: 68 * WORLD_SCALE } as const;
 
 /**
@@ -1103,10 +1147,12 @@ const GUILD_HALL = { x: 1500, z: -980, w: 46, d: 34, entranceX: -38 * WORLD_SCAL
  * Server mit `houseAccessFor`, ob ein Besucher durch die offene Tür darf.
  */
 export type Collider =
-  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; active?: () => boolean; top?: number }
-  | { kind: "circle"; x: number; z: number; r: number; active?: () => boolean; top?: number };
+  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; active?: () => boolean; top?: number; base?: number }
+  | { kind: "circle"; x: number; z: number; r: number; active?: () => boolean; top?: number; base?: number };
 
-type EnemyType = "wolf" | "eber" | "spinne" | "bandit" | "skelett" | "verdorben" | "schamane" | "elite" | "boss" | "grabwaechter" | "rivale";
+type EnemyType = "wolf" | "eber" | "spinne" | "bandit" | "skelett" | "verdorben" | "schamane" | "elite" | "boss" | "grabwaechter" | "rivale"
+  // Stufe 43/46 (großes Update): mehr Kreaturen als Gegner/Questziele
+  | "baer" | "hirsch" | "krabbe" | "golem" | "geist" | "schlange" | "skorpion" | "affe";
 
 interface Enemy {
   type: EnemyType;
@@ -2413,9 +2459,9 @@ function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
   g.lineJoin = "round";
   g.lineWidth = 14;
   g.strokeStyle = "rgba(0,0,0,0.92)";
-  g.strokeText(text, c.width / 2, 96);
+  g.strokeText(text, c.width / 2, 96, c.width - 170);
   g.fillStyle = color === "#ffffff" ? "#fff3c4" : color;
-  g.fillText(text, c.width / 2, 96);
+  g.fillText(text, c.width / 2, 96, c.width - 170);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -2440,6 +2486,66 @@ function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
   spr.userData.plateBaseOpacity = 1;
   nameplateRegistry.push(spr); // Stufe 28: zentraler Fade
   return spr;
+}
+
+/**
+ * Stufe 43: Echtes Wandschild für Häuser/Gebäude – Holztafel flach und
+ * gerade an der Fassade montiert (parallel zur Wand, dreht sich NICHT zur
+ * Kamera wie ein Sprite), Text vollständig lesbar und nie abgeschnitten,
+ * verdeckt weder Tür noch Sicht. Die Gruppe zeigt mit +z nach außen;
+ * Aufrufer positionieren/rotieren sie an die jeweilige Hauswand.
+ */
+function wallSign(text: string, color = "#ffe9b0", maxWidth = 6, height = 0.8): THREE.Group {
+  const FONT = "bold 96px Georgia, 'Times New Roman', serif";
+  const measure = document.createElement("canvas").getContext("2d")!;
+  measure.font = FONT;
+  const textW = Math.ceil(measure.measureText(text).width);
+  const c = document.createElement("canvas");
+  c.width = Math.min(4096, Math.max(720, textW + 280));
+  c.height = 200;
+  const g = c.getContext("2d")!;
+  // Dunkle Holztafel mit Goldrand
+  g.fillStyle = "#241a10";
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#8a6a3a";
+  g.lineWidth = 6;
+  for (let y = 50; y < c.height; y += 50) {
+    g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke();
+  }
+  g.strokeStyle = "#e3b959";
+  g.lineWidth = 12;
+  g.strokeRect(12, 12, c.width - 24, c.height - 24);
+  g.font = FONT;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineJoin = "round";
+  g.lineWidth = 14;
+  g.strokeStyle = "rgba(0,0,0,0.92)";
+  g.strokeText(text, c.width / 2, c.height / 2 + 4, c.width - 190);
+  g.fillStyle = color;
+  g.fillText(text, c.width / 2, c.height / 2 + 4, c.width - 190);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  // Breite aus dem Text-Seitenverhältnis, gedeckelt – bei langen Namen
+  // wird die Tafel proportional kleiner statt den Text abzuschneiden.
+  let w = height * (c.width / c.height);
+  let h = height;
+  if (w > maxWidth) { h = height * (maxWidth / w); w = maxWidth; }
+  const grp = new THREE.Group();
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.09),
+    new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.85 }),
+  );
+  board.castShadow = true;
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }),
+  );
+  face.position.z = 0.055;
+  grp.add(board, face);
+  grp.name = "wallsign";
+  return grp;
 }
 
 /** Sprechblase mit Text über dem Kopf eines NPCs (Stufe 22: 2× Auflösung). */
@@ -2665,11 +2771,17 @@ function colliderCandidates(colliders: readonly Collider[], x: number, z: number
 
 export function resolveCollisions(
   colliders: readonly Collider[],
-  pos: { x: number; z: number },
+  pos: { x: number; z: number; y?: number },
   radius: number,
 ) {
   for (let pass = 0; pass < 2; pass++) {
     for (const c of colliderCandidates(colliders, pos.x, pos.z)) {
+      // Stufe 43/46: Keine unsichtbaren Wände – wer über ein niedriges
+      // Hindernis springt (Kiste, Tisch, Bank, Fass), wird nicht mehr
+      // in der Luft von seiner Hitbox gestoppt. Wände/Bäume/Gebäude
+      // (hoch) blockieren weiterhin.
+      if (pos.y !== undefined && c.top !== undefined && c.base !== undefined
+        && c.top - c.base <= 2.3 && pos.y > c.top - 0.3) continue;
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
       const reach = (c.kind === "circle" ? c.r : Math.max(c.hw, c.hd)) + radius;
@@ -3024,6 +3136,12 @@ export class Engine {
   private fishingCastPos: THREE.Vector3 | null = null;
   private bobberLine: THREE.Line | null = null;
   private waterMats: { material: THREE.ShaderMaterial; uniforms: { uTime: { value: number }; uSky: { value: THREE.Color }; uSunDir: { value: THREE.Vector3 }; uSunColor: { value: THREE.Color }; uWaveAmp: { value: number }; [k: string]: { value: any } }; baseWaveAmp?: number }[] = []; // Stufe 38: GLSL-Uniform-Handles {value}
+  /** Stufe 43/46: Brunnen-Effekte (Wasserstrahl, Bögen, Tropfen, Ringe). */
+  private fountainFx: {
+    rings: THREE.Mesh[]; streams: THREE.Mesh[];
+    drops: THREE.Points; dropData: { a: number; r: number; ph: number }[];
+    topY: number; waterY: number; radius: number;
+  }[] = [];
   /** Stufe 17: Gelände-Höhenkarte für den Wasser-Shader (Wasser nie über Land). */
   private heightTex: THREE.DataTexture | null = null;
   private terrainHeightTexture(): THREE.DataTexture {
@@ -3267,9 +3385,17 @@ export class Engine {
   // Einrichtung (wird aus dem Spielstand aufgebaut), Statuslampe & Schilder.
   private houseDoor: THREE.Group | null = null;
   private houseInterior: THREE.Group | null = null;
+  // Stufe 42/46: Haus-Instanz wächst je Ausbaustufe (Basiswerte Stufe 2),
+  // Anbau außen am Spielerhaus wird je Stufe gebaut.
+  private houseInstanceGroup: THREE.Group | null = null;
+  private houseInstanceColliders: { c: Collider; x: number; z: number; hw: number; hd: number; r: number }[] = [];
+  private houseInstanceFloor: { hw: number; hd: number } | null = null;
+  private houseInstanceSpots: { pos: THREE.Vector3; x: number; z: number }[] = [];
+  private houseAnnex: THREE.Group | null = null;
+  private houseStageSign: THREE.Sprite | null = null;
   private houseLamp: THREE.Mesh | null = null;
-  private houseSignOwned: THREE.Sprite | null = null;
-  private houseSignSale: THREE.Sprite | null = null;
+  private houseSignOwned: THREE.Group | null = null;
+  private houseSignSale: THREE.Group | null = null;
   private houseDoorAngle = 0;
   private transitioning = false;
   private pendingTransition: {
@@ -3436,11 +3562,14 @@ export class Engine {
   private gallopPhase = 0;
   private hoofTimer = 0;
   // Stufe 11: Reitrennen (Kontrollpunkte, Zeit, Belohnung)
-  raceHud: { title: string; checkpoint: number; total: number; seconds: number; label: string } | null = null;
+  raceHud: { title: string; checkpoint: number; total: number; seconds: number; label: string; place?: number } | null = null;
   private race: {
     defId: string; name: string; targetSeconds: number; gold: number; xp: number;
     points: { x: number; z: number; label: string }[]; idx: number; startedAt: number;
-    markers: THREE.Group[];
+    markers: THREE.Group[]; group: THREE.Group;
+    returnPos: { x: number; z: number };
+    npcs: { name: string; group: THREE.Group; legs: THREE.Group[]; idx: number; speed: number; finishedAt: number }[];
+    dismountSince: number; warnedDismount: boolean;
   } | null = null;
   private worldEvent: {
     id: string; kind: "combat" | "escort" | "invasion" | "fishing" | "crafting" | "seasonal";
@@ -3657,15 +3786,15 @@ export class Engine {
     const base = x > INSTANCE_X ? 0 : terrainHeight(x, z);
     const est = height ?? (Math.min(w, d) <= 0.65 && Math.max(w, d) >= 2 ? 4.2
       : w * d >= 9 ? 5.5
-      : w * d >= 3.5 ? 2.6
+      : w * d >= 3.5 ? 1.6
       : 1.15);
-    this.colliders.push({ kind: "box", x, z, hw: w / 2, hd: d / 2, rot, active, top: base + est });
+    this.colliders.push({ kind: "box", x, z, hw: w / 2, hd: d / 2, rot, active, top: base + est, base });
   }
 
   private addCircleCollider(x: number, z: number, r: number, active?: () => boolean, height?: number) {
     const base = x > INSTANCE_X ? 0 : terrainHeight(x, z);
-    const est = height ?? (r >= 0.75 ? 5.5 : r >= 0.4 ? 2.4 : 1.2);
-    this.colliders.push({ kind: "circle", x, z, r, active, top: base + est });
+    const est = height ?? (r >= 0.75 ? 5.5 : r >= 0.4 ? 1.3 : 1.2);
+    this.colliders.push({ kind: "circle", x, z, r, active, top: base + est, base });
   }
 
   /**
@@ -3796,7 +3925,7 @@ export class Engine {
     this.transitionTeleport(
       "Betrete dein Haus …",
       HOUSE_INSTANCE.x,
-      HOUSE_INSTANCE.z + 8.6,
+      HOUSE_INSTANCE.z + 8.6 * houseStageDef(houseStageOf(this.state) || 1).interiorScale,
       0,
       () => {
         this.inHouseInstance = true;
@@ -4092,6 +4221,143 @@ export class Engine {
       m.emissive.setHex(open ? 0x2e7d32 : 0xb71c1c);
     }
     this.buildHouseInterior();
+    this.applyHouseStageVisuals();
+  }
+
+  /**
+   * Stufe 42: Haus & Lager in 4 Stufen sichtbar machen – der Innenraum
+   * wächst mit der Ausbaustufe (Gruppen + Kollisionen + Boden +
+   * Interaktionspunkte werden um das Raumzentrum skaliert) und außen
+   * wächst ein Anbau (Lagerflügel) an der Südwand des Spielerhauses.
+   * Stufe 1 = kleines Haus ohne Anbau, Stufe 4 = Meisterhaus.
+   */
+  private applyHouseStageVisuals() {
+    const stage = houseStageOf(this.state);
+    const scale = houseStageDef(stage || 1).interiorScale;
+    if (this.houseInstanceGroup) this.houseInstanceGroup.scale.set(scale, 1, scale);
+    if (this.houseInterior) this.houseInterior.scale.set(scale, 1, scale);
+    for (const base of this.houseInstanceColliders) {
+      base.c.x = HOUSE_INSTANCE.x + (base.x - HOUSE_INSTANCE.x) * scale;
+      base.c.z = HOUSE_INSTANCE.z + (base.z - HOUSE_INSTANCE.z) * scale;
+      if (base.c.kind === "box") {
+        base.c.hw = base.hw * scale;
+        base.c.hd = base.hd * scale;
+      } else {
+        base.c.r = base.r * scale;
+      }
+    }
+    if (this.houseInstanceFloor) {
+      this.houseInstanceFloor.hw = (HOUSE_INSTANCE.w / 2) * scale;
+      this.houseInstanceFloor.hd = (HOUSE_INSTANCE.d / 2) * scale;
+    }
+    for (const spot of this.houseInstanceSpots) {
+      spot.pos.x = HOUSE_INSTANCE.x + (spot.x - HOUSE_INSTANCE.x) * scale;
+      spot.pos.z = HOUSE_INSTANCE.z + (spot.z - HOUSE_INSTANCE.z) * scale;
+    }
+    // Anbau außen (Südwand des Spielerhauses am Westtor)
+    if (this.houseAnnex) {
+      this.scene.remove(this.houseAnnex);
+      this.houseAnnex = null;
+    }
+    if (this.houseStageSign) {
+      this.scene.remove(this.houseStageSign);
+      this.houseStageSign = null;
+    }
+    if (stage >= 1) {
+      const def = houseStageDef(stage);
+      const sign = nameSprite(
+        `🏠 ${def.name} · Stufe ${stage}/4 · ${def.lagerName}`,
+        stage >= 4 ? "#ffd54f" : "#a5d6a7",
+        1.0,
+      );
+      // Vor scaleWorldPositions() RAW, danach skaliert (sonst doppelt).
+      sign.position.set(worldScaled ? PLAYER_HOUSE.x + 3.6 : PLAYER_HOUSE.x / WORLD_SCALE + 3.6 / WORLD_SCALE, 4.85, worldScaled ? PLAYER_HOUSE.z : PLAYER_HOUSE.z / WORLD_SCALE);
+      sign.visible = true;
+      this.scene.add(sign);
+      this.houseStageSign = sign;
+    }
+    if (stage < 2) return;
+    const cx = worldScaled ? PLAYER_HOUSE.x : PLAYER_HOUSE.x / WORLD_SCALE;
+    const cz = worldScaled ? PLAYER_HOUSE.z : PLAYER_HOUSE.z / WORLD_SCALE;
+    const y = terrainHeight(cx, cz);
+    const g = new THREE.Group();
+    g.position.set(cx, y, cz);
+    // Anbau-Größe je Stufe: Breite × Tiefe (ab Südwand z=+3,5) × Höhe
+    const size = stage === 2 ? { w: 5, d: 3, h: 3.2 }
+      : stage === 3 ? { w: 6.5, d: 4.5, h: 3.8 }
+      : { w: 8, d: 6, h: 4.6 };
+    const az = 3.5 + size.d / 2;
+    this.boxMat(g, size.w + 0.6, 1.6, size.d + 0.6, 0, -0.7, az, this.materials().stone!);
+    this.boxMat(g, size.w, size.h, size.d, 0, size.h / 2, az, this.materials().fachwerk!);
+    // Dach (Pyramide) + Schornstein ab Stufe 3
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(Math.max(size.w, size.d) * 0.78, stage >= 4 ? 2.4 : 1.8, 4),
+      stage >= 4 ? this.materials().shingleTeal! : mat(0x7a3b2a, 0.9),
+    );
+    roof.position.set(0, size.h + (stage >= 4 ? 1.2 : 0.9), az);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(size.w / Math.max(size.w, size.d), 1, size.d / Math.max(size.w, size.d));
+    roof.castShadow = true;
+    g.add(roof);
+    if (stage >= 3) this.addBox(g, 0.55, 1.6, 0.55, size.w / 2 - 0.9, size.h + 1.1, az + size.d / 2 - 0.9, 0x7d7668);
+    // Lager-Tor an der Südseite + leuchtende Fenster
+    const gateW = stage >= 4 ? 2.6 : 1.9;
+    this.boxMat(g, gateW, 2.5, 0.16, 0, 1.25, az + size.d / 2 + 0.05, this.materials().woodPlanks!);
+    this.addBox(g, gateW + 0.2, 0.2, 0.2, 0, 2.62, az + size.d / 2 + 0.05, 0x4a3520);
+    const winMat = new THREE.MeshStandardMaterial({
+      color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 0.6, roughness: 0.4,
+    });
+    for (const wx of [-size.w / 2 + 0.9, size.w / 2 - 0.9]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.95, 0.1), winMat);
+      win.position.set(wx, 2.1, az + size.d / 2 + 0.06);
+      g.add(win);
+    }
+    // Kisten & Fässer vor dem Lager-Tor (mehr je Stufe)
+    const crates: [number, number, number][] = [
+      [-gateW / 2 - 0.9, az + size.d / 2 + 0.7, 0.95],
+      [gateW / 2 + 0.9, az + size.d / 2 + 0.7, 0.85],
+      ...(stage >= 3 ? [[-gateW / 2 - 0.9, az + size.d / 2 + 0.7, 0.7] as [number, number, number]] : []),
+      ...(stage >= 4 ? [[gateW / 2 + 1.9, az + size.d / 2 + 0.6, 1.05] as [number, number, number]] : []),
+    ];
+    crates.forEach(([px, pz, s], i) => {
+      const lift = i === 2 ? 0.95 : 0;
+      this.addBox(g, s, s, s, px, lift + s / 2, pz, 0x9a7448);
+      this.addBox(g, s + 0.06, 0.12, s + 0.06, px, lift + s / 2, pz, 0x4a3520);
+    });
+    for (const bx of stage >= 4 ? [-size.w / 2 - 0.7, size.w / 2 + 0.7] : [size.w / 2 + 0.7]) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 1.05, 12), mat(0x6b4a2a));
+      barrel.position.set(bx, 0.53, az + size.d / 2 - 0.6);
+      barrel.castShadow = true;
+      g.add(barrel);
+    }
+    // Meisterhaus: goldene Banner + Turmspitze mit Kugel
+    if (stage >= 4) {
+      for (const bx of [-size.w / 2 + 0.35, size.w / 2 - 0.35]) {
+        const banner = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.85, 2.6),
+          new THREE.MeshStandardMaterial({ color: 0x7a2e2e, side: THREE.DoubleSide, roughness: 0.92 }),
+        );
+        banner.position.set(bx, 2.9, az + size.d / 2 + 0.14);
+        g.add(banner);
+        this.addBox(g, 0.95, 0.14, 0.08, bx, 4.25, az + size.d / 2 + 0.14, 0xc9a24b, 0.4, 0.7);
+      }
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 14, 10),
+        new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xc9a24b, emissiveIntensity: 1.3, roughness: 0.25 }),
+      );
+      orb.position.set(0, size.h + 2.75, az);
+      g.add(orb);
+    }
+    const lagerSign = nameSprite(
+      `🧰 ${houseStageDef(stage).lagerName} · Stufe ${stage}/4`,
+      "#ffe9b0",
+      0.95,
+    );
+    lagerSign.position.set(0, size.h + 0.55, az + size.d / 2 + 0.5);
+    lagerSign.visible = true;
+    g.add(lagerSign);
+    this.scene.add(g);
+    this.houseAnnex = g;
   }
 
   private matCache: Record<string, THREE.MeshStandardMaterial> | null = null;
@@ -4982,7 +5248,12 @@ export class Engine {
    */
   private buildFishingSpotMarkers() {
     for (const spot of FISHING_SPOTS_RAW) {
-      const gy = Math.max(terrainHeight(spot.x, spot.z), -0.55);
+      // Stufe 43/46: Schild steht auf Steg/Kai (Deckhöhe), nicht im Wasser
+      const deckY: Record<string, number> = {
+        "stillsee-steg": 0.55, "salzhafen-kai": 0.8,
+        "sturmhafen-kai": 0.8, "yumara-kai": 0.8,
+      };
+      const gy = deckY[spot.id] ?? Math.max(terrainHeight(spot.x, spot.z), -0.55);
       const g = new THREE.Group();
       g.position.set(spot.x, gy, spot.z);
       // Pfosten + Schild
@@ -4992,11 +5263,11 @@ export class Engine {
       g.add(post);
       const board = this.boxMat(g, 1.7, 0.85, 0.1, 0, 2.05, 0, this.materials().woodPlanks!);
       board.castShadow = true;
-      const stars = "★".repeat(spot.tier) + "☆".repeat(5 - spot.tier);
+      // Stufe 43/46: Nur EIN Stern + Güte-Zahl, klar lesbar
       const sign = nameSprite(
-        `🎣 ${spot.name} · Lv. ${spot.reqLevel} ${stars}`,
+        `🎣 ${spot.name} · Lv. ${spot.reqLevel} · ★${spot.tier}`,
         spot.tier >= 4 ? "#ffd54f" : "#a8e6ff",
-        0.92,
+        1.0,
       );
       sign.position.y = 3.15;
       sign.visible = true;
@@ -5842,11 +6113,14 @@ export class Engine {
       const sx = doorX + (doorX <= 0 ? 2.7 : -2.7);
       const sz = d / 2 + 2.3;
       this.addBox(g, 0.16, 2.6, 0.16, sx, 1.3, sz, timber);
-      this.addBox(g, 1.9, 0.85, 0.09, sx, 2.15, sz, 0x6b4a2a);
-      const spr = nameSprite(signText, "#ffe9b0", 0.95);
-      spr.position.set(sx, 2.9, sz);
+      // Stufe 43/46: gerade Holztafel, Text vollständig eingepasst
+      const spr = wallSign(`🏠 ${signText}`, "#ffe9b0", Math.min(w * 0.62, 5.2), 0.72);
+      spr.position.set(sx, 2.35, sz);
       spr.visible = true;
-      g.add(spr);
+      const sprBack = wallSign(`🏠 ${signText}`, "#ffe9b0", Math.min(w * 0.62, 5.2), 0.72);
+      sprBack.position.set(sx, 2.35, sz);
+      sprBack.rotation.y = Math.PI;
+      g.add(spr, sprBack);
     }
     this.scene.add(g);
     // Stufe 33: Haus im Welt-Editor greifbar (Meshes je Material gemergt)
@@ -5981,6 +6255,8 @@ export class Engine {
     const hw = W / 2;
     const hd = D / 2;
     const wallH = 4.6;
+    const colliderStart = this.colliders.length;
+    const floorStart = this.floors.length;
 
     // ── Texturen ──────────────────────────────────────────────────────────
     const woodFloor = new THREE.MeshStandardMaterial({
@@ -6452,14 +6728,14 @@ export class Engine {
 
     // Ausgang & Ausruhen als Interaktionen
     this.interactables.push({
-      pos: new THREE.Vector3(cx, 0, cz + hd - 1.4),
+      pos: (() => { const p = new THREE.Vector3(cx, 0, cz + hd - 1.4); this.houseInstanceSpots.push({ pos: p, x: p.x, z: p.z }); return p; })(),
       radius: 2.6,
       when: () => this.inHouseInstance,
       label: "Haus verlassen (zurück nach Grauwacht)",
       action: () => this.exitHouseInstance(),
     });
     this.interactables.push({
-      pos: new THREE.Vector3(cx, 0, cz - hd + 3.2),
+      pos: (() => { const p = new THREE.Vector3(cx, 0, cz - hd + 3.2); this.houseInstanceSpots.push({ pos: p, x: p.x, z: p.z }); return p; })(),
       radius: 3.0,
       when: () => this.inHouseInstance,
       label: "Am Kamin ausruhen",
@@ -6476,6 +6752,18 @@ export class Engine {
     });
 
     this.scene.add(g);
+    // Stufe 42/46: Basiswerte merken, damit der Raum je Ausbaustufe wächst.
+    this.houseInstanceGroup = g;
+    this.houseInstanceColliders = this.colliders.slice(colliderStart).map((c) => ({
+      c,
+      x: c.x,
+      z: c.z,
+      hw: c.kind === "box" ? c.hw : 0,
+      hd: c.kind === "box" ? c.hd : 0,
+      r: c.kind === "circle" ? c.r : 0,
+    }));
+    this.houseInstanceFloor = this.floors[floorStart] ?? null;
+    this.applyHouseStageVisuals();
   }
 
   /**
@@ -6668,37 +6956,21 @@ export class Engine {
         },
       },
     );
-    // Eingang in Grauwacht: Steinbogen, Banner, Schild
-    const ex = GUILD_HALL.entranceX / WORLD_SCALE; // Bau-Koordinaten (Stufe 30)
-    const ez = GUILD_HALL.entranceZ / WORLD_SCALE;
-    const ey = terrainHeight(ex, ez);
-    for (const side of [-3.4, 3.4]) {
-      this.addCircleCollider(ex + side, ez, 1.05);
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.1, 7.6, 9), this.materials().stone!);
-      pillar.position.set(ex + side, terrainHeight(ex + side, ez) + 3.8, ez);
-      pillar.castShadow = true;
-      this.scene.add(pillar);
-    }
-    this.addBox(this.scene, 9, 1.15, 1.7, ex, ey + 7.9, ez, 0x6a645a);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.6, 0.35), mat(0x5d4023, 0.88));
-    door.position.set(ex, ey + 2.8, ez);
-    door.castShadow = true;
-    this.scene.add(door);
-    this.addBoxCollider(ex, ez, 4.8, 0.6);
-    const sign = nameSprite("🏰 Gildenhalle", "#ffe9b0", 1.2);
-    sign.position.set(ex, ey + 9.2, ez);
-    this.scene.add(sign);
+    // Stufe 43/46: Freistehendes Tor mit Säulen/Tür davor entfernt – die
+    // große Halle (26 × 18 m, buildGuildHallOuter) steht direkt da, Schild
+    // gerade an der Fassade, Banner am Vorplatz. Mit E an der Hallentür
+    // (Vorplatz) betritt man die Gilden-Instanz mit Bank/Trophäen/Events.
+    const ex = -40;
+    const ez = 63.2;
     this.banner(ex - 5.2, ez + 1.5, "#c9a24b", 0.5);
     this.banner(ex + 5.2, ez + 1.5, "#7a2e2e", -0.5);
     this.interactables.push({
-      pos: new THREE.Vector3(ex, 0, ez + 2.2),
-      radius: 4.6,
+      pos: new THREE.Vector3(ex, 0, ez),
+      radius: 5.2,
       when: () => !this.inGuildHall,
       label: () => this.state.guild ? `Gildenhalle betreten (${this.state.guild})` : "Gildenhalle (Gilde nötig – Menü öffnen)",
       action: () => this.enterGuildHall(),
     });
-    // Stufe 41: Riesige begehbare Halle hinter dem Tor (Außenbau in
-    // Grauwacht) – das Tor bleibt der Eingang in die Instanz.
     this.buildGuildHallOuter();
     this.syncGuildHallVisuals();
   }
@@ -6882,8 +7154,9 @@ export class Engine {
       g.add(cloth);
       this.addBox(g, 1.7, 0.1, 0.1, side * 4.6, 7.45, d / 2 + 0.28, timber);
     }
-    const sign = nameSprite("🏰 Gildenhalle von Grauwacht", "#ffe9b0", 1.35);
-    sign.position.set(0, height - 0.7, d / 2 + 0.7);
+    // Stufe 43/46: Schild als gerade Holztafel an der Hallenfassade
+    const sign = wallSign("🏰 Gildenhalle von Grauwacht", "#ffe9b0", 10, 0.95);
+    sign.position.set(0, height - 0.85, d / 2 + 0.28);
     sign.visible = true;
     g.add(sign);
 
@@ -7083,11 +7356,14 @@ export class Engine {
     g.add(lamp);
     this.houseLamp = lamp;
     this.addBox(g, 0.08, 0.08, 0.5, 3.2, 3.32, 0, timber);
-    // Schilder (je nach Besitz sichtbar)
-    const sale = nameSprite("🏠 HAUS ZU VERKAUFEN", "#ffd54f", 1.15);
-    sale.position.set(3.55, 3.62, 0); // unter der Traufe an der Ostfassade
-    const owned = nameSprite("🏠 DEIN HAUS", "#a5d6a7", 1.15);
-    owned.position.set(3.55, 3.62, 0);
+    // Stufe 43/46: Schilder als gerade Holztafeln an der Ostwand über der
+    // Tür (je nach Besitz sichtbar, nicht schwebend/schief).
+    const sale = wallSign("🏠 HAUS ZU VERKAUFEN", "#ffd54f", 4.6, 0.72);
+    sale.position.set(3.24, 3.78, 0);
+    sale.rotation.y = Math.PI / 2;
+    const owned = wallSign("🏠 DEIN HAUS", "#a5d6a7", 4.6, 0.72);
+    owned.position.set(3.24, 3.78, 0);
+    owned.rotation.y = Math.PI / 2;
     g.add(sale, owned);
     this.houseSignSale = sale;
     this.houseSignOwned = owned;
@@ -7117,6 +7393,12 @@ export class Engine {
     // Geschlossene Tür versperrt den Durchgang; offene lässt Eigentümer
     // (und später Besucher) hinein.
     this.addBoxCollider(cx + 3, cz, 0.34, 1.84, 0, () => !this.state.houseOpen);
+    // Stufe 42/46: Anbau-Kollision je Ausbaustufe (Südwand, wächst mit).
+    // Zentrum RAW mit Offset/WORLD_SCALE, damit der Collider nach
+    // scaleWorldPositions() exakt am sichtbaren Anbau liegt.
+    this.addBoxCollider(cx, cz + (3.5 + 1.5) / WORLD_SCALE, 5, 3, 0, () => houseStageOf(this.state) === 2);
+    this.addBoxCollider(cx, cz + (3.5 + 2.25) / WORLD_SCALE, 6.5, 4.5, 0, () => houseStageOf(this.state) === 3);
+    this.addBoxCollider(cx, cz + (3.5 + 3) / WORLD_SCALE, 8, 6, 0, () => houseStageOf(this.state) === 4);
     // Interaktion an der Tür (von innen und außen erreichbar)
     this.interactables.push({
       pos: new THREE.Vector3(PLAYER_HOUSE.doorX / WORLD_SCALE, 0, PLAYER_HOUSE.doorZ / WORLD_SCALE),
@@ -8242,8 +8524,10 @@ export class Engine {
       g.add(lantern);
       this.addBox(g, 0.09, 0.09, 0.55, side * 2.25, 3.97, d / 2 + 0.25, timber);
     }
-    const spr = nameSprite(sign, "#ffe9b0", 1.15);
-    spr.position.set(0, height - 0.62, d / 2 + 0.45); // unter der Traufe, an der Fassade
+    // Stufe 43/46: Gebäudeschild als gerade Holztafel an der Frontfassade
+    // über dem Vorbau, Text vollständig eingepasst (Rathaus lesbar).
+    const spr = wallSign(sign, "#ffe9b0", Math.min(w * 0.68, 10), 0.88);
+    spr.position.set(0, Math.max(4.95, height * 0.52), d / 2 + 0.26);
     spr.visible = true;
     g.add(spr);
     this.scene.add(g);
@@ -8640,13 +8924,120 @@ export class Engine {
     const g = new THREE.Group();
     g.position.set(x, y, z);
     this.addBox(g, 0.16, 2.7, 0.16, 0, 1.35, 0, 0x4a3520);
-    this.addBox(g, 1.7, 0.5, 0.09, 0, 2.35, 0, 0x6b4a2a);
-    const spr = nameSprite(text, "#ffe9b0", 0.9);
-    spr.position.set(0, 3.25, 0);
-    g.add(spr);
+    // Stufe 43/46: Wegweiser als gerade Holztafeln, beidseitig lesbar
+    const board = wallSign(text, "#ffe9b0", 2.6, 0.5);
+    board.position.set(0, 2.35, 0.06);
+    const boardBack = wallSign(text, "#ffe9b0", 2.6, 0.5);
+    boardBack.position.set(0, 2.35, -0.06);
+    boardBack.rotation.y = Math.PI;
+    g.add(board, boardBack);
     this.scene.add(g);
     this.registerEditable(g, "deko", `Wegweiser: ${text}`, { convertible: true });
-    this.addCircleCollider(x, z, 0.3);
+    this.addCircleCollider(x, z, 0.16);
+  }
+
+  /**
+   * Stufe 43: Schöner Stadtbrunnen mit Deko-Wasser – Steinbecken mit
+   * Rand, sichtbarer Wasserfläche, Mittelsäule mit oberem Becken,
+   * Wasserstrahl, sechs Wasserbögen, fallenden Tropfen und
+   * sich ausbreitenden Ringen auf der Wasseroberfläche.
+   * (Vorher: grauer Vollzylinder, Wasserfläche darunter versteckt.)
+   */
+  private fountain(x: number, z: number, r: number) {
+    const y = terrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const stone = this.materials().stone!;
+    // Beckenwand (offen) + dicker Rand + Sockelring
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, 0.95, 20, 1, true), stone);
+    wall.material = stone;
+    wall.position.y = 0.48;
+    wall.castShadow = true; wall.receiveShadow = true;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.17, 10, 28), stone);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.95;
+    rim.castShadow = true;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.18, r * 1.28, 0.28, 20), stone);
+    base.position.y = 0.14;
+    base.receiveShadow = true;
+    // Dunkler Beckenboden unter dem Wasser (Tiefe statt Grau)
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(r - 0.05, 24),
+      new THREE.MeshStandardMaterial({ color: 0x1d3a44, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.42;
+    // Sichtbare Wasserfläche knapp unter dem Rand
+    const water = new THREE.Mesh(new THREE.CircleGeometry(r - 0.1, 28),
+      this.makeWaterMaterial({ opacity: 0.86, waveAmp: 0.018, shallow: 0x5fc6d8, deep: 0x1d5a74 }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = 0.8;
+    g.add(wall, rim, base, floor, water);
+    // Mittelsäule mit oberem Mini-Becken und Kugel
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.42, 2.1, 10), stone);
+    pillar.position.y = 1.45;
+    pillar.castShadow = true;
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.4, r * 0.3, 0.3, 16), stone);
+    upper.position.y = 2.42;
+    upper.castShadow = true;
+    const upperWater = new THREE.Mesh(new THREE.CircleGeometry(r * 0.36, 20),
+      this.makeWaterMaterial({ opacity: 0.88, waveAmp: 0.012, shallow: 0x7fd4e6, deep: 0x2a6b84 }));
+    upperWater.rotation.x = -Math.PI / 2;
+    upperWater.position.y = 2.56;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), stone);
+    ball.position.y = 2.86;
+    ball.castShadow = true;
+    g.add(pillar, upper, upperWater, ball);
+    // Wasserstrahl nach oben + Spritzkrone
+    const jetMat = new THREE.MeshStandardMaterial({
+      color: 0xd8f2fa, transparent: true, opacity: 0.75,
+      emissive: 0x9fd8ea, emissiveIntensity: 0.55, roughness: 0.15, depthWrite: false,
+    });
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.13, 0.95, 8), jetMat);
+    jet.position.y = 3.35;
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), jetMat);
+    crown.position.y = 3.82;
+    crown.scale.y = 0.75;
+    g.add(jet, crown);
+    // Sechs Wasserbögen vom oberen Becken ins große Becken
+    const streams: THREE.Mesh[] = [jet, crown];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const from = new THREE.Vector3(Math.sin(a) * r * 0.3, 2.62, Math.cos(a) * r * 0.3);
+      const mid = new THREE.Vector3(Math.sin(a) * r * 0.62, 2.3, Math.cos(a) * r * 0.62);
+      const to = new THREE.Vector3(Math.sin(a) * r * 0.82, 0.82, Math.cos(a) * r * 0.82);
+      const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
+      const stream = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.038, 6),
+        new THREE.MeshStandardMaterial({
+          color: 0xc4ecf6, transparent: true, opacity: 0.6,
+          emissive: 0x8fd0e4, emissiveIntensity: 0.5, roughness: 0.15, depthWrite: false,
+        }));
+      streams.push(stream);
+      g.add(stream);
+    }
+    // Ringe, die sich auf der Wasserfläche ausbreiten (Plätschern)
+    const rings: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 36),
+        new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.83;
+      rings.push(ring);
+      g.add(ring);
+    }
+    // Fallende Tropfen rund um den Strahl
+    const dropData = Array.from({ length: 90 }, () => ({
+      a: Math.random() * Math.PI * 2,
+      r: 0.25 + Math.random() * (r * 0.72),
+      ph: Math.random(),
+    }));
+    const dropGeo = new THREE.BufferGeometry();
+    dropGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(dropData.length * 3), 3));
+    const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({
+      color: 0xd8f2fa, size: 0.07, transparent: true, opacity: 0.85, depthWrite: false,
+    }));
+    g.add(drops);
+    this.fountainFx.push({ rings, streams, drops, dropData, topY: 3.8, waterY: 0.82, radius: r });
+    this.scene.add(g);
+    return g;
   }
 
   private buildTown() {
@@ -8742,9 +9133,12 @@ export class Engine {
       this.addBox(this.scene, 0.16, 3.6, 0.16, -4.6, my + 1.8, 81.6, 0x4a3520);
       this.addBox(this.scene, 1.9, 0.14, 0.14, -5.3, my + 3.45, 81.6, 0x4a3520);
       this.addBox(this.scene, 1.5, 1.0, 0.1, -5.9, my + 2.75, 81.6, 0x2a6b5e);
-      const hangSign = nameSprite("🏠 Makler", "#ffffff", 0.8);
+      const hangSign = wallSign("🏠 HÄUSER KAUFEN", "#ffe082", 2.4, 0.62);
       hangSign.position.set(-5.9, my + 2.75, 81.6);
-      this.scene.add(hangSign);
+      const hangBack = wallSign("🏠 HÄUSER KAUFEN", "#ffe082", 2.4, 0.62);
+      hangBack.position.copy(hangSign.position);
+      hangBack.rotation.y = Math.PI;
+      this.scene.add(hangSign, hangBack);
       this.addCircleCollider(-4.6, 81.6, 0.3);
       this.interactables.push({
         pos: new THREE.Vector3(-6.8, 0, 83.2),
@@ -8760,23 +9154,9 @@ export class Engine {
     for (const [x, z, w] of [[44, 34, 10], [38, 16, 10]] as [number, number, number][]) { // Stufe 22: nicht mehr im Flussufer/aneinander
       this.house(x, z, facing(x, z), w, w * 0.85, wallC, 0x7a3b2a);
     }
-    // Brunnen
-    this.addCircleCollider(0, 72, 3.0);
-    const fy = terrainHeight(0, 72);
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 0.9, 14), mat(0x8a8578));
-    basin.position.set(0, fy + 0.45, 72);
-    basin.castShadow = true;
-    this.scene.add(basin);
-    const fwater = new THREE.Mesh(
-      new THREE.CircleGeometry(2.35, 20),
-      this.makeWaterMaterial({ opacity: 0.8, waveAmp: 0.03 }),
-    );
-    fwater.rotation.x = -Math.PI / 2;
-    fwater.position.set(0, fy + 0.82, 72);
-    this.scene.add(fwater);
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 2.6, 8), mat(0x9a958a));
-    pillar.position.set(0, fy + 1.6, 72);
-    this.scene.add(pillar);
+    // Brunnen mit Deko-Wasser (Stufe 43/46)
+    this.addCircleCollider(0, 72, 2.8);
+    this.fountain(0, 72, 2.6);
     // Marktstände
     for (const [x, z, r, c] of [[-7, 68, 0.5, 0xb84a32], [7, 68, -0.5, 0x2a6b5e], [-7, 77, 2.6, 0xc9a24b], [7, 77, -2.6, 0x5a4a8a]] as [number, number, number, number][]) {
       this.addBoxCollider(x, z, 3.1, 1.7, r);
@@ -8790,6 +9170,38 @@ export class Engine {
       this.addBox(g, 0.6, 0.5, 0.6, -0.8, 1.32, 0, 0xa9743f);
       this.addBox(g, 0.5, 0.4, 0.5, 0.5, 1.28, 0.2, 0x7a9a4a);
       this.scene.add(g);
+    }
+    // Stufe 43: Basar vor der Markthalle – 8 NPC-Stände mit Schildern
+    // (Türweg in der Mitte bleibt frei), Angebote im Markt-Panel.
+    {
+      const stallX = [-56, -51, -46, -42, -34, -30, -25, -20];
+      BAZAAR_STALLS.forEach((stall, i) => {
+        const x = stallX[i] ?? -38;
+        const z = 107;
+        const y = terrainHeight(x, z);
+        this.addBoxCollider(x, z, 3.4, 1.8, 0);
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        this.addBox(g, 3.2, 1.05, 1.7, 0, 0.55, 0, 0x6b4a2a);
+        const canopy = this.addBox(g, 3.7, 0.14, 2.4, 0, 2.65, 0, stall.color);
+        canopy.rotation.x = 0.1;
+        for (const px of [-1.7, 1.7]) this.addBox(g, 0.13, 2.6, 0.13, px, 1.3, 0.95, 0x4a3520);
+        for (const px of [-1.7, 1.7]) this.addBox(g, 0.13, 2.6, 0.13, px, 1.3, -0.95, 0x4a3520);
+        this.addBox(g, 0.65, 0.5, 0.65, -0.9, 1.33, 0, 0xa9743f);
+        this.addBox(g, 0.55, 0.42, 0.55, 0.2, 1.29, 0.25, stall.color);
+        this.addBox(g, 0.5, 0.4, 0.5, 1.05, 1.28, -0.15, 0xe8dcc0);
+        const sign = wallSign(`${stall.icon} ${stall.title}`, "#ffe9b0", 3.4, 0.55);
+        sign.position.set(0, 2.15, 1.02);
+        g.add(sign);
+        this.scene.add(g);
+      });
+      const bazaarSign = wallSign("🏺 Basar der Markthalle", "#ffd54f", 6.5, 0.85);
+      bazaarSign.position.set(-38, terrainHeight(-38, 104) + 4.4, 104);
+      this.scene.add(bazaarSign);
+      for (const px of [-41.2, -34.8]) {
+        this.addBox(this.scene, 0.18, 4.6, 0.18, px, terrainHeight(px, 104) + 2.3, 104, 0x4a3520);
+        this.addCircleCollider(px, 104, 0.32);
+      }
     }
     // Schmiede & Werkbank (Stufe 20: Hof südlich der Schmiede-Allee)
     this.addBoxCollider(18, 64, 2.7, 1.9);
@@ -9105,8 +9517,8 @@ export class Engine {
       g.add(hay);
     }
     for (const px of [-4.1, -1.4, 1.4, 4.1]) this.addBox(g, 1.7, 0.42, 0.6, px, 0.21, 1.9, 0x6b4a2a);
-    const sign = nameSprite(label, "#ffe9b0", 1.05);
-    sign.position.set(0, 6.1, 1.2);
+    const sign = wallSign(label, "#ffe9b0", 6.4, 0.78);
+    sign.position.set(0, 3.95, 2.78);
     g.add(sign);
     this.scene.add(g);
     const cos = Math.cos(rot);
@@ -9144,6 +9556,113 @@ export class Engine {
   private buildStables() {
     this.stable(31, 103, Math.PI, "🐴 Stall von Grauwacht");
     this.stable(-138, 76, -Math.PI / 2.4, "🐴 Stall von Salzhafen");
+  }
+
+  /**
+   * Stufe 43: Großer eigener Steg je Überfahrt – breites Deck mit
+   * Endplattform, Pfosten, Laternen, Banner, Kisten/Fässern und
+   * Holzschild am Eingang (Ziel + Preis), begehbar bis ans Schiff.
+   * dir=+1: Steg läuft nach Süden (+z, Salzhafen), dir=-1 nach Norden
+   * (Inselhäfen). shoreZ = Landende, endZ = Plattform-Mitte am Schiff.
+   */
+  private ferryPier(x: number, shoreZ: number, endZ: number, signText: string, signColor: string, bannerColor: number) {
+    const dir = endZ > shoreZ ? 1 : -1;
+    const deckY = 0.8;
+    const wood = this.materials().woodPlanks!;
+    // Rampe vom Ufer aufs Deck
+    for (const [off, ry] of [[-2.2, 1.34], [1.1, 1.06]] as [number, number][]) {
+      const rz = shoreZ + dir * off;
+      const ramp = this.boxMat(this.scene, 6.4, 0.3, 3.4, x, ry, rz, wood);
+      ramp.rotation.x = -dir * 0.08;
+      this.addFloor(x, rz, 6.4, 3.4, 0, ry + 0.17);
+    }
+    // Hauptdeck: breit (7,2 m), Segmente bis zur Endplattform
+    const platZ = endZ;
+    const deckEnd = platZ - dir * 4;
+    const len = Math.abs(deckEnd - shoreZ);
+    const segs = Math.max(2, Math.round(len / 3.4));
+    for (let i = 0; i < segs; i++) {
+      const pz = shoreZ + dir * ((i + 0.5) * (len / segs));
+      this.boxMat(this.scene, 7.2, 0.34, len / segs + 0.15, x, deckY - 0.17, pz, wood);
+      this.addFloor(x, pz, 7.2, len / segs + 0.15, 0, deckY);
+      // Tragpfosten ins Wasser + Randbalken
+      for (const side of [-3.3, 3.3]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.2, 7), mat(0x4a3520, 0.95));
+        post.position.set(x + side, deckY - 1.5, pz);
+        post.castShadow = true;
+        this.scene.add(post);
+      }
+    }
+    for (const side of [-3.55, 3.55]) {
+      this.boxMat(this.scene, 0.28, 0.3, len, x + side, deckY + 0.05, shoreZ + dir * (len / 2), mat(0x5d4426, 0.92));
+    }
+    // Große Endplattform am Schiff (10 × 9 m) mit Pollern
+    this.boxMat(this.scene, 10, 0.36, 9, x, deckY - 0.18, platZ, wood);
+    this.addFloor(x, platZ, 10, 9, 0, deckY);
+    for (const [ox, oz] of [[-4.6, -4.1], [4.6, -4.1], [-4.6, 4.1], [4.6, 4.1], [-4.6, 0], [4.6, 0]] as [number, number][]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.4, 7), mat(0x4a3520, 0.95));
+      post.position.set(x + ox, deckY - 1.55, platZ + oz);
+      this.scene.add(post);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.75, 8), mat(0x37474f, 0.6, 0.5));
+      bollard.position.set(x + ox * 0.92, deckY + 0.37, platZ + oz * 0.92);
+      bollard.castShadow = true;
+      this.scene.add(bollard);
+    }
+    // Laternenpfosten + Banner an Eingang und Plattform
+    const lanternAt = (lx: number, lz: number, withBanner: boolean) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.4, 7), mat(0x3a2817, 0.95));
+      pole.position.set(lx, deckY + 1.7, lz);
+      pole.castShadow = true;
+      this.scene.add(pole);
+      const lamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.2 }),
+      );
+      lamp.position.set(lx, deckY + 3.55, lz);
+      this.scene.add(lamp);
+      if (withBanner) {
+        const cloth = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.05, 2.0),
+          new THREE.MeshStandardMaterial({ color: bannerColor, side: THREE.DoubleSide, roughness: 0.9 }),
+        );
+        cloth.position.set(lx + (lx < x ? 0.55 : -0.55), deckY + 2.25, lz);
+        cloth.castShadow = true;
+        this.scene.add(cloth);
+      }
+      this.addCircleCollider(lx, lz, 0.32);
+    };
+    lanternAt(x - 3.1, shoreZ + dir * 2.5, true);
+    lanternAt(x + 3.1, shoreZ + dir * 2.5, true);
+    lanternAt(x - 4.4, platZ + dir * 3.6, false);
+    lanternAt(x + 4.4, platZ + dir * 3.6, false);
+    // Eingangsschild: gerade Holztafel zwischen zwei Pfosten, zum Land
+    // gedreht, Ziel + Preis vollständig lesbar (kein schwebendes Sprite).
+    const signZ = shoreZ + dir * 1.2;
+    for (const side of [-3.2, 3.2]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 4.3, 7), mat(0x4a3520, 0.95));
+      post.position.set(x + side, deckY + 2.0, signZ);
+      post.castShadow = true;
+      this.scene.add(post);
+      this.addCircleCollider(x + side, signZ, 0.3);
+    }
+    const board = wallSign(signText, signColor, 6.6, 0.95);
+    board.position.set(x, deckY + 3.55, signZ);
+    board.rotation.y = dir > 0 ? Math.PI : 0; // Vorderseite zum Land
+    this.scene.add(board);
+    const boardBack = wallSign(signText, signColor, 6.6, 0.95);
+    boardBack.position.set(x, deckY + 3.55, signZ);
+    boardBack.rotation.y = dir > 0 ? 0 : Math.PI; // Rückseite zum Schiff
+    this.scene.add(boardBack);
+    // Kisten & Fässer an den Plattform-Ecken (nicht im Weg)
+    for (const [ox, oz] of [[-3.9, -dir * 3.4], [3.9, -dir * 3.4]] as [number, number][]) {
+      this.addBox(this.scene, 1.05, 1.05, 1.05, x + ox, deckY + 0.53, platZ + oz, 0xa9743f);
+      this.addBox(this.scene, 0.8, 0.8, 0.8, x + ox, deckY + 1.45, platZ + oz, 0x8a6238);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.38, 1.0, 12), wood);
+      barrel.position.set(x + ox * 0.82, deckY + 0.5, platZ + oz + dir * 1.15);
+      barrel.castShadow = true;
+      this.scene.add(barrel);
+      this.addCircleCollider(x + ox, platZ + oz, 0.95);
+    }
   }
 
   /**
@@ -9490,16 +10009,10 @@ export class Engine {
     for (const [tx, tz] of [[40, 22], [112, 22], [112, 132], [40, 132]] as [number, number][]) {
       this.wallTower(tx, tz, 2.4, 7.2, stone);
     }
-    // Viertelplatz: Brunnen + Laternen
+    // Viertelplatz: Brunnen mit Deko-Wasser + Laternen (Stufe 43/46)
     this.addCircleCollider(76, 76, 2.4);
     const fy = terrainHeight(76, 76);
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 0.85, 14), mat(0x8a8578));
-    basin.position.set(76, fy + 0.42, 76);
-    basin.castShadow = true;
-    this.scene.add(basin);
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.4, 2.3, 8), mat(0x9a958a));
-    pillar.position.set(76, fy + 1.4, 76);
-    this.scene.add(pillar);
+    this.fountain(76, 76, 2.1);
     for (const [lx, lz] of [[67, 67], [85, 67], [67, 85], [85, 85], [46, 71.5], [72.5, 110]] as [number, number][]) { // Stufe 20: Laternen am Straßenrand
       const ly = terrainHeight(lx, lz);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.1, 6), mat(0x3a3a3a));
@@ -9604,13 +10117,18 @@ export class Engine {
         : server
           ? `${prof?.icon ?? "🏭"} ${server.houseName || `Berufshaus von ${server.ownerChar}`} · ${server.ownerChar} (Stufe ${stage}/4)`
           : "🏭 GRUNDSTÜCK ZU VERKAUFEN";
-      const sign = nameSprite(signText, mine ? "#ffe9b0" : server ? "#a8e6ff" : "#cfe0d4", 0.95);
+      // Stufe 43/46: Schild gerade an der Hausfront über der Tür; ohne Haus
+      // als Verkaufstafel auf zwei Pfosten am Gartentor.
+      const sign = wallSign(signText, mine ? "#ffe9b0" : server ? "#a8e6ff" : "#cfe0d4", 7.2, 0.8);
       if (stage >= 1) {
         const sd = 6 + stage * 1.4;
         const sh = 3.9 + stage * 1.0;
-        sign.position.set(0, sh - 0.55, 1.5 - sd / 2 - 0.5); // unter der Traufe
+        sign.position.set(0, sh - 0.75, 1.5 - sd / 2 - 0.28);
+        sign.rotation.y = Math.PI;
       } else {
-        sign.position.set(0, 2.5, -6.2); // am Tor des leeren Grundstücks
+        for (const px of [-1.9, 1.9]) this.addBox(g, 0.16, 2.3, 0.16, px, 1.15, -7.1, 0x4a3520);
+        sign.position.set(0, 1.95, -7.1);
+        sign.rotation.y = Math.PI;
       }
       g.add(sign);
       if (stage >= 1) {
@@ -10044,10 +10562,14 @@ export class Engine {
       this.scene.add(barrel);
       this.addCircleCollider(x, z, 1.0);
     }
-    // Stufe 25: Kais von Salzhafen (Landanschluss, Planken, Pfähle, Schilder)
-    this.buildPier({ x: -178, z: 97.5, dx: 0, dz: 1, length: 35, width: 4.4, endY: 0.72, sign: "⚓ Kai von Salzhafen", lantern: true });
+    // Stufe 43/46: Jede Überfahrt hat ihren eigenen großen Steg mit
+    // Kapitän-NPC + Schild (West: Yumara, Ost: Sturmhafen); daneben
+    // bleibt der kleine Angel-Kai.
+    this.ferryPier(-192, 102, 136, "⛵ Schiff nach Yumara · 60 Gold", "#a5d6a7", 0x2e7a35);
+    this.ferryPier(-178, 102, 136, "⛵ Schiff nach Sturmhafen · 40 Gold", "#ffd54f", 0xb84a32);
     this.buildPier({ x: -152, z: 97.5, dx: 0, dz: 1, length: 35, width: 4.4, endY: 0.72, sign: "⚓ Kai von Salzhafen" });
-    this.ship(-190, 130, 0.5, 1.15, 0xf2e8d0);
+    this.ship(-203, 138, 0.45, 1.15, 0x2e7a35);
+    this.ship(-167, 140, -0.45, 1.15, 0xb84a32);
     this.ship(-140, 138, -0.7, 1.0, 0xe8dcc0);
     this.ship(-166, 154, 0.15, 1.35, 0xf5eeda);
     this.ship(-118, 122, -1.2, 0.8, 0xdcc8a4);
@@ -10100,7 +10622,7 @@ export class Engine {
     this.nodes.push({
       kind: "fisch",
       group: new THREE.Group(),
-      pos: new THREE.Vector3(-178, -0.55, 130),
+      pos: new THREE.Vector3(-152, 0.8, 132),
       available: true, respawnAt: 0, fishingSpotId: "salzhafen-kai",
       label: "Angeln (Kai von Salzhafen)",
     });
@@ -10173,8 +10695,8 @@ export class Engine {
         if (!s.pirateIslandDiscovered) {
           s.pirateIslandDiscovered = true;
           s.pirateRep += 10;
-          this.gainXp(120);
-          this.hooks.toast("🏴‍☠️ Pirateninsel Sturmhafen entdeckt! +120 XP. Kapitänin Sable wartet in der Stadt, Meuterer im Westen, der Krakenkapitän im Osten.", "#ffe082");
+          this.gainXp(75);
+          this.hooks.toast("🏴‍☠️ Pirateninsel Sturmhafen entdeckt! +75 XP. Kapitänin Sable wartet in der Stadt, Meuterer im Westen, der Krakenkapitän im Osten.", "#ffe082");
           this.hooks.chat("Kapitänin Sable", "Ahoi! Ein neues Gesicht in Sturmhafen. Komm in die Stadt, Landratte!", "NPC");
         } else {
           this.hooks.toast("⛵ Ankunft in Sturmhafen. Arrr, willkommen zurück!", "#a8e6ff");
@@ -10279,27 +10801,24 @@ export class Engine {
       radius: 7,
       action: () => this.hooks.openPanel("markt"),
     });
-    // Stufe 25: Nordkai Sturmhafen
-    this.buildPier({ x: -285, z: 205.5, dx: 0, dz: -1, length: 34, width: 4.6, endY: 0.72, sign: "⚓ Kai von Sturmhafen", lantern: true });
-    this.ship(-296, 168, 0.35, 1.25, 0x2a2a32, 3);
+    // Stufe 43/46: Großer eigener Fährsteg nach Salzhafen mit Kapitän Roan
+    this.ferryPier(-285, 204, 184, "⛵ Schiff nach Salzhafen · 40 Gold", "#ffd54f", 0x14100c);
+    this.ship(-296, 176, 0.35, 1.25, 0x2a2a32, 3);
     this.ship(-268, 176, -0.8, 0.95, 0xf2e8d0);
     this.ship(-322, 196, 1.1, 0.85, 0xe8dcc0, 1);
     this.interactables.push({
-      pos: new THREE.Vector3(-285, 0, 190),
-      label: "⛵ Schiff nach Salzhafen (Überfahrt 40 Gold)",
-      radius: 5,
+      pos: new THREE.Vector3(-285, 0, 184),
+      label: "⛵ Mit Kapitän Roan nach Salzhafen (Überfahrt 40 Gold)",
+      radius: 5.5,
       action: () => this.shipTravel(false),
     });
-    // Schiff in Salzhafen (Kai) zur Pirateninsel
+    // Schiff in Salzhafen (eigener großer Steg) zur Pirateninsel
     this.interactables.push({
-      pos: new THREE.Vector3(-178, 0, 130),
-      label: "⛵ Schiff nach Sturmhafen – Pirateninsel (Überfahrt 40 Gold)",
+      pos: new THREE.Vector3(-178, 0, 136),
+      label: "⛵ Mit Kapitän Joren nach Sturmhafen – Pirateninsel (Überfahrt 40 Gold)",
       radius: 5.5,
       action: () => this.shipTravel(true),
     });
-    const shipSign = nameSprite("⛵ Nach Sturmhafen", "#ffd54f", 1.0);
-    shipSign.position.set(-178, 4.6, 132);
-    this.scene.add(shipSign);
     // Palmen rund um Stadt und Strand (fest verankert, keine im Wasser/Stadt)
     const palmSpots: [number, number, number][] = [
       [-300, 200, 1.05], [-270, 200, 0.95], [-312, 208, 1.1], [-258, 214, 1.0],
@@ -10392,7 +10911,7 @@ export class Engine {
     this.nodes.push({
       kind: "fisch",
       group: new THREE.Group(),
-      pos: new THREE.Vector3(-285, -0.55, 170),
+      pos: new THREE.Vector3(-285, 0.8, 182),
       available: true, respawnAt: 0, fishingSpotId: "sturmhafen-kai",
       label: "Angeln (Kai von Sturmhafen)",
     });
@@ -10552,8 +11071,8 @@ export class Engine {
         if (!s.jungleDiscovered) {
           s.jungleDiscovered = true;
           s.jungleRep += 10;
-          this.gainXp(150);
-          this.hooks.toast("🌴 Dschungelinsel Yumara entdeckt! +150 XP. Priesterin Amara wartet in der Tempelstadt, Tempelruinen im Westen, der Sonnenjaguar im Südosten.", "#ffe082");
+          this.gainXp(90);
+          this.hooks.toast("🌴 Dschungelinsel Yumara entdeckt! +90 XP. Priesterin Amara wartet in der Tempelstadt, Tempelruinen im Westen, der Sonnenjaguar im Südosten.", "#ffe082");
           this.hooks.chat("Priesterin Amara", "Willkommen in Yumara, Reisender. Die Sonne hat dich zu uns geschickt.", "NPC");
         } else {
           this.hooks.toast("⛵ Ankunft in Yumara. Der Dschungel grüßt dich!", "#a8e6ff");
@@ -10649,26 +11168,23 @@ export class Engine {
       radius: 7,
       action: () => this.hooks.openPanel("markt"),
     });
-    // Stufe 25: Nordkai Yumara
-    this.buildPier({ x: 235, z: 205.5, dx: 0, dz: -1, length: 34, width: 4.6, endY: 0.72, sign: "⚓ Kai von Yumara", lantern: true });
-    this.ship(224, 166, 0.3, 1.15, 0x2e7a35, 2);
-    this.ship(248, 172, -0.7, 0.9, 0xf2e8d0);
+    // Stufe 43/46: Großer eigener Fährsteg nach Salzhafen mit Kapitänin Tia
+    this.ferryPier(235, 204, 184, "⛵ Schiff nach Salzhafen · 60 Gold", "#a5d6a7", 0x2e7a35);
+    this.ship(224, 174, 0.3, 1.15, 0x2e7a35, 2);
+    this.ship(248, 176, -0.7, 0.9, 0xf2e8d0);
     this.interactables.push({
-      pos: new THREE.Vector3(235, 0, 190),
-      label: "⛵ Schiff nach Salzhafen (Überfahrt 60 Gold)",
-      radius: 5,
+      pos: new THREE.Vector3(235, 0, 184),
+      label: "⛵ Mit Kapitänin Tia nach Salzhafen (Überfahrt 60 Gold)",
+      radius: 5.5,
       action: () => this.jungleTravel(false),
     });
-    // Schiff in Salzhafen (Kai) zur Dschungelinsel
+    // Schiff in Salzhafen (eigener großer Steg) zur Dschungelinsel
     this.interactables.push({
-      pos: new THREE.Vector3(-192, 0, 122),
-      label: "⛵ Schiff nach Yumara – Dschungelinsel (Überfahrt 60 Gold)",
+      pos: new THREE.Vector3(-192, 0, 136),
+      label: "⛵ Mit Kapitänin Ilka nach Yumara – Dschungelinsel (Überfahrt 60 Gold)",
       radius: 5.5,
       action: () => this.jungleTravel(true),
     });
-    const shipSign = nameSprite("⛵ Nach Yumara", "#a5d6a7", 1.0);
-    shipSign.position.set(-192, 4.6, 124);
-    this.scene.add(shipSign);
     // Dorf Blattheim im Nordosten: Häuser, Brunnen, Felder
     const vx = 264;
     const vz = 202;
@@ -10956,7 +11472,7 @@ export class Engine {
     this.nodes.push({
       kind: "fisch",
       group: new THREE.Group(),
-      pos: new THREE.Vector3(235, -0.55, 170),
+      pos: new THREE.Vector3(235, 0.8, 182),
       available: true, respawnAt: 0, fishingSpotId: "yumara-kai",
       label: "Angeln (Kai von Yumara)",
     });
@@ -12340,17 +12856,66 @@ export class Engine {
     specialHerb(196, 84, "mondblume", "Mondblumen ernten", 0xc9a7eb, "Mondblumen");
     specialHerb(-30, 44, "faser", "Flachs ernten", 0xf2d16b, "Flachs");
     specialHerb(24, 18, "faser", "Flachs ernten", 0xf2d16b, "Flachs");
-    // Stufe 25: Angelsteg am Stillsee – beginnt am Ostufer an Land
-    // (vorher stand er frei im Wasser) und führt westwärts in den See.
-    this.buildPier({ x: -9.5, z: -33.5, dx: -1, dz: -0.16, length: 12.5, width: 2.6, endY: 0.32, sign: "🎣 Angelsteg Stillsee", lantern: true });
-    const fy = terrainHeight(-21, -35.5);
+    // Stufe 43: Angelsteg am Stillsee breit + flach + begehbar (Hitbox/
+    // Boden auf jedem Segment + große Endplattform), Angelpunkt steht
+    // mitten auf der Plattform – nicht mehr im Wasser daneben.
+    {
+      const deckTop = 0.55;
+      // Rampe vom Ufer (z=-28,5) auf das Deck
+      for (const [rz, ry] of [[-28.6, 0.95], [-30.4, 0.72]] as [number, number][]) {
+        const ramp = this.boxMat(this.scene, 3.8, 0.24, 2.2, -18, ry, rz, this.materials().woodPlanks!);
+        ramp.rotation.x = 0.1;
+        this.addFloor(-18, rz, 3.8, 2.2, 0, ry + 0.14);
+      }
+      // Hauptdeck bis zur Plattform
+      for (let i = 0; i < 4; i++) {
+        const pz = -32.4 - i * 1.95;
+        this.boxMat(this.scene, 3.8, 0.26, 2.05, -18, deckTop - 0.13, pz, this.materials().woodPlanks!);
+        this.addFloor(-18, pz, 3.8, 2.05, 0, deckTop);
+        for (const side of [-1.7, 1.7]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 2.8, 7), mat(0x4a3520, 0.95));
+          post.position.set(-18 + side, deckTop - 1.35, pz);
+          post.castShadow = true;
+          this.scene.add(post);
+          // Poller am Rand (sichtbare Kante, kein Rausfallen-Gefühl)
+          const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.55, 7), mat(0x5d4426, 0.92));
+          bollard.position.set(-18 + side, deckTop + 0.27, pz);
+          this.scene.add(bollard);
+        }
+      }
+      // Große Endplattform 5,4 × 5 m – hier steht man und angelt
+      this.boxMat(this.scene, 5.4, 0.28, 5, -18, deckTop - 0.14, -39.6, this.materials().woodPlanks!);
+      this.addFloor(-18, -39.6, 5.4, 5, 0, deckTop);
+      for (const [ox, oz] of [[-2.45, -2.25], [2.45, -2.25], [-2.45, 2.25], [2.45, 2.25]] as [number, number][]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 3.0, 7), mat(0x4a3520, 0.95));
+        post.position.set(-18 + ox, deckTop - 1.45, -39.6 + oz);
+        this.scene.add(post);
+        const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.65, 7), mat(0x5d4426, 0.92));
+        bollard.position.set(-18 + ox, deckTop + 0.32, -39.6 + oz);
+        bollard.castShadow = true;
+        this.scene.add(bollard);
+      }
+      // Laterne + Kiste/Fass auf der Plattform (Ecke, nicht im Weg)
+      const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.9, 7), mat(0x3a2817, 0.95));
+      lampPole.position.set(-20.2, deckTop + 1.45, -41.4);
+      lampPole.castShadow = true;
+      this.scene.add(lampPole);
+      const lamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.2 }),
+      );
+      lamp.position.set(-20.2, deckTop + 3.05, -41.4);
+      this.scene.add(lamp);
+      this.addCircleCollider(-20.2, -41.4, 0.3);
+      this.addBox(this.scene, 0.85, 0.85, 0.85, -15.9, deckTop + 0.43, -41.3, 0xa9743f);
+      this.addCircleCollider(-15.9, -41.3, 0.7);
+    }
     this.nodes.push({
       kind: "fisch",
       group: new THREE.Group(),
-      pos: new THREE.Vector3(-21, fy, -35.5),
+      pos: new THREE.Vector3(-18, 0.55, -39),
       available: true,
-      respawnAt: 0,
-      fishingSpotId: "stillsee-steg",
+      respawnAt: 0, fishingSpotId: "stillsee-steg",
       label: "Angeln (Stillsee-Steg)",
     });
     // Stufe 4: weitere Angelplätze (Südmeer-Küste, Nebelmoor-Teich)
@@ -15524,24 +16089,43 @@ export class Engine {
       }
       g.add(blade, tip, guard, grip, fuller, pommel, gemS);
     } else if (id === "axt") {
-      const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1.25, 7), wood);
+      // Stufe 43 (Rainer): richtiges Axt-Modell – Holzstiel + flaches
+      // Axtblatt mit Schneide, keine Ringe/Kugel mehr.
+      const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 1.3, 8), wood);
       haft.position.y = 0.45;
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.09, 14, 1, false, 0, Math.PI), steel);
-      head.rotation.x = Math.PI / 2;
-      head.rotation.z = Math.PI / 2;
-      head.position.set(0.18, 0.98, 0);
-      const edge = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.028, 6, 14, Math.PI), mat(0xe8eef2, 0.2, 0.95));
-      edge.position.set(0.18, 0.98, 0);
-      edge.rotation.z = -Math.PI / 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 7), steel);
-      spike.position.y = 1.22;
-      for (const ry of [0.05, 0.55]) {
-        const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.018, 6, 12), mat(0x3a2817, 0.9));
-        wrap.rotation.x = Math.PI / 2;
+      const bladeShape = new THREE.Shape();
+      bladeShape.moveTo(-0.04, 0.3);
+      bladeShape.quadraticCurveTo(0.3, 0.38, 0.46, 0.16);
+      bladeShape.quadraticCurveTo(0.52, 0, 0.46, -0.16);
+      bladeShape.quadraticCurveTo(0.3, -0.38, -0.04, -0.3);
+      bladeShape.lineTo(-0.04, 0.3);
+      const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 });
+      bladeGeo.translate(0, 0, -0.035);
+      const head = new THREE.Mesh(bladeGeo, steel);
+      head.position.set(0.02, 0.98, 0);
+      const edgeShape = new THREE.Shape();
+      edgeShape.moveTo(0.38, 0.24);
+      edgeShape.quadraticCurveTo(0.52, 0, 0.38, -0.24);
+      edgeShape.quadraticCurveTo(0.44, 0, 0.38, 0.24);
+      const edgeGeo = new THREE.ExtrudeGeometry(edgeShape, { depth: 0.05, bevelEnabled: false });
+      edgeGeo.translate(0, 0, -0.025);
+      const edge = new THREE.Mesh(edgeGeo, mat(0xe8eef2, 0.18, 0.95));
+      edge.position.set(0.02, 0.98, 0);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.13), mat(0x6a747c, 0.35, 0.9));
+      eye.position.set(0, 0.98, 0);
+      const backSpike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 7), steel);
+      backSpike.rotation.z = Math.PI / 2;
+      backSpike.position.set(-0.2, 0.98, 0);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.3, 7), steel);
+      spike.position.y = 1.28;
+      for (const ry of [0.02, 0.5]) {
+        const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.09, 8), mat(0x3a2817, 0.9));
         wrap.position.y = ry;
         g.add(wrap);
       }
-      g.add(haft, head, edge, spike);
+      const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.07, 8), gold);
+      pommel.position.y = -0.22;
+      g.add(haft, head, edge, eye, backSpike, spike, pommel);
     } else if (id === "hammer") {
       const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 1.35, 7), wood);
       haft.position.y = 0.5;
@@ -15602,14 +16186,30 @@ export class Engine {
       pommel.position.y = -0.3;
       g.add(blade, tip, guard, grip, fuller, pommel);
     } else if (id === "zweihandaxt") {
-      const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 1.7, 7), wood);
+      // Stufe 43: Doppelblatt als flache Axtblätter (keine Ringe mehr).
+      const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 1.7, 8), wood);
       haft.position.y = 0.55;
       for (const side of [-1, 1]) {
-        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.09, 14, 1, false, 0, Math.PI), steel);
-        head.rotation.x = Math.PI / 2; head.rotation.z = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-        head.position.set(side * 0.2, 1.28, 0);
-        const edge = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 6, 14, Math.PI), mat(0xe8eef2, 0.2, 0.95));
-        edge.position.set(side * 0.2, 1.28, 0); edge.rotation.z = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        const bladeShape = new THREE.Shape();
+        bladeShape.moveTo(-0.04, 0.36);
+        bladeShape.quadraticCurveTo(0.36, 0.46, 0.54, 0.18);
+        bladeShape.quadraticCurveTo(0.6, 0, 0.54, -0.18);
+        bladeShape.quadraticCurveTo(0.36, -0.46, -0.04, -0.36);
+        bladeShape.lineTo(-0.04, 0.36);
+        const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 });
+        bladeGeo.translate(0, 0, -0.04);
+        const head = new THREE.Mesh(bladeGeo, steel);
+        head.position.set(0.02, 1.28, 0);
+        if (side < 0) head.rotation.y = Math.PI;
+        const edgeShape = new THREE.Shape();
+        edgeShape.moveTo(0.45, 0.28);
+        edgeShape.quadraticCurveTo(0.6, 0, 0.45, -0.28);
+        edgeShape.quadraticCurveTo(0.52, 0, 0.45, 0.28);
+        const edgeGeo = new THREE.ExtrudeGeometry(edgeShape, { depth: 0.055, bevelEnabled: false });
+        edgeGeo.translate(0, 0, -0.0275);
+        const edge = new THREE.Mesh(edgeGeo, mat(0xe8eef2, 0.18, 0.95));
+        edge.position.set(0.02, 1.28, 0);
+        if (side < 0) edge.rotation.y = Math.PI;
         g.add(head, edge);
       }
       const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.42, 7), steel);
@@ -15828,10 +16428,11 @@ export class Engine {
     this.equipWeaponMesh();
   }
 
-  private beast(kind: "wolf" | "eber" | "jaguar", scale = 1): THREE.Group {
+  private beast(kind: "wolf" | "eber" | "jaguar" | "baer" | "hirsch", scale = 1, furOverride?: number): THREE.Group {
     const g = new THREE.Group();
-    const fur = kind === "wolf" ? 0x5a5e63 : kind === "jaguar" ? 0xc9902e : 0x5d4630;
-    const dark = kind === "jaguar" ? 0x2b1d12 : 0x33373b;
+    const fur = furOverride ?? (kind === "wolf" ? 0x5a5e63 : kind === "jaguar" ? 0xc9902e
+      : kind === "baer" ? 0x4a3421 : kind === "hirsch" ? 0x8a6844 : 0x5d4630);
+    const dark = kind === "jaguar" || kind === "baer" ? 0x2b1d12 : 0x33373b;
     const parts: THREE.BufferGeometry[] = [
       colored(new THREE.SphereGeometry(0.52, 12, 10), fur, 0, 0.78, 0, 0, 0, 0, 0.82, 0.78, 1.55),
       colored(new THREE.SphereGeometry(0.34, 11, 9), fur, 0, 0.98, 0.85),
@@ -15839,7 +16440,25 @@ export class Engine {
       colored(new THREE.ConeGeometry(0.1, 0.26, 6), dark, -0.21, 1.32, 0.72),
       colored(new THREE.ConeGeometry(0.1, 0.26, 6), dark, 0.21, 1.32, 0.72),
     ];
-    if (kind === "eber") {
+    if (kind === "baer") {
+      // Wuchtiger Körper, runde Ohren, kurze Schnauze, Krallen
+      parts.push(colored(new THREE.SphereGeometry(0.58, 12, 10), fur, 0, 0.92, -0.15, 0, 0, 0, 0.95, 0.9, 1.25));
+      parts.push(colored(new THREE.SphereGeometry(0.15, 8, 7), fur, -0.26, 1.34, 0.68));
+      parts.push(colored(new THREE.SphereGeometry(0.15, 8, 7), fur, 0.26, 1.34, 0.68));
+      parts.push(colored(new THREE.SphereGeometry(0.2, 9, 8), 0xc9a878, 0, 0.86, 1.18, 0, 0, 0, 0.9, 0.75, 1));
+      for (const side of [-1, 1]) for (let i = 0; i < 3; i++)
+        parts.push(colored(new THREE.ConeGeometry(0.035, 0.2, 5), 0xe8dcc0, side * 0.3 + (i - 1) * 0.09, 0.08, 0.72, Math.PI / 2.4, 0, 0));
+    } else if (kind === "hirsch") {
+      // Schlanker Hals/Kopf, großes Geweih, weißer Spiegel am Heck
+      parts.push(colored(new THREE.CylinderGeometry(0.16, 0.22, 0.65, 8), fur, 0, 1.18, 0.72, 0.6, 0, 0));
+      parts.push(colored(new THREE.SphereGeometry(0.3, 10, 8), 0xe8dcc0, 0, 0.82, -0.82));
+      for (const side of [-1, 1]) {
+        parts.push(colored(new THREE.CylinderGeometry(0.035, 0.055, 0.95, 6), 0xd8c8a8, side * 0.3, 1.72, 0.62, -0.4, 0, side * -0.55));
+        parts.push(colored(new THREE.CylinderGeometry(0.025, 0.04, 0.55, 6), 0xd8c8a8, side * 0.52, 1.86, 0.78, 0.55, 0, side * -0.95));
+        parts.push(colored(new THREE.CylinderGeometry(0.025, 0.04, 0.5, 6), 0xd8c8a8, side * 0.45, 2.02, 0.5, -0.75, 0, side * -0.75));
+        parts.push(colored(new THREE.SphereGeometry(0.11, 7, 6), fur, side * 0.34, 1.24, 0.7, 0, 0, side * 0.7, 1.5, 0.6, 0.5));
+      }
+    } else if (kind === "eber") {
       parts.push(colored(new THREE.ConeGeometry(0.05, 0.34, 6), 0xe8dcc0, -0.18, 0.82, 1.18, -0.5, 0, 0));
       parts.push(colored(new THREE.ConeGeometry(0.05, 0.34, 6), 0xe8dcc0, 0.18, 0.82, 1.18, -0.5, 0, 0));
       parts.push(colored(new THREE.BoxGeometry(0.14, 0.4, 0.9), dark, 0, 1.22, 0.25));
@@ -15907,6 +16526,185 @@ export class Engine {
     return g;
   }
 
+  /** Stufe 43: Affe mit langen Armen und Ringelschwanz. */
+  private ape(): THREE.Group {
+    const g = new THREE.Group();
+    const fur = 0x5d4630; const face = 0xc9a878;
+    const parts: THREE.BufferGeometry[] = [
+      colored(new THREE.SphereGeometry(0.46, 12, 10), fur, 0, 0.95, 0, 0.25, 0, 0, 0.9, 1.05, 0.85),
+      colored(new THREE.SphereGeometry(0.34, 11, 9), fur, 0, 1.62, 0.22),
+      colored(new THREE.SphereGeometry(0.26, 10, 8), face, 0, 1.56, 0.42, 0, 0, 0, 0.85, 0.8, 0.7),
+      colored(new THREE.SphereGeometry(0.13, 8, 7), face, 0, 1.42, 0.58, 0, 0, 0, 1, 0.7, 0.8),
+    ];
+    for (const side of [-1, 1]) {
+      parts.push(colored(new THREE.SphereGeometry(0.13, 8, 7), face, side * 0.36, 1.66, 0.2));
+      parts.push(colored(new THREE.SphereGeometry(0.045, 7, 6), 0x1a1a1a, side * 0.12, 1.68, 0.62));
+      // Lange Arme bis fast zum Boden
+      parts.push(colored(new THREE.CylinderGeometry(0.11, 0.09, 1.15, 8), fur, side * 0.55, 0.85, 0.18, 0.25, 0, side * 0.22));
+      parts.push(colored(new THREE.SphereGeometry(0.13, 8, 7), face, side * 0.68, 0.3, 0.32));
+      parts.push(colored(new THREE.CylinderGeometry(0.13, 0.1, 0.62, 8), fur, side * 0.26, 0.32, -0.05, -0.3, 0, side * 0.18));
+      parts.push(colored(new THREE.SphereGeometry(0.14, 8, 7), face, side * 0.34, 0.1, 0.12, 0, 0, 0, 0.8, 0.55, 1.3));
+    }
+    // Ringelschwanz
+    parts.push(colored(new THREE.TorusGeometry(0.34, 0.055, 7, 14, Math.PI * 1.5), fur, 0, 1.05, -0.52, 0.4, 0.3, 1.2));
+    g.add(mergedMesh(parts, 0.92));
+    g.scale.setScalar(1.1);
+    return g;
+  }
+
+  /** Stufe 43: Geist – durchscheinend, schwebt über dem Boden. */
+  private ghost(color = 0xc8e6c9): THREE.Group {
+    const g = new THREE.Group();
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color, transparent: true, opacity: 0.55, roughness: 0.3,
+      emissive: color, emissiveIntensity: 0.45, depthWrite: false,
+    });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.9, 12), ghostMat);
+    body.position.y = 1.35;
+    body.rotation.x = Math.PI;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), ghostMat);
+    head.position.y = 2.35;
+    g.add(body, head);
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.05, 8), ghostMat);
+      arm.position.set(side * 0.72, 1.75, 0.12);
+      arm.rotation.z = side * 1.9;
+      g.add(arm);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 7),
+        new THREE.MeshStandardMaterial({ color: 0x10201a, emissive: 0x7fe7d2, emissiveIntensity: 1.8 }));
+      eye.position.set(side * 0.16, 2.42, 0.37);
+      g.add(eye);
+    }
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 7),
+      new THREE.MeshStandardMaterial({ color: 0x10201a, emissive: 0x7fe7d2, emissiveIntensity: 0.9 }));
+    mouth.position.set(0, 2.18, 0.38);
+    mouth.scale.y = 1.5;
+    g.add(mouth);
+    return g;
+  }
+
+  /** Stufe 43: Golem aus Felsblöcken (Lava-Variante glüht). */
+  private golem(lava = false): THREE.Group {
+    const g = new THREE.Group();
+    const rock = lava ? 0x3a2a26 : 0x6a6e72;
+    const rock2 = lava ? 0x2e201c : 0x565a5e;
+    const glow = lava ? 0xff6d00 : 0x7fe7d2;
+    const parts: THREE.BufferGeometry[] = [
+      colored(new THREE.BoxGeometry(1.15, 1.25, 0.8), rock, 0, 1.55, 0, 0, 0.06, 0.03),
+      colored(new THREE.BoxGeometry(0.9, 0.5, 0.7), rock2, 0, 0.82, 0, 0, -0.05, 0),
+      colored(new THREE.BoxGeometry(0.58, 0.55, 0.55), rock, 0, 2.5, 0.05, 0.04, 0.1, 0),
+      colored(new THREE.BoxGeometry(0.72, 0.22, 0.62), rock2, 0, 2.82, 0.02, 0, 0.2, 0.05),
+    ];
+    for (const side of [-1, 1]) {
+      parts.push(colored(new THREE.SphereGeometry(0.42, 9, 8), rock2, side * 0.78, 2.02, 0));
+      parts.push(colored(new THREE.BoxGeometry(0.42, 1.15, 0.42), rock, side * 0.92, 1.28, 0.05, 0.08, 0, side * 0.12));
+      parts.push(colored(new THREE.BoxGeometry(0.52, 0.45, 0.52), rock2, side * 1.0, 0.55, 0.12, 0, side * 0.2, 0));
+      parts.push(colored(new THREE.BoxGeometry(0.44, 0.85, 0.48), rock, side * 0.34, 0.42, 0, 0, 0, side * 0.04));
+      parts.push(colored(new THREE.BoxGeometry(0.52, 0.2, 0.72), rock2, side * 0.36, 0.1, 0.1));
+    }
+    // Kristall auf dem Rücken
+    parts.push(colored(new THREE.ConeGeometry(0.24, 0.85, 6), glow, 0, 2.35, -0.48, -0.45, 0, 0));
+    parts.push(colored(new THREE.ConeGeometry(0.16, 0.6, 6), glow, -0.34, 2.18, -0.42, -0.5, 0, 0.3));
+    parts.push(colored(new THREE.ConeGeometry(0.16, 0.6, 6), glow, 0.34, 2.18, -0.42, -0.5, 0, -0.3));
+    g.add(mergedMesh(parts, 0.95));
+    const eyeGeo = mergeGeometries([
+      colored(new THREE.SphereGeometry(0.055, 7, 6), glow, -0.14, 2.55, 0.34),
+      colored(new THREE.SphereGeometry(0.055, 7, 6), glow, 0.14, 2.55, 0.34),
+      colored(new THREE.BoxGeometry(0.5, 0.07, 0.05), glow, 0, 1.72, 0.42),
+    ], false);
+    if (eyeGeo) g.add(new THREE.Mesh(eyeGeo, new THREE.MeshStandardMaterial({
+      vertexColors: true, emissive: glow, emissiveIntensity: 1.6,
+    })));
+    g.scale.setScalar(1.15);
+    return g;
+  }
+
+  /** Stufe 43: Schlange als S-förmiger Körper mit Kopf und Zunge. */
+  private snake(scale = 1): THREE.Group {
+    const g = new THREE.Group();
+    const skin = 0x3f6b34; const belly = 0xc9d6a8;
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 9; i++) {
+      const tz = 0.9 - i * 0.3;
+      const tx = Math.sin(i * 0.85) * 0.34;
+      const r = 0.24 - i * 0.016;
+      parts.push(colored(new THREE.SphereGeometry(r, 10, 8), i % 2 ? skin : 0x2e5226, tx, 0.24, tz, 0, 0, 0, 1, 0.82, 1.25));
+      parts.push(colored(new THREE.SphereGeometry(r * 0.8, 8, 6), belly, tx, 0.13, tz, 0, 0, 0, 0.85, 0.55, 1.15));
+    }
+    // Aufgerichteter Kopf mit Augen + roter Zunge
+    parts.push(colored(new THREE.SphereGeometry(0.26, 11, 9), skin, 0.1, 0.62, 1.12, 0, 0, 0, 0.9, 0.8, 1.3));
+    parts.push(colored(new THREE.CylinderGeometry(0.13, 0.19, 0.55, 8), skin, 0.05, 0.38, 0.95, 0.5, 0, 0));
+    for (const side of [-1, 1])
+      parts.push(colored(new THREE.SphereGeometry(0.05, 7, 6), 0xffd54f, 0.1 + side * 0.15, 0.72, 1.3));
+    parts.push(colored(new THREE.ConeGeometry(0.035, 0.34, 5), 0xd8433a, 0.1, 0.56, 1.52, Math.PI / 2, 0, 0));
+    g.add(mergedMesh(parts, 0.65));
+    g.scale.setScalar(scale);
+    return g;
+  }
+
+  /** Stufe 43: Skorpion mit erhobenem Stachelschwanz und Scheren. */
+  private scorpion(): THREE.Group {
+    const g = new THREE.Group();
+    const shell = 0x8a5a2a; const darkC = 0x4a2e14;
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 5; i++)
+      parts.push(colored(new THREE.SphereGeometry(0.34 - i * 0.035, 10, 8), i % 2 ? darkC : shell,
+        0, 0.45, 0.45 - i * 0.34, 0, 0, 0, 1.05, 0.7, 1));
+    // Schwanz steigt hinten hoch, Stachel oben
+    const tailPts: [number, number][] = [[0.55, -1.05], [0.85, -1.3], [1.2, -1.38], [1.5, -1.28], [1.68, -1.05]];
+    for (const [ty, tz] of tailPts)
+      parts.push(colored(new THREE.SphereGeometry(0.15, 8, 7), shell, 0, ty, tz));
+    parts.push(colored(new THREE.ConeGeometry(0.09, 0.42, 7), 0x2b1d12, 0, 1.78, -0.82, 0.9, 0, 0));
+    for (const side of [-1, 1]) {
+      parts.push(colored(new THREE.SphereGeometry(0.24, 9, 8), shell, side * 0.52, 0.48, 0.78, 0, side * 0.6, 0, 0.75, 0.85, 1.2));
+      parts.push(colored(new THREE.ConeGeometry(0.09, 0.34, 6), darkC, side * 0.6, 0.6, 1.05, Math.PI / 2.3, 0, side * -0.3));
+      parts.push(colored(new THREE.SphereGeometry(0.05, 6, 6), 0x1a1a1a, side * 0.12, 0.62, 0.72));
+    }
+    g.add(mergedMesh(parts, 0.7));
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.9, 6), mat(darkC, 0.8));
+      leg.position.set(side * 0.55, 0.34, 0.42 - i * 0.3);
+      leg.rotation.z = side * 1.1;
+      leg.rotation.y = (i - 1.5) * 0.35;
+      leg.name = "beastLeg";
+      leg.castShadow = true;
+      g.add(leg);
+    }
+    g.scale.setScalar(1.25);
+    return g;
+  }
+
+  /** Stufe 43: Krabbe mit Scheren, Augenstielen und sechs Beinen. */
+  private crab(scale = 1): THREE.Group {
+    const g = new THREE.Group();
+    const shell = 0xb84a32; const darkC = 0x7a2e1e;
+    const parts: THREE.BufferGeometry[] = [
+      colored(new THREE.SphereGeometry(0.62, 12, 9), shell, 0, 0.5, 0, 0, 0, 0, 1.25, 0.55, 0.95),
+      colored(new THREE.SphereGeometry(0.4, 10, 8), darkC, 0, 0.68, -0.05, 0, 0, 0, 1.1, 0.5, 0.8),
+    ];
+    for (const side of [-1, 1]) {
+      // Große Schere vorne
+      parts.push(colored(new THREE.SphereGeometry(0.3, 10, 8), shell, side * 0.72, 0.55, 0.62, 0, side * 0.5, 0, 0.8, 0.9, 1.25));
+      parts.push(colored(new THREE.ConeGeometry(0.13, 0.45, 7), darkC, side * 0.82, 0.72, 0.95, Math.PI / 2.3, 0, side * -0.35));
+      parts.push(colored(new THREE.ConeGeometry(0.1, 0.36, 7), darkC, side * 0.62, 0.42, 0.98, Math.PI / 2.3, 0, side * 0.3));
+      // Augenstiel
+      parts.push(colored(new THREE.CylinderGeometry(0.035, 0.035, 0.34, 6), darkC, side * 0.18, 0.85, 0.5, 0.35, 0, side * -0.2));
+      parts.push(colored(new THREE.SphereGeometry(0.075, 8, 7), 0x1a1a1a, side * 0.22, 1.02, 0.56));
+    }
+    g.add(mergedMesh(parts, 0.75));
+    for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.025, 0.95, 6), mat(darkC, 0.8));
+      leg.position.set(side * 0.78, 0.38, 0.3 - i * 0.34);
+      leg.rotation.z = side * 1.15;
+      leg.rotation.y = (i - 1) * 0.4;
+      leg.name = "beastLeg";
+      leg.castShadow = true;
+      g.add(leg);
+    }
+    g.scale.setScalar(scale);
+    return g;
+  }
+
   private makeEnemy(
     type: EnemyType,
     x: number,
@@ -15920,17 +16718,25 @@ export class Engine {
     } = {},
   ): Enemy {
     const defs: Record<EnemyType, { name: string; level: number; hp: number; dmg: number; speed: number; xp: number }> = {
-      wolf: { name: "Grauwolf", level: 2, hp: 78, dmg: 9, speed: 4.6, xp: 34 },
-      eber: { name: "Wildeber", level: 3, hp: 115, dmg: 12, speed: 4.0, xp: 42 },
-      spinne: { name: "Giftspinne", level: 6, hp: 150, dmg: 13, speed: 4.8, xp: 85 },
-      bandit: { name: "Küstenbandit", level: 5, hp: 165, dmg: 15, speed: 3.9, xp: 68 },
-      skelett: { name: "Ruinen-Skelett", level: 9, hp: 260, dmg: 21, speed: 3.8, xp: 130 },
-      verdorben: { name: "Verdorbener", level: 8, hp: 240, dmg: 19, speed: 3.7, xp: 105 },
-      schamane: { name: "Verdorbenen-Schamane", level: 11, hp: 340, dmg: 25, speed: 3.6, xp: 210 },
-      elite: { name: "Ruinenwächter", level: 11, hp: 720, dmg: 27, speed: 3.5, xp: 320 },
-      boss: { name: "Gorath, der Weltenbrecher", level: 15, hp: 2600, dmg: 38, speed: 3.3, xp: 1200 },
-      grabwaechter: { name: "Grabwächter von Karath", level: 12, hp: 1500, dmg: 31, speed: 3.4, xp: 800 },
-      rivale: { name: "Rivale", level: 6, hp: 420, dmg: 16, speed: 4.1, xp: 150 },
+      wolf: { name: "Grauwolf", level: 2, hp: 78, dmg: 9, speed: 4.6, xp: 20 },
+      eber: { name: "Wildeber", level: 3, hp: 115, dmg: 12, speed: 4.0, xp: 26 },
+      spinne: { name: "Giftspinne", level: 6, hp: 150, dmg: 13, speed: 4.8, xp: 52 },
+      bandit: { name: "Küstenbandit", level: 5, hp: 165, dmg: 15, speed: 3.9, xp: 42 },
+      skelett: { name: "Ruinen-Skelett", level: 9, hp: 260, dmg: 21, speed: 3.8, xp: 80 },
+      verdorben: { name: "Verdorbener", level: 8, hp: 240, dmg: 19, speed: 3.7, xp: 64 },
+      schamane: { name: "Verdorbenen-Schamane", level: 11, hp: 340, dmg: 25, speed: 3.6, xp: 128 },
+      elite: { name: "Ruinenwächter", level: 11, hp: 720, dmg: 27, speed: 3.5, xp: 195 },
+      boss: { name: "Gorath, der Weltenbrecher", level: 15, hp: 2600, dmg: 38, speed: 3.3, xp: 720 },
+      grabwaechter: { name: "Grabwächter von Karath", level: 12, hp: 1500, dmg: 31, speed: 3.4, xp: 480 },
+      rivale: { name: "Rivale", level: 6, hp: 420, dmg: 16, speed: 4.1, xp: 90 },
+      baer: { name: "Grünwald-Bär", level: 7, hp: 330, dmg: 18, speed: 3.8, xp: 55 },
+      hirsch: { name: "Brünftiger Hirsch", level: 8, hp: 250, dmg: 16, speed: 4.4, xp: 45 },
+      krabbe: { name: "Sandkrabbe", level: 8, hp: 210, dmg: 14, speed: 3.2, xp: 40 },
+      golem: { name: "Felsgolem", level: 13, hp: 680, dmg: 26, speed: 2.9, xp: 120 },
+      geist: { name: "Ruinengeist", level: 14, hp: 310, dmg: 22, speed: 3.9, xp: 95 },
+      schlange: { name: "Moorschlange", level: 11, hp: 230, dmg: 18, speed: 4.2, xp: 60 },
+      skorpion: { name: "Sandskorpion", level: 12, hp: 290, dmg: 21, speed: 3.6, xp: 70 },
+      affe: { name: "Dschungelaffe", level: 23, hp: 540, dmg: 28, speed: 4.6, xp: 130 },
     };
     const d = defs[type];
     // Stufe 17: Keine Gegner-Spawns in Städten/sicheren Zonen (Instanz-,
@@ -15954,6 +16760,21 @@ export class Engine {
         opts.questTag === "jaguar" || opts.worldBossId === "sonnenjaguar" ? "jaguar" : type,
         type === "eber" ? 1.15 : opts.worldBossId === "sonnenjaguar" ? 1.9 : 1.08,
       );
+    } else if (type === "baer" || type === "hirsch") {
+      group = this.beast(type, type === "baer" ? 1.45 : 1.25,
+        opts.questTag === "eisbaer" ? 0xe8ecf0 : undefined);
+    } else if (type === "krabbe") {
+      group = this.crab(opts.questTag === "riesenkrabbe" ? 1.7 : 1.15);
+    } else if (type === "skorpion") {
+      group = this.scorpion();
+    } else if (type === "schlange") {
+      group = this.snake(opts.questTag === "riesenschlange" ? 1.8 : 1.15);
+    } else if (type === "golem") {
+      group = this.golem(opts.questTag === "lavagolem");
+    } else if (type === "geist") {
+      group = this.ghost(opts.questTag === "frostgeist" ? 0xbfe3ff : 0xc8e6c9);
+    } else if (type === "affe") {
+      group = this.ape();
     } else {
       const looks: Record<string, { cloth: number; trim: number; skin: number; hood?: boolean; horns?: boolean; scale: number }> = {
         bandit: { cloth: 0x5a4632, trim: 0x8a6a3a, skin: 0xe0ac82, hood: true, scale: 1 },
@@ -16007,7 +16828,7 @@ export class Engine {
     const name = opts.name ?? d.name;
     const isBoss = type === "boss" || type === "grabwaechter" || type === "elite" || !!opts.worldBossId || opts.role === "midboss" || opts.role === "endboss" || !!opts.raidBoss;
     const label = nameSprite(`${name} · ${level}`, isBoss ? "#ffb74d" : opts.pvpMode ? "#a8e6ff" : "#ffcdd2", isBoss ? 1.25 : 0.8);
-    label.position.y = type === "boss" || opts.worldBossId || opts.raidBoss === 3 ? 5.4 : type === "grabwaechter" || opts.role === "endboss" || opts.raidBoss ? 4.3 : type === "elite" || opts.role === "midboss" ? 3.6 : 2.65;
+    label.position.y = type === "boss" || opts.worldBossId || opts.raidBoss === 3 ? 5.4 : type === "grabwaechter" || opts.role === "endboss" || opts.raidBoss ? 4.3 : type === "elite" || opts.role === "midboss" || type === "golem" ? 3.6 : type === "baer" || type === "hirsch" || type === "geist" ? 3.0 : 2.65;
     group.add(label);
     const barBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.75, depthWrite: false }));
     barBg.scale.set(1.7, 0.17, 1);
@@ -16039,7 +16860,7 @@ export class Engine {
       knock: new THREE.Vector3(),
       barBg,
       barFg,
-      ranged: type === "verdorben" || type === "grabwaechter" || type === "schamane" || type === "bandit",
+      ranged: type === "verdorben" || type === "grabwaechter" || type === "schamane" || type === "bandit" || type === "geist",
       shootCd: 2,
       skinning: false,
       duel: !!opts.duel,
@@ -16119,7 +16940,7 @@ export class Engine {
     this.spawnOld("elite", 268, -66, { name: "Sandmeer-Wächter", level: 15, hpMult: 1.2 });
     // Windhöhe: Hochland-Tiere & Wächter
     for (const [x, z] of [[-186, -18], [-210, -46], [-192, -52]] as [number, number][])
-      this.spawnOld("wolf", x, z, { name: "Hochlandwolf", level: 10, hpMult: 2.0 });
+      this.spawnOld("wolf", x, z, { name: "Hochlandwolf", level: 10, hpMult: 2.0, questTag: "hochlandwolf" });
     for (const [x, z] of [[-176, -40], [-216, -24]] as [number, number][])
       this.spawnOld("eber", x, z, { name: "Hochlandeber", level: 10, hpMult: 2.0 });
     this.spawnOld("elite", -204, -58, { name: "Wächter der Windhöhe", level: 14, hpMult: 1.15 });
@@ -16171,6 +16992,110 @@ export class Engine {
       this.spawnOld("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
     this.spawnOld("wolf", 278, 262, { name: "Sonnenjaguar von Yumara", level: 27, hpMult: 6.5, dmgMult: 2.1, xpMult: 3.2, worldBossId: "sonnenjaguar", questTag: "jaguar" });
     this.spawnNpcs();
+    // ── Stufe 43/46 (großes Update): mehr Gegner je Gebiet (mehr Quests + größere Ziele,
+    //    weniger XP pro Gegner – kein Warten auf Respawn) ──────────────────
+    for (const [x, z] of [[-58, -18], [-84, 8], [-40, 24]] as [number, number][])
+      this.spawnOld("wolf", x, z);
+    for (const [x, z] of [[36, 26], [14, -30], [44, -6]] as [number, number][])
+      this.spawnOld("eber", x, z);
+    for (const [x, z] of [[-62, 58], [-88, 40]] as [number, number][])
+      this.spawnOld("spinne", x, z);
+    for (const [x, z] of [[58, 84], [8, -48]] as [number, number][])
+      this.spawnOld("bandit", x, z);
+    for (const [x, z] of [[-70, -104], [-102, -70]] as [number, number][])
+      this.spawnOld("verdorben", x, z);
+    for (const [x, z] of [[-68, -84], [-88, -62]] as [number, number][])
+      this.spawnOld("skelett", x, z);
+    for (const [x, z] of [[-228, 36], [-286, 74]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Hügelwolf", level: 8, hpMult: 1.7, questTag: "huegelwolf" });
+    for (const [x, z] of [[-262, 8], [-296, 58]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Rebenräuber", level: 8, hpMult: 1.5, questTag: "rebenraeuber" });
+    for (const [x, z] of [[-178, -28], [-222, -38]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Hochlandwolf", level: 10, hpMult: 2.0, questTag: "hochlandwolf" });
+    for (const [x, z] of [[-188, -58], [-208, -16]] as [number, number][])
+      this.spawnOld("eber", x, z, { name: "Hochlandeber", level: 10, hpMult: 2.0 });
+    for (const [x, z] of [[-138, -202], [-176, -196]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Frostwolf", level: 13, hpMult: 2.6, questTag: "frostwolf" });
+    for (const [x, z] of [[-164, -232], [-128, -216]] as [number, number][])
+      this.spawnOld("skelett", x, z, { name: "Frostskelett", level: 14, hpMult: 1.5, questTag: "frostskelett" });
+    for (const [x, z] of [[202, 64], [164, 92]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Moorspinne", level: 10, hpMult: 1.9, questTag: "moorspinne" });
+    this.spawnOld("schamane", 196, 108, { name: "Moorschamane", level: 12 });
+    for (const [x, z] of [[256, -34], [236, -70]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Wüstenräuber", level: 11, hpMult: 1.8 });
+    for (const [x, z] of [[228, -88], [266, -52]] as [number, number][])
+      this.spawnOld("skelett", x, z, { name: "Wüstenskelett", level: 12, hpMult: 1.4 });
+    for (const [x, z] of [[206, -238], [238, -212]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Glutwolf", level: 16, hpMult: 3.4, dmgMult: 1.5, xpMult: 2.2, questTag: "glutwolf" });
+    for (const [x, z] of [[222, -240], [258, -222]] as [number, number][])
+      this.spawnOld("skelett", x, z, { name: "Aschenskelett", level: 16, hpMult: 2.0, dmgMult: 1.4, xpMult: 2.0, questTag: "aschenskelett" });
+    for (const [x, z] of [[212, -252], [252, -248]] as [number, number][])
+      this.spawnOld("verdorben", x, z, { name: "Glutkultist", level: 17, hpMult: 2.2, dmgMult: 1.45, xpMult: 2.3, questTag: "glutkultist" });
+    for (const [x, z] of [[-316, 206], [-340, 232], [-268, 256]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Meuterer-Pirat", level: 17, hpMult: 2.6, dmgMult: 1.5, xpMult: 2.4, questTag: "pirat" });
+    for (const [x, z] of [[-296, 262], [-252, 228]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Inselspinne", level: 16, hpMult: 2.4, dmgMult: 1.35, xpMult: 2.0, questTag: "inselspinne" });
+    for (const [x, z] of [[258, 264], [238, 240]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Dschungeljaguar", level: 24, hpMult: 3.6, dmgMult: 1.75, xpMult: 3.0, questTag: "jaguar" });
+    for (const [x, z] of [[192, 228], [220, 258]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Tempelwächter", level: 24, hpMult: 3.4, dmgMult: 1.7, xpMult: 3.0, questTag: "tempelwaechter" });
+    for (const [x, z] of [[246, 288], [224, 272]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
+    // ── Stufe 43/46 (großes Update): neue Kreaturen in allen Gebieten (Questziele) ──────────
+    for (const [x, z] of [[-92, 24], [-84, 34], [-98, 12]] as [number, number][])
+      this.spawnOld("baer", x, z);
+    for (const [x, z] of [[52, 106], [64, 100], [40, 112]] as [number, number][])
+      this.spawnOld("krabbe", x, z);
+    for (const [x, z] of [[-258, 18], [-276, 72], [-240, 64]] as [number, number][])
+      this.spawnOld("hirsch", x, z);
+    for (const [x, z] of [[-220, -62], [-198, -70], [-232, -30]] as [number, number][])
+      this.spawnOld("golem", x, z);
+    for (const [x, z] of [[-170, -232], [-132, -198], [-186, -188]] as [number, number][])
+      this.spawnOld("baer", x, z, { name: "Eisbär", level: 15, hpMult: 1.8, dmgMult: 1.3, xpMult: 1.6, questTag: "eisbaer" });
+    for (const [x, z] of [[-156, -238], [-120, -222], [-176, -214]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Frostgeist", level: 15, hpMult: 1.2, xpMult: 1.3, questTag: "frostgeist" });
+    for (const [x, z] of [[178, 96], [206, 74], [164, 64]] as [number, number][])
+      this.spawnOld("schlange", x, z);
+    for (const [x, z] of [[198, 88], [170, 104], [212, 96]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Moorgeist", level: 15, hpMult: 1.2, xpMult: 1.3, questTag: "moorgeist" });
+    for (const [x, z] of [[238, -52], [254, -72], [224, -64]] as [number, number][])
+      this.spawnOld("skorpion", x, z);
+    for (const [x, z] of [[232, -246], [204, -224], [248, -232]] as [number, number][])
+      this.spawnOld("golem", x, z, { name: "Lavagolem", level: 19, hpMult: 2.2, dmgMult: 1.4, xpMult: 2.2, questTag: "lavagolem" });
+    for (const [x, z] of [[-278, 262], [-312, 246], [-246, 232]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Riesenkrabbe", level: 19, hpMult: 2.4, dmgMult: 1.35, xpMult: 2.2, questTag: "riesenkrabbe" });
+    for (const [x, z] of [[262, 268], [236, 252], [274, 238]] as [number, number][])
+      this.spawnOld("affe", x, z, { level: 24, hpMult: 2.6, dmgMult: 1.5, xpMult: 2.6 });
+    for (const [x, z] of [[248, 272], [226, 262], [266, 282]] as [number, number][])
+      this.spawnOld("schlange", x, z, { name: "Riesenschlange", level: 25, hpMult: 3.0, dmgMult: 1.6, xpMult: 2.8, questTag: "riesenschlange" });
+    this.buildInns();
+    this.spawnNpcs();
+  }
+
+  /** Stufe 43: An jedem Gasthaus den Respawn-Punkt setzen (E an der Tür/Wirtin). */
+  private buildInns() {
+    for (const inn of INNS) {
+      // Gebäudeschild hängt an der Fassade (bigBuilding); hier nur E-Punkt.
+      this.interactables.push({
+        pos: new THREE.Vector3(inn.x, 0, inn.z),
+        radius: 5,
+        label: () => this.state.innRespawn === inn.id
+          ? `🛏️ ${inn.name} ist dein Respawn – hier erwachst du nach dem Tod`
+          : `🛏️ ${inn.name} als Respawn setzen (${inn.innkeeper})`,
+        action: () => {
+          if (this.state.innRespawn === inn.id) {
+            this.hooks.toast(`🛏️ ${inn.name} (${inn.city}) ist bereits dein Respawn-Punkt. Nach dem Tod erwachst du hier bei ${inn.innkeeper}.`, "#a5d6a7");
+            return;
+          }
+          this.state.innRespawn = inn.id;
+          this.state.hp = maxHp(this.state);
+          this.state.mana = maxMana(this.state);
+          this.sound("levelup");
+          this.hooks.toast(`🛏️ Respawn gesetzt: ${inn.name} in ${inn.city}! ${inn.innkeeper} hält dir ein Bett frei – nach dem Tod erwachst du hier, Leben und Mana sind aufgefüllt.`, "#a5d6a7");
+          this.hooks.chat(inn.innkeeper, `Dein Bett ist gemacht, ${this.state.name}. Komm heil zurück!`, "System");
+        },
+      });
+    }
   }
 
   private currentDialog: { npc: Npc; node: string } | null = null;
@@ -16218,6 +17143,9 @@ export class Engine {
     const essenceHint = legDef && qm?.state === "ready"
       ? `\nVollendung bei ${legDef.giver} kostet ${legDef.essenceCost} Leerenessenz (du hast ${this.state.voidEssence}) – Waffe: ${legDef.weaponName}.`
       : legDef ? `\nAbgabe später bei ${legDef.giver} mit ${legDef.essenceCost} Leerenessenz.` : "";
+    const levelHint = qm?.recommendedLevel && this.state.level < qm.recommendedLevel
+      ? `⚠️ Empfohlen ab Level ${qm.recommendedLevel} – du bist Level ${this.state.level}. Mache erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), dann bist du bereit.\n\n`
+      : "";
     const story12 = this.state.storyProgress["story12"];
     const finaleOption = cur.npc.name === "Seherin Ylva" && story12?.periodKey === "accepted" && !story12.claimed && story12.progress < 1
       ? [{ id: "__story_finale", label: "⚔ Finale starten: Malachar in Karath beschwören" }] : [];
@@ -16230,14 +17158,20 @@ export class Engine {
         : qm.state === "ready"
           ? [{ id: "__quest_claim", label: `❓ Belohnung abholen: „${qm.title}“` }]
           : [];
+    const voiceSkip = this.suppressDialogVoiceOnce;
+    this.suppressDialogVoiceOnce = false;
     this.hooks.onDialog?.({
       npcName: cur.npc.name,
       role: cur.npc.role,
-      text: questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
+      voiceText: node.text,
+      voiceSkip,
+      text: levelHint + questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
       options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: o.label }))],
     });
     this.hooks.chat(cur.npc.name, fill(node.text), "NPC");
   }
+
+  private suppressDialogVoiceOnce = false;
 
   /** Stufe 17: Quest beim NPC annehmen (Wegpunkt + Questlog-Verfolgung). */
   private acceptQuestAtNpc(qm: QuestMarker) {
@@ -16249,6 +17183,12 @@ export class Engine {
     const prev = record[qm.id];
     record[qm.id] = { progress: prev?.progress ?? 0, claimed: false, periodKey: "accepted" };
     s.trackedQuest = qm.id;
+    // Stufe 44/46: Story-Quest annehmen -> Story-Dialog mit Sprecher-Stimmen
+    // (neue Zwischenquests noch unvertont, kein Browser-TTS).
+    if (qm.kind === "story") {
+      this.suppressDialogVoiceOnce = true;
+      speakStoryDialogue(STORY_QUESTS.find((q) => q.id === qm.id)?.dialogue);
+    }
     this.sound("chime");
     this.hooks.toast(`❗ Quest angenommen: „${qm.title}“ – Wegpunkt auf Minimap & Karte (M), Fortschritt im Questlog (J, nur Übersicht).`, "#ffe082");
     this.hooks.chat(this.currentDialog?.npc.name ?? qm.giver, `Viel Erfolg bei „${qm.title}“! Komm zu mir zurück, wenn du fertig bist.`, "NPC");
@@ -16316,6 +17256,8 @@ export class Engine {
     ]);
     this.hooks.chat(qm.giver, `Gut gemacht! Die Belohnung für „${qm.title}“ gehört dir.`, "NPC");
     this.closeDialog();
+    // Stufe 44/46: Dankeszeile des Questgebers (nach Schließen, sonst Stopp).
+    speakThanks(qm.giver);
   }
 
   /** Antwortmöglichkeit im Dialog wählen (aus der UI). */
@@ -16364,7 +17306,11 @@ export class Engine {
       return;
     }
     if (opt.panel) {
-      const panel = opt.panel;
+      // Stufe 46 (Rainer): NPC-Kauf nur beim NPC. Der Dialog eines
+      // Händlers öffnet genau seinen Shop (Basarstand einzeln), nicht
+      // das Markt-Menü mit Fernkauf. Andere NPCs: Spielermarkt.
+      const shop = opt.panel === "markt" ? npcShopForNpcName(cur.npc.name) : undefined;
+      const panel = shop ? `npcshop:${shop.id}` : opt.panel;
       this.closeDialog();
       this.hooks.openPanel(panel);
       return;
@@ -16397,13 +17343,15 @@ export class Engine {
       cloth: number, trim: number, lines: string[], panel?: string, wander = false, female = false,
       dialogKey = "sim", greetings: string[] = [],
       patrol?: { x: number; z: number }[],
+      fixedY?: number, fixedRot?: number,
     ) => {
       // Stufe 30: NPC-Literale sind alte Koordinaten
       x *= WORLD_SCALE; z *= WORLD_SCALE;
       if (patrol) patrol = patrol.map((wp) => ({ x: wp.x * WORLD_SCALE, z: wp.z * WORLD_SCALE }));
       // Stufe 22: kein NPC steht im Wasser oder in einer Hauswand;
       // Patrouillen-Wegpunkte werden ebenfalls auf freie Plätze gelegt.
-      [x, z] = this.freeSpotNear(x, z);
+      // Stufe 43/46: Fährkapitäne stehen fest auf ihrem Steg (fixedY).
+      if (fixedY === undefined) [x, z] = this.freeSpotNear(x, z);
       if (patrol) {
         patrol = patrol.map((wp) => {
           const [wx, wz] = this.freeSpotNear(wp.x, wp.z);
@@ -16434,9 +17382,9 @@ export class Engine {
         helmet: /wache/.test(roleLow) && !/hauptmann/.test(roleLow),
         cape: guardLike ? cloth : undefined,
       });
-      const y = terrainHeight(x, z);
+      const y = fixedY ?? terrainHeight(x, z);
       parts.group.position.set(x, y, z);
-      parts.group.rotation.y = Math.random() * Math.PI * 2;
+      parts.group.rotation.y = fixedRot ?? Math.random() * Math.PI * 2;
       const label = nameSprite(name, panel ? "#ffe9b0" : "#d8e6dd", 0.8);
       label.position.y = 2.7;
       parts.group.add(label);
@@ -16445,6 +17393,7 @@ export class Engine {
       parts.group.add(roleLabel);
       // Stufe 10: Wachen je Stadt/Fraktion mit eigenen Werten
       const guardInfo = ((): { faction: string; level: number; dmg: number } | null => {
+        if (fixedY !== undefined) return null; // Fährkapitäne sind keine Wachen
         const key = `${name} ${role}`.toLowerCase();
         if (!/wache|hauptmann|außenposten|aschenwächter|eiswächter|kapitänin/.test(key)) return null;
         if (key.includes("yumara") || key.includes("tempelwache")) return { faction: "Yumara · Sonnenbund", level: 24, dmg: 72 };
@@ -16483,6 +17432,9 @@ export class Engine {
           : undefined,
       });
     };
+    mk("Wirtin Hanna", "Gasthaus Goldener Krug · Respawn", -26.5, 53.5, 0x7a4a2a, 0xffe0b2, [
+      "Willkommen im Goldenen Krug! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier bei mir statt am Schrein.",
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett gefällig?", "Respawn gefällig? E an der Tür!"]);
     mk("Hauptmannin Mara", "Questgeberin", 3, 66, 0x2a4a6a, 0xc9a24b, [
       "Willkommen in Grauwacht, Reisender. Die Wölfe vor den Toren machen uns zu schaffen – sprich mit den NPCs mit ! über dem Kopf. Übersicht: Questlog (J).",
       "Auralis braucht Klingen wie deine. Halte dich an die Wege, bis du stärker bist.",
@@ -16496,6 +17448,20 @@ export class Engine {
       "Beste Preise in ganz Auralis! Die Kurse schwanken mit Angebot und Nachfrage.",
       "Verkauf mir dein Erz, bevor die Bergleute den Markt fluten.",
     ], "markt", false, false, "bero", ["Beste Preise in Auralis!", "Kaufen, kaufen!", "Frostkristalle? Her damit!"]);
+    // Stufe 43: Basar-Händler an ihren Ständen vor der Markthalle
+    {
+      const stallX = [-56, -51, -46, -42, -34, -30, -25, -20];
+      const cloths = [0x7a3b5e, 0x6b4a2a, 0x4a5a6a, 0x2a6b5e, 0x2471a3, 0x8a5a2a, 0xc9a24b, 0x5a4a8a];
+      BAZAAR_STALLS.forEach((stall, i) => {
+        mk(stall.npc, `Basar · ${stall.title}`, stallX[i] ?? -38, 105.1,
+          cloths[i] ?? 0x5a4a3a, 0xffe0b2, [
+            stall.id === "traenke"
+              ? "Basar-Tränke gefällig? In höheren Gebieten gibt es stärkere – aber selbst gebraute Crafting-Tränke bleiben die besten! E öffnet den Basar."
+              : `${stall.title} – nur Standard-Ware, kleiner Tagesvorrat, etwas teurer als bei Spielern. Gute Sachen gibt es im Auktionshaus oder per Crafting. E öffnet den Basar.`,
+          ], "markt", false, i % 2 === 0, "bero",
+          [`${stall.title} gefällig?`, "Nur Standard-Ware, ehrlich!", "Tagesvorrat, schnell sein!"]);
+      });
+    }
     mk("Seherin Ylva", "Nachtwacht", -11, 76, 0x3a2a5a, 0x7a5fd0, [
       "Die Verderbnis flüstert aus den Ruinen von Karath. Hörst du es auch?",
       "Im Grab von Karath ruht ein Wächter, der nie schläft. Das Portal wartet.",
@@ -16589,7 +17555,7 @@ export class Engine {
     mk("Stallmeister Jorek", "Stallmeister", -133, 82, 0x5a4632, 0xc9a24b, [
       "Ein Pferd gefällig?",
     ], "reittier", false, false, "stallmeister", ["Pferde! Beste Pferde!", "Mit T steigst du auf!", "Der Schimmel ist treu!"]);
-    mk("Wirtin Grete", "Gasthaus Salzgischt", -184, 78, 0x6a3a2a, 0xffe0b2, [
+    mk("Wirtin Grete", "Gasthaus Salzgischt · Respawn", -184, 78, 0x6a3a2a, 0xffe0b2, [
       "Fischsuppe gefällig?",
     ], undefined, false, true, "wirtin", ["Fischsuppe gefällig?", "Setz dich, Seefahrer!", "Die Salzgischt ruft!"]);
     mk("Fischhändlerin Nia", "Fischmarkt", -158, 94, 0x2a6b5e, 0xa8e6ff, [
@@ -16598,6 +17564,19 @@ export class Engine {
     mk("Matrose Finn", "Salzhafen", -172, 102, 0x35424a, 0xb84a32, [
       "Ahoi!",
     ], undefined, true, false, "sim", ["Ahoi!", "Landgang! Endlich!", "Die See ruft mich …"]);
+    // Stufe 43: Fährkapitäne fest an ihren großen Stegen (⛵ auf der Karte)
+    mk("Kapitänin Ilka", "⛵ Fähre nach Yumara · 60 Gold", -189.5, 134, 0x2e7a35, 0xffd54f, [
+      "Ahoi! Ich fahre dich zur Dschungelinsel Yumara – 60 Gold, einfach hier am Stegende E drücken. Zurück geht es mit Kapitänin Tia am Fährsteg von Yumara.",
+    ], undefined, false, true, "sim", ["Nach Yumara? 60 Gold!", "Der Dschungel ruft!", "Leinen los, wenn du bereit bist!"], undefined, 0.8, Math.PI);
+    mk("Kapitän Joren", "⛵ Fähre nach Sturmhafen · 40 Gold", -175.5, 134, 0xb84a32, 0xffd54f, [
+      "Ahoi! Mein Schiff fährt zur Pirateninsel Sturmhafen – 40 Gold, einfach hier am Stegende E drücken. Zurück bringt dich Kapitän Roan vom Fährsteg dort.",
+    ], undefined, false, false, "sim", ["Nach Sturmhafen? 40 Gold!", "Pirateninsel, ahoi!", "Wind steht gut heute!"], undefined, 0.8, Math.PI);
+    mk("Kapitän Roan", "⛵ Fähre nach Salzhafen · 40 Gold", -282.5, 186, 0x3a2a4a, 0xb84a32, [
+      "Ahoi! Ich fahre dich zurück nach Salzhafen – 40 Gold, einfach hier am Stegende E drücken.",
+    ], undefined, false, false, "sim", ["Zurück nach Salzhafen? 40 Gold!", "Alles klar am Steg!", "Leinen los!"], undefined, 0.8, 0);
+    mk("Kapitänin Tia", "⛵ Fähre nach Salzhafen · 60 Gold", 237.5, 186, 0x2a6b5e, 0xffd54f, [
+      "Ahoi! Ich fahre dich zurück nach Salzhafen – 60 Gold, einfach hier am Stegende E drücken.",
+    ], undefined, false, true, "sim", ["Zurück nach Salzhafen? 60 Gold!", "Die Sonne segelt mit!", "Leinen los!"], undefined, 0.8, 0);
     mk("Salzsiederin Alba", "Salzhafen", -148, 70, 0x8a7a5a, 0xf0e8d8, [
       "Salz ist Gold!",
     ], undefined, true, true, "sim", ["Salz ist Gold!", "Die Pfannen glänzen!", "Weiß wie Schnee!"]);
@@ -16643,6 +17622,9 @@ export class Engine {
     mk("Schmied Rurik", "Schmied von Aschenwacht", 211, -196, 0x5a3a2a, 0xff8f00, [
       "Obsidian! Bring mir schwarzes Glas!",
     ], "crafting", false, false, "rurik", ["Die Esse glüht!", "Obsidian gefällig?", "Schärfer als Stahl!"]);
+    mk("Wirtin Rosa", "Gasthaus Rebenkrug · Respawn", -258, 47.5, 0x6b3a5e, 0xffe0b2, [
+      "Willkommen im Rebenkrug! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – nach dem Tod erwachst du hier bei mir.",
+    ], undefined, false, true, "wirtin", ["Ein Glas Rebenwein?", "Setz dich, Wanderer!", "Respawn? E an der Tür!"]);
     mk("Winzerin Liese", "Rebenhain", -255, 48, 0x6b3a5e, 0xc5e1a5, [
       "Willkommen in Rebenhain!",
     ], "quests", false, true, "liese", ["Die Weinlese läuft!", "Trauben, süße Trauben!", "Ein Glas Wein gefällig?"]);
@@ -16664,7 +17646,7 @@ export class Engine {
       "Ahoi!",
     ], "quests", false, true, "sable", ["Ahoi, Landratte!", "Für Sturmhafen!", "Der Krakenkapitän wartet …"],
     [{ x: -283, z: 220 }, { x: -285, z: 208 }, { x: -285, z: 196 }, { x: -278, z: 214 }]);
-    mk("Wirtin Coco", "Taverne Zum goldenen Anker", -294, 216, 0x7a3b2a, 0xffd54f, [
+    mk("Wirtin Coco", "Taverne Goldener Anker · Respawn", -294, 216, 0x7a3b2a, 0xffd54f, [
       "Willkommen im Goldenen Anker!",
     ], "quests", false, true, "coco", ["Rum gefällig?", "Kokosnüsse, frische Kokosnüsse!", "Setz dich, Seefahrer!"]);
     mk("Tierhändlerin Marla", "Begleiter & Haustiere", -276, 216, 0x2a6b5e, 0xffd54f, [
@@ -16681,6 +17663,9 @@ export class Engine {
     ], undefined, false, false, "piratennpc", ["Alles ruhig am Kai.", "Schiff nach Salzhafen bereit!", "Für Sturmhafen!"],
     [{ x: -285, z: 200 }, { x: -285, z: 212 }, { x: -278, z: 222 }, { x: -292, z: 222 }]);
     // ── Stufe 11: Yumara (Dschungelinsel) + Dorf Blattheim ──────────────────
+    mk("Wirtin Lani", "Gasthaus Zur Orchidee · Respawn", 246, 217.5, 0x2e7a35, 0xffe0b2, [
+      "Willkommen in der Orchidee! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – nach dem Tod erwachst du hier bei mir.",
+    ], undefined, false, true, "wirtin", ["Blütenwein gefällig?", "Ruh dich aus, Wanderer!", "Respawn? E an der Tür!"]);
     mk("Priesterin Amara", "Questgeberin von Yumara", 235, 232, 0x2e7a35, 0xffd54f, [
       "Die Sonne segne dich!",
     ], "quests", false, true, "amara", ["Die Sonne segne dich!", "Die Wächter sind erwacht …", "Yumara braucht dich!"],
@@ -16799,13 +17784,13 @@ export class Engine {
     // automatisch mit Leertaste, Blocken mit gehaltener rechter Maustaste.
     // Tasten 5 und 6 sind bewusst frei (kein Dodge/Block mehr darauf).
     else if (k === "4") this.attack(true);
-    else if (k === "7") this.usePotion("heiltrank");
-    else if (k === "8") this.usePotion("manatrank");
+    else if (k === "7") this.useBestPotion("heal");
+    else if (k === "8") this.useBestPotion("mana");
     else if (k === "9") this.toggleMount();
     else if (k === kb.swap || k === "x" || k === "tab") this.swapWeapon();
     else if (k === kb.mount || k === "t") this.toggleMount();
-    else if (k === kb.heal || k === "h") this.usePotion("heiltrank");
-    else if (k === kb.mana || k === "g") this.usePotion("manatrank");
+    else if (k === kb.heal || k === "h") this.useBestPotion("heal");
+    else if (k === kb.mana || k === "g") this.useBestPotion("mana");
   };
   private onKeyUp = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
@@ -21781,6 +22766,7 @@ export class Engine {
     }
     this.sensitivity = set.sensitivity;
     this.soundOn = !set.muted;
+    applyVoiceSettings(set); // Stufe 44/46: An/Aus + Sprach-Lautstärke + Stumm
     if (this.sfxGain) this.sfxGain.gain.value = set.muted ? 0 : set.soundVolume;
     if (this.musicGain) this.musicGain.gain.value = set.muted ? 0 : set.musicVolume;
     if (this.ambientGain && set.muted) this.ambientGain.gain.value = 0;
@@ -21916,6 +22902,12 @@ export class Engine {
     const def = MOUNTS.find((m) => m.id === id);
     if (!def) return false;
     const s = this.state;
+    // Stufe 43/46: Reiten erst ab Level 20, bessere Reittiere höher verteilt.
+    // Besitz bleibt erhalten, Kauf/Aufsteigen darunter gesperrt.
+    if (!s.ownedMounts.includes(id) && s.level < def.requiredLevel) {
+      this.hooks.toast(`🔒 ${def.name} kannst du erst ab Level ${def.requiredLevel} besitzen und reiten – du bist Level ${s.level}. Erstes Pferd (Brauner Ackergaul) ab Level 20.`, "#ffb74d");
+      return false;
+    }
     if (!s.ownedMounts.includes(id)) {
       if (s.gold < def.price) {
         this.hooks.toast(`${def.name} kostet ${def.price} Gold – du hast ${s.gold}. Verdiene Gold mit Quests, Markt oder Welt-Events!`, "#ef9a9a");
@@ -21952,6 +22944,11 @@ export class Engine {
     }
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
       this.hooks.toast("Reiten geht nur in der offenen Welt – nicht in Instanzen, Haus oder Gildenhalle.", "#ef9a9a");
+      return;
+    }
+    // Stufe 43/46: Reiten erst ab dem Level des Reittiers (erstes Pferd: 20).
+    if (!this.mounted && this.state.level < def.requiredLevel) {
+      this.hooks.toast(`🔒 ${def.name} kannst du erst ab Level ${def.requiredLevel} reiten – du bist Level ${this.state.level}.`, "#ffb74d");
       return;
     }
     this.mounted = !this.mounted;
@@ -22005,7 +23002,12 @@ export class Engine {
     return true;
   }
 
-  /** Reitrennen starten: Kontrollpunkte erscheinen als leuchtende Ringe. */
+  /**
+   * Stufe 43: Reitrennen als eigene Instanz/Division – Start drücken
+   * teleportiert in die Rennstrecke (Wald + Berge), drei NPC-Reiter
+   * starten mit Countdown, nur Ringe in der richtigen Reihenfolge und
+   * nur beritten zählen (Anti-Schummel), Zeit läuft mit.
+   */
   startMountRace(raceId: string): boolean {
     const def = MOUNT_RACES.find((r) => r.id === raceId);
     if (!def) return false;
@@ -22013,119 +23015,314 @@ export class Engine {
       this.hooks.toast("Ein Rennen läuft bereits – reite durch die goldenen Ringe oder brich es im Reittiere-Menü ab.", "#ffe082");
       return false;
     }
-    if (!mountDef(this.state.mountId)) {
-      this.hooks.toast("Für ein Rennen brauchst du ein Reittier (Stall in Grauwacht, Salzhafen oder Yumara).", "#ef9a9a");
+    const raceMount = mountDef(this.state.mountId);
+    if (!raceMount || this.state.level < 20) {
+      this.hooks.toast(`🔒 Reitrennen gehen erst ab Level 20 mit eigenem Reittier (erstes Pferd: Brauner Ackergaul im Stall) – du bist Level ${this.state.level}.`, "#ffb74d");
+      return false;
+    }
+    if (this.state.level < raceMount.requiredLevel) {
+      this.hooks.toast(`🔒 ${raceMount.name} kannst du erst ab Level ${raceMount.requiredLevel} reiten – du bist Level ${this.state.level}.`, "#ffb74d");
       return false;
     }
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
-      this.hooks.toast("Rennen gibt es nur in der offenen Welt.", "#ef9a9a");
+      this.hooks.toast("Rennen startet nur aus der offenen Welt.", "#ef9a9a");
       return false;
     }
-    const start = def.points[0]!;
-    const distStart = Math.hypot(this.player.position.x - start.x, this.player.position.z - start.z);
-    if (distStart > 90) {
-      this.hooks.toast(`🏁 Das Rennen „${def.name}“ startet bei: ${start.label}. Reise dorthin (aktuell ${Math.round(distStart)} m entfernt).`, "#ffe082");
-      return false;
+    const cx = RACE_INSTANCE.x;
+    const cz = RACE_INSTANCE.z;
+    // Streckenpunkte in der Instanz (Wald-Runde bzw. Küsten-Sprint)
+    const local: [number, number, string][] = def.id === "kuesten_sprint"
+      ? [[0, 130, "Start"], [-55, 80, "Waldweg"], [-85, 10, "Bergpass"], [-40, -70, "Hochwald"], [35, -105, "Bergkamm"], [80, -30, "Talfahrt"], [45, 70, "Zielgerade"], [0, 130, "Ziel"]]
+      : [[0, 140, "Start"], [-95, 95, "Grünwald"], [-140, 0, "Tiefer Wald"], [-90, -105, "Berganstieg"], [0, -145, "Bergkamm"], [95, -100, "Hochtal"], [140, 0, "Osthang"], [90, 100, "Waldlichtung"], [0, 140, "Ziel"]];
+    const points = local.map(([lx, lz, label]) => ({ x: cx + lx, z: cz + lz, label }));
+    const group = new THREE.Group();
+    group.position.set(cx, 0, cz);
+    // Boden + Rennweg
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(195, 40),
+      new THREE.MeshStandardMaterial({ color: 0x4a6b3a, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0.02;
+    ground.receiveShadow = true;
+    group.add(ground);
+    this.addFloor(cx, cz, 390, 390, 0, 0.08);
+    for (let i = 0; i < local.length - 1; i++) {
+      const [x1, z1] = local[i]!;
+      const [x2, z2] = local[i + 1]!;
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const path = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, len + 6),
+        new THREE.MeshStandardMaterial({ color: 0xa8906a, roughness: 1 }));
+      path.position.set((x1 + x2) / 2, 0.06, (z1 + z2) / 2);
+      path.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+      path.receiveShadow = true;
+      group.add(path);
     }
+    // Wald: Bäume abseits der Strecke
+    const distToTrack = (x: number, z: number) => Math.min(...local.map(([lx, lz]) => Math.hypot(x - lx, z - lz)));
+    let seed = def.id === "kuesten_sprint" ? 12345 : 67890;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 130; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = 25 + rnd() * 160;
+      const tx = Math.sin(a) * r;
+      const tz = Math.cos(a) * r;
+      if (distToTrack(tx, tz) < 17) continue;
+      const tree = new THREE.Group();
+      tree.position.set(tx, 0, tz);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.6, 7), mat(0x4a3520, 0.95));
+      trunk.position.y = 1.3;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(2.1 + rnd() * 1.2, 6 + rnd() * 3.5, 8),
+        mat(rnd() > 0.5 ? 0x2e5a34 : 0x3a6b35, 0.95));
+      crown.position.y = 5.2;
+      crown.castShadow = true;
+      tree.add(trunk, crown);
+      group.add(tree);
+    }
+    // Berge rundum + im Inneren der Runde
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.25;
+      const mx = Math.sin(a) * 178;
+      const mz = Math.cos(a) * 178;
+      const mh = 34 + rnd() * 26;
+      const mountain = new THREE.Mesh(new THREE.ConeGeometry(30 + rnd() * 14, mh, 7), mat(0x6a6e72, 0.95));
+      mountain.position.set(mx, mh / 2, mz);
+      const snow = new THREE.Mesh(new THREE.ConeGeometry(11, mh * 0.34, 7), mat(0xe8ecf0, 0.85));
+      snow.position.set(mx, mh * 0.84, mz);
+      group.add(mountain, snow);
+    }
+    const innerPeak = new THREE.Mesh(new THREE.ConeGeometry(38, 42, 7), mat(0x5d6266, 0.95));
+    innerPeak.position.set(0, 21, -10);
+    const innerSnow = new THREE.Mesh(new THREE.ConeGeometry(14, 15, 7), mat(0xe8ecf0, 0.85));
+    innerSnow.position.set(0, 36, -10);
+    group.add(innerPeak, innerSnow);
+    // Ringe in Reihenfolge, zum nächsten Punkt gedreht
     const markers: THREE.Group[] = [];
-    def.points.forEach((pt, i) => {
+    local.forEach(([lx, lz], i) => {
       const g = new THREE.Group();
-      const gy = terrainHeight(pt.x, pt.z);
-      g.position.set(pt.x, gy, pt.z);
+      g.position.set(lx, 0, lz);
+      const next = local[Math.min(i + 1, local.length - 1)]!;
+      const prev = local[Math.max(i - 1, 0)]!;
+      g.rotation.y = Math.atan2(next[0] - prev[0], next[1] - prev[1]);
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(3.2, 0.22, 10, 32),
+        new THREE.TorusGeometry(4.2, 0.28, 10, 36),
         new THREE.MeshStandardMaterial({
-          color: i === 0 ? 0x81c784 : i === def.points.length - 1 ? 0xffd54f : 0xc9a24b,
-          emissive: i === 0 ? 0x2e7d32 : 0x8a6a24, emissiveIntensity: 1.3, roughness: 0.35,
+          color: i === 0 ? 0x81c784 : i === local.length - 1 ? 0xffd54f : 0xc9a24b,
+          emissive: i === 0 ? 0x2e7d32 : 0x8a6a24, emissiveIntensity: 1.5, roughness: 0.35,
         }),
       );
-      ring.position.y = 3.4;
+      ring.position.y = 4.4;
       ring.name = "portal";
       g.add(ring);
       this.animated.push(ring);
-      for (const side of [-3.4, 3.4]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.6, 7), mat(0x4a3520, 0.9));
-        post.position.set(side, 1.8, 0);
+      for (const side of [-4.4, 4.4]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.6, 7), mat(0x4a3520, 0.9));
+        post.position.set(side, 2.3, 0);
         post.castShadow = true;
-        g.add(post);
+        const flag = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.7, 0.06),
+          mat(i === 0 ? 0x2e7d32 : 0xc9a24b, 0.85));
+        flag.position.set(side + (side < 0 ? 0.65 : -0.65), 4.3, 0);
+        g.add(post, flag);
       }
-      const label = nameSprite(i === 0 ? "🏁 Start" : i === def.points.length - 1 ? "🏁 Ziel" : `🏁 ${i}`, "#ffe082", 0.95);
-      label.position.y = 7.6;
-      g.add(label);
+      const labelSpr = nameSprite(i === 0 ? "🏁 Start" : i === local.length - 1 ? "🏁 Ziel" : `🏁 Ring ${i}`, "#ffe082", 1.0);
+      labelSpr.position.y = 9.6;
+      labelSpr.visible = true;
+      g.add(labelSpr);
       g.visible = i <= 1;
-      this.scene.add(g);
+      group.add(g);
       markers.push(g);
     });
+    this.scene.add(group);
+    // NPC-Reiter an der Startlinie
+    const pathLen = local.reduce((sum, pt, i) => i === 0 ? 0 : sum + Math.hypot(pt[0] - local[i - 1]![0], pt[1] - local[i - 1]![1]), 0);
+    const npcDefs = [
+      { name: "Reiterin Mira (NPC)", coat: 0x6a4a2e, cloth: 0x2a6b5e, factor: 0.94 },
+      { name: "Reiter Finn (NPC)", coat: 0x3a3a3e, cloth: 0x7a2e2e, factor: 1.02 },
+      { name: "Reiterin Sora (NPC)", coat: 0xd8d0c0, cloth: 0x4a5a8a, factor: 1.1 },
+    ];
+    const startPt = points[0]!;
+    const dirX = points[1]!.x - startPt.x;
+    const dirZ = points[1]!.z - startPt.z;
+    const dirLen = Math.hypot(dirX, dirZ) || 1;
+    const sideX = -dirZ / dirLen;
+    const sideZ = dirX / dirLen;
+    const npcs = npcDefs.map((nd, i) => {
+      const horse = this.makeHorse(nd.coat, 0x2b1d12, nd.cloth, 1.02, "pferd");
+      const rider = this.humanoid({
+        skin: 0xe0ac82, cloth: nd.cloth, trim: 0xc9a24b, hairStyle: i, hairColor: 0x2b1d12,
+        female: i !== 1, scale: 0.95, profession: "Reiter",
+      });
+      rider.group.position.set(0, 1.62, -0.08);
+      rider.legL.rotation.x = -1.15;
+      rider.legR.rotation.x = -1.15;
+      rider.armL.rotation.x = -0.7;
+      rider.armR.rotation.x = -0.7;
+      horse.group.add(rider.group);
+      const label = nameSprite(nd.name, "#a8e6ff", 0.8);
+      label.position.y = 4.1;
+      label.visible = true;
+      horse.group.add(label);
+      const off = (i - 1) * 4.2;
+      horse.group.position.set(startPt.x + sideX * off, 0.08, startPt.z + sideZ * off);
+      horse.group.rotation.y = Math.atan2(dirX, dirZ);
+      this.scene.add(horse.group);
+      return {
+        name: nd.name, group: horse.group, legs: horse.legs, idx: 1,
+        speed: pathLen / (def.targetSeconds * nd.factor), finishedAt: 0,
+      };
+    });
+    const returnPos = { x: this.player.position.x, z: this.player.position.z };
     this.race = {
       defId: def.id, name: def.name, targetSeconds: def.targetSeconds,
-      gold: def.gold, xp: def.xp, points: def.points, idx: 0,
-      startedAt: this.now, markers,
+      gold: def.gold, xp: def.xp, points, idx: 0,
+      startedAt: this.now + 3, markers, group, returnPos, npcs,
+      dismountSince: 0, warnedDismount: false,
     };
+    this.teleportTo(startPt.x + sideX * 8.4, startPt.z + sideZ * 8.4, `Renn-Instanz: ${def.name}`);
+    this.player.rotation.y = Math.atan2(dirX, dirZ);
     if (!this.mounted) this.toggleMount();
-    this.hooks.toast(`🏁 Rennen „${def.name}“ gestartet! Reite durch alle ${def.points.length} Ringe – Zielzeit ${def.targetSeconds} Sekunden. Galopp mit Shift!`, "#ffe082");
+    this.hooks.toast(`🏁 Renn-Instanz „${def.name}“ – Countdown läuft! Reite gegen 3 NPC-Reiter durch Wald und Berge. Nur Ringe in der Reihenfolge und beritten zählen. Zielzeit ${def.targetSeconds} s, Galopp mit Shift!`, "#ffe082");
     this.sound("levelup");
     return true;
   }
 
-  cancelMountRace() {
-    if (!this.race) return;
-    for (const m of this.race.markers) this.scene.remove(m);
+  /** Renn-Instanz abbauen und an den Ausgangsort zurückkehren. */
+  private endMountRace(returnHome = true) {
+    const race = this.race;
+    if (!race) return;
+    this.scene.remove(race.group);
+    for (const npc of race.npcs) this.scene.remove(npc.group);
     this.race = null;
     this.raceHud = null;
-    this.hooks.toast("🏁 Rennen abgebrochen.", "#9db3a8");
+    if (returnHome) this.teleportTo(race.returnPos.x, race.returnPos.z, "Zurück aus der Renn-Instanz");
   }
 
-  /** Rennen-Fortschritt je Frame: Ring erreicht? Zeit läuft? */
-  private updateMountRace() {
+  cancelMountRace() {
+    if (!this.race) return;
+    this.endMountRace(true);
+    this.hooks.toast("🏁 Rennen abgebrochen – du bist zurück am Ausgangsort.", "#9db3a8");
+  }
+
+  /** Rennen-Fortschritt je Frame: Countdown, NPCs, Ringe, Anti-Schummel. */
+  private updateMountRace(dt = 0.016) {
     const race = this.race;
     if (!race) { this.raceHud = null; return; }
     const seconds = this.now - race.startedAt;
     const pt = race.points[race.idx]!;
+    // Platzierung: Ringe + Fortschritt zum nächsten Ring
+    const progressOf = (idx: number, x: number, z: number) => {
+      const target = race.points[Math.min(idx, race.points.length - 1)]!;
+      return idx * 1000 - Math.hypot(x - target.x, z - target.z);
+    };
+    const myProgress = progressOf(race.idx, this.player.position.x, this.player.position.z);
+    const place = 1 + race.npcs.filter((n) =>
+      n.finishedAt > 0 || progressOf(n.idx, n.group.position.x, n.group.position.z) > myProgress).length;
     this.raceHud = {
       title: race.name, checkpoint: race.idx, total: race.points.length,
-      seconds, label: pt.label,
+      seconds: Math.max(0, seconds),
+      label: seconds < 0 ? `Start in ${Math.ceil(-seconds)} …` : pt.label,
+      place,
     };
+    // Countdown: an der Startlinie bleiben (kein Frühstart)
+    if (seconds < 0) {
+      const startPt = race.points[0]!;
+      const dStart = Math.hypot(this.player.position.x - startPt.x, this.player.position.z - startPt.z);
+      if (dStart > 14) {
+        const a = Math.atan2(this.player.position.x - startPt.x, this.player.position.z - startPt.z);
+        this.player.position.x = startPt.x + Math.sin(a) * 14;
+        this.player.position.z = startPt.z + Math.cos(a) * 14;
+      }
+      return;
+    }
     if (seconds > 600) {
       this.hooks.toast("🏁 Rennen abgebrochen – zu lange unterwegs (10 Minuten).", "#ef9a9a");
       this.cancelMountRace();
       return;
     }
+    // Instanz-Grenze: nicht aus der Division herausreiten
+    const dcx = this.player.position.x - RACE_INSTANCE.x;
+    const dcz = this.player.position.z - RACE_INSTANCE.z;
+    const dc = Math.hypot(dcx, dcz);
+    if (dc > 188) {
+      this.player.position.x = RACE_INSTANCE.x + (dcx / dc) * 188;
+      this.player.position.z = RACE_INSTANCE.z + (dcz / dc) * 188;
+    }
+    // NPC-Reiter reiten die Strecke Ring für Ring
+    for (const npc of race.npcs) {
+      if (npc.finishedAt > 0) continue;
+      const target = race.points[npc.idx]!;
+      const dx = target.x - npc.group.position.x;
+      const dz = target.z - npc.group.position.z;
+      const dist = Math.hypot(dx, dz);
+      const speed = npc.speed * (1 + Math.sin(this.now * 0.7 + npc.idx * 2.1) * 0.06);
+      if (dist < 4.5) {
+        npc.idx++;
+        if (npc.idx >= race.points.length) {
+          npc.finishedAt = seconds;
+          this.hooks.toast(`🏁 ${npc.name} ist im Ziel (${seconds.toFixed(1)} s)!`, "#a8e6ff");
+        }
+        continue;
+      }
+      npc.group.position.x += (dx / dist) * speed * dt;
+      npc.group.position.z += (dz / dist) * speed * dt;
+      npc.group.position.y = 0.08 + Math.abs(Math.sin(this.now * 7 + npc.idx)) * 0.09;
+      npc.group.rotation.y = Math.atan2(dx, dz);
+      npc.legs.forEach((leg, li) => {
+        leg.rotation.x = Math.sin(this.now * 9 + (li % 2) * Math.PI) * 0.55;
+      });
+    }
+    // Anti-Schummel: Ringe zählen nur beritten und in der Reihenfolge
+    if (!this.mounted) {
+      if (!race.warnedDismount) {
+        race.warnedDismount = true;
+        race.dismountSince = this.now;
+        this.hooks.toast("🏁 Abgestiegen! Ringe zählen nur beritten – steig mit T wieder auf, sonst wird das Rennen abgebrochen.", "#ef9a9a");
+      } else if (this.now - race.dismountSince > 10) {
+        this.hooks.toast("🏁 Rennen abgebrochen – zu lange abgestiegen.", "#ef9a9a");
+        this.cancelMountRace();
+      }
+      return;
+    }
+    race.warnedDismount = false;
     const d = Math.hypot(this.player.position.x - pt.x, this.player.position.z - pt.z);
-    if (d > 5.2) return;
-    // Ring erreicht
+    if (d > 5.4) return;
+    // Ring erreicht (in der richtigen Reihenfolge, beritten)
     race.markers[race.idx]!.visible = false;
     race.idx++;
     this.sound("chime");
-    this.burst(new THREE.Vector3(pt.x, terrainHeight(pt.x, pt.z) + 2.6, pt.z), "#ffd54f", 34, 3.6);
+    this.burst(new THREE.Vector3(pt.x, 3.2, pt.z), "#ffd54f", 34, 3.6);
     if (race.idx >= race.points.length) {
       const s = this.state;
       const time = Math.round(seconds * 10) / 10;
+      const finalPlace = 1 + race.npcs.filter((n) => n.finishedAt > 0).length;
       const beatTarget = time <= race.targetSeconds;
-      const gold = beatTarget ? race.gold : Math.round(race.gold * 0.45);
+      const placeBonus = finalPlace === 1 ? 80 : finalPlace === 2 ? 40 : finalPlace === 3 ? 15 : 0;
+      const gold = (beatTarget ? race.gold : Math.round(race.gold * 0.45)) + placeBonus;
       const xp = beatTarget ? race.xp : Math.round(race.xp * 0.6);
       s.gold += gold;
       s.goldEarned += gold;
       s.mountRacesDone++;
-      this.questEvent("race", "reitrennen"); // Stufe 27: Rennen abgeschlossen
       const best = s.mountRaceBest[race.defId] ?? 0;
       const newBest = best === 0 || time < best;
       if (newBest) s.mountRaceBest[race.defId] = time;
       this.gainXp(xp);
-      for (const m of race.markers) this.scene.remove(m);
-      this.race = null;
-      this.raceHud = null;
+      const raceName = race.name;
+      const targetSeconds = race.targetSeconds;
+      const home = { ...race.returnPos };
+      this.endMountRace(false);
       this.hooks.toast(
-        `🏁 Ziel! „${race.name}“ in ${time.toFixed(1)} s${beatTarget ? ` – Zielzeit ${race.targetSeconds} s geschlagen!` : ` (Zielzeit ${race.targetSeconds} s)`}${newBest ? " Neue Bestzeit!" : ""} +${gold} Gold, +${xp} XP.`,
+        `🏁 Ziel! Platz ${finalPlace} von 4 in „${raceName}“ – ${time.toFixed(1)} s${beatTarget ? `, Zielzeit ${targetSeconds} s geschlagen!` : ` (Zielzeit ${targetSeconds} s)`}${newBest ? " Neue Bestzeit!" : ""} +${gold} Gold, +${xp} XP.`,
         "#ffe082",
       );
-      this.hooks.chat("System", `${s.name} hat das Reitrennen „${race.name}“ in ${time.toFixed(1)} Sekunden abgeschlossen!`, "System");
+      this.hooks.chat("System", `${s.name} hat das Reitrennen „${raceName}“ als Platz ${finalPlace} in ${time.toFixed(1)} Sekunden abgeschlossen!`, "System");
       this.sound("levelup");
+      this.schedule(2.5, () => {
+        if (!this.disposed && !this.race) this.teleportTo(home.x, home.z, "Zurück aus der Renn-Instanz");
+      });
       return;
     }
     const next = race.points[race.idx]!;
     race.markers[race.idx]!.visible = true;
     if (race.markers[race.idx + 1]) race.markers[race.idx + 1]!.visible = true;
-    this.hooks.toast(`🏁 Kontrollpunkt ${race.idx}/${race.points.length - 1} – weiter zu: ${next.label} (${Math.round(seconds)} s)`, "#ffe082");
+    this.hooks.toast(`🏁 Ring ${race.idx}/${race.points.length - 1} · Platz ${place}/4 – weiter zu: ${next.label} (${Math.round(seconds)} s)`, "#ffe082");
   }
 
   // ── Stufe 10: Begleiter/Haustiere ─────────────────────────────────────────
@@ -22543,10 +23740,11 @@ export class Engine {
       this.mountGroup.rotation.y = this.player.rotation.y;
     }
     const speedF = galloping ? 11 : moving && this.mounted ? 7.5 : 0;
+    const hoofsOnGround = this.grounded;
     if (speedF > 0) {
       this.gallopPhase += dt * speedF;
       this.hoofTimer -= dt;
-      if (this.hoofTimer <= 0) {
+      if (this.hoofTimer <= 0 && hoofsOnGround) {
         this.hoofTimer = galloping ? 0.24 : 0.38;
         this.sound("hoof");
         if (galloping) this.burst(p.clone().add(new THREE.Vector3(0, 0.25, 0)), "#c9b896", 5, 1.6);
@@ -22554,7 +23752,19 @@ export class Engine {
     }
     const ph = this.gallopPhase;
     const amp = speedF > 0 ? (galloping ? 0.85 : 0.5) : 0;
+    // Stufe 43/46: Sprungpose – Körper neigt sich mit der Flugkurve,
+    // Vorderbeine angezogen, Hinterbeine gestreckt.
+    const airborne = this.mounted && !this.grounded && !this.swimming;
+    this.mountGroup.rotation.order = "YXZ";
+    const targetPitch = airborne ? THREE.MathUtils.clamp(-this.vy * 0.032, -0.26, 0.2) : 0;
+    this.mountGroup.rotation.x += (targetPitch - this.mountGroup.rotation.x) * Math.min(1, dt * 7);
     this.mountLegs.forEach((leg, i) => {
+      if (airborne) {
+        const front = i < 2;
+        const target = front ? -1.05 : 0.85;
+        leg.rotation.x += (target - leg.rotation.x) * Math.min(1, dt * 9);
+        return;
+      }
       const offset = i === 0 || i === 3 ? 0 : Math.PI;
       leg.rotation.x = Math.sin(ph + offset) * amp;
     });
@@ -23510,9 +24720,21 @@ export class Engine {
     this.gainWeaponXp(4);
   }
 
+  /** Stufe 43: Mit Pferd springen (Leertaste oder V, einfach fürs Gefühl). */
+  mountJump() {
+    if (!this.mounted || this.swimming || this.menuMode || this.uiOpen) return;
+    if (!this.grounded) return;
+    this.vy = 7.8;
+    this.grounded = false;
+    this.sound("hoof");
+    const p = this.player.position;
+    this.burst(new THREE.Vector3(p.x, p.y + 0.25, p.z), "#c9b896", 8, 2.0);
+  }
+
   dodge() {
     if (this.swimming) return; // Leertaste = auftauchen
     if (this.menuMode || this.uiOpen || this.state.hp <= 0) return;
+    if (this.mounted) { this.mountJump(); return; } // Leertaste beritten = Sprung
     if (this.mounted) return;
     if (this.now < this.dodgeUntil) return;
     const armor = armorWeight(this.state);
@@ -23560,27 +24782,46 @@ export class Engine {
     this.sound("pickup");
   }
 
-  private potionCdUntil = 0;
-  usePotion(id: "heiltrank" | "grossheiltrank" | "manatrank" | "mahlzeit" | "festmahl" | "wein" | "rum") {
+  /** Stufe 43/46: sichtbare Abklingzeiten für Heil- und Manatränke (je 12 s).
+   *  Die Aktionsleiste zeigt sie als dunklen Balken + Sekunden auf dem Icon. */
+  healPotionCdUntil = 0;
+  manaPotionCdUntil = 0;
+  static readonly POTION_COOLDOWN = 12;
+  /** Stufe 43/46: Taste 7/8 trinkt den stärksten vorhandenen Trank. */
+  useBestPotion(kind: "heal" | "mana") {
+    const list = kind === "heal" ? HEAL_POTIONS_BEST_FIRST : MANA_POTIONS_BEST_FIRST;
+    const id = list.find((pid) => (this.state.inventory[pid] ?? 0) > 0) ?? list[list.length - 1]!;
+    this.usePotion(id);
+  }
+  usePotion(id: string) {
     const s = this.state;
-    // Stufe 18 Balance: Heiltränke haben Abklingzeit – kein Durchheilen.
-    if ((id === "heiltrank" || id === "grossheiltrank") && this.now < this.potionCdUntil) {
-      this.hooks.toast(`Heiltrank noch nicht bereit (${Math.ceil(this.potionCdUntil - this.now)} s Abklingzeit).`, "#ffb74d");
+    const effect = POTION_EFFECTS[id];
+    // Abklingzeit – kein Durchheilen/Durchtrinken (alle Heil- bzw.
+    // Manatränke teilen sich je 12 Sekunden, sichtbar in der Leiste).
+    if (effect?.kind === "heal" && this.now < this.healPotionCdUntil) {
+      this.hooks.toast(`🧪 Heiltrank noch nicht bereit – ${Math.ceil(this.healPotionCdUntil - this.now)} s Abklingzeit (siehe Icon in der Aktionsleiste).`, "#ffb74d");
+      return;
+    }
+    if (effect?.kind === "mana" && this.now < this.manaPotionCdUntil) {
+      this.hooks.toast(`🧪 Manatrank noch nicht bereit – ${Math.ceil(this.manaPotionCdUntil - this.now)} s Abklingzeit (siehe Icon in der Aktionsleiste).`, "#ffb74d");
       return;
     }
     if ((s.inventory[id] ?? 0) <= 0) {
-      this.hooks.toast(`Kein ${ITEMS[id]?.name ?? id} im Inventar. Stelle ihn per Crafting her oder kaufe ihn am Markt.`);
+      this.hooks.toast(effect
+        ? `Kein ${effect.kind === "heal" ? "Heil" : "Mana"}trank im Inventar. Braue einen per Crafting (stärkste Tränke!) oder kaufe Basar-Ware in der Markthalle.`
+        : `Kein ${ITEMS[id]?.name ?? id} im Inventar.`);
       return;
     }
     s.inventory[id] = (s.inventory[id] ?? 0) - 1;
-    if (id === "heiltrank" || id === "grossheiltrank") {
-      this.potionCdUntil = this.now + 12;
-      const amount = Math.round(maxHp(s) * (id === "grossheiltrank" ? 0.55 : 0.28));
+    if (effect?.kind === "heal") {
+      this.healPotionCdUntil = this.now + Engine.POTION_COOLDOWN;
+      const amount = Math.round(maxHp(s) * effect.frac);
       s.hp = Math.min(maxHp(s), s.hp + amount);
       this.floatAt(this.player.position.clone().add(new THREE.Vector3(0, 2.4, 0)), `+${amount}`, "#81c784", true);
       this.sound("heal");
-    } else if (id === "manatrank") {
-      const amount = Math.round(maxMana(s) * 0.6);
+    } else if (effect?.kind === "mana") {
+      this.manaPotionCdUntil = this.now + Engine.POTION_COOLDOWN;
+      const amount = Math.round(maxMana(s) * effect.frac);
       s.mana = Math.min(maxMana(s), s.mana + amount);
       this.floatAt(this.player.position.clone().add(new THREE.Vector3(0, 2.4, 0)), `+${amount} Mana`, "#64b5f6", true);
       this.sound("heal");
@@ -23717,7 +24958,7 @@ export class Engine {
       s.hp = Math.min(maxHp(s), s.hp + maxHp(s) * 0.02);
     }
     this.gainXp(e.xp);
-    this.gainWeaponXp(Math.round(e.xp * 0.45));
+    this.gainWeaponXp(Math.round(e.xp * 0.72)); // Stufe 43/46: Gegner-XP sinkt, Waffen-XP bleibt
     const gold = Math.max(1, Math.round(e.xp * BALANCE.killGoldFactor(s.level) * (0.8 + Math.random() * 0.5)));
     s.gold += gold;
     s.goldEarned = (s.goldEarned ?? 0) + gold;
@@ -23741,7 +24982,7 @@ export class Engine {
     const dropPos = e.group.position;
     if (e.type === "spinne") {
       this.spawnItemDrop(dropPos, "kraut", 2);
-    } else if (e.type === "wolf" || e.type === "eber") {
+    } else if (e.type === "wolf" || e.type === "eber" || e.type === "baer" || e.type === "hirsch") {
       this.spawnItemDrop(dropPos, "fleisch", 1);
       e.skinning = true; // Häuten per E bleibt zusätzlich möglich
     } else if (lootRoll < 0.34 || e.type === "elite" || e.type === "boss" || e.type === "grabwaechter" || e.role === "midboss" || e.role === "endboss") {
@@ -24079,6 +25320,36 @@ export class Engine {
       }
       const loss = Math.min(250, Math.floor(s.gold * 0.04));
       s.gold -= loss;
+      // Stufe 43/46: Gasthaus-Respawn (bei der Wirtin gesetzt) hat Vorrang –
+      // man erwacht im Gasthaus wie in New World. Ohne gesetztes Gasthaus
+      // bleibt es beim nächsten entdeckten Schrein (Stufe 8).
+      const inn = INNS.find((i) => i.id === s.innRespawn);
+      if (inn) {
+        if (s.pvp || this.outpost || this.warActive) {
+          s.pvpDeaths++;
+          this.addGuildWarScore(0, 6);
+          s.pvpRating = Math.max(600, s.pvpRating - 14);
+          if (this.outpost) this.finishOutpost(false, "Du bist im Außenposten-Rush gefallen.");
+          if (this.warActive) {
+            this.warActive = false;
+            this.warProgress = 0;
+            this.clearSiegeProps();
+            this.hooks.toast("Gebietskrieg verloren – die Verteidiger halten die Festung.", "#ef9a9a");
+          }
+        }
+        this.hooks.toast(`Du bist gefallen und erwachst in deinem Gasthaus: ${inn.name} (${inn.city}). (-${loss} Gold, Ausrüstung bleibt)`, "#ef9a9a");
+        this.schedule(1.6, () => {
+          if (this.disposed) return;
+          s.hp = maxHp(s);
+          s.mana = maxMana(s);
+          this.inDungeon = false;
+          this.dungeonRun = null;
+          this.clearParty();
+          this.teleportTo(inn.x, inn.z, inn.name);
+          this.hooks.toast(`🛏️ Willkommen zurück im ${inn.name}! ${inn.innkeeper} hat dich gesund gepflegt.`, "#a5d6a7");
+        });
+        return;
+      }
       // Stufe 8: Respawn am nächsten entdeckten Schrein statt immer Grauwacht.
       const deathX = this.player.position.x;
       const deathZ = this.player.position.z;
@@ -24138,7 +25409,7 @@ export class Engine {
         const spot = node.kind === "fisch" ? fishingSpotById(node.fishingSpotId) : undefined;
         if (spot) {
           const lvl = fishingLevelFromXp(this.state.fishingXp).level;
-          const stars = "★".repeat(spot.tier);
+          const stars = `★${spot.tier}`; // Stufe 43/46: ein Stern + Zahl
           label = lvl >= spot.reqLevel
             ? `🎣 ${spot.name} ${stars} – Angeln (Angel-Lv. ${lvl})`
             : `🔒 ${spot.name} ${stars} – Angel-Lv. ${spot.reqLevel} nötig (du: ${lvl})`;
@@ -24270,7 +25541,7 @@ export class Engine {
     const lvl = fishingLevelFromXp(this.state.fishingXp).level;
     this.hooks.toast(
       spot
-        ? `🎣 ${spot.name} ${"★".repeat(spot.tier)} (Angel-Lv. ${lvl}) – mögliche Fänge: ${spot.loot}. E im grünen Bereich = perfekter Wurf!`
+        ? `🎣 ${spot.name} ★${spot.tier} (Angel-Lv. ${lvl}) – mögliche Fänge: ${spot.loot}. E im grünen Bereich = perfekter Wurf!`
         : `🎣 Angel-Level ${lvl} – drücke E im grünen Bereich für den perfekten Wurf!`,
       "#a8e6ff",
     );
@@ -27951,6 +29222,7 @@ export class Engine {
         z: PLAYER_HOUSE.z,
         owned: this.state.house,
         open: this.state.houseOpen,
+        marked: this.state.houseMarked,
       },
       worldEvent: this.worldEvent ? { x: this.worldEvent.x, z: this.worldEvent.z, title: this.worldEvent.title } : null,
       inHouseInstance: this.inHouseInstance,
@@ -28239,7 +29511,7 @@ export class Engine {
       if (st.discoveredPois.includes(poi.id)) continue;
       if (Math.hypot(p.x - poi.x, p.z - poi.z) <= POI_DISCOVERY_RADIUS) {
         st.discoveredPois.push(poi.id);
-        const xp = 40 + Math.min(120, st.level * 4);
+        const xp = DISCOVERY_XP; // Stufe 43/46: weniger XP, längerer Aufenthalt je Gebiet
         this.hooks.toast(`🗺️ Ort entdeckt: ${poi.name} (+${xp} XP)`, "#ffe082");
         this.gainXp(xp);
         this.sound("chime");
@@ -28255,7 +29527,7 @@ export class Engine {
     if (this.inRaid) zone = `${this.raidRun?.def.name ?? RAID.name} (Raid)`;
     else if (this.inDungeon) zone = this.dungeonRun ? `${this.dungeonRun.def.name} (Expedition)` : "Expedition";
     else if (this.inGuildHall) zone = this.state.guild ? `Gildenhalle von ${this.state.guild}` : "Gildenhalle";
-    else if (this.inHouseInstance) zone = "Dein Haus (Innenraum)";
+    else if (this.inHouseInstance) zone = `Dein Haus (Innenraum) · Stufe ${houseStageOf(this.state)}/4`;
     else {
       let best = 62 * WORLD_SCALE;
       for (const poi of POIS) {
@@ -28464,6 +29736,27 @@ export class Engine {
         (m.uniforms.uSky.value as THREE.Color).copy(sky);
         (m.uniforms.uSunDir.value as THREE.Vector3).copy(sunDir);
         (m.uniforms.uSunColor.value as THREE.Color).set(isDay ? 0xfff2d8 : 0x8fa8c8);
+      }
+      // Brunnen: Strahl pulsiert, Ringe breiten sich aus, Tropfen fallen
+      for (const fx of this.fountainFx) {
+        fx.streams.forEach((s, i) => {
+          const m = s.material as THREE.MeshStandardMaterial;
+          m.opacity = (i < 2 ? 0.72 : 0.58) + Math.sin(this.now * 6 + i * 1.3) * 0.1;
+        });
+        fx.rings.forEach((ring, i) => {
+          const ph = (this.now * 0.32 + i / fx.rings.length) % 1;
+          const rr = 0.35 + ph * (fx.radius - 0.55);
+          ring.scale.set(rr, rr, 1);
+          (ring.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - ph);
+        });
+        const pos = fx.drops.geometry.getAttribute("position") as THREE.BufferAttribute;
+        fx.dropData.forEach((d, i) => {
+          const ph = (this.now * 0.55 + d.ph) % 1;
+          const rr = d.r * (0.35 + ph * 0.85);
+          const yy = fx.topY - (fx.topY - fx.waterY) * ph * ph;
+          pos.setXYZ(i, Math.sin(d.a) * rr, yy, Math.cos(d.a) * rr);
+        });
+        pos.needsUpdate = true;
       }
       // Fischschwärme kreisen unter der Oberfläche
       for (const school of this.fishSchools) {
@@ -28770,6 +30063,29 @@ export class Engine {
     const waterLvl = this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.adminFly
       ? null
       : this.waterLevelAt(this.player.position.x, this.player.position.z);
+    // Stufe 43/46: Aus dem Wasser auf Steg/Kai klettern – wer schwimmend
+    // einen niedrigen Steg erreicht, steigt aufs Deck statt darunter
+    // festzuhängen (Stillsee-Steg, Fährstege, Kais).
+    if (waterLvl !== null && !this.mounted && !this.adminFly) {
+      const px = this.player.position.x;
+      const pz = this.player.position.z;
+      for (const f of this.floors) {
+        if (f.y < waterLvl - 0.1 || f.y > waterLvl + 1.25) continue;
+        if (this.player.position.y >= f.y - 0.05) continue;
+        const dx = px - f.x;
+        const dz = pz - f.z;
+        const cos = Math.cos(f.rot);
+        const sin = Math.sin(f.rot);
+        const lx = dx * cos - dz * sin;
+        const lz = dx * sin + dz * cos;
+        if (Math.abs(lx) <= f.hw + 0.35 && Math.abs(lz) <= f.hd + 0.35) {
+          this.player.position.y = f.y + 0.02;
+          this.vy = 0;
+          this.grounded = true;
+          break;
+        }
+      }
+    }
     const waterDepth = waterLvl !== null
       ? waterLvl - this.groundHeightAt(this.player.position.x, this.player.position.z, this.player.position.y)
       : 0;
@@ -28901,6 +30217,7 @@ export class Engine {
     // Brücke/einem Boden springt, wird nicht mehr auf die Etage darüber
     // teleportiert; wer darauf fällt, landet sauber darauf.
     const prevY = this.player.position.y;
+    const wasGrounded = this.grounded;
     const groundY = this.groundHeightAt(
       this.player.position.x,
       this.player.position.z,
@@ -28943,9 +30260,11 @@ export class Engine {
       this.vy = 0;
       this.grounded = this.player.position.y <= groundY + 0.05;
     } else {
-      if (this.keys.has("v") && this.grounded && !this.mounted && !this.swimming) {
-        this.vy = 6.4;
+      if (this.keys.has("v") && this.grounded && !this.swimming) {
+        // Stufe 43/46: V springt auch beritten (Pferd springt höher)
+        this.vy = this.mounted ? 7.8 : 6.4;
         this.grounded = false;
+        if (this.mounted) this.sound("hoof");
       }
       this.vy -= 19 * dt;
       this.player.position.y += this.vy * dt;
@@ -28981,6 +30300,12 @@ export class Engine {
     } else {
       this.grounded = false;
     }
+    // Stufe 43/46: Landung beritten = Staub + Hufschlag (Sprung-Gefühl)
+    if (this.mounted && !wasGrounded && this.grounded && !this.swimming) {
+      this.sound("hoof");
+      const p = this.player.position;
+      this.burst(new THREE.Vector3(p.x, p.y + 0.25, p.z), "#c9b896", 10, 2.4);
+    }
     // Ausrichtung
     if (moving && !this.blocking) {
       const targetRot = Math.atan2(move.x, move.z);
@@ -28993,7 +30318,7 @@ export class Engine {
     }
     // Animation (zu Pferd: Sitzpose, Zügel in den Händen)
     this.updateMountVisual(dt, moving, galloping);
-    this.updateMountRace();
+    this.updateMountRace(dt);
     if (this.mounted) {
       const bounce = moving ? Math.abs(Math.sin(this.gallopPhase)) * (galloping ? 0.14 : 0.06) : Math.sin(this.now * 1.8) * 0.02;
       this.playerBody.position.y = 1.62 + bounce;
@@ -29519,7 +30844,7 @@ export class Engine {
               this.damagePartyMember(aggroMate, e.dmg);
             } else if (distToPlayer < reach + 1.5) {
               this.hurtPlayer(e.dmg, pos, e.level);
-              if (e.type === "spinne" && Math.random() < 0.5) this.applyPlayerStatus("poison", 4.5);
+              if ((e.type === "spinne" || e.type === "schlange" || e.type === "skorpion") && Math.random() < 0.5) this.applyPlayerStatus("poison", 4.5);
               if (e.type === "skelett" && Math.random() < 0.3) this.applyPlayerStatus("bleed", 4);
             }
             if (this.isBossLike(e)) {
@@ -29717,6 +31042,8 @@ export class Engine {
           npc.group.add(npc.bubble);
           npc.bubbleUntil = this.now + 4.2;
           this.hooks.chat(npc.name, text, "NPC");
+          // Stufe 44/46: Begrüßung mit NPC-Stimme, leiser mit Entfernung.
+          if (!this.currentDialog) speakGreeting(npc.name, text, npc.group.position.distanceTo(this.player.position));
         }
       }
       for (const npc of this.npcs) {

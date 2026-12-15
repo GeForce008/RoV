@@ -63,12 +63,12 @@ firestoreSet,
 onFirebaseStatusChange,
 } from "./game/firebase";
 import { FIELDS } from "./fields";
-import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
+import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
-import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
+import { germanVoices, speakDialog, speakGerman, speakQuest, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
@@ -151,7 +151,6 @@ TRADABLE,
 WAREHOUSES,
 activeTrophies,
 HOUSE_RECIPES,
-houseTrophyBonuses,
 houseComfort,
 houseDef,
 priceHistory,
@@ -171,7 +170,6 @@ guildHallDef,
 REGION_MARKETS,
 regionTax,
 regionalPriceFor,
-itemCategory,
 CATEGORY_NAMES,
 CARAVAN_ROUTES,
 caravanRouteDef,
@@ -244,7 +242,24 @@ type HudElementId,
 type HudElementLayout,
 RESERVED_KEYS,
 type KeybindId,
-WORLD_SCALE
+WORLD_SCALE,
+BAZAAR_STALLS,
+NPC_SHOP_RADIUS,
+NPC_STANDARD_ITEMS,
+NPC_STANDARD_WEAPONS,
+npcPotionOffers,
+npcPotionTier,
+npcShopById,
+npcShopDistance,
+HOUSE_STAGES,
+houseStageDef,
+houseStageOf,
+houseChestUsage,
+canStoreInHouseChest,
+houseTaxPerWeek,
+houseFurnitureSlots,
+itemWeightKg,
+POTION_EFFECTS,
 } from "./game/state";
 
 /** Stufe 22: HUD-Editor – gespeicherte Position/Größe/Sichtbarkeit anwenden. */
@@ -814,6 +829,7 @@ type Panel =
   | "crafting"
   | "quests"
   | "markt"
+  | "npcshop"
   | "expeditionen"
   | "online"
   | "angeln"
@@ -935,6 +951,7 @@ export function App() {
   }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const [npcShopId, setNpcShopId] = useState<string>("bero");
   // Stufe 34: Voll-Editor im Spiel (ESC → Editor)
   const [editorActive, setEditorActive] = useState(false);
   // Stufe 39: sichtbarer Editor-Boot-Status + Live-Daten-Stand.
@@ -1463,7 +1480,12 @@ export function App() {
         lootTimerRef.current = window.setTimeout(() => setLootWindow(null), 8000);
       },
       chat: (from, text, channel) => addChat(from, text, channel),
-      openPanel: (p) => { if (!IS_EDITOR_APP) setPanel(p as Panel); },
+      openPanel: (p) => {
+        if (IS_EDITOR_APP) return;
+        // Stufe 46: "npcshop:<id>" kommt nur aus dem Händler-Dialog.
+        if (p.startsWith("npcshop:")) { setNpcShopId(p.slice("npcshop:".length)); setPanel("npcshop"); }
+        else setPanel(p as Panel);
+      },
       onDeath: () => {
         setDead(true);
         setTimeout(() => setDead(false), 1700);
@@ -1481,7 +1503,7 @@ export function App() {
         }
         // Stufe 11: NPC-Dialog auf Deutsch vorlesen (nur bei Dialogstart /
         // neuer Zeile, kein Chat-/Toast-Spam). Schließen stoppt sofort.
-        if (d && eng) speakGerman(d.text, eng.state.settings);
+        if (d && eng && !d.voiceSkip) speakDialog(d.npcName, d.voiceText ?? d.text, eng.state.settings);
         else stopSpeaking();
       },
       });
@@ -1839,6 +1861,13 @@ export function App() {
       else if (k === "n") setPanel((p) => (p === "endgame" ? null : "endgame"));
       else if (k === "u") setPanel((p) => (p === "reittier" ? null : "reittier"));
       else if (k === "k") setPanel((p) => (p === "begleiter" ? null : "begleiter"));
+      else if (k === "z") {
+        // Stufe 42: Z = Haus & Hauslager (Lager selbst nur im Haus drinnen).
+        setPanel((p) => (p === "haus" ? null : "haus"));
+        if (panel !== "haus") {
+          window.setTimeout(() => document.getElementById("hauslager-bereich")?.scrollIntoView({ block: "start" }), 60);
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -2241,18 +2270,57 @@ export function App() {
       g.fillStyle = "#1a1408";
       g.fillText("⚔", x, y + 9);
     }
-    // Eigenes Haus: Tür offen = grüner Ring, geschlossen = roter Ring
+    // Eigenes Haus: Tür offen = grüner Ring, geschlossen = roter Ring.
+    // Stufe 43/46: Markiert = goldenes 🏠 mit Puls-Ring + Beschriftung,
+    // am Minimap-Rand sichtbar, wenn das Haus weiter weg ist.
     {
-      const [x, y] = P(data.house.x, data.house.z);
+      let [x, y] = P(data.house.x, data.house.z);
+      const marked = data.house.owned && data.house.marked;
+      if (marked && !inside(x, y, 30)) {
+        const dx = x - C; const dy = y - C;
+        const dist = Math.hypot(dx, dy) || 1;
+        const maxR = C - 38;
+        x = C + (dx / dist) * maxR;
+        y = C + (dy / dist) * maxR;
+      }
       if (inside(x, y, 16)) {
-        g.font = "28px sans-serif";
-        g.fillText("🏠", x, y + 10);
-        if (data.house.owned) {
-          g.strokeStyle = data.house.open ? "#66bb6a" : "#ef5350";
-          g.lineWidth = 4;
-          g.beginPath();
-          g.arc(x, y, 21, 0, Math.PI * 2);
-          g.stroke();
+        if (marked) {
+          const pulse = 24 + Math.sin(Date.now() / 280) * 4;
+          g.fillStyle = "#ffd54f"; g.strokeStyle = "#ffffff"; g.lineWidth = 3.5;
+          g.beginPath(); g.arc(x, y, pulse, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.font = "30px sans-serif"; g.textAlign = "center";
+          g.fillText("🏠", x, y + 11);
+          g.font = "bold 16px Georgia, serif"; g.lineWidth = 4;
+          g.strokeStyle = "rgba(0,0,0,0.85)";
+          g.strokeText("Dein Haus", x, y - 32);
+          g.fillStyle = "#ffe082"; g.fillText("Dein Haus", x, y - 32);
+        } else {
+          g.font = "28px sans-serif"; g.textAlign = "center";
+          g.fillText("🏠", x, y + 10);
+          if (data.house.owned) {
+            g.strokeStyle = data.house.open ? "#66bb6a" : "#ef5350";
+            g.lineWidth = 4;
+            g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.stroke();
+          }
+        }
+      }
+    }
+    // Stufe 43/46: Fährstege auf der Minimap (⛵ + Ziel, wenn nah genug)
+    {
+      g.textAlign = "center";
+      for (const pier of FERRY_PIERS) {
+        const [x, y] = P(pier.x, pier.z);
+        if (!inside(x, y, 16)) continue;
+        g.fillStyle = "#2471a3"; g.strokeStyle = "#ffffff"; g.lineWidth = 3;
+        g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.font = "24px sans-serif";
+        g.fillText("⛵", x, y + 8);
+        if (range <= 80) {
+          g.font = "bold 15px Georgia, serif"; g.lineWidth = 4;
+          g.strokeStyle = "rgba(0,0,0,0.85)";
+          const label = `nach ${pier.to}`;
+          g.strokeText(label, x, y + 34);
+          g.fillStyle = "#a8e6ff"; g.fillText(label, x, y + 34);
         }
       }
     }
@@ -2270,7 +2338,7 @@ export function App() {
           g.font = "bold 15px Georgia, serif";
           g.lineWidth = 4;
           g.strokeStyle = "rgba(0,0,0,0.8)";
-          const label = `${spot.name} Lv.${spot.reqLevel}`;
+          const label = `${spot.name} ★${spot.tier}`;
           g.strokeText(label, x, y + 28);
           g.fillStyle = fishLvl >= spot.reqLevel ? "#a8e6ff" : "#ffcc80";
           g.fillText(label, x, y + 28);
@@ -2943,6 +3011,12 @@ export function App() {
   function buyItem(item: string, qty = 1) {
     if (!s || !engine) return;
     if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Kaufen geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
+    // Stufe 43/46: NPCs verkaufen nur Standard-Sachen – Gutes über
+    // Spieler/Auktionshaus/Crafting.
+    if (!(NPC_STANDARD_ITEMS as readonly string[]).includes(item)) {
+      addToast(`🏛️ ${ITEMS[item]?.name ?? item} gibt es nicht beim NPC – nur über Spielerhandel, Auktionshaus oder Crafting.`, "#ffb74d");
+      return;
+    }
     const unit = buyUnitPrice(item);
     const total = unit * qty;
     if (s.gold < total) {
@@ -2985,6 +3059,10 @@ export function App() {
     if (!s || !engine) return;
     if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Waffen-Kauf geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
     const def = WEAPONS[id];
+    if (!(NPC_STANDARD_WEAPONS as readonly string[]).includes(id)) {
+      addToast(`🏛️ ${def.name} ist keine Standard-Waffe – stelle sie per Crafting her, finde sie als Drop oder kaufe sie von Spielern im Auktionshaus.`, "#ffb74d");
+      return;
+    }
     if (s.ownedWeapons.includes(id)) {
       addToast(`${def.name} besitzt du bereits.`, "#ef9a9a");
       return;
@@ -3172,7 +3250,7 @@ export function App() {
                 className="btn-dark flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-bold"
                 onClick={() => {
                   const eng = engineRef.current;
-                  if (eng) speakGerman(dialog.text, { ...eng.state.settings, voiceEnabled: true }, { force: true });
+                  if (eng) speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
                 }}
               >
                 <Volume2 size={14} /> 🔊 Vorlesen
@@ -4425,6 +4503,7 @@ export function App() {
           {!IS_EDITOR_APP && panel && (
             <PanelSheet
               panel={panel}
+              npcShopId={npcShopId}
               close={() => setPanel(null)}
               setPanel={setPanel}
               onLeaveGame={(logout) => void leaveGame(logout)}
@@ -6282,7 +6361,7 @@ function Hud(props: {
               <span className="text-xs font-bold text-[#a5d6a7]">⏱ {engine.raceHud.seconds.toFixed(1)} s</span>
             </div>
             <div className="text-xs leading-snug text-[#cfe0d4]">
-              Kontrollpunkt {engine.raceHud.checkpoint}/{engine.raceHud.total - 1} · Nächster Ring: <b>{engine.raceHud.label}</b> · Shift = Galopp
+              Ring {engine.raceHud.checkpoint}/{engine.raceHud.total - 1} · Platz <b>{engine.raceHud.place ?? "–"}/4</b> · Nächster Ring: <b>{engine.raceHud.label}</b> · Shift = Galopp
             </div>
           </div>
         )}
@@ -6542,7 +6621,7 @@ function Hud(props: {
               type="button"
               aria-label={`Waffe wechseln (aktuell ${weapon.name}, Zweitwaffe ${WEAPONS[s.secondaryWeapon].name}, Taste X)`}
               title="Waffenwechsel (X)"
-              className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center rounded-lg sm:h-16 sm:w-16"
+              className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center overflow-hidden rounded-lg sm:h-16 sm:w-16"
               onClick={() => engine.swapWeapon()}
             >
               <span className="absolute left-1 top-0.5 text-[11px] font-black text-[#ffe082]" style={{ textShadow: "0 1px 3px #000" }}>X</span>
@@ -6571,24 +6650,38 @@ function Hud(props: {
                 </button>
               );
             })}
+            {engine.inHouseInstance && s.house && (
+              <button type="button" aria-label="Hauslager öffnen (Taste Z)"
+                className="plate-soft absolute bottom-[300px] left-1/2 z-20 min-h-11 -translate-x-1/2 rounded-full px-4 text-sm font-bold text-[#ffe082] sm:bottom-[220px]"
+                onClick={() => { props.setPanel("haus"); window.setTimeout(() => document.getElementById("hauslager-bereich")?.scrollIntoView({ behavior: "smooth", block: "start" }), 90); }}>
+                🧰 Taste <span className="rounded border border-[#c9a24b] bg-black/50 px-1.5 py-0.5">Z</span> = Hauslager öffnen
+              </button>
+            )}
             {/* Stufe 22: Kein Block-Slot (Taste 5) und kein Dodge-Slot
                 (Taste 6) mehr – Blocken = rechte Maustaste gehalten,
                 Ausweichen = Leertaste. Heil/Mana mit neuen Icons. */}
             {([
-              { key: "4", icon: <span className="text-xl leading-none sm:text-2xl">⚔️</span>, label: "Schwer", aria: "Schwerer Angriff (Taste 4)", fn: () => engine.attack(true) },
-              { key: "7", icon: <PotionIcon kind="heal" size={34} />, label: `Heil ×${s.inventory.heiltrank ?? 0}`, aria: `Heiltrank trinken, ${s.inventory.heiltrank ?? 0} vorhanden (Taste 7 oder H)`, fn: () => engine.usePotion("heiltrank") },
-              { key: "8", icon: <PotionIcon kind="mana" size={34} />, label: `Mana ×${s.inventory.manatrank ?? 0}`, aria: `Manatrank trinken, ${s.inventory.manatrank ?? 0} vorhanden (Taste 8 oder G)`, fn: () => engine.usePotion("manatrank") },
-              { key: "9", icon: <span className="text-xl leading-none sm:text-2xl">🐴</span>, label: engine.mounted ? "Ab" : "Reiten", aria: engine.mounted ? "Absteigen (Taste 9)" : "Aufsteigen (Taste 9)", fn: () => engine.toggleMount() },
+              { key: "4", icon: <span className="text-xl leading-none sm:text-2xl">⚔️</span>, label: "Schwer", aria: "Schwerer Angriff (Taste 4)", cd: 0, fn: () => engine.attack(true) },
+              { key: "7", icon: <PotionIcon kind="heal" size={34} />, label: `Heil ×${Object.entries(POTION_EFFECTS).filter(([, e]) => e.kind === "heal").reduce((a, [id]) => a + (s.inventory[id] ?? 0), 0)}`, aria: "Stärksten Heiltrank trinken (Taste 7 oder H), Abklingzeit 12 Sekunden", cd: Math.max(0, engine.healPotionCdUntil - engine.now), fn: () => engine.useBestPotion("heal") },
+              { key: "8", icon: <PotionIcon kind="mana" size={34} />, label: `Mana ×${Object.entries(POTION_EFFECTS).filter(([, e]) => e.kind === "mana").reduce((a, [id]) => a + (s.inventory[id] ?? 0), 0)}`, aria: "Stärksten Manatrank trinken (Taste 8 oder G), Abklingzeit 12 Sekunden", cd: Math.max(0, engine.manaPotionCdUntil - engine.now), fn: () => engine.useBestPotion("mana") },
+              { key: "9", icon: <span className="text-xl leading-none sm:text-2xl">🐴</span>, label: engine.mounted ? "Ab" : "Reiten", aria: engine.mounted ? "Absteigen (Taste 9)" : "Aufsteigen (Taste 9, Reiten ab Level 20)", cd: 0, fn: () => engine.toggleMount() },
             ] as const).map((slot) => (
               <button
                 key={slot.key}
                 type="button"
-                aria-label={slot.aria}
-                title={slot.aria}
-                className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center rounded-lg sm:h-16 sm:w-16"
+                aria-label={(slot.cd ?? 0) > 0 ? `${slot.aria}. Abklingzeit noch ${Math.ceil(slot.cd ?? 0)} Sekunden.` : slot.aria}
+                title={(slot.cd ?? 0) > 0 ? `Abklingzeit: noch ${Math.ceil(slot.cd ?? 0)} s` : slot.aria}
+                className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center overflow-hidden rounded-lg sm:h-16 sm:w-16"
                 onClick={slot.fn}
               >
-                <span className="absolute left-1 top-0.5 text-[11px] font-black text-[#ffe082]" style={{ textShadow: "0 1px 3px #000" }}>{slot.key}</span>
+                <span className="absolute left-1 top-0.5 z-10 text-[11px] font-black text-[#ffe082]" style={{ textShadow: "0 1px 3px #000" }}>{slot.key}</span>
+                {/* Stufe 43/46: Trank-Abklingzeit sichtbar – dunkler Balken + Sekunden. */}
+                {(slot.cd ?? 0) > 0 && (
+                  <>
+                    <span className="absolute inset-x-0 top-0 bg-black/75" style={{ height: `${Math.min(100, ((slot.cd ?? 0) / 12) * 100)}%` }} aria-hidden="true" />
+                    <span className="absolute inset-0 flex items-center justify-center text-xl font-black text-white" style={{ textShadow: "0 2px 5px #000" }}>{Math.ceil(slot.cd ?? 0)}</span>
+                  </>
+                )}
                 {slot.icon}
                 <span className="mt-0.5 text-[11px] font-bold leading-tight">{slot.label}</span>
               </button>
@@ -6730,6 +6823,7 @@ const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
   crafting: "Berufe & Crafting",
   quests: "Questlog",
   markt: "Handelsstation & Lagerhäuser",
+  npcshop: "🛒 Händler-Shop (nur hier beim NPC)",
   expeditionen: "Expeditionen, Raid, Bosse & Elitegebiete",
   online: "Online – Gruppenfinder, Freunde & Gilden",
   angeln: "🎣 Angeln & Schwimmen",
@@ -6806,6 +6900,7 @@ const MENU_MAIN_IDS: Exclude<Panel, null>[] = [
 
 function PanelSheet(props: {
   panel: Exclude<Panel, null>;
+  npcShopId: string;
   close: () => void;
   setPanel: (p: Panel) => void;
   onLeaveGame: (logout: boolean) => void;
@@ -6953,6 +7048,7 @@ function PanelSheet(props: {
             {props.panel === "crafting" && <CraftingPanel {...props} />}
             {props.panel === "quests" && <QuestsPanel {...props} />}
             {props.panel === "markt" && <MarketPanel {...props} />}
+            {props.panel === "npcshop" && <NpcShopPanel {...props} />}
             {props.panel === "expeditionen" && <ExpeditionsPanel {...props} />}
             {props.panel === "online" && <OnlinePanel {...props} />}
             {props.panel === "angeln" && <FishingPanel {...props} />}
@@ -8882,9 +8978,7 @@ function QuestsPanel(props: PanelProps) {
                         type="button"
                         aria-label={`Story-Dialog „${q.title}“ auf Deutsch vorlesen`}
                         className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold not-italic"
-                        onClick={() =>
-                          speakGerman(q.dialogue.join(" "), { ...s.settings, voiceEnabled: true }, { force: true })
-                        }
+                        onClick={() => speakQuest(q.giver, q.title, q.desc, q.dialogue)}
                       >
                         <Volume2 size={13} /> 🔊 Dialog vorlesen
                       </button>
@@ -9048,7 +9142,9 @@ function QuestsPanel(props: PanelProps) {
         <div className="mt-3 flex flex-col gap-3">
           <div className="text-sm leading-relaxed text-[#cfe0d4]">
             Nebenquest-Reihen je Region – jede Reihe läuft nacheinander, die Regionen kannst du
-            parallel spielen. Mit <b className="text-[#ffe082]">◆ Verfolgen</b> setzt du einen
+            parallel spielen. Mache erst die Quests in einem Gebiet fertig, bis du das Level für
+            Dungeon und nächstes Gebiet hast – Leveln dauert jetzt länger, dafür gibt es mehr
+            Quests pro Gebiet und weniger Erfahrung pro Quest. Mit <b className="text-[#ffe082]">◆ Verfolgen</b> setzt du einen
             goldenen Wegpunkt auf Minimap und Weltkarte.
           </div>
           {/* Stufe 41: Gebiets-Levelweg auf einen Blick */}
@@ -9565,14 +9661,281 @@ function ServerMarketSection(props: PanelProps) {
   );
 }
 
-function MarketPanel(props: PanelProps) {
-  const { s, marketPrice, buyItem, sellItem, buyWeapon, addToast, saveNow, refresh, engine } = props;
-  // Stufe 46 (Rainer): NPC-Handel nur beim Händler – fern vom NPC keine Kauf-/Verkauf-Knöpfe.
-  const nearMerchant = nearbyNpcMerchant(s.pos);
+function NpcShopPanel(props: PanelProps) {
+  const { s, marketPrice, buyItem, sellItem, buyWeapon, addToast, saveNow, refresh, engine, close } = props;
+  const shop = npcShopById(props.npcShopId);
   const [search, setSearch] = useState("");
+  const [confirmQuickSell, setConfirmQuickSell] = useState(false);
+  const now = Date.now();
+  const currentRegion = regionAt(s.pos.x, s.pos.z);
+  const taxHere = regionTax(currentRegion.id);
+  const dayKey = new Date(now).toISOString().slice(0, 10);
+  if (!shop) {
+    return (
+      <div className="text-sm leading-relaxed text-[#ffb74d]">
+        Kein Händler ausgewählt. Geh zu einem Händler oder Basarstand und
+        sprich ihn mit <b>E</b> an – nur dort kannst du kaufen und verkaufen.
+      </div>
+    );
+  }
+  const dist = npcShopDistance(shop, s.pos);
+  const near = dist <= NPC_SHOP_RADIUS;
+  const stall = shop.stallId ? BAZAAR_STALLS.find((b) => b.id === shop.stallId) : undefined;
+  const tradable = TRADABLE.filter((id) =>
+    !search || (ITEMS[id]?.name ?? id).toLowerCase().includes(search.toLowerCase()),
+  );
+  const tooFar = () => {
+    addToast(`🛒 Du bist zu weit weg von ${shop.npc} (${Math.round(dist)} m) – geh zurück an den Stand, dann geht der Handel wieder.`, "#ffb74d");
+  };
+  return (
+    <div>
+      <div className="rounded-xl border border-[#c9a24b]/60 bg-black/30 p-3">
+        <div className="game-font text-base font-bold text-[#ffe082]">🛒 {shop.npc}</div>
+        <div className="mt-0.5 text-xs text-[#9db3a8]">
+          {shop.title} · {near ? `Du stehst am Stand (${Math.max(1, Math.round(dist))} m)` : `Zu weit weg (${Math.round(dist)} m) – Handel gesperrt`}
+          {" "}· Dein Gold: <b className="text-[#ffe082]">🪙 {s.gold}</b> · Steuer {Math.round(taxHere * 100)} %
+        </div>
+        <div className="mt-1 text-xs leading-relaxed text-[#cfe0d4]">
+          Nur Standard-Sachen, kleiner Tagesvorrat, etwas teurer als bei Spielern
+          oder per Crafting. Gute und seltene Sachen gibt es über{" "}
+          <b className="text-[#a5d6a7]">Spielerhandel / Auktionshaus</b> oder{" "}
+          <b className="text-[#a5d6a7]">Crafting</b>, nicht beim NPC.
+        </div>
+        {!near && (
+          <button type="button" className="btn-dark mt-2 min-h-11 w-full rounded-md text-sm font-bold" onClick={close}>
+            Shop schließen – zurück zum Händler laufen
+          </button>
+        )}
+      </div>
+
+      {stall && (
+        <>
+          <div className="game-font mt-4 font-bold text-[#c9a24b]">
+            {stall.icon} {stall.title} · Tagesvorrat (+{Math.round((stall.markup - 1) * 100)} % Basar)
+          </div>
+          {stall.id === "traenke" && (
+            <div className="mt-1 text-xs text-[#9db3a8]">
+              Trank-Stufe {npcPotionTier(currentRegion.id)}/4 für {currentRegion.name} – höheres Gebiet = bessere NPC-Tränke, Crafting bleibt am stärksten.
+            </div>
+          )}
+          <div className="mt-2 flex flex-col gap-1.5">
+            {(stall.id === "traenke" ? npcPotionOffers(currentRegion.id) : stall.offers).map((offer) => {
+              const item = ITEMS[offer.item];
+              const key = `${stall.id}:${offer.item}`;
+              const boughtToday = s.bazaarBought.day === dayKey ? (s.bazaarBought.counts[key] ?? 0) : 0;
+              const left = Math.max(0, offer.stock - boughtToday);
+              const price = Math.ceil(marketPrice(offer.item) * stall.markup * (1 + taxHere));
+              return (
+                <div key={offer.item} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    {item?.icon} {item?.name}
+                    <span className="block text-[11px] text-[#9db3a8]">
+                      {price} Gold · noch {left}/{offer.stock} heute · du hast {s.inventory[offer.item] ?? 0}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`${item?.name} bei ${stall.npc} kaufen für ${price} Gold, noch ${left} heute`}
+                    disabled={!near || left <= 0 || s.gold < price}
+                    className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
+                    onClick={() => {
+                      if (!near) { tooFar(); return; }
+                      if (s.bazaarBought.day !== dayKey) s.bazaarBought = { day: dayKey, counts: {} };
+                      const used = s.bazaarBought.counts[key] ?? 0;
+                      if (used >= offer.stock) {
+                        addToast(`🏺 ${stall.npc}: ${item?.name} ist heute ausverkauft – morgen gibt es neuen Vorrat.`, "#ffb74d");
+                        return;
+                      }
+                      if (s.gold < price) {
+                        addToast(`Nicht genug Gold! ${item?.name} kostet ${price} Gold.`, "#ef9a9a");
+                        return;
+                      }
+                      s.bazaarBought.counts[key] = used + 1;
+                      s.gold -= price;
+                      s.goldSpent += price;
+                      s.tradesDone++;
+                      engine.addItem(offer.item, 1);
+                      engine.sound("pickup");
+                      addToast(`🏺 Kauf bei ${stall.npc}: 1× ${item?.name} für ${price} Gold (noch ${offer.stock - used - 1} heute).`);
+                      saveNow();
+                      refresh();
+                    }}
+                  >
+                    {left <= 0 ? "Ausverkauft" : `Kaufen ${price}`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {!stall && (
+        <>
+          <div className="game-font mt-4 font-bold text-[#c9a24b]">🛒 Standardwaren von {shop.npc}</div>
+          <input
+            aria-label="Waren suchen"
+            className="mt-2 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-sm text-[#e8dcc0]"
+            placeholder="Ware suchen …"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="mt-2 flex flex-col gap-2">
+            {tradable.map((id) => {
+              const item = ITEMS[id]!;
+              const price = marketPrice(id);
+              const have = s.inventory[id] ?? 0;
+              const npcStandard = (NPC_STANDARD_ITEMS as readonly string[]).includes(id);
+              return (
+                <div key={id} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
+                  <div className="text-sm font-bold">{item.icon} {item.name} <span className="text-[#9db3a8]">× {have}</span></div>
+                  <div className="text-[11px] text-[#9db3a8]">
+                    Kurs {price} Gold · {npcStandard ? `Kauf ${Math.ceil(price * 1.13 * (1 + taxHere))}` : "🏛️ nur Spieler/Auktionshaus/Crafting"} · Verkauf {Math.max(1, Math.floor(price * 0.88 * (1 - taxHere)))}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {npcStandard ? (<>
+                      <button type="button" aria-label={`${item.name} bei ${shop.npc} kaufen`} disabled={!near} className="btn-dark min-h-9 flex-1 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 1) : tooFar())}>
+                        Kaufen ×1
+                      </button>
+                      <button type="button" aria-label={`${item.name} zehnmal bei ${shop.npc} kaufen`} disabled={!near} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 10) : tooFar())}>
+                        ×10
+                      </button>
+                    </>) : (
+                      <span className="flex min-h-9 flex-1 items-center rounded-md border border-[#ffb74d]/40 px-2 text-[11px] text-[#ffcc80]">
+                        🏛️ Kein NPC-Verkauf – Spieler / Auktionshaus / Crafting
+                      </span>
+                    )}
+                    <button type="button" aria-label={`${item.name} an ${shop.npc} verkaufen`} disabled={!near || have <= 0} className="btn-gold min-h-9 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35" onClick={() => (near ? sellItem(id, 1) : tooFar())}>
+                      Verkaufen ×1
+                    </button>
+                    <button type="button" aria-label={`Alle ${item.name} an ${shop.npc} verkaufen`} disabled={!near || have <= 0} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? sellItem(id, have) : tooFar())}>
+                      Alle
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="game-font mt-5 font-bold text-[#c9a24b]">
+            ⚔️ Standard-Waffen bei {shop.npc} ({s.ownedWeapons.length} von 14 im Besitz)
+          </div>
+          <div className="mt-2 flex flex-col gap-2">
+            {WEAPON_IDS.map((wid) => {
+              const def = WEAPONS[wid];
+              const has = s.ownedWeapons.includes(wid);
+              return (
+                <div key={wid} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold" style={{ color: def.color }}>{def.name}</div>
+                    <div className="text-[11px] text-[#9db3a8]">
+                      Schaden {def.damage} · Reichweite {def.range} m{has ? " · im Besitz" : ""}
+                    </div>
+                  </div>
+                  {(NPC_STANDARD_WEAPONS as readonly string[]).includes(wid) ? (
+                    <button
+                      type="button"
+                      aria-label={`${def.name} bei ${shop.npc} kaufen für ${def.price} Gold`}
+                      disabled={!near || has}
+                      className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
+                      onClick={() => (near ? buyWeapon(wid) : tooFar())}
+                    >
+                      {has ? "Im Besitz" : `Kaufen ${def.price}`}
+                    </button>
+                  ) : (
+                    <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2 py-2 text-[11px] text-[#ffcc80]">
+                      {has ? "Im Besitz" : "🏛️ Crafting / Auktionshaus"}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Verkaufen an diesen NPC (auch am Basarstand) */}
+      <div className="game-font mt-5 font-bold text-[#c9a24b]">⚡ An {shop.npc} verkaufen (Kleinkram)</div>
+      <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
+        {(() => {
+          const candidates = Object.entries(s.inventory).filter(([id, n]) =>
+            n > 0 && TRADABLE.includes(id) && (ITEMS[id]?.value ?? 99) <= 7 && (ITEMS[id]?.value ?? 0) > 0 && !id.startsWith("koeder_"),
+          );
+          const totalUnits = candidates.reduce((a, [, n]) => a + n, 0);
+          const proceeds = candidates.reduce(
+            (a, [id, n]) => a + Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere))) * n, 0,
+          );
+          if (candidates.length === 0) {
+            return <div className="text-xs text-[#9db3a8]">Kein Kleinkram im Inventar (Rohstoffe mit Wert ≤ 7 Gold).</div>;
+          }
+          return (
+            <>
+              <div className="text-xs leading-relaxed text-[#cfe0d4]">
+                {candidates.map(([id, n]) => `${n}× ${ITEMS[id]?.icon} ${ITEMS[id]?.name}`).join(" · ")}
+              </div>
+              <div className="mt-1 text-xs text-[#9db3a8]">
+                {totalUnits} Stück für ca. <b className="text-[#ffe082]">{proceeds} Gold</b> nach Gebühr. Wertvolleres bleibt im Inventar.
+              </div>
+              {confirmQuickSell ? (
+                <div className="mt-2 flex gap-2">
+                  <button type="button" className="btn-dark min-h-11 flex-1 rounded-md text-sm" onClick={() => setConfirmQuickSell(false)}>
+                    Abbrechen
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!near}
+                    className="btn-gold min-h-11 flex-1 rounded-md text-sm font-bold disabled:opacity-35"
+                    onClick={() => {
+                      if (!near) { tooFar(); return; }
+                      let earned = 0;
+                      let units = 0;
+                      for (const [id, n] of candidates) {
+                        const unit = Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere)));
+                        s.inventory[id] = 0;
+                        earned += unit * n;
+                        units += n;
+                      }
+                      s.gold += earned;
+                      s.goldEarned += earned;
+                      s.tradesDone++;
+                      engine.sound("pickup");
+                      setConfirmQuickSell(false);
+                      addToast(`⚡ Verkauf an ${shop.npc}: ${units} Stück Kleinkram für ${earned} Gold.`, "#a5d6a7");
+                      saveNow();
+                      refresh();
+                    }}
+                  >
+                    Wirklich alles verkaufen ({proceeds} Gold)
+                  </button>
+                </div>
+              ) : (
+                <button type="button" disabled={!near} className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-35" onClick={() => (near ? setConfirmQuickSell(true) : tooFar())}>
+                  ⚡ Kleinkram an {shop.npc} verkaufen (ca. {proceeds} Gold)
+                </button>
+              )}
+            </>
+          );
+        })()}
+      </div>
+      {stall && (
+        <div className="mt-3 text-xs leading-relaxed text-[#9db3a8]">
+          Andere Waren gibt es an den anderen Basarständen vor der Markthalle –
+          jeder Stand hat seinen eigenen Händler, einfach hingehen und mit E ansprechen.
+          Standardwaren und Waffen verkauft Händler Bero am Marktplatz.
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+function MarketPanel(props: PanelProps) {
+  const { s, marketPrice, addToast, saveNow, refresh, engine } = props;
+  // Stufe 46: Markt-Menü ohne NPC-Kauf (Rainer) – nur Spielermarkt,
+  // Statistik und Lager. NPC-Handel nur direkt beim Händler (NpcShopPanel).
+  const [tab, setTab] = useState<"spieler" | "statistik" | "lager">("spieler");
   const [watchPick, setWatchPick] = useState("erz");
   const [alertDrafts, setAlertDrafts] = useState<Record<string, string>>({});
-  const [confirmQuickSell, setConfirmQuickSell] = useState(false);
   const [warehouse, setWarehouse] = useState("grauwacht");
   const [orderItem, setOrderItem] = useState("erz");
   const [orderKind, setOrderKind] = useState<"buy" | "sell">("sell");
@@ -9610,9 +9973,6 @@ function MarketPanel(props: PanelProps) {
       return { id: `${dayKey}-${i}`, seller: names[Math.floor(rnd() * names.length)] ?? "Kaelith", item, qty, unit };
     });
   })();
-  const tradable = TRADABLE.filter((id) =>
-    !search || (ITEMS[id]?.name ?? id).toLowerCase().includes(search.toLowerCase()),
-  );
   const storageHere = s.storage[warehouse] ?? {};
   const depositable = Object.entries(s.inventory).filter(([, n]) => n > 0);
   const storedItems = Object.entries(storageHere).filter(([, n]) => n > 0);
@@ -9668,17 +10028,45 @@ function MarketPanel(props: PanelProps) {
 
   return (
     <div>
-      <div className="text-sm leading-relaxed text-[#cfe0d4]">
-        {nearMerchant
-          ? `🛒 Du stehst bei ${nearMerchant} – hier kannst du kaufen und verkaufen. `
-          : "🛒 NPC-Kaufen geht hier nicht: Geh zu einem Händler oder Basarstand und sprich ihn mit E an – nur dort kannst du kaufen und verkaufen. "}
-        Handelsstation: Kurse schwanken durch simulierte Angebot/Nachfrage und unterscheiden
-        sich je Region – Steuern und Preise stehen unten beim regionalen Markt. Mit Aufträgen verkaufst/kaufst du
-        automatisch zum Wunschpreis – bei Kursen und Aufträgen ist die Gegenpartei{" "}
-        <span className="font-bold text-[#a8e6ff]">simuliert</span>, die Angebote
-        echter Spieler stehen gleich darunter (Stufe 15).
+      {/* Stufe 46 (Rainer): Kein NPC-Kauf im Menü – Händler nur am Stand (E beim NPC). */}
+      <div className="rounded-lg border border-[#ffb74d]/50 bg-black/30 px-3 py-2 text-xs leading-relaxed text-[#ffcc80]">
+        🛒 <b>NPC-Kaufen geht hier nicht.</b> Geh zu einem Händler oder Basarstand
+        und sprich ihn mit <b>E</b> an – nur dort kannst du kaufen und verkaufen.
+        Hier im Menü bleiben Spielermarkt, Statistik und Lagerhäuser.
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Markt-Bereiche">
+        {([
+          ["spieler", "🤝 Spielermarkt"],
+          ["statistik", "📊 Statistik"],
+          ["lager", "🧰 Lager"],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-label={`Markt-Bereich ${label}`}
+            className={`min-h-11 rounded-lg px-1 text-xs font-bold ${tab === id ? "btn-gold" : "btn-dark"}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center justify-between rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+        <span className="text-[#9db3a8]">Dein Gold</span>
+        <span className="font-bold text-[#ffe082]">🪙 {s.gold}</span>
+        <span className="text-[#9db3a8]">{currentRegion.name} · Steuer {Math.round(taxHere * 100)} %</span>
+      </div>
+      {tab === "spieler" && (<>
+      <div className="mt-3 text-sm leading-relaxed text-[#cfe0d4]">
+        Angebote <span className="font-bold text-[#a8e6ff]">echter Spieler</span>, Aufträge,
+        Karawanen und dein Ladenstand. Bei Aufträgen und simulierten Angeboten ist die
+        Gegenpartei ehrlich <span className="font-bold text-[#a8e6ff]">simuliert</span>.
       </div>
       <ServerMarketSection {...props} />
+      </>)}
+      {tab === "statistik" && (<>
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
         {[
           ["Dein Gold", `${s.gold}`],
@@ -9694,10 +10082,7 @@ function MarketPanel(props: PanelProps) {
           </div>
         ))}
       </div>
-
-
-
-      {/* Stufe 12: Regionaler Markt, Statistiken, Karawanen, Ladenstand */}
+      {/* Stufe 12: Regionaler Markt + Statistiken (Statistik-Tab) */}
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🗺️ Regionaler Markt: {currentRegion.name}</div>
       <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
         <div className="text-xs leading-relaxed text-[#cfe0d4]">
@@ -9750,6 +10135,8 @@ function MarketPanel(props: PanelProps) {
         </div>
       </div>
 
+      </>)}
+      {tab === "spieler" && (<>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🐴 Karawanen-Handelsrouten</div>
       <div className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
         Stelle eine Ladung zusammen und schicke sie auf die Route: Einsatz und Ware werden
@@ -9944,7 +10331,9 @@ function MarketPanel(props: PanelProps) {
         )}
       </div>
 
-      {/* Stufe 10: Markt-Komfort – Merkliste, Preisalarme, Schnellverkauf */}
+      </>)}
+      {tab === "statistik" && (<>
+      {/* Stufe 10: Markt-Komfort – Merkliste & Preisalarme (Statistik-Tab) */}
       <div className="game-font mt-5 font-bold text-[#c9a24b]">⭐ Merkliste & Preisalarme</div>
       <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
         <div className="flex gap-2">
@@ -10064,71 +10453,8 @@ function MarketPanel(props: PanelProps) {
         )}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">⚡ Schnellverkauf (Kleinkram)</div>
-      <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
-        {(() => {
-          const candidates = Object.entries(s.inventory).filter(([id, n]) =>
-            n > 0 && TRADABLE.includes(id) && (ITEMS[id]?.value ?? 99) <= 7 && (ITEMS[id]?.value ?? 0) > 0 && !id.startsWith("koeder_"),
-          );
-          const totalUnits = candidates.reduce((a, [, n]) => a + n, 0);
-          const proceeds = candidates.reduce(
-            (a, [id, n]) => a + Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere))) * n, 0,
-          );
-          if (candidates.length === 0) {
-            return <div className="text-xs text-[#9db3a8]">Kein Kleinkram im Inventar (Rohstoffe mit Wert ≤ 7 Gold). Sammle Holz, Erz, Kräuter oder Leder – dann kannst du sie hier auf einen Klick verkaufen.</div>;
-          }
-          return (
-            <>
-              <div className="text-xs leading-relaxed text-[#cfe0d4]">
-                {candidates.map(([id, n]) => `${n}× ${ITEMS[id]?.icon} ${ITEMS[id]?.name}`).join(" · ")}
-              </div>
-              <div className="mt-1 text-xs text-[#9db3a8]">
-                {totalUnits} Stück Rohstoffe (Wert ≤ 7 Gold) für ca. <b className="text-[#ffe082]">{proceeds} Gold</b> nach Gebühr.
-                Wertvolleres bleibt im Inventar.
-              </div>
-              {confirmQuickSell ? (
-                <div className="mt-2 flex gap-2">
-                  <button type="button" className="btn-dark min-h-11 flex-1 rounded-md text-sm" onClick={() => setConfirmQuickSell(false)}>
-                    Abbrechen
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-gold min-h-11 flex-1 rounded-md text-sm font-bold"
-                    onClick={() => {
-                      if (!nearMerchant) { addToast("🛒 Kein Händler in der Nähe – Schnellverkauf geht nur direkt beim NPC (E am Stand).", "#ffb74d"); return; }
-                      let earned = 0;
-                      let units = 0;
-                      for (const [id, n] of candidates) {
-                        const unit = Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere)));
-                        const fee = Math.max(0, Math.round(marketPrice(id) * 0.88) * n - unit * n);
-                        s.inventory[id] = 0;
-                        earned += unit * n;
-                        units += n;
-                        s.feesPaid += fee;
-                      }
-                      s.gold += earned;
-                      s.goldEarned += earned;
-                      s.tradesDone++;
-                      engine.sound("pickup");
-                      setConfirmQuickSell(false);
-                      addToast(`⚡ Schnellverkauf: ${units} Stück Kleinkram für ${earned} Gold verkauft.`, "#a5d6a7");
-                      saveNow();
-                      refresh();
-                    }}
-                  >
-                    Wirklich alles verkaufen ({proceeds} Gold)
-                  </button>
-                </div>
-              ) : (
-                <button type="button" disabled={!nearMerchant} className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-35" onClick={() => setConfirmQuickSell(true)}>
-                  ⚡ Kleinkram verkaufen (ca. {proceeds} Gold)
-                </button>
-              )}
-            </>
-          );
-        })()}
-      </div>
-
+      </>)}
+      {tab === "spieler" && (<>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">Kauf-/Verkaufsauftrag erstellen</div>
       <div className="mt-2 flex flex-col gap-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
         <div className="flex gap-2" role="group" aria-label="Auftragsart wählen">
@@ -10243,67 +10569,9 @@ function MarketPanel(props: PanelProps) {
         })}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Waren & Kurse (Verlauf: letzte 6 Stunden)</div>
-      <input
-        aria-label="Waren suchen"
-        className="mt-2 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-sm text-[#e8dcc0]"
-        placeholder="Ware suchen …"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-      <div className="mt-2 flex flex-col gap-2">
-        {tradable.map((id) => {
-          const item = ITEMS[id]!;
-          const price = marketPrice(id);
-          const trend = price >= item.value ? "▲" : "▼";
-          const history = priceHistory(id, now);
-          const min = Math.min(...history);
-          const max = Math.max(...history);
-          const points = history
-            .map((v, i) => `${(i / (history.length - 1)) * 72},${18 - ((v - min) / Math.max(1, max - min)) * 16}`)
-            .join(" ");
-          const have = s.inventory[id] ?? 0;
-          return (
-            <div key={id} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-bold">{item.icon} {item.name} <span className="text-[#9db3a8]">× {have}</span></div>
-                  <div className="text-[11px] text-[#9db3a8]">
-                    Kurs {price} Gold <span style={{ color: price >= item.value ? "#81c784" : "#ef9a9a" }}>{trend}</span>
-                    {" "}· Kauf {Math.ceil(price * 1.13 * (1 + taxHere))} · Verkauf {Math.max(1, Math.floor(price * 0.88 * (1 - taxHere)))} · {CATEGORY_NAMES[itemCategory(id)]}
-                  </div>
-                </div>
-                <svg width="72" height="20" aria-label={`Preisverlauf ${item.name}: ${min} bis ${max} Gold`} className="shrink-0">
-                  <polyline points={points} fill="none" stroke={price >= item.value ? "#81c784" : "#ef9a9a"} strokeWidth="1.6" />
-                </svg>
-              </div>
-              {nearMerchant ? (
-              <div className="mt-1.5 flex gap-1.5">
-                <button type="button" aria-label={`${item.name} bei ${nearMerchant} kaufen`} className="btn-dark min-h-9 flex-1 rounded-md px-2 text-xs" onClick={() => buyItem(id, 1)}>
-                  Kaufen ×1
-                </button>
-                <button type="button" aria-label={`${item.name} zehnmal bei ${nearMerchant} kaufen`} className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => buyItem(id, 10)}>
-                  ×10
-                </button>
-                <button type="button" aria-label={`${item.name} an ${nearMerchant} verkaufen`} disabled={have <= 0} className="btn-gold min-h-9 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35" onClick={() => sellItem(id, 1)}>
-                  Verkaufen ×1
-                </button>
-                <button type="button" aria-label={`${item.name} zehnmal an ${nearMerchant} verkaufen`} disabled={have < 10} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, 10)}>
-                  ×10
-                </button>
-                <button type="button" aria-label={`Alle ${item.name} an ${nearMerchant} verkaufen`} disabled={have <= 0} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, have)}>
-                  Alle
-                </button>
-              </div>
-              ) : (
-                <div className="mt-1.5 rounded-md border border-[#ffb74d]/40 px-2 py-1.5 text-[11px] text-[#ffcc80]">🛒 Kauf/Verkauf nur beim Händler-NPC (E am Stand)</div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Regionale Lagerhäuser</div>
+      </>)}
+      {tab === "lager" && (<>
+      <div className="game-font mt-5 font-bold text-[#c9a24b]">🧰 Regionale Lagerhäuser</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
         Jedes Lager ist getrennt – Ware in der Frostmark liegt nicht in Grauwacht bereit.
       </div>
@@ -10372,44 +10640,7 @@ function MarketPanel(props: PanelProps) {
         ))}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">
-        Waffen ({s.ownedWeapons.length} von 14 im Besitz)
-      </div>
-      <div className="mt-2 flex flex-col gap-2">
-        {WEAPON_IDS.map((wid) => {
-          const def = WEAPONS[wid];
-          const has = s.ownedWeapons.includes(wid);
-          return (
-            <div key={wid} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold" style={{ color: def.color }}>{def.name}</div>
-                <div className="text-[11px] text-[#9db3a8]">
-                  {def.kind === "melee" ? "Nahkampf" : def.kind === "ranged" ? "Fernkampf" : "Magie"} ·
-                  Schaden {def.damage} · Reichweite {def.range} m · skaliert mit {ATTR_NAMES[def.attr]}
-                  {has ? " · im Besitz" : ""}
-                </div>
-              </div>
-              {nearMerchant ? (
-              <button
-                type="button"
-                aria-label={`${def.name} bei ${nearMerchant} kaufen für ${def.price} Gold`}
-                disabled={has}
-                className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
-                onClick={() => buyWeapon(wid)}
-              >
-                {has ? "Im Besitz" : `Kaufen ${def.price}`}
-              </button>
-              ) : (
-                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2 py-2 text-[11px] text-[#ffcc80]">{has ? "Im Besitz" : "🛒 nur beim Händler"}</span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-2 text-xs text-[#9db3a8]">
-        Waffen und Möbel kannst du auch per Crafting herstellen. Echtes Spieler-Auktionshaus
-        kommt mit dem Multiplayer-Backend – bis dahin ist die Gegenpartei ehrlich simuliert.
-      </div>
+      </>)}
     </div>
   );
 }
@@ -10680,7 +10911,7 @@ function FishingPanel(props: PanelProps) {
           So geht es: Am Angelplatz <b>E</b> drücken, Wurf-Meter im <span className="text-[#a5d6a7]">grünen Bereich</span> stoppen,
           beim <b>BISS</b> schnell E drücken und dann die Spannung im grünen Bereich einholen.
           Seltene Fische brauchen höheres Angel-Level, gute Rute und den richtigen Köder.
-          Gefangene Fische kannst du kochen oder an der Handelsstation verkaufen.
+          Gefangene Fische kannst du kochen oder bei einem Händler-NPC verkaufen (E am Stand).
         </p>
       </div>
       <div className="rounded-lg border border-[#3a4a42] bg-black/25 p-3">
@@ -10767,7 +10998,7 @@ function FishingPanel(props: PanelProps) {
           Jede Stelle braucht ein Angel-Level und hat eine Güte (★). <b>Bessere Stelle = besserer Loot:</b> seltenere
           Fische, schwerere Fänge, mehr Angel-XP und Schatz-Chancen. <span className="text-[#ffd54f]">Legendärer Loot</span>
           (Sternenkarpfen, Auralis-Leviathan, legendäre Ausrüstung) ist erst mit <b>Angel-Level {FISHING_MAX_LEVEL}</b> an
-          Stellen mit ★★★★ oder ★★★★★ möglich. Alle Stellen stehen mit Schild in der Welt und auf Minimap/Weltkarte (🎣 offen, 🔒 gesperrt).
+          Stellen mit ★4 oder ★5 (ein Stern + Güte-Zahl) möglich. Alle Stellen stehen mit Schild in der Welt und auf Minimap/Weltkarte (🎣 offen, 🔒 gesperrt).
         </p>
         <div className="mt-2 space-y-1.5">
           {spots.map((spot) => {
@@ -10777,7 +11008,7 @@ function FishingPanel(props: PanelProps) {
               <div key={spot.id} className={`rounded-md px-2.5 py-2 text-xs ${locked ? "bg-black/30 opacity-75" : "bg-[#1d3a4a]/50"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <b className={locked ? "text-[#ffcc80]" : "text-[#a8e6ff]"}>
-                    {locked ? "🔒" : "🎣"} {spot.name} <span className="text-[#ffd54f]">{"★".repeat(spot.tier)}{"☆".repeat(5 - spot.tier)}</span>
+                    {locked ? "🔒" : "🎣"} {spot.name} <span className="text-base font-black text-[#ffd54f]">★</span> <span className="text-[#ffe082]">Güte {spot.tier}/5</span>
                   </b>
                   <span className="shrink-0 font-bold text-[#ffe082]">
                     Angel-Lv. {spot.reqLevel}{locked ? ` (du: ${info.level})` : ""} · {dist} m
@@ -14456,7 +14687,14 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
   const comfort = houseComfort(s);
   const trophies = activeTrophies(s);
   const taxDue = s.house && s.houseTaxPaidUntil < Date.now();
-  const chestUsed = Object.values(s.houseChest).reduce((a, n) => a + n, 0);
+  // Stufe 42: Haus & Lager in 4 Stufen (Plätze + Gewicht, Ausbau).
+  const stage = houseStageOf(s);
+  const stageDef = houseStageDef(stage || 1);
+  const nextStage = stage >= 1 && stage < 4 ? houseStageDef(stage + 1) : null;
+  const chest = houseChestUsage(s);
+  const taxPerWeek = houseTaxPerWeek(s);
+  const furnitureSlots = houseFurnitureSlots(s);
+  const chestOver = chest.slots > stageDef.slots || chest.weightKg > stageDef.weightKg;
   const furnitureInBag = Object.keys(FURNITURE).filter((id) => (s.inventory[id] ?? 0) > 0);
   // Einrichtungs-Raster: 15 × 11 Felder à 2 m im Innenraum (34 × 26 m)
   const cols = 15;
@@ -14476,8 +14714,8 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
       setSelectedPlaced(existing.id);
       return;
     }
-    if (s.placedFurniture.length >= active.furnitureSlots) {
-      addToast(`Dein ${active.name} hat nur ${active.furnitureSlots} Einrichtungsplätze. Größeres Haus = mehr Platz!`, "#ef9a9a");
+    if (s.placedFurniture.length >= furnitureSlots) {
+      addToast(`Dein Haus (Stufe ${stage}/4) hat nur ${furnitureSlots} Einrichtungsplätze. Haus & Lager ausbauen = mehr Platz!`, "#ef9a9a");
       return;
     }
     if ((s.inventory[selectedFurniture] ?? 0) <= 0) {
@@ -14500,18 +14738,206 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
   }
 
   const selected = s.placedFurniture.find((f) => f.id === selectedPlaced) ?? null;
+  // Stufe 43: Eigenes Haus ganz oben, Markieren + Teleports mit Abklingzeit.
+  const nowMs = Date.now();
+  const houseCdLeft = Math.max(0, s.houseTeleportAt + 2 * 3600_000 - nowMs);
+  const innCdLeft = Math.max(0, s.innTeleportAt + 3600_000 - nowMs);
+  const myInn = INNS.find((i) => i.id === s.innRespawn);
+  const fmtCd = (ms: number) => {
+    const min = Math.ceil(ms / 60000);
+    return min >= 60 ? `${Math.floor(min / 60)} Std. ${min % 60} Min.` : `${min} Min.`;
+  };
+  const teleportBlocked = () => {
+    if (engine.inDungeon || engine.inRaid || engine.inGuildHall) {
+      addToast("Teleport geht nicht aus Dungeon, Raid oder Gildenhalle – verlasse zuerst die Instanz.", "#ef9a9a");
+      return true;
+    }
+    return false;
+  };
 
   return (
     <div>
-      <div className="text-sm leading-relaxed text-[#cfe0d4]">
-        Häuser und Grundstücke in Grauwacht, Salzhafen, Rebenhain und Yumara stehen zum Verkauf –
-        von außen klein, von innen riesig (eigene Innenraum-Dimension mit Wohnraum, Küche,
-        Schlafraum, Lager und Arbeitszimmer). Neu in Stufe 12: Garten mit Anbau, Haustier im
-        Haus, Besucher-Regeln, Haus-Bewertung und Dekorations-Wettbewerb.
-        Mit <span className="font-bold text-[#ffe082]">E</span> an der Tür öffnest/schließt du sie:
+      {/* Stufe 43: Dein eigenes Haus – ganz oben */}
+      <div className="rounded-xl border-2 border-[#c9a24b] bg-black/40 p-3">
+        <div className="game-font text-base font-bold text-[#ffe082]">
+          🏠 Dein eigenes Haus{s.house ? `: ${active.name}` : ""}
+        </div>
+        {s.house ? (
+          <>
+            <div className="mt-1 text-sm leading-relaxed text-[#cfe0d4]">
+              {active.city} · Haus &amp; Lager Stufe {stage}/4 ({stageDef.name} &amp; {stageDef.lagerName}) ·
+              Komfort {comfort} · Tür {s.houseOpen ? "offen 🟢" : "geschlossen 🔴"}
+              {s.houseMarked ? " · 📍 auf Minimap & Weltkarte markiert" : ""}
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
+              <button
+                type="button"
+                aria-label={s.houseMarked ? "Haus-Markierung auf Minimap und Weltkarte entfernen" : "Haus auf Minimap und Weltkarte markieren"}
+                aria-pressed={s.houseMarked}
+                className={`${s.houseMarked ? "btn-gold" : "btn-dark"} min-h-11 rounded-md px-2 text-sm font-bold`}
+                onClick={() => {
+                  s.houseMarked = !s.houseMarked;
+                  addToast(s.houseMarked
+                    ? `📍 ${active.name} ist jetzt auf Minimap und großer Karte (M) markiert – goldenes 🏠, am Minimap-Rand auch aus der Ferne sichtbar.`
+                    : "Haus-Markierung entfernt.", "#ffe082");
+                  saveNow(); refresh();
+                }}
+              >
+                {s.houseMarked ? "📍 Markiert ✓" : "📍 Haus markieren"}
+              </button>
+              <button
+                type="button"
+                aria-label={houseCdLeft > 0 ? `Zum Haus teleportieren, Abklingzeit noch ${fmtCd(houseCdLeft)}` : `Zu deinem Haus ${active.name} teleportieren, 2 Stunden Abklingzeit`}
+                disabled={houseCdLeft > 0}
+                className="btn-gold min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
+                onClick={() => {
+                  if (teleportBlocked()) return;
+                  s.houseTeleportAt = Date.now();
+                  engine.teleportTo(active.x, active.z, `Dein Haus: ${active.name}`);
+                  addToast(`🏠 Du bist zu Hause (${active.name}). Nächster Haus-Teleport in 2 Stunden.`, "#a5d6a7");
+                  saveNow(); close();
+                }}
+              >
+                {houseCdLeft > 0 ? `⏳ Hinporten (${fmtCd(houseCdLeft)})` : "✨ Zum Haus hinporten"}
+              </button>
+              <button
+                type="button"
+                aria-label={!myInn ? "Gasthaus-Teleport: erst Respawn bei einer Wirtin setzen" : innCdLeft > 0 ? `Zum Gasthaus teleportieren, Abklingzeit noch ${fmtCd(innCdLeft)}` : `Zu deinem Gasthaus ${myInn.name} teleportieren, 1 Stunde Abklingzeit`}
+                disabled={!myInn || innCdLeft > 0}
+                className="btn-dark min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
+                onClick={() => {
+                  if (!myInn || teleportBlocked()) return;
+                  s.innTeleportAt = Date.now();
+                  engine.teleportTo(myInn.x, myInn.z, myInn.name);
+                  addToast(`🛏️ Willkommen im ${myInn.name} (${myInn.city})! Nächster Gasthaus-Teleport in 1 Stunde.`, "#a5d6a7");
+                  saveNow(); close();
+                }}
+              >
+                {!myInn ? "🛏️ Gasthaus: erst Respawn setzen" : innCdLeft > 0 ? `⏳ Gasthaus (${fmtCd(innCdLeft)})` : `🛏️ Zum Gasthaus (${myInn.city})`}
+              </button>
+            </div>
+            <div className="mt-1.5 text-[11px] leading-relaxed text-[#9db3a8]">
+              Haus-Teleport: 2 Stunden Abklingzeit · Gasthaus-Teleport: 1 Stunde
+              {myInn ? ` (dein Gasthaus: ${myInn.name}, ${myInn.city})` : " (setze deinen Respawn mit E bei einer Wirtin)"}.
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mt-1 text-sm leading-relaxed text-[#cfe0d4]">
+              Du hast noch kein eigenes Haus – kaufe unten eines. Danach steht es hier ganz
+              oben mit Markieren auf Minimap/Weltkarte und Haus-Teleport (2 Std. Abklingzeit).
+            </div>
+            <button
+              type="button"
+              aria-label={!myInn ? "Gasthaus-Teleport: erst Respawn bei einer Wirtin setzen" : innCdLeft > 0 ? `Zum Gasthaus teleportieren, Abklingzeit noch ${fmtCd(innCdLeft)}` : `Zu deinem Gasthaus ${myInn.name} teleportieren, 1 Stunde Abklingzeit`}
+              disabled={!myInn || innCdLeft > 0}
+              className="btn-dark mt-2 min-h-11 w-full rounded-md px-2 text-sm font-bold disabled:opacity-45"
+              onClick={() => {
+                if (!myInn || teleportBlocked()) return;
+                s.innTeleportAt = Date.now();
+                engine.teleportTo(myInn.x, myInn.z, myInn.name);
+                saveNow(); close();
+              }}
+            >
+              {!myInn ? "🛏️ Gasthaus-Teleport: erst Respawn bei einer Wirtin setzen" : innCdLeft > 0 ? `⏳ Gasthaus-Teleport (${fmtCd(innCdLeft)})` : `🛏️ Zum Gasthaus teleportieren (${myInn.city}, 1 Std. Abklingzeit)`}
+            </button>
+          </>
+        )}
+      </div>
+      <div className="mt-3 text-sm leading-relaxed text-[#cfe0d4]">
+        Häuser und Grundstücke in Grauwacht, Salzhafen, Rebenhain und Yumara stehen zum Verkauf.
+        <b className="text-[#ffe082]"> Neu: Haus &amp; Lager in 4 Stufen</b> – Haus und eigenes
+        Hauslager wachsen zusammen: Stufe 1 kleines Haus mit kleinem Lager (günstig), Stufe 4
+        riesiges Meisterhaus mit Meisterlager (Endgame, lange sparen). Das Lager ist durch
+        <b className="text-[#ffe082]"> Plätze und Gewicht</b> begrenzt; der Ausbau macht auch
+        Innenraum, Anbau, Komfort und Möbelplätze größer und kostet stark steigend Gold.
+        Mit <span className="font-bold text-[#ffe082]">E</span> an der Tür öffnest/schließt du sie,
+        und mit der festen <span className="font-bold text-[#ffe082]">Taste Z</span> öffnest du
+        jederzeit dieses Haus-Menü direkt beim <b className="text-[#ffe082]">Hauslager</b>
+        (Ein- und Auslagern geht nur im Haus):
         Nur nach deiner Besucher-Regel dürfen Besucher herein (ehrlich simuliert, später echte Spieler).
       </div>
 
+
+      {/* Stufe 42: Haus & Lager in 4 Stufen – Übersicht + Ausbau */}
+      <div className="game-font mt-4 font-bold text-[#c9a24b]">
+        🏠🧰 Haus &amp; Lager in 4 Stufen{s.house ? ` · Du bist Stufe ${stage}/4 (${stageDef.name} & ${stageDef.lagerName})` : ""}
+      </div>
+      <div className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
+        Haus und Lager werden beide groß, nicht nur das Lager: Jede Stufe gibt mehr
+        Lagerplätze (verschiedene Gegenstände) und mehr Lagergewicht, einen größeren
+        Innenraum mit Anbau, mehr Komfort und Möbelplätze. Wie beim Pferd gilt:
+        je größer, desto teurer – der Preis steigt stark, damit du lange sparen kannst.
+        {s.house
+          ? ` Dein Lager: ${chest.slots}/${stageDef.slots} Plätze · ${chest.weightKg.toFixed(1)}/${stageDef.weightKg} kg · ${chest.pieces} Stück.`
+          : " Kaufe unten ein Haus – größere Häuser starten gleich auf einer höheren Stufe."}
+      </div>
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {HOUSE_STAGES.map((def) => {
+          const isCurrent = s.house && def.stage === stage;
+          const isNext = nextStage?.stage === def.stage;
+          return (
+            <div
+              key={def.stage}
+              className="rounded-lg border bg-black/30 px-3 py-2.5"
+              style={{ borderColor: isCurrent ? "#ffd54f" : isNext ? "#c9a24b" : "#3a4a42" }}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-bold text-[#ffe082]">
+                  Stufe {def.stage}: {def.name}
+                </span>
+                <span className="shrink-0 text-xs font-bold text-[#9db3a8]">
+                  {isCurrent ? "✅ Deine Stufe" : def.stage === 1 ? "ab Hauskauf" : `Ausbau ${def.upgradePrice} Gold`}
+                </span>
+              </div>
+              <div className="mt-0.5 text-xs leading-relaxed text-[#cfe0d4]">{def.desc}</div>
+              <div className="mt-1 text-[11px] leading-relaxed text-[#9db3a8]">
+                🧰 {def.lagerName}: <b className="text-[#ffe082]">{def.slots} Plätze</b> ·{" "}
+                <b className="text-[#ffe082]">{def.weightKg} kg</b> · 🏠 Innenraum {def.sizeLabel} ·
+                Komfort +{def.comfortBonus} · Möbel +{def.furnitureBonus}
+                {def.taxBonus > 0 ? ` · Steuern +${def.taxBonus}/Woche` : ""}
+              </div>
+              {isNext && (
+                <button
+                  type="button"
+                  aria-label={`Haus und Lager auf Stufe ${def.stage} ausbauen: ${def.name} und ${def.lagerName} für ${def.upgradePrice} Gold`}
+                  className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold"
+                  onClick={() => {
+                    if (s.gold < def.upgradePrice) {
+                      addToast(
+                        `Ausbau auf Stufe ${def.stage} (${def.name} & ${def.lagerName}) kostet ${def.upgradePrice} Gold – dir fehlen ${def.upgradePrice - s.gold}. Lange sparen lohnt sich!`,
+                        "#ef9a9a",
+                      );
+                      return;
+                    }
+                    s.gold -= def.upgradePrice;
+                    s.goldSpent += def.upgradePrice;
+                    s.houseStage = def.stage;
+                    engine.syncHouseVisuals();
+                    engine.sound("levelup");
+                    addToast(
+                      `🏠🧰 Ausbau fertig: Stufe ${def.stage}/4 – ${def.name} & ${def.lagerName}! Innenraum ${def.sizeLabel}, Lager ${def.slots} Plätze und ${def.weightKg} kg. Schau dir den Anbau an deinem Haus an!`,
+                      "#ffe082",
+                    );
+                    saveNow();
+                    refresh();
+                  }}
+                >
+                  ⬆️ Haus &amp; Lager ausbauen auf Stufe {def.stage} ({def.upgradePrice} Gold)
+                </button>
+              )}
+              {s.house && def.stage < stage && (
+                <div className="mt-1 text-[11px] font-bold text-[#a5d6a7]">Bereits ausgebaut ✓</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {s.house && stage >= 4 && (
+        <div className="mt-2 rounded-lg border border-[#ffd54f] bg-black/30 px-3 py-2 text-sm font-bold text-[#ffe082]">
+          🏆 Meisterhaus &amp; Meisterlager (Stufe 4/4) – die größte Stufe ist erreicht!
+        </div>
+      )}
 
       {/* Stufe 18: Persönliches Berufshaus- und Handwerkssystem */}
       <CraftHouseSection
@@ -14539,8 +14965,10 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               </div>
               <div className="mt-0.5 text-xs leading-relaxed text-[#cfe0d4]">{house.desc}</div>
               <div className="mt-1 text-[11px] text-[#9db3a8]">
-                📍 {house.city} · Komfort {house.comfort} · {house.furnitureSlots} Möbelplätze · {house.trophySlots} Trophäen-Boni ·
-                Lagertruhe {house.chestCapacity} · 🌱 {house.gardenSlots} Gartenbeete · Steuern {house.taxPerWeek} Gold/Woche
+                📍 {house.city} · <b className="text-[#ffe082]">Hausstufe {house.stage}/4</b> ({houseStageDef(house.stage).name}) ·
+                Komfort {house.comfort} · {house.furnitureSlots} Möbelplätze · {house.trophySlots} Trophäen-Boni ·
+                🧰 {houseStageDef(house.stage).lagerName}: {houseStageDef(house.stage).slots} Plätze · {houseStageDef(house.stage).weightKg} kg ·
+                🌱 {house.gardenSlots} Gartenbeete · Steuern {house.taxPerWeek} Gold/Woche
               </div>
               <div className="mt-2 flex gap-1.5">
                 {!owned && (
@@ -14550,7 +14978,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                     className="btn-gold min-h-10 flex-1 rounded-md text-sm font-bold"
                     onClick={() => {
                       if (s.gold < house.price) {
-                        addToast(`${house.name} kostet ${house.price} Gold – dir fehlen ${house.price - s.gold}. Verkaufe Waren an der Handelsstation!`, "#ef9a9a");
+                        addToast(`${house.name} kostet ${house.price} Gold – dir fehlen ${house.price - s.gold}. Verkaufe Waren bei einem Händler-NPC (E am Stand)!`, "#ef9a9a");
                         return;
                       }
                       s.gold -= house.price;
@@ -14558,10 +14986,12 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                       s.ownedHouses.push(house.id);
                       s.house = true;
                       s.activeHouse = house.id;
+                      // Stufe 42: größeres Haus = höhere Grundstufe von Haus & Lager.
+                      s.houseStage = Math.max(s.houseStage || 0, house.stage);
                       s.houseTaxPaidUntil = Date.now() + 7 * 24 * 3600 * 1000;
                       engine.syncHouseVisuals();
                       engine.sound("levelup");
-                      addToast(`🏠 ${house.name} gehört jetzt dir! Erste Woche Steuern sind inklusive. Tür öffnen und hineingehen!`, "#ffe082");
+                      addToast(`🏠 ${house.name} gehört jetzt dir (Hausstufe ${s.houseStage}/4, ${houseStageDef(s.houseStage).lagerName}: ${houseStageDef(s.houseStage).slots} Plätze, ${houseStageDef(s.houseStage).weightKg} kg)! Erste Woche Steuern inklusive. Tür öffnen und hineingehen!`, "#ffe082");
                       saveNow();
                       refresh();
                     }}
@@ -14577,7 +15007,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                     onClick={() => {
                       s.activeHouse = house.id;
                       engine.syncHouseVisuals();
-                      addToast(`${house.name} ist jetzt dein Zuhause (Innenraum, Komfort und Truhe wechseln mit).`, "#a5d6a7");
+                      addToast(`${house.name} ist jetzt dein Zuhause (Innenraum, Komfort und Hauslager Stufe ${stage}/4 wechseln mit).`, "#a5d6a7");
                       saveNow();
                       refresh();
                     }}
@@ -14603,7 +15033,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         <div className="mt-4 flex flex-col gap-2">
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-[#ffe082]">{active.name}</span>
+              <span className="font-bold text-[#ffe082]">{active.name} · Stufe {stage}/4 ({stageDef.name})</span>
               <span
                 className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
                 style={{
@@ -14617,16 +15047,17 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-[#cfe0d4]">
               <span>Komfort: <b className="text-[#ffe082]">{comfort}</b></span>
-              <span>Möbel: {s.placedFurniture.length}/{active.furnitureSlots} (+{s.furniture} klassisch)</span>
-              <span>Trophäen: {trophies} aktiv · +{houseTrophyBonuses(s).str} Stärke, +{houseTrophyBonuses(s).con} Konstitution, +{houseTrophyBonuses(s).foc} Fokus</span>
+              <span>Möbel: {s.placedFurniture.length}/{furnitureSlots} (+{s.furniture} klassisch)</span>
+              <span>Trophäen-Bonus: {trophies}× +3 % Berufs-XP</span>
               <span>Besucher (simuliert): {s.houseVisitors}</span>
-              <span>Lagertruhe: {chestUsed}/{active.chestCapacity}</span>
+              <span>🧰 {stageDef.lagerName}: {chest.slots}/{stageDef.slots} Plätze · {chest.weightKg.toFixed(1)}/{stageDef.weightKg} kg</span>
+              <span>Innenraum: {stageDef.sizeLabel}</span>
               <span>{inside ? "Du bist im Innenraum." : "Du bist draußen."}</span>
             </div>
             <div className="mt-2 text-xs leading-relaxed" style={{ color: taxDue ? "#ef9a9a" : "#9db3a8" }}>
               {taxDue
-                ? `⚠️ Steuern/Unterhalt überfällig (${active.taxPerWeek} Gold/Woche). Bezahle sie, damit Komfort- und Trophäen-Boni aktiv bleiben.`
-                : `Steuern bezahlt bis ${new Date(s.houseTaxPaidUntil).toLocaleDateString("de-DE")} (${active.taxPerWeek} Gold/Woche).`}
+                ? `⚠️ Steuern/Unterhalt überfällig (${taxPerWeek} Gold/Woche). Bezahle sie, damit Komfort- und Trophäen-Boni aktiv bleiben.`
+                : `Steuern bezahlt bis ${new Date(s.houseTaxPaidUntil).toLocaleDateString("de-DE")} (${taxPerWeek} Gold/Woche).`}
               {" "}
               {s.houseOpen
                 ? "Tür offen: Simulierte Spieler besichtigen dein Haus – später echte Besucher im Multiplayer."
@@ -14634,15 +15065,15 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
             <button
               type="button"
-              aria-label={`Steuern für eine Woche bezahlen (${active.taxPerWeek} Gold)`}
+              aria-label={`Steuern für eine Woche bezahlen (${taxPerWeek} Gold)`}
               className="btn-dark mt-2 min-h-10 w-full rounded-md text-sm"
               onClick={() => {
-                if (s.gold < active.taxPerWeek) {
-                  addToast(`Steuern kosten ${active.taxPerWeek} Gold – dir fehlen ${active.taxPerWeek - s.gold}.`, "#ef9a9a");
+                if (s.gold < taxPerWeek) {
+                  addToast(`Steuern kosten ${taxPerWeek} Gold – dir fehlen ${taxPerWeek - s.gold}.`, "#ef9a9a");
                   return;
                 }
-                s.gold -= active.taxPerWeek;
-                s.goldSpent += active.taxPerWeek;
+                s.gold -= taxPerWeek;
+                s.goldSpent += taxPerWeek;
                 s.houseTaxPaidUntil = Math.max(Date.now(), s.houseTaxPaidUntil) + 7 * 24 * 3600 * 1000;
                 engine.sound("pickup");
                 addToast(`Steuern bezahlt – bezahlt bis ${new Date(s.houseTaxPaidUntil).toLocaleDateString("de-DE")}.`, "#a5d6a7");
@@ -14650,7 +15081,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 refresh();
               }}
             >
-              Steuern zahlen: 1 Woche ({active.taxPerWeek} Gold)
+              Steuern zahlen: 1 Woche ({taxPerWeek} Gold)
             </button>
           </div>
 
@@ -14695,15 +15126,15 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               }
               s.hp = maxHp(s);
               s.mana = maxMana(s);
-              const buff = Math.min(600, 300 + comfort * 3);
-              s.fireplaceBuffSeconds = Math.max(s.fireplaceBuffSeconds, buff);
-              addToast(`🔥 Am Kamin ausgeruht! Leben & Mana voll, Kamin-Buff +15 % Schaden für ${Math.round(buff / 60)} Minuten (Komfort ${comfort}).`, "#a5d6a7");
+              const buff = 240 + comfort * 4;
+              s.buffSeconds = Math.max(s.buffSeconds, buff);
+              addToast(`Ausgeruht! Leben & Mana voll, +15 % Schaden und +10 % XP für ${Math.round(buff / 60)} Minuten (Komfort ${comfort}).`, "#a5d6a7");
               engine.sound("heal");
               saveNow();
               refresh();
             }}
           >
-            🔥 Am Kamin ausruhen (5–10 Min. Buff nach Komfort{inside ? "" : ", nur im Haus"})
+            Im Haus ausruhen (Buff nach Komfort{inside ? "" : ", nur im Haus"})
           </button>
 
 
@@ -14919,6 +15350,117 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             )}
           </div>
 
+          <div className="game-font mt-3 font-bold text-[#c9a24b]">Einrichtungsmodus</div>
+          <div className="text-xs leading-relaxed text-[#9db3a8]">
+            Möbel aus Möbelherstellung oder Markt wählen, dann auf ein freies Feld im Grundriss tippen.
+            Platzierte Möbel erscheinen sofort im 3D-Innenraum und werden gespeichert.
+            {inside ? "" : " Zum Platzieren musst du im Haus sein."}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(FURNITURE).map(([id, def]) => {
+              const have = s.inventory[id] ?? 0;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={selectedFurniture === id}
+                  aria-label={`${def.name} zum Platzieren wählen (${have} im Inventar)`}
+                  className={`${selectedFurniture === id ? "btn-gold" : "btn-dark"} min-h-10 rounded-md px-2.5 text-xs font-bold`}
+                  onClick={() => setSelectedFurniture(id)}
+                >
+                  {def.icon} {def.name} ×{have}
+                </button>
+              );
+            })}
+          </div>
+          {furnitureInBag.length === 0 && (
+            <div className="text-xs text-[#9db3a8]">
+              Noch keine Möbel im Inventar: Stelle sie unter Berufe & Crafting → Möbelherstellung her
+              oder kaufe sie an der Handelsstation.
+            </div>
+          )}
+          <div
+            className="grid gap-[3px] rounded-lg border border-[#3a4a42] bg-black/40 p-2"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+            role="group"
+            aria-label="Grundriss deines Hauses zum Möbel platzieren"
+          >
+            {Array.from({ length: rows }, (_, row) =>
+              Array.from({ length: cols }, (_, col) => {
+                const placed = placedAt(col, row);
+                const isSel = placed && placed.id === selectedPlaced;
+                return (
+                  <button
+                    key={`${col}-${row}`}
+                    type="button"
+                    aria-label={
+                      placed
+                        ? `${FURNITURE[placed.type]?.name} auf Feld ${col + 1}/${row + 1} auswählen`
+                        : `Freies Feld ${col + 1}/${row + 1}: ${FURNITURE[selectedFurniture]?.name} hier platzieren`
+                    }
+                    className="flex aspect-square items-center justify-center rounded-[4px] text-[13px]"
+                    style={{
+                      background: isSel ? "rgba(201,162,75,0.55)" : placed ? "rgba(90,74,42,0.75)" : "rgba(58,74,66,0.35)",
+                      border: isSel ? "1px solid #ffe082" : "1px solid rgba(58,74,66,0.6)",
+                    }}
+                    onClick={() => placeAt(col, row)}
+                  >
+                    {placed ? FURNITURE[placed.type]?.icon : ""}
+                  </button>
+                );
+              }),
+            )}
+          </div>
+          <div className="flex justify-between text-[11px] text-[#9db3a8]">
+            <span>🔥 Kamin (Norden)</span>
+            <span>🚪 Eingang (Süden)</span>
+            <span>{s.placedFurniture.length}/{furnitureSlots} Plätze</span>
+          </div>
+          {selected && (
+            <div className="rounded-lg border border-[#c9a24b] bg-black/30 p-3 text-sm">
+              <div className="font-bold">
+                {FURNITURE[selected.type]?.icon} {FURNITURE[selected.type]?.name}
+                <span className="ml-2 text-xs font-normal text-[#9db3a8]">
+                  Komfort +{FURNITURE[selected.type]?.comfort} · Drehung {selected.rot}°
+                  {selected.type === "trophaee" ? " · +3 % Berufs-XP (bis Trophäenlimit)" : ""}
+                </span>
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`${FURNITURE[selected.type]?.name} drehen`}
+                  className="btn-dark min-h-10 flex-1 rounded-md text-sm"
+                  onClick={() => {
+                    if (!inside) { addToast("Drehen geht nur im Haus.", "#ffe082"); return; }
+                    selected.rot = (selected.rot + 90) % 360;
+                    engine.syncHouseVisuals();
+                    saveNow();
+                    refresh();
+                  }}
+                >
+                  ↻ Drehen (90°)
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${FURNITURE[selected.type]?.name} entfernen und ins Inventar zurücklegen`}
+                  className="btn-dark min-h-10 flex-1 rounded-md text-sm"
+                  onClick={() => {
+                    if (!inside) { addToast("Entfernen geht nur im Haus.", "#ffe082"); return; }
+                    s.placedFurniture = s.placedFurniture.filter((f) => f.id !== selected.id);
+                    engine.addItem(selected.type, 1);
+                    setSelectedPlaced(null);
+                    engine.syncHouseVisuals();
+                    addToast(`${FURNITURE[selected.type]?.name} entfernt und ins Inventar zurückgelegt.`);
+                    saveNow();
+                    refresh();
+                  }}
+                >
+                  Entfernen
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Stufe 27: Möbel-Katalog + kleine Haus-Werkbank */}
           <div className="game-font mt-3 font-bold text-[#c9a24b]">🛋️ Möbel-Katalog (direkt kaufen · dein Gold: {s.gold})</div>
           <div className="flex flex-wrap gap-1.5">
@@ -15076,68 +15618,124 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
           )}
 
-          <div className="game-font mt-3 font-bold text-[#c9a24b]">Lagertruhe im Haus ({chestUsed}/{active.chestCapacity}){inside ? "" : " · 🔒 nur im Haus"}</div>
-          {/* Stufe 46 (Rainer): Lager nur im Haus – draußen gesperrt, keine Listen/Knöpfe. Nur das Lager, nicht das Haus-Menü. */}
+          {/* Stufe 42: Eigenes Hauslager – Plätze UND Gewicht.
+              Stufe 46 (Rainer): Lager NUR im Haus – draußen gesperrt,
+              keine Listen/Knöpfe. Nur das Lager, nicht das Haus-Menü. */}
+          <div id="hauslager-bereich" className="game-font mt-3 scroll-mt-4 font-bold text-[#c9a24b]">
+            🧰 Dein Hauslager: {stageDef.lagerName} (Stufe {stage}/4) · Taste Z{inside ? "" : " · 🔒 nur im Haus"}
+          </div>
           {!inside ? (
             <div className="rounded-lg border border-[#ffb74d]/60 bg-black/30 p-3 text-sm leading-relaxed text-[#ffcc80]" role="status" aria-label="Hauslager gesperrt, nur im Haus">
               🔒 <b>Dein Hauslager ist gesperrt, solange du nicht in deinem Haus bist.</b>
               <br />
-              Geh zu deinem Haus, öffne die Tür mit <b>E</b> und geh hinein – erst drinnen
-              kannst du einlagern und herausnehmen. Das übrige Haus-Menü geht auch von draußen.
+              Geh zu deinem Haus ({active.name}, {active.city}), öffne die Tür mit <b>E</b> und
+              geh hinein – erst drinnen kannst du einlagern und herausnehmen.
+              Das übrige Haus-Menü (Markieren, Teleport, Ausbau) geht auch von draußen.
             </div>
-          ) : (
-          <div className="flex flex-col gap-1.5">
-            {Object.entries(s.inventory).filter(([, n]) => n > 0).map(([id, n]) => (
-              <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
-                <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
-                <button
-                  type="button" aria-label={`${ITEMS[id]?.name ?? id} in die Lagertruhe legen`}
-                  className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
-                  onClick={() => {
-                    if (!inside) { addToast("Die Lagertruhe steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
-                    if (chestUsed >= active.chestCapacity) { addToast("Lagertruhe ist voll! Größeres Haus = größere Truhe.", "#ef9a9a"); return; }
-                    s.inventory[id] = n - 1;
-                    s.houseChest[id] = (s.houseChest[id] ?? 0) + 1;
-                    saveNow(); refresh();
-                  }}
-                >In Truhe ×1</button>
-              </div>
-            ))}
-            {Object.entries(s.houseChest).filter(([, n]) => n > 0).map(([id, n]) => (
-              <div key={`chest-${id}`} className="flex items-center gap-2 rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-1.5 text-sm">
-                <span className="min-w-0 flex-1">🧰 {ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
-                <button
-                  type="button" aria-label={`${ITEMS[id]?.name ?? id} aus der Lagertruhe nehmen`}
-                  className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
-                  onClick={() => {
-                    if (!inside) { addToast("Die Lagertruhe steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
-                    s.houseChest[id] = n - 1;
-                    engine.addItem(id, 1);
-                    saveNow(); refresh();
-                  }}
-                >Herausnehmen ×1</button>
-                <button
-                  type="button" aria-label={`Alle ${ITEMS[id]?.name ?? id} aus der Lagertruhe nehmen`}
-                  className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
-                  onClick={() => {
-                    if (!inside) { addToast("Die Lagertruhe steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
-                    s.houseChest[id] = 0;
-                    engine.addItem(id, n);
-                    saveNow(); refresh();
-                  }}
-                >Alle</button>
-              </div>
-            ))}
-            {chestUsed === 0 && <div className="text-xs text-[#9db3a8]">Truhe leer – lagere Rohstoffe und Möbel sicher zu Hause ein.</div>}
+          ) : (<>
+          <div className="rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
+            <div className="flex flex-wrap justify-between gap-2 text-xs text-[#cfe0d4]">
+              <span>Plätze (verschiedene Gegenstände): <b className="text-[#ffe082]">{chest.slots}/{stageDef.slots}</b></span>
+              <span>Gewicht: <b className="text-[#ffe082]">{chest.weightKg.toFixed(1)}/{stageDef.weightKg} kg</b></span>
+              <span>Stück gesamt: {chest.pieces}</span>
+            </div>
+            <div className="mt-2 flex flex-col gap-1.5">
+              <Bar value={Math.min(chest.slots, stageDef.slots)} max={stageDef.slots} color="#c9a24b"
+                label={`Lagerplätze ${chest.slots} von ${stageDef.slots} belegt`} height={9} />
+              <Bar value={Math.min(chest.weightKg, stageDef.weightKg)} max={stageDef.weightKg} color="#81c784"
+                label={`Lagergewicht ${chest.weightKg.toFixed(1)} von ${stageDef.weightKg} Kilogramm`} height={9} />
+            </div>
+            <div className="mt-1.5 text-[11px] leading-relaxed text-[#9db3a8]">
+              {chestOver
+                ? "⚠️ Dein Lager ist über dem Limit deiner Stufe (Altbestand bleibt erhalten). Herausnehmen geht immer – zum Einlagern erst Platz schaffen oder Haus & Lager ausbauen."
+                : nextStage
+                  ? `Nächste Stufe: ${nextStage.name} & ${nextStage.lagerName} mit ${nextStage.slots} Plätzen und ${nextStage.weightKg} kg (Ausbau ${nextStage.upgradePrice} Gold, oben im Menü).`
+                  : "Meisterlager erreicht: 140 Plätze und 6000 kg – mehr geht nicht!"}
+              {" "}Einlagern und Herausnehmen geht nur im Haus.
+            </div>
           </div>
-          )}
+          <div className="mt-2 flex flex-col gap-1.5">
+            {Object.entries(s.inventory).filter(([, n]) => n > 0).map(([id, n]) => {
+              const store = (wanted: number) => {
+                if (!inside) { addToast("Dein Hauslager steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
+                // So viel einlagern, wie Plätze + Gewicht erlauben.
+                let qty = Math.min(wanted, n);
+                while (qty > 0 && !canStoreInHouseChest(s, id, qty).ok) qty -= 1;
+                if (qty <= 0) {
+                  addToast(canStoreInHouseChest(s, id, 1).reason, "#ef9a9a");
+                  return;
+                }
+                s.inventory[id] = n - qty;
+                s.houseChest[id] = (s.houseChest[id] ?? 0) + qty;
+                if (qty < wanted) {
+                  addToast(`${qty}× ${ITEMS[id]?.name ?? id} eingelagert – mehr passt nicht ins ${stageDef.lagerName} (Plätze/Gewicht).`, "#ffb74d");
+                }
+                saveNow(); refresh();
+              };
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    {ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}
+                    <span className="block text-[11px] text-[#9db3a8]">{itemWeightKg(id).toFixed(1)} kg/Stück</span>
+                  </span>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} einmal ins Hauslager legen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => store(1)}>
+                    Einlagern ×1
+                  </button>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} zehnmal ins Hauslager legen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => store(10)}>
+                    ×10
+                  </button>
+                  <button type="button" aria-label={`Alle ${ITEMS[id]?.name ?? id} ins Hauslager legen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => store(n)}>
+                    Alle
+                  </button>
+                </div>
+              );
+            })}
+            {Object.entries(s.houseChest).filter(([, n]) => n > 0).map(([id, n]) => {
+              const take = (wanted: number) => {
+                if (!inside) { addToast("Dein Hauslager steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
+                const qty = Math.min(wanted, n);
+                s.houseChest[id] = n - qty;
+                engine.addItem(id, qty);
+                saveNow(); refresh();
+              };
+              return (
+                <div key={`chest-${id}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    🧰 {ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}
+                    <span className="block text-[11px] text-[#9db3a8]">{(itemWeightKg(id) * n).toFixed(1)} kg im Lager</span>
+                  </span>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} einmal aus dem Hauslager nehmen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => take(1)}>
+                    Herausnehmen ×1
+                  </button>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} zehnmal aus dem Hauslager nehmen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => take(10)}>
+                    ×10
+                  </button>
+                  <button type="button" aria-label={`Alle ${ITEMS[id]?.name ?? id} aus dem Hauslager nehmen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => take(n)}>
+                    Alle
+                  </button>
+                </div>
+              );
+            })}
+            {chest.pieces === 0 && (
+              <div className="text-xs text-[#9db3a8]">
+                Hauslager leer – lagere Rohstoffe und Möbel sicher zu Hause ein ({stageDef.slots} Plätze, {stageDef.weightKg} kg).
+              </div>
+            )}
+          </div>
+          </>)}
         </div>
       )}
     </div>
   );
 }
 
-function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps) {
+function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
   const active = mountDef(s.mountId);
   return (
     <div>
@@ -15147,6 +15745,9 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         Pferde und Kampfeber gibt es im <b>Stall von Grauwacht</b> und <b>Salzhafen</b>, Waldhirsch und
         Riesen-Grauwolf ebenso – den <b>Dschungelpanther</b> nur bei Stallmeisterin Nia in{" "}
         <b>Yumara</b> (Schiff ab Salzhafen).{" "}
+        <b className="text-[#ffe082]">Reiten geht erst ab Level 20</b> (erstes Pferd: Brauner
+        Ackergaul) – bessere Reittiere sind auf höhere Level verteilt (siehe 🔒 an jedem Tier,
+        du bist Level {s.level}).{" "}
         <b className="text-[#ffe082]">Taste T</b> oder der 🐴-Button: auf- und absteigen – dein Reittier
         kommt dabei zu dir. <b>Shift</b> = Galopp. Kämpfen, Fähigkeiten und Sammeln gehen nur zu Fuß;
         beim Interagieren (E) steigst du automatisch ab. In Expeditionen und im Haus wird nicht geritten.
@@ -15255,6 +15856,7 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         {MOUNTS.map((m) => {
           const owned = s.ownedMounts.includes(m.id);
           const isActive = s.mountId === m.id;
+          const locked = s.level < m.requiredLevel;
           return (
             <div key={m.id} className="flex items-center gap-3 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
               <div
@@ -15274,21 +15876,23 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                   Tempo {m.speed} m/s · Galopp {m.gallop} m/s · {m.where}
                   {owned ? ` · Pflege ${Math.round(s.mountCare[m.id] ?? 50)}/100` : ""}
                 </div>
+                <div className={`mt-0.5 text-xs font-bold ${locked ? "text-[#ffb74d]" : "text-[#a5d6a7]"}`}>
+                  {locked ? `🔒 Erst ab Level ${m.requiredLevel} besitzen & reiten (du bist Level ${s.level})` : `✓ Ab Level ${m.requiredLevel} – freigeschaltet`}
+                </div>
               </div>
               <button
                 type="button"
-                disabled={isActive}
+                disabled={isActive || locked}
+                aria-label={locked ? `${m.name} erst ab Level ${m.requiredLevel}` : isActive ? `${m.name} ist aktiv` : owned ? `${m.name} wählen` : `${m.name} für ${m.price} Gold kaufen`}
                 className={`${owned ? "btn-dark" : "btn-gold"} min-h-11 shrink-0 rounded-md px-3 text-sm disabled:opacity-50`}
                 onClick={() => {
                   if (engine.buyMount(m.id)) {
                     refresh();
                     saveNow();
-                  } else {
-                    addToast(`Nicht genug Gold für ${m.name} (${m.price} Gold).`, "#ef9a9a");
                   }
                 }}
               >
-                {isActive ? "Aktiv" : owned ? "Wählen" : `${m.price} Gold`}
+                {locked ? `🔒 Lv. ${m.requiredLevel}` : isActive ? "Aktiv" : owned ? "Wählen" : `${m.price} Gold`}
               </button>
             </div>
           );
@@ -15296,8 +15900,10 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
       </div>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🏁 Reitrennen</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
-        Reite durch alle goldenen Ringe der Strecke. Zielzeit schlagen = volle Belohnung,
-        sonst gibt es 45 % Gold. Abgeschlossene Rennen: <b className="text-[#ffe082]">{s.mountRacesDone}</b>
+        Start drücken = eigene Renn-Instanz: Du spawnst mit 3 NPC-Reitern auf einer
+        Strecke durch Wald und Berge (Countdown, auf Zeit). Nur Ringe in der Reihenfolge
+        und beritten zählen – Abkürzen geht nicht. Reiten ab Level 20. Zielzeit schlagen =
+        volle Belohnung + Platz-Bonus, sonst 45 % Gold. Abgeschlossene Rennen: <b className="text-[#ffe082]">{s.mountRacesDone}</b>
       </div>
       <div className="mt-2 flex flex-col gap-2">
         {MOUNT_RACES.map((race) => {
@@ -15309,7 +15915,7 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 <div className="font-bold text-[#e8dcc0]">{race.name}</div>
                 <div className="text-xs leading-snug text-[#9db3a8]">{race.desc}</div>
                 <div className="mt-0.5 text-xs text-[#cfe0d4]">
-                  Start: {race.points[0]?.label} · Zielzeit {race.targetSeconds} s · {race.gold} Gold + {race.xp} XP
+                  Renn-Instanz mit NPC-Reitern · Zielzeit {race.targetSeconds} s · {race.gold} Gold + {race.xp} XP · ab Level 20
                   {best > 0 ? ` · Bestzeit ${best.toFixed(1)} s` : ""}
                 </div>
               </div>
@@ -15504,34 +16110,63 @@ function terrainMapCanvasImage(): HTMLImageElement | null {
 function drawPlayerArrow(
   g: CanvasRenderingContext2D, x: number, y: number, rotate: number, size = 1,
 ) {
+  // Stufe 43/46: Langer Pfeil mit Schaft statt Dreieck – weiße Spitze +
+  // gestrichelte Richtungs-Linie zeigen unmissverständlich die Richtung.
   g.save();
   g.translate(x, y);
   g.rotate(rotate);
   g.scale(size, size);
+  g.strokeStyle = "rgba(255,255,255,0.95)";
+  g.lineWidth = 4;
+  g.setLineDash([7, 6]);
+  g.beginPath();
+  g.moveTo(0, -52);
+  g.lineTo(0, -34);
+  g.stroke();
+  g.setLineDash([]);
   g.shadowColor = "rgba(0,0,0,0.85)";
   g.shadowBlur = 7;
   g.shadowOffsetY = 3;
-  const grad = g.createLinearGradient(0, -22, 0, 15);
-  grad.addColorStop(0, "#fff3b0");
-  grad.addColorStop(0.45, "#ffd54f");
+  const grad = g.createLinearGradient(0, -34, 0, 26);
+  grad.addColorStop(0, "#ffffff");
+  grad.addColorStop(0.35, "#ffd54f");
   grad.addColorStop(1, "#c9a24b");
-  g.fillStyle = grad;
-  g.strokeStyle = "#1a1408";
-  g.lineWidth = 3.4;
+  const path = () => {
+    g.beginPath();
+    g.moveTo(0, -34);
+    g.lineTo(15, -8);
+    g.lineTo(5.5, -8);
+    g.lineTo(5.5, 17);
+    g.lineTo(12, 26);
+    g.lineTo(0, 20);
+    g.lineTo(-12, 26);
+    g.lineTo(-5.5, 17);
+    g.lineTo(-5.5, -8);
+    g.lineTo(-15, -8);
+    g.closePath();
+  };
+  path();
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 8;
   g.lineJoin = "round";
-  g.beginPath();
-  g.moveTo(0, -22); // klare Spitze in Blickrichtung
-  g.lineTo(14, 15);
-  g.lineTo(0, 7);
-  g.lineTo(-14, 15);
-  g.closePath();
+  g.stroke();
+  path();
+  g.fillStyle = grad;
   g.fill();
+  g.strokeStyle = "#1a1408";
+  g.lineWidth = 3.5;
   g.stroke();
   g.shadowBlur = 0;
   g.shadowOffsetY = 0;
+  g.strokeStyle = "#1a1408";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(0, 16);
+  g.lineTo(0, -22);
+  g.stroke();
   g.fillStyle = "#1a1408";
   g.beginPath();
-  g.arc(0, 1, 3.2, 0, Math.PI * 2);
+  g.arc(0, 6, 3.6, 0, Math.PI * 2);
   g.fill();
   g.restore();
 }
@@ -15881,8 +16516,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   if (suppressClick.current) return;
                   addToast(
                     locked
-                      ? `🔒 ${spot.name} ${"★".repeat(spot.tier)}: Angel-Level ${spot.reqLevel} nötig (du: ${fishLvl}). Mögliche Fänge: ${spot.loot}.`
-                      : `🎣 ${spot.name} ${"★".repeat(spot.tier)}: offen für dich (Angel-Lv. ${fishLvl}). Mögliche Fänge: ${spot.loot}. ${Math.round(Math.hypot(spot.x - live.x, spot.z - live.z))} m entfernt.`,
+                      ? `🔒 ${spot.name} ★${spot.tier}: Angel-Level ${spot.reqLevel} nötig (du: ${fishLvl}). Mögliche Fänge: ${spot.loot}.`
+                      : `🎣 ${spot.name} ★${spot.tier}: offen für dich (Angel-Lv. ${fishLvl}). Mögliche Fänge: ${spot.loot}. ${Math.round(Math.hypot(spot.x - live.x, spot.z - live.z))} m entfernt.`,
                     locked ? "#ffcc80" : "#a8e6ff",
                   );
                 }}
@@ -15890,7 +16525,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 <span className="text-base" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.85))" }}>{locked ? "🔒" : "🎣"}</span>
                 {(filter === "angeln" || scale >= 1.7) && (
                   <span className={`whitespace-nowrap rounded px-1 text-[9px] font-bold ${locked ? "bg-black/55 text-[#ffcc80]" : "bg-black/55 text-[#a8e6ff]"}`}>
-                    Lv.{spot.reqLevel} {"★".repeat(spot.tier)}
+                    Lv.{spot.reqLevel} ★{spot.tier}
                   </span>
                 )}
               </button>
@@ -15909,7 +16544,42 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           )}
           {/* Quest-NPCs live: ! verfügbar, ? abgabebereit (gold), ? läuft (grau) */}
-          {/* Stufe 41: Quest-!/? immer sichtbar, auch auf verdeckter Karte */}
+          {/* Stufe 43: Markiertes eigenes Haus auf der Weltkarte */}
+          {s.house && s.houseMarked && (
+            <div
+              className="pointer-events-none absolute flex flex-col items-center"
+              style={{ ...toPct(houseDef(s.activeHouse).x, houseDef(s.activeHouse).z), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 6 }}
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#ffd54f] text-xl shadow-[0_2px_10px_rgba(0,0,0,0.85)]">🏠</span>
+              <span className="whitespace-nowrap rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-bold text-[#ffe082]">
+                Dein Haus: {houseDef(s.activeHouse).name}
+              </span>
+            </div>
+          )}
+          {/* Stufe 43: Fährstege (⛵) – jede Überfahrt eigener großer Steg
+              mit Kapitän; Klick zeigt Ziel, Kapitän, Preis, Entfernung */}
+          {(filter === "alle" || filter === "haendler") && FERRY_PIERS.filter((pier) => isDiscoveredAt(s.discoveredCells, pier.x, pier.z)).map((pier) => (
+            <button
+              key={`ferry-${pier.id}`}
+              type="button"
+              aria-label={`Fährsteg ${pier.from} nach ${pier.to}, ${pier.captain}, Überfahrt ${pier.cost} Gold`}
+              className="absolute flex flex-col items-center"
+              style={{ ...toPct(pier.x, pier.z), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 6 }}
+              onClick={() => {
+                if (suppressClick.current) return;
+                addToast(`⛵ Fährsteg ${pier.from} → ${pier.to}: ${pier.captain} steht am Stegende, Überfahrt ${pier.cost} Gold (E am Steg). ${Math.round(Math.hypot(pier.x - live.x, pier.z - live.z))} m entfernt.`, "#a8e6ff");
+              }}
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#2471a3] text-lg shadow-[0_2px_8px_rgba(0,0,0,0.85)]">⛵</span>
+              {(scale >= 1.2 || filter !== "alle") && (
+                <span className="whitespace-nowrap rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-[#a8e6ff]">
+                  Fähre nach {pier.to} · {pier.cost} Gold
+                </span>
+              )}
+            </button>
+          ))}
+          {/* Quest-NPCs live: ! verfügbar, ? abgabebereit (gold), ? läuft (grau) */}
+                    {/* Stufe 41: Quest-!/? immer sichtbar, auch auf verdeckter Karte */}
           {questNpcs.map((n) => (
             <div
               key={`quest-${n.name}`}
@@ -15998,22 +16668,65 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               <span className="whitespace-nowrap rounded bg-black/55 px-1 text-[9px] font-bold text-[#a8e6ff]">{mate.name}</span>
             </div>
           ))}
-          {/* Spieler-Pfeil live mit Blickrichtung */}
-          {live.x <= 340 * WORLD_SCALE && (
-            <div
-              className="pointer-events-none absolute text-[38px] font-black leading-none text-[#ffd54f]"
-              style={{
-                ...toPct(live.x, live.z),
-                transform: `translate(-50%,-50%) rotate(${(-live.yaw * 180) / Math.PI}deg) scale(${counter})`,
-                textShadow: "0 0 0 #1a1408, 0 3px 6px rgba(0,0,0,0.95), 0 0 12px rgba(255,213,79,0.8)",
-                WebkitTextStroke: "2px #1a1408",
-                zIndex: 6,
-              }}
-              title="Deine Position und Blickrichtung"
-            >
-              ▲
-            </div>
-          )}
+          {/* Spieler-Pfeil live mit Blickrichtung – Stufe 42: genauso
+              deutlich wie auf der Minimap (groß, goldweißer Verlauf,
+              dicker dunkler Rand + weißer Halo, Schatten, Puls-Ring
+              und „Du“-Schild, Spitze = Blickrichtung). In Instanzen
+              (Haus/Gildenhalle/Dungeon) zeigt er den Eingang. */}
+          {(() => {
+            const px = live.x <= 340 * WORLD_SCALE ? live.x : live.inHouseInstance ? live.house.x : null;
+            const pz = live.x <= 340 * WORLD_SCALE ? live.z : live.inHouseInstance ? live.house.z : null;
+            if (px === null || pz === null) return null;
+            return (
+              <>
+                <div
+                  className="pointer-events-none absolute"
+                  style={{ ...toPct(px, pz), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 19 }}
+                  aria-hidden="true"
+                >
+                  <span className="block h-14 w-14 animate-ping rounded-full border-4 border-[#ffd54f]/70" />
+                </div>
+                <div
+                  className="pointer-events-none absolute"
+                  style={{
+                    ...toPct(px, pz),
+                    transform: `translate(-50%,-50%) rotate(${(-live.yaw * 180) / Math.PI}deg) scale(${counter})`,
+                    filter: "drop-shadow(0 3px 5px rgba(0,0,0,0.95))",
+                    zIndex: 20,
+                  }}
+                  title="Deine Position und Blickrichtung"
+                  role="img"
+                  aria-label="Deine Position, Pfeilspitze zeigt deine Blickrichtung"
+                >
+                  <svg width="46" height="78" viewBox="0 0 46 78" style={{ overflow: "visible" }} aria-hidden="true">
+                    <defs>
+                      <linearGradient id="playerArrowGold" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="35%" stopColor="#ffd54f" />
+                        <stop offset="100%" stopColor="#c9a24b" />
+                      </linearGradient>
+                    </defs>
+                    {/* Gestrichelte Richtungs-Linie vor der Spitze */}
+                    <line x1="23" y1="-16" x2="23" y2="2" stroke="#ffffff" strokeWidth="4" strokeDasharray="6 5" strokeLinecap="round" />
+                    {/* Langer Pfeil mit Schaft: Spitze = Lauf-/Blickrichtung */}
+                    <polygon points="23,2 39,30 29,30 29,58 36,68 23,61 10,68 17,58 17,30 7,30" fill="none" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" />
+                    <polygon points="23,2 39,30 29,30 29,58 36,68 23,61 10,68 17,58 17,30 7,30" fill="url(#playerArrowGold)" stroke="#1a1408" strokeWidth="3.5" strokeLinejoin="round" />
+                    <line x1="23" y1="56" x2="23" y2="14" stroke="#1a1408" strokeWidth="3" strokeLinecap="round" />
+                    <circle cx="23" cy="46" r="4.5" fill="#1a1408" />
+                  </svg>
+                </div>
+                <div
+                  className="pointer-events-none absolute"
+                  style={{ ...toPct(px, pz), transform: `translate(-50%,26px) scale(${counter})`, zIndex: 20 }}
+                  aria-hidden="true"
+                >
+                  <span className="whitespace-nowrap rounded-full border border-[#1a1408] bg-[#ffd54f] px-2 py-0.5 text-[11px] font-black text-[#1a1408] shadow">
+                    Du{live.inHouseInstance ? " · im Haus" : ""}
+                  </span>
+                </div>
+              </>
+            );
+          })()}
         </div>
         {/* Zoom + Zentrieren */}
         <div className="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
@@ -16059,7 +16772,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⚔ Welt-Event</span>
         <span><span className="text-[#66bb6a]">●</span> echter Spieler</span>
         <span><span className="text-[#42a5f5]">●</span> Gruppe (simuliert)</span>
-        <span><b className="text-[#ffd54f]">▲</b> du (Blickrichtung)</span>
+        <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
       </div>
@@ -16601,11 +17314,12 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
     ["Rechte Maustaste halten", "Blocken (Ausdauer) – kein Block-Slot mehr auf Taste 5; F geht auch"],
     ["Leertaste", "Ausweichen (Unverwundbarkeit) – kein Dodge-Slot mehr auf Taste 6"],
     ["Shift / Sprint", "Sprinten"],
-    ["V", "Springen"],
+    ["V / Leertaste beritten", "Springen – auch mit Pferd (Flugpose, Landestaub)"],
     ["1 · 2 · 3", "Waffenfähigkeiten"],
     ["X", "Waffenwechsel"],
     ["E (belegbar)", "Interagieren / Sammeln / mit NPCs sprechen / Haustür öffnen & schließen – Tasten unten frei belegbar"],
-    ["H / G", "Heil- / Manatrank"],
+    ["7 / 8 oder H / G", "Stärksten Heil- / Manatrank trinken (je 12 s Abklingzeit, auf dem Icon sichtbar)"],
+    ["Z", "Haus & Hauslager öffnen (Lager selbst nur im Haus drinnen)"],
     ["T / 🐴-Button", "Aufs Reittier auf-/absteigen (Shift = Galopp)"],
     ["Dialog 🔊 Vorlesen", "NPC-Text auf Deutsch vorlesen lassen (Stopp beendet sofort)"],
     ["U", "Reittiere & Stall öffnen"],
@@ -16615,6 +17329,30 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
   ];
   return (
     <div>
+      {!sec && (
+        <div className="mb-4 rounded-lg border border-[#c9a24b]/60 bg-black/30 px-3 py-2.5 text-sm leading-relaxed text-[#cfe0d4]">
+          <div className="game-font font-bold text-[#ffe082]">🆕 Stufe 46 (v4.6) – großes Update + Fixes</div>
+          <p className="mt-1">
+            Langsamer leveln (weniger Erfahrung pro Quest/Gegner, steilere Kurve ab Level 10),
+            dafür viele neue Quests in jedem Gebiet, 19 Zwischenquests in der Hauptgeschichte und
+            neue Kreaturen (Bären, Hirsche, Krabben, Golems, Geister, Schlangen, Skorpione, Affen).
+            Keine Dungeon-Quest mehr, bevor das Level im Gebiet erreichbar ist (Grauwacht → Level 10,
+            erst dann Grab von Karath). Haus &amp; Hauslager in 4 Stufen (Plätze UND Gewicht, Taste Z,
+            Lager nur im Haus drinnen), Haus markieren + Teleports (Haus 2 Std., Gasthaus 1 Std.),
+            Gasthäuser als Respawn-Punkt (E bei der Wirtin), Basar mit 8 Ständen vor der Markthalle –
+            NPC-Kaufen/-Verkaufen nur direkt beim Händler (E am Stand), nicht über Menü. Reiten erst
+            ab Level 20, Reittiere bis Level 40 verteilt, Reitrennen als eigene Instanz mit
+            NPC-Reitern, mit Pferd springen (Leertaste/V). Fährstege mit Kapitän, Schild und Preis
+            je Überfahrt (⛵ auf Minimap und Weltkarte), Brunnen mit Wasser, gerade Holzschilder an
+            Fassaden, Angelstellen nur ★1–★5, Tränke mit 12 s Abklingzeit und Stufen je Gebiet.
+          </p>
+          <p className="mt-1 text-xs text-[#9db3a8]">
+            Ehrlich: Neue NPCs/Quests sind noch nicht vertont (499 vertonte Zeilen bleiben erhalten).
+            Mitspieler sind simuliert; echtes Echtzeit-Multiplayer mit Dedicated Server und die
+            UE5-Produktion bleiben spätere Stufen.
+          </p>
+        </div>
+      )}
       {show("steuerung") && (<>
       <div className="game-font font-bold text-[#c9a24b]">Steuerung</div>
       <div className="mt-2 flex flex-col gap-1">

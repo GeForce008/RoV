@@ -3,6 +3,64 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 46 / v4.6 ERWEITERT: großes Update komplett eingemergt (Rainer + Muse, NICHT live)
+
+- Rainer: „ich meinte den großen update nicht nur den fix“ – das gesamte
+  große Update (Stufe 42–44) wurde nach KI-ANLEITUNG/Changelog-Vertrag in
+  den aktuellen Quellcode gemergt, langsam und richtig, nichts kaputt
+  machen. Basis-Head: `94b63a6dbaa352b43b00d3490e91671c892e3916`
+  (Stufe 46 Fix + Doku-Update; App/engine/state unverändert seit c3c119f,
+  HOTFIXES-Eintrag auf neuen Stand gesetzt). `index.html`, `editor.html` (Editor v1.4)
+  und `welt-overrides.json` **nicht angefasst**; Voice 499 Zeilen +
+  Cloud-Overlay in der Live-Datei unverändert. Live bleibt v4.5, bis
+  die andere KI den Live-Build nach Pflicht-Checkliste macht.
+- Geändert nur: `quellcode/src/game/state.ts`,
+  `quellcode/src/game/engine.ts`, `quellcode/src/App.tsx`,
+  `quellcode/package.json` (Beschreibung), diese Datei.
+- **Großes Update jetzt im Quellcode:** langsamer leveln (weniger XP
+  pro Quest/Gegner, steilere Kurve ab Lv. 10, Grauwacht-Quests → Lv. 10,
+  erst dann Grab von Karath), 47 Hauptquests (19 Zwischenquests),
+  Side-Quests 118 (Gebietsroute + Gebiets-/Kreaturen-Quests; Repo-eigene
+  `sq_abenteuer_*`/`sq_gebiet_*` erhalten, XP ca. 60 % fürs langsamere
+  Leveln), neue Kreaturen (Bär/Hirsch häutbar, Krabbe, Golem, Geist
+  schießt, Schlange/Skorpion Gift, Affe) mit Modellen/Spawns/Quests,
+  Haus & Hauslager 4 Stufen (Plätze UND Gewicht 24/500 kg bis
+  140/6000 kg, Ausbau 2000/5500/12000, Anbau + Innenraum wächst,
+  Taste Z, Lager nur im Haus drinnen), Haus markieren (Minimap/Karte)
+  + Teleports (Haus 2 Std., Gasthaus 1 Std.), Gasthaus-Respawn
+  (Wirtinnen, E an der Tür), Basar 8 Stände vor Markthalle (Tagesvorrat,
+  18–30 % Aufschlag, NPC nur Standardwaren/-waffen, Trankstufen je
+  Gebiet, Crafting-Tränke stärker, neuer Großer Manatrank), NPC-Handel
+  nur direkt beim Händler (Dialog E öffnet genau diesen Stand, Nähe bei
+  jeder Transaktion, Markt-Menü nur Spielermarkt/Statistik/Lager),
+  Reiten ab Lv. 20 (Reittiere Lv. 20–40), Reitrennen als Instanz
+  (3 NPC-Reiter, Countdown, Platzierung, Ringe nur in Reihenfolge +
+  beritten, Platz-Bonus), mit Pferd springen (Leertaste/V, Flugpose),
+  Fährstege je Überfahrt (Kapitän, Schild Ziel+Preis, ⛵ Minimap/Karte),
+  Brunnen mit Wasser, gerade Holzschilder an Fassaden, Gildenhalle ohne
+  freistehendes Tor (E am Vorplatz), Axt neu modelliert, Tränke 12 s
+  Abklingzeit sichtbar (Tasten 7/8 stärkster Trank), Angelstellen
+  ★1–★5 auf Stegen/Kais, Stillsee-Steg begehbar, aus Wasser auf Stege
+  klettern, höhenbewusste Kollision (über Kisten/Tische springen),
+  langer Spieler-Pfeil Minimap + Weltkarte, Dialog-/Quest-Stimme über
+  Voice-Brücke (`speakDialog`/`speakQuest`, kein Browser-TTS für NPCs).
+- Erhalten (Changelog-Vertrag): 1326-m-Welt/`scaleWorldPositions`,
+  PBR-Texturen, Biome, Editor-Overrides v5, Batching, Shader-Warmup,
+  Debug/F9, Karte aufdecken (`discoveredCells`), Terrain-Minimap,
+  neues Menü/Settings, Makler/Berufshaus, echte Server-Systeme,
+  Save v1+v2, Charakter-Panel-Reparatur, Möbel-Katalog/Haus-Werkbank.
+- Tests hier: Typecheck grün, `test:editor-boot` grün,
+  `test:stufe41` grün, eigene Logik-Checks grün (Story 47/Side 118
+  IDs eindeutig, Karath Lv. 10, Mounts Lv. 20–40, Hausstufen,
+  Altstand-Migration Hausstufe + Lager bleibt, Händler nah/fern,
+  Basar 8, Trankstufen). Build aus `quellcode/` hier nicht möglich
+  (Textur-Assets liegen nicht in dieser Arbeitskopie) – ehrlich offen.
+- **Offen / nächste KI:** Live-Build + Pflicht-Checkliste, neue
+  NPCs/Quests vertonen (noch unvertont, kein TTS-Ersatz), Sicht-/
+  Hörprüfung Rainer/Ronny (Basarstände, Brunnen, Schilder, Fährstege,
+  Gildenhallen-Vorplatz, Haus-Anbau je Stufe, neue Kreaturen, Rennen),
+  Auktions-Bieten später, Echtzeit/Dedicated Server + UE5 spätere Stufen.
+
 ## 2026-12-15 – Changelog-Vertrag zurückgenommen (Ronny + Muse, nur Doku)
 
 - Ronny: Die letzte Erinnerung / der Changelog-Vertrag wird

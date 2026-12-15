@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.6 – Stufe 46 vorbereitet (NPC-Kauf nur beim NPC, Hauslager nur im Haus, Charakter repariert; NICHT live, Build/Merge nötig, Editor v1.4 getrennt)",
+  "description": "Auralis v4.6 – Stufe 46: großes Update komplett eingemergt (langsamer leveln, mehr Quests/Kreaturen, Haus&Lager, Basar, Gasthaus, Reitrennen, Teleport, Stege, Brunnen, Pferd springen) + Fixes (NPC-Kauf nur beim NPC, Hauslager nur im Haus, Charakter repariert); NICHT live, Live-Build/Merge durch andere KI nötig, Editor v1.4 getrennt",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",

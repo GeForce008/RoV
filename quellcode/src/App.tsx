@@ -65,7 +65,7 @@ onFirebaseStatusChange,
 import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
-import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
+import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
 import { EditorDockPanel, EDITOR_PRESET_LABELS, useEditorLayout, type EditorLayoutPreset, type EditorPanelId } from "./EditorDock";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
@@ -985,7 +985,7 @@ export function App() {
   // Editor v1.5: modulares Docking-Layout (Panels ziehen/resizen/Presets,
   // gespeichert in localStorage – siehe EditorDock.tsx).
   const editorLayout = useEditorLayout();
-  const [editorModuleOpen, setEditorModuleOpen] = useState(false);
+  const [editorMenu, setEditorMenu] = useState<string | null>(null);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
@@ -1023,6 +1023,8 @@ export function App() {
   // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishToken, setPublishToken] = useState("");
+  const [liveEmail, setLiveEmail] = useState(() => { try { return localStorage.getItem("auralis-live-email") ?? ""; } catch { return ""; } });
+  const [livePass, setLivePass] = useState("");
   const [publishBusy, setPublishBusy] = useState(false);
   const [publishStatus, setPublishStatus] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
   const [tokenGespeichert, setTokenGespeichert] = useState(() => {
@@ -1674,11 +1676,8 @@ export function App() {
   // Fehler werden sichtbar (editorBoot), nie still geschluckt.
   const startEditor = useCallback((): boolean => {
     if (!IS_EDITOR_APP) {
-      const url = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" || window.location.protocol === "file:"
-        ? LIVE_EDITOR_URL
-        : new URL("editor.html", window.location.href).href;
-      window.open(url, "_blank");
-      addToast(`🛠️ Welt-Editor ${EDITOR_VERSION} geöffnet (neuer Tab, unabhängig vom Spiel). Dort bauen, dann Speichern & Veröffentlichen.`, "#ffe082");
+      // Stufe 46.2 (Ronny): Kein Editor im Spiel – Welt bearbeiten nur
+      // über die Desktop-Editor-App, sonst kann jeder die Map ändern.
       return false;
     }
     const eng = engineRef.current;
@@ -3542,137 +3541,67 @@ export function App() {
               links Werkzeuge/Pinsel/Palette, rechts Liste + Auswahl */}
           {editorActive && (
             <>
-              <div className="absolute inset-x-0 top-0 z-[70] flex h-[52px] items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214]/95 px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)] backdrop-blur-md [&>*]:shrink-0 [&_button]:min-h-9 [&_button]:px-2.5 [&_button]:text-xs [&_label]:min-h-9 [&_label]:px-2.5 [&_label]:text-xs">
-                <span className="game-font text-base font-bold text-[#ffe082]" title={`Eigene Editor-Version: ${EDITOR_VERSION}`}>🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
-                <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-[11px] font-bold text-[#9db3a8]" title="Editor- und Spiel-Version sind getrennt. Der Editor lädt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json.">
-                  Spiel: {GAME_VERSION}
-                </span>
-                <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
-                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.colliderChangeCount > 0 ? ` (davon ${editorInfo.colliderChangeCount} Kollision)` : ""}
-                  {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
-                </span>
-                {editorInfo.selectedName && (
-                  <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-1 text-xs font-bold text-[#ffe082]">
-                    {editorInfo.selectedCount > 1 ? `${editorInfo.selectedCount} ausgewählt · ` : ""}{editorInfo.selectedName}
-                  </span>
-                )}
-                <span className="rounded-full border border-[#66bb6a]/50 bg-[#66bb6a]/10 px-2.5 py-1 text-[11px] font-bold text-[#c8e6c9]" title={liveStand?.sourceUrl ?? ""}>
-                  🌍 {weltOverridesInfoText(liveStand)}
-                </span>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
-                  disabled={liveBusy}
-                  onClick={() => void reloadLiveData()}
-                  title="welt-overrides.json frisch von GitHub Pages laden (Cache-Bust) und erneut anwenden – Änderungen anderer werden sichtbar"
-                >{liveBusy ? "⏳ Live-Daten laden …" : "🔄 Live-Daten neu laden"}</button>
-                <span className="flex-1" />
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => engine.editorToggleColliders?.()} title="Kollisions-Boxen anzeigen/verstecken">
-                  🧱 Kollision {(editorInfo as any).showColliders === false ? "aus" : "an"}
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
-                  title="Kollision prüfen: falsch sitzende Collider ans Objekt zurück, fehlende Haus-/Mauer-/Tor-Kollision ergänzen, verwaiste/doppelte nur mit Häkchen löschen. Erst Vorschau, dann Bestätigung – ein Undo-Schritt."
-                  onClick={() => {
-                    setColliderFixVerwaisteLoeschen(false);
-                    setColliderFixDoppelteLoeschen(false);
-                    setColliderFixBericht(engine.editorAnalyzeColliderFix());
-                  }}
-                >
-                  🔧 Kollision automatisch reparieren
-                </button>
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)} title="Alle Module ein-/ausblenden">
-                  {editorPanelsOpen ? "◀ Module" : "▶ Module"}
-                </button>
-                <div className="relative">
-                  <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorModuleOpen(v=>!v)} title="Layout-Preset wählen, Module ein-/ausblenden, Layout zurücksetzen">
-                    🧩 Layout ▾
-                  </button>
-                  {editorModuleOpen && (
-                    <div className="fixed left-1/2 top-[56px] z-[95] w-[300px] -translate-x-1/2 rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-3 shadow-2xl" role="menu" aria-label="Editor-Layout">
-                      <div className="mb-2 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Layout-Preset</div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {(Object.keys(EDITOR_PRESET_LABELS) as EditorLayoutPreset[]).map((name) => (
-                          <button key={name} type="button"
-                            className={`min-h-9 rounded-lg px-2 text-xs font-bold ${editorLayout.preset === name ? "btn-gold" : "btn-dark"}`}
-                            onClick={() => { editorLayout.applyPreset(name); setEditorPanelsOpen(true); }}>
-                            {EDITOR_PRESET_LABELS[name]}
-                          </button>
-                        ))}
+              <div className="absolute inset-x-0 top-0 z-[70] flex h-[52px] items-center gap-1.5 overflow-hidden whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214]/95 px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)] backdrop-blur-md">
+                <span className="game-font shrink-0 text-base font-bold text-[#ffe082]">🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
+                {([["datei","Datei"],["ansicht","Ansicht"],["werkzeuge","Werkzeuge"],["layout","Layout"],["hilfe","Hilfe"]] as [string,string][]).map(([id,label]) => (
+                  <div key={id} className="relative shrink-0">
+                    <button type="button" className={`min-h-9 rounded-lg px-3 text-sm font-bold ${editorMenu===id?"btn-gold":"btn-dark"}`}
+                      onClick={() => setEditorMenu(editorMenu===id?null:id)}>{label} ▾</button>
+                    {editorMenu===id && (
+                      <div className="fixed top-[56px] z-[95] w-[300px] rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-2 shadow-2xl" role="menu" aria-label={`Editor-Menü ${label}`}>
+                        {id==="datei" && (<>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={liveBusy} onClick={() => { setEditorMenu(null); void reloadLiveData(); }}>{liveBusy?"⏳ Live-Daten laden …":"🔄 Live-Daten neu laden"}</button>
+                          <label className="btn-dark mb-1 flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 text-sm font-bold">📂 Import (JSON)
+                            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => {
+                              const file=e.target.files?.[0]; e.target.value=""; setEditorMenu(null); if(!file) return;
+                              void file.text().then((text)=>{ const res=engine.importEditorExport(text);
+                                addToast(res.ok?`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain, ${res.wege} Wege, ${res.kollision} Kollision.`:`⚠️ Import fehlgeschlagen: ${res.fehler[0]??"unbekannt"}`,res.ok?"#a5d6a7":"#ef9a9a"); });
+                            }} /></label>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); engine.downloadEditorExport(); }}>💾 Nur Export (Backup)</button>
+                          <button type="button" className="btn-gold mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-black" onClick={() => { setEditorMenu(null); setPublishStatus(null); setPublishOpen(true); }}>🚀 Speichern &amp; Veröffentlichen</button>
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={reloadEditorPage}>🔄 Editor neu starten</button>
+                        </>)}
+                        {id==="ansicht" && (<>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => engine.editorToggleColliders?.()}>🧱 Kollision {(editorInfo as any).showColliders===false?"aus":"an"}</button>
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>{editorPanelsOpen?"Module ausblenden":"Module einblenden"}</button>
+                          <div className="mt-2 px-1 text-[11px] leading-snug text-[#9db3a8]">Spiel: {GAME_VERSION}<br/>🌍 {weltOverridesInfoText(liveStand)}</div>
+                        </>)}
+                        {id==="werkzeuge" && (<>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); setColliderFixVerwaisteLoeschen(false); setColliderFixDoppelteLoeschen(false); setColliderFixBericht(engine.editorAnalyzeColliderFix()); }}>🔧 Kollision automatisch reparieren</button>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={!editorInfo.canUndo} onClick={() => engine.editorUndoAction()}>↩ Rückgängig</button>
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={!editorInfo.canRedo} onClick={() => engine.editorRedoAction()}>↪ Wiederholen</button>
+                        </>)}
+                        {id==="layout" && (<>
+                          <div className="mb-2 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Layout-Preset</div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(Object.keys(EDITOR_PRESET_LABELS) as EditorLayoutPreset[]).map((name) => (
+                              <button key={name} type="button" className={`min-h-9 rounded-lg px-2 text-xs font-bold ${editorLayout.preset===name?"btn-gold":"btn-dark"}`}
+                                onClick={() => { editorLayout.applyPreset(name); setEditorPanelsOpen(true); }}>{EDITOR_PRESET_LABELS[name]}</button>
+                            ))}
+                          </div>
+                          <div className="mb-1 mt-3 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Module anzeigen</div>
+                          {([["werkzeuge","🛠️ Werkzeuge"],["bauen","📐 Bauen & Terrain"],["bearbeiten","🎨 Bearbeiten"],["objekte","📋 Objekte & Kollision"]] as [EditorPanelId,string][]).map(([pid,label2]) => (
+                            <label key={pid} className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-bold">
+                              <input type="checkbox" checked={!editorLayout.layout[pid].hidden}
+                                onChange={(e) => { editorLayout.update(pid,{hidden:!e.target.checked}); if(e.target.checked) setEditorPanelsOpen(true); }} />
+                              {label2}<span className="ml-auto text-[10px] font-normal text-[#9db3a8]">{editorLayout.layout[pid].dock==="left"?"links":editorLayout.layout[pid].dock==="right"?"rechts":"frei"}</span>
+                            </label>
+                          ))}
+                          <p className="mt-2 text-[11px] leading-snug text-[#9db3a8]">Panels an Kopfzeile ziehen: Rand = andocken, Mitte = frei. Kanten = Größe. Layout wird gespeichert.</p>
+                          <button type="button" className="btn-dark mt-2 min-h-9 w-full rounded-lg text-xs font-bold" onClick={() => { editorLayout.resetLayout(); setEditorPanelsOpen(true); }}>↺ Layout zurücksetzen</button>
+                        </>)}
+                        {id==="hilfe" && (
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); setEditorHelpOpen(true); }}>❓ Editor-Hilfe öffnen</button>
+                        )}
                       </div>
-                      <div className="mb-1 mt-3 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Module anzeigen</div>
-                      {([["werkzeuge","🛠️ Werkzeuge"],["bauen","📐 Bauen & Terrain"],["bearbeiten","🎨 Bearbeiten"],["objekte","📋 Objekte & Kollision"]] as [EditorPanelId,string][]).map(([id,label]) => (
-                        <label key={id} className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-bold">
-                          <input type="checkbox" checked={!editorLayout.layout[id].hidden}
-                            onChange={(e) => { editorLayout.update(id, { hidden: !e.target.checked }); if (e.target.checked) setEditorPanelsOpen(true); }} />
-                          {label}
-                          <span className="ml-auto text-[10px] font-normal text-[#9db3a8]">{editorLayout.layout[id].dock === "left" ? "links" : editorLayout.layout[id].dock === "right" ? "rechts" : "frei"}</span>
-                        </label>
-                      ))}
-                      <p className="mt-2 text-[11px] leading-snug text-[#9db3a8]">Panels an der Kopfzeile ziehen: Rand = andocken, Mitte = frei. Kanten unten/rechts = Größe. Layout wird automatisch gespeichert.</p>
-                      <div className="mt-2 flex gap-1.5">
-                        <button type="button" className="btn-dark min-h-9 flex-1 rounded-lg text-xs font-bold" onClick={() => { editorLayout.resetLayout(); setEditorPanelsOpen(true); }}>↺ Layout zurücksetzen</button>
-                        <button type="button" className="btn-gold min-h-9 flex-1 rounded-lg text-xs font-black" onClick={() => setEditorModuleOpen(false)}>Fertig</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorHelpOpen(true)}>❓ Hilfe</button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
-                  disabled={!editorInfo.canUndo}
-                  onClick={() => engine.editorUndoAction()}
-                >↩ Rückgängig</button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
-                  disabled={!editorInfo.canRedo}
-                  onClick={() => engine.editorRedoAction()}
-                >↪ Wiederholen</button>
-                <label className="btn-dark flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm font-bold">
-                  📂 Import
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      void file.text().then((text) => {
-                        const res = engine.importEditorExport(text);
-                        if (res.ok) {
-                          addToast(`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain-Zellen, ${res.wege} Wege, ${res.kollision} Collider-Änderungen${res.fehler.length ? `, ${res.fehler.length} unbekannte IDs übersprungen` : ""}.`, "#a5d6a7");
-                        } else {
-                          addToast(`⚠️ Import fehlgeschlagen: ${res.fehler[0] ?? "unbekannter Fehler"}`, "#ef9a9a");
-                        }
-                      });
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
-                  onClick={() => engine.downloadEditorExport()}
-                >
-                  💾 Nur Export
-                </button>
-                <button
-                  type="button"
-                  className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
-                  onClick={() => { setPublishStatus(null); setPublishOpen(true); }}
-                >
-                  🚀 Speichern &amp; Veröffentlichen
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
-                  onClick={IS_EDITOR_APP ? reloadEditorPage : stopEditor}
-                >
-                  {IS_EDITOR_APP ? "🔄 Editor neu starten" : "Editor verlassen (Esc)"}
-                </button>
+                    )}
+                  </div>
+                ))}
+                <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#cfe0d4]">
+                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
+                </span>
+                <button type="button" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
+                  onClick={() => { setPublishStatus(null); setPublishOpen(true); }}>🚀 Veröffentlichen</button>
               </div>
 
               {editorHelpOpen && (
@@ -4303,7 +4232,7 @@ export function App() {
                 </div>
               </EditorDockPanel>
               {/* Editor v1.5: Statusleiste unten – Werkzeug, Auswahl, Hilfe */}
-              <div className="absolute inset-x-0 bottom-0 z-[70] flex h-[34px] items-center gap-3 overflow-x-auto whitespace-nowrap border-t border-[#8a743f]/60 bg-[#0d1214]/95 px-3 text-[11px] font-bold text-[#9db3a8] backdrop-blur-md [&>*]:shrink-0">
+              <div className="absolute inset-x-0 bottom-0 z-[70] flex h-[34px] items-center gap-3 overflow-hidden whitespace-nowrap border-t border-[#8a743f]/60 bg-[#0d1214]/95 px-3 text-[11px] font-bold text-[#9db3a8] backdrop-blur-md [&>*]:shrink-0">
                 <span className="text-[#ffe082]">🛠️ {editorInfo.tool}</span>
                 <span>{editorInfo.selectedName ? `Auswahl: ${editorInfo.selectedName}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}` : "Keine Auswahl"}</span>
                 <span>{editorInfo.changeCount} Änderungen</span>
@@ -4495,6 +4424,28 @@ export function App() {
                       unabhängig vom Spiel ({GAME_VERSION}), ohne Login/Cloud/HUD.
                       Zusätzlich wird die Exportdatei als Backup auf deinem PC gespeichert.
                     </p>
+                    <div className="mt-3 rounded-xl border border-[#66bb6a]/60 bg-[#66bb6a]/10 p-3 text-sm leading-relaxed">
+                      <b className="text-[#a5d6a7]">⚡ Sofort live – ohne GitHub-Token</b>
+                      <p className="mt-1 text-[#cfe3d4]">Einmalig mit deinem Auralis-Account anmelden (E-Mail + Passwort wie im Spiel). Danach bleibt die Anmeldung auf diesem Gerät – Veröffentlichen geht dann mit einem Klick und Spieler laden die Map automatisch neu.</p>
+                      <label className="mt-2 block font-bold">E-Mail
+                        <input type="email" autoComplete="username" value={liveEmail} onChange={(e) => setLiveEmail(e.target.value)} placeholder="deine@email.de" className="mt-1 min-h-11 w-full rounded-lg bg-[#1c2620] px-3 text-sm" />
+                      </label>
+                      <label className="mt-2 block font-bold">Passwort (leer lassen, wenn schon angemeldet)
+                        <input type="password" autoComplete="current-password" value={livePass} onChange={(e) => setLivePass(e.target.value)} placeholder="••••••••" className="mt-1 min-h-11 w-full rounded-lg bg-[#1c2620] px-3 text-sm" />
+                      </label>
+                      <button type="button" disabled={publishBusy} className="btn-gold mt-3 min-h-11 w-full rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                        onClick={() => {
+                          try { localStorage.setItem("auralis-live-email", liveEmail.trim()); } catch { /* ignore */ }
+                          setPublishBusy(true); setPublishStatus(null);
+                          void engine.publishEditorLive(liveEmail, livePass).then((res) => {
+                            setPublishBusy(false); setLivePass("");
+                            setPublishStatus({ ok: res.ok, text: res.message });
+                          });
+                        }}>
+                        {publishBusy ? "⏳ Wird veröffentlicht …" : "⚡ Sofort live veröffentlichen"}
+                      </button>
+                    </div>
+                    <p className="mt-3 text-xs text-[#9db3a8]">Alternativ weiter per GitHub-Token (Backup-Datei im Repo):</p>
                     {!tokenGespeichert && (
                       <div className="mt-3 rounded-xl border border-[#3a4a42] bg-black/50 p-3 text-sm leading-relaxed">
                         <b className="text-[#ffe082]">Einmalig: GitHub-Token erstellen</b>
@@ -4637,7 +4588,6 @@ export function App() {
               refresh={() => setTick((t) => t + 1)}
               adminLog={(text) => addChat("System", text, "System")}
               onStartViewing={startViewing}
-              onStartEditor={startEditor}
             />
           )}
           {!IS_EDITOR_APP && dead && (
@@ -7006,7 +6956,6 @@ function PanelSheet(props: {
   refresh: () => void;
   adminLog: (text: string) => void;
   onStartViewing: (v: Omit<Viewing, "returnX" | "returnZ">) => void;
-  onStartEditor: () => void;
 }) {
   const { s, engine } = props;
   const isMap = props.panel === "karte";
@@ -7074,15 +7023,6 @@ function PanelSheet(props: {
               AW {gearScore(s)}
             </span>
           </div>
-          <button
-            type="button"
-            aria-label="Voll-Editor öffnen: Terrain, Mauern, Wege, Palette, Export speichern"
-            title="Voll-Editor Stufe 34: Terrain-Pinsel, Mauern/Tore/Wege, Palette, Objektliste, Export an Muse schicken"
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#c9a24b] bg-[#c9a24b]/20 px-3 text-sm font-black text-[#ffe082] hover:bg-[#c9a24b]/35 sm:px-4"
-            onClick={props.onStartEditor}
-          >
-            🛠️ <span className="hidden sm:inline">Editor</span>
-          </button>
           <button
             type="button"
             aria-label="Menü schließen und weiterspielen (Esc)"

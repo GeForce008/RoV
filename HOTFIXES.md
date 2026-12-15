@@ -627,3 +627,52 @@ keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
 - api.ts: lokale Version (Launcher/Pages) pollt keine Server-Actions
   mehr. PERF-Log zeigt Gemerged-Meshes/Chunks.
 - Keine Sprachausgabe (pausiert), Cloud-Overlay einmal.
+
+## 2026-12-15 – Stufe 30 Große Welt (Ronny + Muse)
+
+- Ronny: Welt allgemein vergrößern, nicht alles so nahe beieinander,
+  keine 0815-Lösung. Faktor 1,7 linear: Terrain 780 m → 1326 m,
+  Fläche ~2,9x. Orte, Biome, Häuser und Objekte rücken auseinander,
+  ihre Größen bleiben gleich; dazwischen entsteht Wildnis.
+- Architektur statt Literal-Umbau: Alle build-Funktionen und
+  Daten-Literale bleiben in alten Koordinaten. Am Ende von
+  `buildWorld()` skaliert `scaleWorldPositions()` (engine.ts) die
+  fertige Szene (Gruppen/Objekte per Position, InstancedMesh per
+  Instanz-Position, Welt-Geometrie wie Flussbett/Zäune per Vertex,
+  kleine Blöcke per Schwerpunkt) plus Kollisionen, Böden,
+  Gebäude-Grundrisse, Interaktionen, Sammelknoten, Wildleben,
+  Vögel und Fischschwärme. Straßen/Plätze/Vorplätze werden direkt
+  in neuen Koordinaten gebaut (länger, gleiche Breite, folgen dem
+  neuen Gelände). Terrain-Mesh 1326 m, 468 Segmente (~2,8 m
+  Vertex-Abstand wie vorher), Wasser-Ebene + Höhenkarte mit
+  skaliert, Fluss/Seen/Meer wachsen mit, Brücke über den breiteren
+  Silberfluss verlängert.
+- Datensätze (state.ts: Rennen inkl. Zielzeiten, Angelplätze,
+  Häuser, Stationen, Regionen, Grundstücke, Story-/Nebenquests,
+  Schätze inkl. Hinweise, Aussichtspunkte, Sternensteine) und
+  Engine-Exporte (POIS, Schreine, Lava, Fluss, Safe-Zones inkl.
+  Radius, Dungeon-/Raid-Eingänge, Weltbosse) werden zentral
+  skaliert exportiert; `*_RAW` bleibt Bau-Koordinate. NPC-/Gegner-
+  Spawns, Patrouillen, simulierte Spieler, PvP/Arena/Außenposten/
+  Krieg/Belagerung, Welt-Events inkl. Eskorten-Routen + Zeit,
+  Teleports, Spieler-Grenzen, Minimap und Weltkarte (1156 x 1122 m)
+  auf neue Koordinaten umgestellt. Instanz-Schwelle x > 340 → 900
+  (neue Welt reicht bis ~570; Dungeons/Raids/Haus/Gildenhalle/
+  Vorschau bei x~1500 bleiben unskaliert).
+- Spielstände: Save-Version 2. `normalizeState` migriert v1-
+  Positionen x1,7 (nur offene Welt; Instanz-/Bühnenpositionen
+  werden wie bisher auf den Spawn zurückgesetzt). IDs für Häuser/
+  Grundstücke/Schreine/Schätze bleiben gültig.
+- Biome (Ronny-Zusatz): Boden-Blend der Terrain-Färbung und
+  Deko-/Gegner-Verteilung je Biom bleiben erhalten und wachsen
+  mit; Scatter-Dichte ~1,6x erhöht (instanziiert), damit die
+  größere Wildnis nicht leer wirkt. Licht/Nebel/Partikel wechseln
+  nicht mehr hart an der Zonengrenze, sondern blenden über
+  `biomeWeights()` mit ~65 m Übergangsstreifen weich über.
+- Quest-Meldungen (Ronny-Zusatz): Belohnungs-/Quest-Abschluss-
+  Fenster unten Mitte entfernt; kleine Meldung links mittig über
+  den Toasts, verschwindet nach 5 s. Toasts ebenfalls 5 s.
+- Performance: Sichtweite/Batching-Chunks (55 m)/Instanz-Chunking
+  (110 m)/Culling unverändert, Auto-Qualität bleibt draußen,
+  Schärfe immer voll. Keine Sprachausgabe (pausiert, erst zum
+  Schluss), Cloud-Overlay einmal.

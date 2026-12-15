@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v2.9 – Stufe 29** (Debug-Log-Fix: Versions-Heartbeat sofort an den Launcher, Retry statt dauerhaft aus, sendBeacon beim Schließen; Launcher v6 loggt jeden Log-Empfang + Download-Bytes/Spielversion. Davor Hotfix 28.2: Performance + Diagnose/F9)
+Aktuelle Version: **Auralis v3.0 – Stufe 30** (Welt 1,7x linear vergrößert: 780 m → 1326 m, Fläche ~2,9x; Orte/Biome weiter auseinander mit Wildnis dazwischen, weiche Biom-Übergänge, Quest-Meldungen klein links mittig für 5 s. Alte Spielstände werden automatisch migriert.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

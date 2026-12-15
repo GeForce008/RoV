@@ -28,9 +28,7 @@ import {
   type ColliderSpec, type LocalCollider,
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
-// Stufe 43: Sprachausgabe nur im Spiel (Audio-Overlay in index.html,
-// nicht im Editor) – Brücke ist ohne Runtime ein No-Op.
-import { applyVoiceSettings, speakGreeting, speakStoryDialogue, speakThanks } from "./speech";
+import { bauplanFuerPaletteTyp, parsePaletteTyp } from "./bauplanKatalog";
 import {
 CONTRACTS,
 FACTIONS,
@@ -406,10 +404,6 @@ export interface DialogState {
   npcName: string;
   role: string;
   text: string;
-  /** Stufe 43: roher Dialogtext (mit {player}/{name}), wie vertont. */
-  voiceText?: string;
-  /** Stufe 43: Dialogstimme einmal auslassen (Story-Dialog läuft schon). */
-  voiceSkip?: boolean;
   options: { id: string; label: string }[];
 }
 interface DialogOption {
@@ -2883,6 +2877,13 @@ export class Engine {
   private editorSnap = false;
   private editorSnapSize = 1;
   private editorPlaceTyp = "baum";
+  // Editor v1.3: Bauplan-Ghost (halbtransparente Vorschau am Mauszeiger)
+  private editorGhost: THREE.Group | null = null;
+  private editorGhostTyp = "";
+  private editorGhostRot = 0;
+  private editorGhostScale = 1;
+  private editorGhostFrei = true;
+  private editorGhostAt: { x: number; z: number } | null = null;
   private editorBrushRing: THREE.Mesh | null = null;
   private editorBrushAt: { x: number; z: number } | null = null;
   private editorBrushStroke: { cells: Map<number, number>; targetY: number; lastAt: number } | null = null;
@@ -16206,13 +16207,9 @@ export class Engine {
         : qm.state === "ready"
           ? [{ id: "__quest_claim", label: `❓ Belohnung abholen: „${qm.title}“` }]
           : [];
-    const voiceSkip = this.suppressDialogVoiceOnce;
-    this.suppressDialogVoiceOnce = false;
     this.hooks.onDialog?.({
       npcName: cur.npc.name,
       role: cur.npc.role,
-      voiceText: node.text,
-      voiceSkip,
       text: questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
       options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: o.label }))],
     });
@@ -16220,8 +16217,6 @@ export class Engine {
   }
 
   /** Stufe 17: Quest beim NPC annehmen (Wegpunkt + Questlog-Verfolgung). */
-  private suppressDialogVoiceOnce = false;
-
   private acceptQuestAtNpc(qm: QuestMarker) {
     const s = this.state;
     const record = qm.kind === "story" ? s.storyProgress
@@ -16231,11 +16226,6 @@ export class Engine {
     const prev = record[qm.id];
     record[qm.id] = { progress: prev?.progress ?? 0, claimed: false, periodKey: "accepted" };
     s.trackedQuest = qm.id;
-    // Stufe 43: Story-Quest annehmen -> Story-Dialog mit Sprecher-Stimmen.
-    if (qm.kind === "story") {
-      this.suppressDialogVoiceOnce = true;
-      speakStoryDialogue(STORY_QUESTS.find((q) => q.id === qm.id)?.dialogue);
-    }
     this.sound("chime");
     this.hooks.toast(`❗ Quest angenommen: „${qm.title}“ – Wegpunkt auf Minimap & Karte (M), Fortschritt im Questlog (J, nur Übersicht).`, "#ffe082");
     this.hooks.chat(this.currentDialog?.npc.name ?? qm.giver, `Viel Erfolg bei „${qm.title}“! Komm zu mir zurück, wenn du fertig bist.`, "NPC");
@@ -16303,8 +16293,6 @@ export class Engine {
     ]);
     this.hooks.chat(qm.giver, `Gut gemacht! Die Belohnung für „${qm.title}“ gehört dir.`, "NPC");
     this.closeDialog();
-    // Stufe 43: Dankeszeile des Questgebers (nach Schließen, sonst Stopp).
-    speakThanks(qm.giver);
   }
 
   /** Antwortmöglichkeit im Dialog wählen (aus der UI). */
@@ -17808,7 +17796,18 @@ export class Engine {
       berg: [{ kind: "circle", lx: 0, lz: 0, r: 9, topAbove: 14 }],
       turm: [{ kind: "circle", lx: 0, lz: 0, r: 2.2, topAbove: 9 }],
     };
-    const list = defs[typ];
+    // Editor v1.3: Bauplan-Variante bestimmt die feste Kollision.
+    const plan = bauplanFuerPaletteTyp(typ);
+    const basisTyp = parsePaletteTyp(typ).typ;
+    let list = defs[basisTyp];
+    if (plan && basisTyp !== "tor") {
+      if (basisTyp === "haus" || basisTyp === "mauer" || basisTyp === "palisade"
+        || basisTyp === "station" || basisTyp === "deko")
+        list = [{ kind: "box", lx: 0, lz: 0, hw: plan.breite / 2, hd: plan.tiefe / 2, topAbove: plan.hoehe }];
+      else if (basisTyp === "baum" || basisTyp === "felsen" || basisTyp === "schrein"
+        || basisTyp === "berg" || basisTyp === "turm")
+        list = [{ kind: "circle", lx: 0, lz: 0, r: Math.max(0.4, Math.min(plan.breite, plan.tiefe) / 2 * (basisTyp === "baum" ? 0.22 : 0.85)), topAbove: plan.hoehe }];
+    }
     if (!list) return [];
     const x = eo.obj.position.x;
     const z = eo.obj.position.z;
@@ -19027,9 +19026,13 @@ export class Engine {
     this.hooks.toast(`🗑️ ${list.length} Objekt(e) gelöscht (Strg+Z macht es rückgängig).`, "#ef9a9a");
   }
 
-  // ── Palette: neue Objekte setzen ───────────────────────────────────
-  private buildEditorPaletteObject(typ: string): THREE.Group {
+  // ── Palette / Bauplan-Katalog (Editor v1.3): echte Modelle ────────
+  // typ darf "haus:fachwerk" sein (Variante aus bauplanKatalog.ts).
+  // Dasselbe Modell baut das Spiel beim Laden der Overrides.
+  private buildEditorPaletteObject(paletteTyp: string): THREE.Group {
+    const { typ, variante } = parsePaletteTyp(paletteTyp);
     const g = new THREE.Group();
+    const mats = this.materials();
     const add = (mesh: THREE.Mesh, x = 0, y = 0, z = 0) => {
       mesh.position.set(x, y, z);
       mesh.castShadow = true;
@@ -19039,36 +19042,216 @@ export class Engine {
     };
     const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) =>
       add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color)), x, y, z);
+    const boxM = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) =>
+      add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m), x, y, z);
     const cyl = (r0: number, r1: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 10) =>
       add(new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat(color)), x, y, z);
+    const timber = 0x4a3520;
+
+    const fenster = (x: number, y: number, z: number, ry: number, laden: number, blumen: boolean) => {
+      const f = new THREE.Group();
+      f.position.set(x, y, z); f.rotation.y = ry; g.add(f);
+      const fb = (w: number, h: number, d: number, c: number, px: number, py: number, pz: number) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
+        m.position.set(px, py, pz); m.castShadow = true; f.add(m); return m;
+      };
+      fb(0.95, 1.25, 0.1, timber, 0, 0, 0.02);
+      const glas = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.08, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x9fc6d8, roughness: 0.15, metalness: 0.3, emissive: 0x2a3d33, emissiveIntensity: 0.35 }));
+      glas.position.set(0, 0, 0.06); f.add(glas);
+      fb(0.07, 1.08, 0.05, timber, 0, 0, 0.1);
+      fb(0.78, 0.07, 0.05, timber, 0, 0, 0.1);
+      fb(0.42, 1.25, 0.06, laden, -0.72, 0, 0.04);
+      fb(0.42, 1.25, 0.06, laden, 0.72, 0, 0.04);
+      if (blumen) {
+        fb(1.0, 0.22, 0.3, 0x5d4023, 0, -0.75, 0.18);
+        const farben = [0xe57373, 0xf2a7c3, 0xffe082, 0xba68c8, 0xffffff];
+        for (let i = 0; i < 5; i++) {
+          const bl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), mat(farben[i % farben.length]!));
+          bl.position.set(-0.4 + i * 0.2, -0.58, 0.2); f.add(bl);
+          const gr = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat(0x4a7a34));
+          gr.position.set(-0.4 + i * 0.2, -0.66, 0.14); f.add(gr);
+        }
+      }
+    };
+
+    const haus = (w: number, d: number, floors: number, wallMat: THREE.Material,
+      roofMat: THREE.Material, laden: number, opts: { balkon?: boolean; gauben?: boolean;
+      schild?: boolean; netz?: boolean; laternen?: boolean } = {}) => {
+      const baseY = 0.5;
+      const wallH = floors === 2 ? 5.6 : 3.1;
+      boxM(w + 0.7, 1.4, d + 0.7, mats.stone!, 0, -0.2, 0); // Steinsockel
+      boxM(w, wallH, d, wallMat, 0, baseY + wallH / 2, 0);
+      // Fachwerk-Balken: Ecken, Schwellen, Geschoss-Trennung
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        box(0.3, wallH, 0.3, timber, sx * (w / 2 - 0.05), baseY + wallH / 2, sz * (d / 2 - 0.05));
+      box(w + 0.15, 0.26, d + 0.15, timber, 0, baseY + 0.1, 0);
+      if (floors === 2) box(w + 0.2, 0.28, d + 0.2, timber, 0, baseY + 2.9, 0);
+      box(w + 0.35, 0.3, d + 0.35, timber, 0, baseY + wallH, 0); // Traufbalken
+      const eaveY = baseY + wallH + 0.15;
+      const roofH = Math.max(2.0, Math.min(3.6, d * 0.42));
+      const roof = add(new THREE.Mesh(hipRoofGeometry(w, d, roofH, 0.5), roofMat), 0, eaveY, 0);
+      roof.castShadow = true;
+      // Kamin
+      boxM(0.7, 1.8, 0.7, mats.brickWall!, w / 4, eaveY + roofH - 0.4, 0);
+      box(0.9, 0.2, 0.9, 0x8a8578, w / 4, eaveY + roofH + 0.45, 0);
+      if (opts.gauben) for (const gx of [-w / 4, w / 4]) {
+        boxM(1.1, 1.1, 1.0, wallMat, gx, eaveY + roofH * 0.42, d / 2 - 0.7);
+        const gr = add(new THREE.Mesh(hipRoofGeometry(1.1, 1.0, 0.7, 0.18), roofMat), gx, eaveY + roofH * 0.42 + 0.55, d / 2 - 0.7);
+        gr.castShadow = true;
+        fenster(gx, eaveY + roofH * 0.42, d / 2 - 0.16, 0, laden, false);
+      }
+      // Tür + Stufe + Laterne
+      box(1.25, 2.3, 0.16, 0x5d4023, 0, baseY + 1.15, d / 2 + 0.04);
+      box(1.45, 0.18, 0.2, timber, 0, baseY + 2.38, d / 2 + 0.05);
+      boxM(1.8, 0.28, 0.9, mats.stone!, 0, 0.36, d / 2 + 0.45);
+      const knauf = add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0xc9a24b, 0.4, 0.8)), 0.42, baseY + 1.1, d / 2 + 0.16);
+      void knauf;
+      // Fenster vorne/hinten/seitlich
+      const reihe = (y: number, blumen: boolean) => {
+        for (const fx of [-w / 2 + 1.5, -w / 4 - 0.4, w / 4 + 0.4, w / 2 - 1.5]) {
+          if (Math.abs(fx) < 1.3 && y < baseY + 2) continue;
+          fenster(fx, y, d / 2 + 0.03, 0, laden, blumen);
+          fenster(fx, y, -d / 2 - 0.03, Math.PI, laden, false);
+        }
+        for (const fz of [-d / 4, d / 4]) {
+          fenster(-w / 2 - 0.03, y, fz, -Math.PI / 2, laden, false);
+          fenster(w / 2 + 0.03, y, fz, Math.PI / 2, laden, false);
+        }
+      };
+      reihe(baseY + 1.75, true);
+      if (floors === 2) reihe(baseY + 4.35, true);
+      if (opts.balkon && floors === 2) {
+        boxM(3.4, 0.18, 1.3, mats.woodPlanks!, 0, baseY + 2.95, d / 2 + 0.65);
+        for (let i = 0; i < 9; i++) box(0.09, 0.85, 0.09, timber, -1.6 + i * 0.4, baseY + 3.45, d / 2 + 1.24);
+        box(3.4, 0.1, 0.1, timber, 0, baseY + 3.9, d / 2 + 1.24);
+        for (const sx of [-1.5, 1.5]) box(0.16, 2.9, 0.16, timber, sx, baseY + 1.45, d / 2 + 1.15);
+        box(1.1, 2.1, 0.14, 0x5d4023, 0, baseY + 4.0, d / 2 + 0.04); // Balkontür
+      }
+      if (opts.schild) {
+        box(0.14, 0.14, 1.4, timber, w / 2 - 0.6, baseY + 3.4, d / 2 + 0.7);
+        boxM(1.1, 0.8, 0.1, mats.woodPlanks!, w / 2 - 0.6, baseY + 2.75, d / 2 + 1.25);
+        for (const sx of [-2.6, 2.6]) { // Bänke + Tische
+          boxM(1.9, 0.12, 0.55, mats.woodPlanks!, sx, 0.75, d / 2 + 1.7);
+          box(0.16, 0.7, 0.5, timber, sx - 0.8, 0.35, d / 2 + 1.7);
+          box(0.16, 0.7, 0.5, timber, sx + 0.8, 0.35, d / 2 + 1.7);
+        }
+      }
+      if (opts.netz) { // Fischernetz + Fässer an der Seite
+        const netz = add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8, 6, 4),
+          new THREE.MeshStandardMaterial({ color: 0xcbb98a, wireframe: true, side: THREE.DoubleSide })),
+          -w / 2 - 0.25, 1.7, 0);
+        netz.rotation.y = Math.PI / 2;
+        cyl(0.44, 0.38, 0.98, 0x9a7448, w / 2 + 0.7, 0.49, d / 2 - 1, 11);
+        cyl(0.44, 0.38, 0.98, 0x8a6a4a, w / 2 + 0.7, 0.49, d / 2 - 2.1, 11);
+      }
+      if (opts.laternen) for (const sx of [-1.1, 1.1]) {
+        box(0.1, 0.1, 0.7, timber, sx, baseY + 2.7, d / 2 + 0.35);
+        const lampe = add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.3),
+          new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb84d, emissiveIntensity: 1.4 })),
+          sx, baseY + 2.4, d / 2 + 0.65);
+        lampe.castShadow = false;
+      }
+    };
+
     switch (typ) {
       case "haus": {
-        box(7, 3.6, 6, 0xe0d0ae, 0, 1.8, 0);
-        const roof = add(new THREE.Mesh(new THREE.ConeGeometry(5.4, 2.8, 4), mat(0x8a3b2e)), 0, 5, 0);
-        roof.rotation.y = Math.PI / 4;
-        roof.scale.set(1, 1, 0.86);
-        box(1.2, 2.2, 0.15, 0x5d4023, 0, 1.1, 3.05);
-        box(1, 1, 0.12, 0x9fc6d8, -2, 2.1, 3.05);
-        box(1, 1, 0.12, 0x9fc6d8, 2, 2.1, 3.05);
+        if (variante === "fischer") haus(8, 7, 2, mats.plasterSky!, mats.shingleSlate!, 0x4a5a6a, { balkon: true, netz: true, laternen: true });
+        else if (variante === "stein") haus(8.5, 7, 2, mats.stoneWall!, mats.shingleRed!, 0x7a3b2a, { gauben: true });
+        else if (variante === "huette") haus(6, 5, 1, mats.planksWall!, mats.shingleBrown!, 0x2a6b5e);
+        else if (variante === "villa") haus(12, 9, 2, mats.fachwerkB!, mats.shingleDark!, 0x5a4a8a, { balkon: true, gauben: true, laternen: true });
+        else if (variante === "ziegel") haus(8, 6.5, 2, mats.brickWall!, mats.shingleGreen!, 0x2a6b5e);
+        else if (variante === "putz-rose") haus(7.5, 6.5, 2, mats.plasterRose!, mats.shinglePlum!, 0x8a5a2a, { balkon: true });
+        else if (variante === "gasthaus") haus(11, 8.5, 2, mats.fachwerkC!, mats.shingleTerra!, 0x7a3b2a, { balkon: true, schild: true, laternen: true });
+        else haus(9, 7.5, 2, mats.fachwerk!, mats.shingleRed!, 0x2a6b5e, { balkon: true, gauben: true, laternen: true });
         break;
       }
       case "baum": {
-        cyl(0.22, 0.42, 3.2, 0x5d4630, 0, 1.6, 0, 8);
-        add(new THREE.Mesh(new THREE.IcosahedronGeometry(2.0, 1), mat(0x4a7a34, 0.95)), 0, 4.6, 0);
-        add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 1), mat(0x5a8a3e, 0.95)), -1.1, 3.9, 0.4);
-        add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 1), mat(0x3f6b2e, 0.95)), 1.1, 4.0, -0.3);
+        if (variante === "tanne") {
+          cyl(0.2, 0.4, 2.2, 0x5d4630, 0, 1.1, 0, 8);
+          for (let i = 0; i < 4; i++)
+            add(new THREE.Mesh(new THREE.ConeGeometry(2.1 - i * 0.42, 2.6, 9), mat(i % 2 ? 0x2e5a34 : 0x356b3a, 0.95)), 0, 2.8 + i * 1.55, 0);
+        } else if (variante === "birke") {
+          cyl(0.16, 0.26, 4.2, 0xe8e4da, 0, 2.1, 0, 8);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), mat(0x7ab84a, 0.95)), 0, 5.6, 0);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 1), mat(0x8ac45a, 0.95)), -0.9, 4.8, 0.3);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1), mat(0x6aa83e, 0.95)), 0.9, 4.9, -0.3);
+        } else if (variante === "palme") {
+          const stamm = cyl(0.18, 0.3, 5.6, 0x9a7a52, 0, 2.8, 0, 8);
+          stamm.rotation.z = 0.12;
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2;
+            const blatt = add(new THREE.Mesh(new THREE.ConeGeometry(0.55, 3.4, 5), mat(0x3e8a4a, 0.95)),
+              Math.sin(a) * 1.5 + 0.65, 6.1, Math.cos(a) * 1.5);
+            blatt.rotation.set(Math.cos(a) * 1.15, 0, -Math.sin(a) * 1.15);
+            blatt.scale.set(1, 1, 0.25);
+          }
+          for (let i = 0; i < 3; i++)
+            add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), mat(0x6b4a2a)), 0.65 + Math.sin(i * 2.1) * 0.35, 5.55, Math.cos(i * 2.1) * 0.35);
+        } else if (variante === "apfel") {
+          cyl(0.24, 0.44, 2.6, 0x5d4630, 0, 1.3, 0, 8);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), mat(0x4a8a34, 0.95)), 0, 4.1, 0);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 1), mat(0x5a9a3e, 0.95)), -1.1, 3.5, 0.4);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.35, 1), mat(0x3f7b2e, 0.95)), 1.1, 3.6, -0.3);
+          for (let i = 0; i < 14; i++) {
+            const a = i * 2.4, r = 1.55 + (i % 3) * 0.25;
+            add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), mat(0xc23b2e)),
+              Math.sin(a) * r, 3.6 + Math.sin(i * 1.7) * 0.9, Math.cos(a) * r);
+          }
+        } else if (variante === "tot") {
+          cyl(0.14, 0.42, 4.6, 0x6a6058, 0, 2.3, 0, 7);
+          for (let i = 0; i < 5; i++) {
+            const a = i * 1.35;
+            const ast = cyl(0.03, 0.11, 2.2, 0x6a6058, Math.sin(a) * 0.8, 4.3 + (i % 2) * 0.5, Math.cos(a) * 0.8, 6);
+            ast.rotation.set(Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85);
+          }
+        } else { // eiche
+          cyl(0.3, 0.55, 3.4, 0x5d4630, 0, 1.7, 0, 9);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(2.3, 1), mat(0x4a7a34, 0.95)), 0, 5.3, 0);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 1), mat(0x5a8a3e, 0.95)), -1.4, 4.4, 0.5);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.65, 1), mat(0x3f6b2e, 0.95)), 1.4, 4.5, -0.4);
+          add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 1), mat(0x548236, 0.95)), 0.2, 6.4, 0.6);
+        }
         break;
       }
       case "felsen": {
-        const rock = add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 0), mat(0x7d7668, 0.95)), 0, 0.9, 0);
-        rock.scale.set(1.15, 0.75, 0.95);
-        rock.rotation.set(0.4, 0.8, 0.2);
+        const fels = (r: number, x: number, y: number, z: number, m: THREE.Material, sx = 1.15, sy = 0.78, sz = 0.95) => {
+          const rock = add(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), m), x, y, z);
+          rock.scale.set(sx, sy, sz);
+          rock.rotation.set(0.4, x * 1.7 + z, 0.2);
+          return rock;
+        };
+        if (variante === "gruppe") {
+          fels(1.7, 0, 1.0, 0, mats.rock!);
+          fels(1.15, 1.9, 0.65, 0.7, mats.rockDark!);
+          fels(0.95, -1.8, 0.55, -0.5, mats.rockWarm!);
+          fels(0.6, 0.8, 0.35, -1.4, mats.rockPale!);
+        } else if (variante === "spitz") {
+          const nadel = add(new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.2, 7), mats.rockDark!), 0, 2.4, 0);
+          nadel.rotation.z = 0.08;
+          fels(0.8, 1.2, 0.45, 0.6, mats.rock!);
+        } else if (variante === "kristall") {
+          fels(1.6, 0, 0.9, 0, mats.rockDark!);
+          for (let i = 0; i < 5; i++) {
+            const kr = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42),
+              new THREE.MeshStandardMaterial({ color: 0xb48ae0, emissive: 0x7a3fd1, emissiveIntensity: 1.1, roughness: 0.2 })),
+              Math.sin(i * 1.9) * 1.1, 1.7 + (i % 2) * 0.55, Math.cos(i * 1.9) * 1.1);
+            kr.scale.y = 1.9; kr.rotation.z = Math.sin(i * 1.9) * 0.4;
+          }
+        } else fels(1.9, 0, 1.1, 0, mats.rock!);
         break;
       }
       case "mauer": {
-        box(3.6, 5.2, 1.5, 0x8a8578, 0, 2.6, 0);
-        box(3.9, 0.45, 1.9, 0x7d7668, 0, 5.4, 0);
-        for (const off of [-1.2, 0, 1.2]) box(0.85, 0.8, 1.7, 0x7d7668, off, 6.0, 0);
+        if (variante === "ziegel") {
+          boxM(3.6, 3.4, 1.0, mats.brickWall!, 0, 1.7, 0);
+          boxM(3.85, 0.35, 1.25, mats.stone!, 0, 3.55, 0);
+          for (const px of [-1.65, 1.65]) boxM(0.55, 3.9, 1.3, mats.brickWall!, px, 1.95, 0);
+        } else {
+          boxM(3.6, 5.2, 1.5, mats.stoneWall!, 0, 2.6, 0);
+          boxM(3.9, 0.45, 1.9, mats.stone!, 0, 5.4, 0);
+          for (const off of [-1.2, 0, 1.2]) boxM(0.85, 0.8, 1.7, mats.stone!, off, 6.0, 0);
+          boxM(3.65, 0.5, 1.55, mats.stone!, 0, 0.25, 0);
+        }
         break;
       }
       case "palisade": {
@@ -19082,11 +19265,33 @@ export class Engine {
         break;
       }
       case "tor": {
-        for (const side of [-1, 1]) {
-          cyl(1.9, 2.3, 8.4, 0x8a8578, side * 4.6, 4.2, 0, 10);
-          add(new THREE.Mesh(new THREE.ConeGeometry(2.7, 2.4, 10), mat(0x37474f)), side * 4.6, 9.6, 0);
+        if (variante === "holz") {
+          for (const sx of [-3, 3]) {
+            cyl(0.32, 0.4, 4.6, 0x5d4023, sx, 2.3, 0, 9);
+            add(new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 9), mat(0x8a3b2e)), sx, 5.0, 0);
+          }
+          box(7.4, 0.4, 0.4, 0x4a3520, 0, 4.35, 0);
+          box(1.6, 1.0, 0.12, 0x6b4a2a, 0, 3.6, 0);
+        } else {
+          for (const side of [-1, 1]) {
+            const turm = add(new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.3, 8.4, 12), mats.stoneWall!), side * 4.6, 4.2, 0);
+            void turm;
+            add(new THREE.Mesh(new THREE.ConeGeometry(2.7, 2.6, 12), mats.shingleSlate!), side * 4.6, 9.7, 0);
+            fenster(side * 4.6, 6.4, 2.0, 0, 0x4a5a6a, false);
+          }
+          boxM(12.4, 0.7, 1.6, mats.stone!, 0, 7.7, 0);
+          for (const off of [-3.6, -1.8, 0, 1.8, 3.6]) boxM(0.9, 0.8, 1.7, mats.stone!, off, 8.45, 0);
         }
-        box(0.55, 0.6, 12.4, 0x7d7668, 0, 7.6, 0).rotation.y = Math.PI / 2;
+        break;
+      }
+      case "turm": {
+        add(new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.4, 8.6, 12), mats.stoneWall!), 0, 4.3, 0);
+        add(new THREE.Mesh(new THREE.ConeGeometry(2.8, 2.8, 12), mats.shingleRed!), 0, 10.0, 0);
+        box(1.1, 2.2, 0.16, 0x5d4023, 0, 1.1, 2.25);
+        fenster(0, 5.6, 2.02, 0, 0x7a3b2a, false);
+        fenster(0, 7.4, 1.95, 0, 0x7a3b2a, false);
+        cyl(0.05, 0.05, 1.6, timber, 0, 11.9, 0, 6);
+        box(0.9, 0.55, 0.05, 0xb84a32, 0.48, 12.35, 0);
         break;
       }
       case "npc":
@@ -19103,20 +19308,42 @@ export class Engine {
             const horn = add(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 6), mat(0xe8dcc0)), side * 0.28, 2.3, 0);
             horn.rotation.z = side * -0.5;
           }
+        } else {
+          cyl(0.34, 0.36, 0.16, 0x8a5a2a, 0, 2.2, 0, 10);
         }
         break;
       }
       case "station": {
-        box(2.6, 0.25, 1.4, 0x6b4a2a, 0, 1.0, 0);
+        boxM(2.6, 0.25, 1.4, mats.woodPlanks!, 0, 1.0, 0);
         for (const sx of [-1.1, 1.1]) for (const sz of [-0.55, 0.55]) box(0.18, 1.0, 0.18, 0x5d4023, sx, 0.5, sz);
-        box(0.9, 0.45, 0.5, 0x3a3a42, -0.5, 1.35, 0);
-        for (const sx of [-1.4, 1.4]) cyl(0.09, 0.11, 3.0, 0x5d4023, sx, 1.5, -0.7, 7);
-        const roof = box(3.4, 0.14, 2.2, 0x8a3b2e, 0, 3.1, 0);
-        roof.rotation.x = 0.14;
+        for (const sx of [-1.5, 1.5]) cyl(0.09, 0.11, 3.0, 0x5d4023, sx, 1.5, -0.7, 7);
+        if (variante === "alchemie") {
+          const dach = box(3.4, 0.14, 2.2, 0x5a4a8a, 0, 3.1, 0); dach.rotation.x = 0.14;
+          cyl(0.42, 0.5, 0.7, 0x3a3a42, 0.7, 0.45, 0.5, 10);
+          const farben = [0x7fe7d2, 0xe57373, 0xba68c8, 0xffe082];
+          for (let i = 0; i < 4; i++) {
+            cyl(0.09, 0.13, 0.42, farben[i]!, -0.9 + i * 0.45, 1.35, 0.25, 8);
+          }
+        } else if (variante === "marktstand") {
+          const dach = box(3.8, 0.12, 2.4, 0xb84a32, 0, 3.15, 0); dach.rotation.x = 0.18;
+          for (let i = 0; i < 5; i++) box(0.7, 0.13, 2.4, 0xf2e4c4, -1.5 + i * 0.75, 3.16 + 0, 0).rotation.x = 0.18;
+          const waren = [0xe57373, 0xffe082, 0x8ac45a, 0xf2a7c3];
+          for (let i = 0; i < 4; i++) {
+            boxM(0.55, 0.35, 0.55, mats.woodPlanks!, -0.95 + i * 0.65, 1.3, 0.15);
+            add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), mat(waren[i]!)), -0.95 + i * 0.65, 1.55, 0.15);
+          }
+        } else { // schmiede
+          const dach = box(3.4, 0.14, 2.2, 0x8a3b2e, 0, 3.1, 0); dach.rotation.x = 0.14;
+          box(0.9, 0.45, 0.5, 0x3a3a42, -0.5, 1.35, 0);
+          boxM(0.8, 0.9, 0.8, mats.stone!, 1.0, 0.45, 0.4);
+          const glut = add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 9, 7),
+            new THREE.MeshStandardMaterial({ color: 0xff8a3d, emissive: 0xff5a1f, emissiveIntensity: 1.6 })), 1.0, 0.95, 0.4);
+          glut.castShadow = false;
+        }
         break;
       }
       case "schrein": {
-        box(2.2, 0.4, 2.2, 0x8a8578, 0, 0.2, 0);
+        boxM(2.2, 0.4, 2.2, mats.stone!, 0, 0.2, 0);
         cyl(0.16, 0.42, 3.4, 0x9a958a, 0, 2.1, 0, 6);
         const crystal = add(new THREE.Mesh(
           new THREE.OctahedronGeometry(0.42),
@@ -19128,7 +19355,7 @@ export class Engine {
         break;
       }
       case "berg": {
-        const peak = add(new THREE.Mesh(new THREE.ConeGeometry(14, 16, 9), mat(0x6f6a63, 0.98)), 0, 7.2, 0);
+        const peak = add(new THREE.Mesh(new THREE.ConeGeometry(14, 16, 9), mats.rockDark!), 0, 7.2, 0);
         peak.rotation.y = 0.4;
         add(new THREE.Mesh(new THREE.ConeGeometry(5.2, 6, 9), mat(0xe8ecec, 0.9)), 0, 12.4, 0).rotation.y = 0.4;
         break;
@@ -19144,49 +19371,201 @@ export class Engine {
         g.add(water);
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * Math.PI * 2;
-          const stone = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), mat(0x7d7668, 0.95)),
+          const stone = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), mats.rock!),
             Math.sin(a) * 7.2, 0.25, Math.cos(a) * 7.2);
           stone.scale.y = 0.6;
         }
         break;
       }
-      default: { // deko
-        cyl(0.44, 0.38, 0.98, 0x9a7448, -0.55, 0.49, 0, 11);
-        box(0.9, 0.9, 0.9, 0x8a6a4a, 0.6, 0.45, 0.2);
-        break;
+      default: { // deko-Varianten
+        if (variante === "laterne") {
+          cyl(0.09, 0.14, 3.0, 0x3a3a42, 0, 1.5, 0, 8);
+          box(0.5, 0.12, 0.5, 0x3a3a42, 0, 3.35, 0);
+          const lampe = add(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.36),
+            new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb84d, emissiveIntensity: 1.5 })), 0, 3.05, 0);
+          lampe.castShadow = false;
+          cyl(0.3, 0.38, 0.35, 0x3a3a42, 0, 0.18, 0, 8);
+        } else if (variante === "bank") {
+          for (let i = 0; i < 3; i++) boxM(2.0, 0.09, 0.16, mats.woodPlanks!, 0, 0.55, -0.22 + i * 0.22);
+          for (let i = 0; i < 2; i++) boxM(2.0, 0.14, 0.07, mats.woodPlanks!, 0, 0.95 + i * 0.3, -0.32);
+          for (const sx of [-0.85, 0.85]) {
+            box(0.12, 0.55, 0.55, 0x3a3a42, sx, 0.28, 0);
+            box(0.12, 0.75, 0.1, 0x3a3a42, sx, 0.9, -0.32);
+          }
+        } else if (variante === "brunnen") {
+          const ring = add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 0.95, 12, 1, true), mats.stoneWall!), 0, 0.48, 0);
+          ring.material = (mats.stoneWall! as THREE.MeshStandardMaterial).clone();
+          (ring.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+          const wasser = add(new THREE.Mesh(new THREE.CircleGeometry(1.42, 20),
+            new THREE.MeshStandardMaterial({ color: 0x3a7ca8, roughness: 0.15 })), 0, 0.78, 0);
+          wasser.rotation.x = -Math.PI / 2;
+          for (const sx of [-1.35, 1.35]) box(0.18, 2.5, 0.18, timber, sx, 1.25, 0);
+          const dach = add(new THREE.Mesh(hipRoofGeometry(3.4, 2.2, 1.0, 0.3), mats.shingleRed!), 0, 2.5, 0);
+          dach.castShadow = true;
+          cyl(0.06, 0.06, 2.7, timber, 0, 2.25, 0, 7).rotation.z = Math.PI / 2;
+          cyl(0.24, 0.19, 0.42, 0x8a6a4a, 0, 1.45, 0, 9);
+        } else if (variante === "karren") {
+          boxM(2.2, 0.16, 1.3, mats.woodPlanks!, 0, 0.85, 0);
+          for (const sz of [-0.6, 0.6]) boxM(2.2, 0.5, 0.1, mats.planksWall!, 0, 1.15, sz);
+          for (const sx of [-1.05, 1.05]) boxM(0.1, 0.5, 1.3, mats.planksWall!, sx, 1.15, 0);
+          for (const sz of [-0.72, 0.72]) {
+            const rad = cyl(0.55, 0.55, 0.12, 0x5d4023, -0.3, 0.55, sz, 12);
+            rad.rotation.x = Math.PI / 2;
+          }
+          for (const sz of [-0.45, 0.45]) {
+            const griff = cyl(0.05, 0.05, 1.5, timber, 1.7, 0.65, sz, 7);
+            griff.rotation.z = 1.15;
+          }
+          cyl(0.4, 0.35, 0.9, 0x9a7448, -0.55, 1.35, 0, 11);
+          boxM(0.8, 0.8, 0.8, mats.woodPlanks!, 0.55, 1.3, 0.1);
+        } else if (variante === "zaun") {
+          for (let i = 0; i < 7; i++) {
+            const x = -1.65 + i * 0.55;
+            boxM(0.16, 1.15, 0.07, mats.planksWall!, x, 0.58, 0);
+            add(new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.22, 4), mat(0x8a6a4a)), x, 1.26, 0).rotation.y = Math.PI / 4;
+          }
+          box(3.6, 0.13, 0.06, 0x6b4a2a, 0, 0.85, -0.07);
+          box(3.6, 0.13, 0.06, 0x6b4a2a, 0, 0.35, -0.07);
+        } else if (variante === "schild") {
+          cyl(0.09, 0.13, 2.6, timber, 0, 1.3, 0, 8);
+          const s1 = boxM(1.5, 0.34, 0.08, mats.woodPlanks!, 0.45, 2.25, 0); s1.rotation.y = 0.35;
+          const s2 = boxM(1.3, 0.34, 0.08, mats.planksWall!, -0.4, 1.8, 0); s2.rotation.y = -0.5;
+          const s3 = boxM(1.1, 0.3, 0.08, mats.woodPlanks!, 0.35, 1.4, 0); s3.rotation.y = 1.1;
+          add(new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.45, 8), mat(0x8a3b2e)), 0, 2.82, 0);
+        } else if (variante === "blumen") {
+          boxM(2.5, 0.35, 1.5, mats.dirt!, 0, 0.18, 0);
+          boxM(2.6, 0.22, 0.14, mats.stone!, 0, 0.2, 0.78);
+          boxM(2.6, 0.22, 0.14, mats.stone!, 0, 0.2, -0.78);
+          const farben = [0xe57373, 0xf2a7c3, 0xffe082, 0xba68c8, 0xffffff, 0xff8a65];
+          for (let i = 0; i < 18; i++) {
+            const fx = -1.05 + (i % 6) * 0.42, fz = -0.5 + Math.floor(i / 6) * 0.5;
+            cyl(0.025, 0.025, 0.4, 0x4a7a34, fx, 0.55, fz, 5);
+            add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat(farben[i % farben.length]!)), fx, 0.8, fz);
+          }
+        } else { // fass-kiste
+          cyl(0.44, 0.38, 0.98, 0x9a7448, -0.55, 0.49, 0, 11);
+          cyl(0.46, 0.46, 0.09, 0x3a3a42, -0.55, 0.75, 0, 11);
+          cyl(0.44, 0.44, 0.09, 0x3a3a42, -0.55, 0.25, 0, 11);
+          boxM(0.9, 0.9, 0.9, mats.woodPlanks!, 0.6, 0.45, 0.2);
+          box(0.95, 0.14, 0.95, timber, 0.6, 0.9, 0.2);
+        }
       }
     }
     return g;
   }
 
-  private editorPlaceObject(typ: string, x: number, z: number): EditorObject {
+  /** Editor v1.3: Ghost-Vorschau aufbauen/erneuern (halbtransparent). */
+  private refreshEditorGhost() {
+    const typ = this.editorPlaceTyp;
+    if (this.editorTool !== "setzen" || typ === "weg"
+      || typ.startsWith("kollider")) {
+      if (this.editorGhost) this.editorGhost.visible = false;
+      return;
+    }
+    if (!this.editorGhost || this.editorGhostTyp !== typ) {
+      if (this.editorGhost) this.scene.remove(this.editorGhost);
+      const ghost = this.buildEditorPaletteObject(typ);
+      ghost.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        const m = (mesh.material as THREE.Material).clone() as THREE.MeshStandardMaterial;
+        m.transparent = true;
+        m.opacity = 0.55;
+        m.depthWrite = false;
+        mesh.material = m;
+        mesh.renderOrder = 998;
+      });
+      ghost.name = "editor-bauplan-ghost";
+      this.editorGhost = ghost;
+      this.editorGhostTyp = typ;
+      this.scene.add(ghost);
+    }
+    this.editorGhost.visible = !!this.editorGhostAt;
+    if (this.editorGhostAt) {
+      const { x, z } = this.editorGhostAt;
+      this.editorGhost.position.set(x, terrainHeight(x, z), z);
+      this.editorGhost.rotation.y = this.editorGhostRot;
+      this.editorGhost.scale.setScalar(this.editorGhostScale);
+      // Grün = Platz frei, Rot = Kollision/Wasser im Weg
+      const plan = bauplanFuerPaletteTyp(typ);
+      const r = Math.max(plan?.breite ?? 2, plan?.tiefe ?? 2) * 0.5 * this.editorGhostScale;
+      let frei = terrainHeight(x, z) > 0.4 || typ === "teich";
+      if (frei) {
+        for (const rec of this.editorColliderRecords) {
+          if (rec.deleted) continue;
+          const c = rec.collider;
+          const cr = c.kind === "box" ? Math.hypot(c.hw, c.hd) : c.r;
+          if (Math.hypot(c.x - x, c.z - z) < r * 0.72 + cr * 0.72) { frei = false; break; }
+        }
+      }
+      this.editorGhostFrei = frei;
+      const farbe = frei ? new THREE.Color(0x7dff8a) : new THREE.Color(0xff5a4d);
+      this.editorGhost.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh)
+          (mesh.material as THREE.MeshStandardMaterial).emissive?.copy(farbe).multiplyScalar(0.35);
+      });
+    }
+  }
+
+  /** Editor v1.3: 3D-Vorschau-Bild für den Bauplan-Katalog rendern. */
+  bauplanThumbnail(paletteTyp: string): string {
+    try {
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(220, 160);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87b5cc);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6a4a, 1.15));
+      const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
+      sun.position.set(8, 14, 6);
+      scene.add(sun);
+      const boden = new THREE.Mesh(new THREE.CircleGeometry(30, 24), mat(0x6a9a4e));
+      boden.rotation.x = -Math.PI / 2;
+      scene.add(boden);
+      const obj = this.buildEditorPaletteObject(paletteTyp);
+      scene.add(obj);
+      const plan = bauplanFuerPaletteTyp(paletteTyp);
+      const dist = Math.max(plan?.breite ?? 4, plan?.hoehe ?? 4) * 1.55 + 4;
+      const cam = new THREE.PerspectiveCamera(42, 220 / 160, 0.1, 200);
+      cam.position.set(dist * 0.72, dist * 0.55, dist * 0.85);
+      cam.lookAt(0, (plan?.hoehe ?? 3) * 0.38, 0);
+      renderer.render(scene, cam);
+      const url = renderer.domElement.toDataURL("image/png");
+      renderer.dispose();
+      renderer.forceContextLoss();
+      return url;
+    } catch {
+      return "";
+    }
+  }
+
+  private editorPlaceObject(paletteTyp: string, x: number, z: number): EditorObject {
     if (this.editorSnap) {
       x = Math.round(x / this.editorSnapSize) * this.editorSnapSize;
       z = Math.round(z / this.editorSnapSize) * this.editorSnapSize;
     }
-    const group = this.buildEditorPaletteObject(typ);
+    const { typ } = parsePaletteTyp(paletteTyp);
+    const plan = bauplanFuerPaletteTyp(paletteTyp);
+    const group = this.buildEditorPaletteObject(paletteTyp);
     group.position.set(x, terrainHeight(x, z), z);
-    group.rotation.y = this.editorYaw + Math.PI;
+    group.rotation.y = this.editorGhostRot;
+    group.scale.setScalar(this.editorGhostScale);
     this.scene.add(group);
-    const names: Record<string, string> = {
-      haus: "Neues Haus", baum: "Neuer Baum", felsen: "Neuer Felsen", mauer: "Neue Mauer",
-      palisade: "Neue Palisade", tor: "Neues Tor", npc: "Neuer NPC", gegner: "Neuer Gegner",
-      station: "Neue Station", schrein: "Neuer Schrein", deko: "Neue Deko",
-      berg: "Neuer Berg", teich: "Neuer Teich",
-    };
-    const eo = this.registerEditable(group, typ, names[typ] ?? `Neu: ${typ}`, {
-      isNew: true, paletteTyp: typ,
-      pickR: typ === "berg" ? 12 : typ === "teich" ? 7 : typ === "haus" ? 5 : typ === "tor" ? 6 : 2,
+    const name = plan ? `Neu: ${plan.name}` : `Neu: ${typ}`;
+    const eo = this.registerEditable(group, typ, name, {
+      isNew: true, paletteTyp,
+      pickR: Math.max(2, Math.max(plan?.breite ?? 4, plan?.tiefe ?? 4) * 0.55),
     });
     this.captureEditorOrigins();
-    this.ensureNewObjectColliders(eo); // Stufe 40: Palette-Objekt bekommt Collider
-    // Teich: Gelände sanft absenken, damit das Wasser in einer Mulde liegt
+    this.ensureNewObjectColliders(eo); // feste Kollision zum Bauplan
     let terrainCells: [number, number][] | undefined;
     if (typ === "teich") {
       terrainCells = this.applyTerrainDeltaDisc(x, z, 8.5, -1.5);
     }
     this.pushEditorUndoEntry({
-      label: `${names[typ] ?? typ} gesetzt`,
+      label: `${name} gesetzt`,
       objs: [{ ...this.editorSnapOf(eo), deleted: true }],
       terrain: terrainCells,
     });
@@ -19213,8 +19592,9 @@ export class Engine {
         this.rebuildEditorRoad(eo);
         created.push(eo);
       } else if (src.instParts || src.proxyOnly || src.typ === "npc" || src.typ === "gegner") {
-        const paletteTyp = ["baum", "felsen", "mauer", "palisade", "tor", "npc", "gegner", "station", "schrein", "haus"]
-          .includes(src.typ) ? src.typ : "deko";
+        const paletteTyp = src.paletteTyp
+          ?? (["baum", "felsen", "mauer", "palisade", "tor", "npc", "gegner", "station", "schrein", "haus", "turm"]
+            .includes(src.typ) ? src.typ : "deko");
         const group = this.buildEditorPaletteObject(paletteTyp);
         group.position.set(x, terrainHeight(x, z) + src.yOffset, z);
         group.rotation.y = src.obj.rotation.y;
@@ -19881,6 +20261,12 @@ export class Engine {
       this.editorLook = { x: e.clientX, y: e.clientY };
       return true;
     }
+    if (this.editorTool === "setzen") {
+      const point = this.editorTerrainPoint(e.clientX, e.clientY);
+      this.editorGhostAt = point ? { x: point.x, z: point.z } : null;
+      this.refreshEditorGhost();
+      return true;
+    }
     if (this.editorTool === "terrain") {
       const point = this.editorTerrainPoint(e.clientX, e.clientY);
       this.editorBrushAt = point ? { x: point.x, z: point.z } : null;
@@ -20103,6 +20489,13 @@ export class Engine {
       return true;
     }
     if (key === "escape") {
+      if (this.editorTool === "setzen" && this.editorGhost) {
+        this.editorGhost.visible = false;
+        this.editorGhostAt = null;
+        this.setEditorTool("auswahl");
+        (window as unknown as { __auralisEditorEscConsumed?: number }).__auralisEditorEscConsumed = Date.now();
+        return true;
+      }
       if (this.editorRoadDraft) {
         this.editorCancelDraft();
         (window as unknown as { __auralisEditorEscConsumed?: number }).__auralisEditorEscConsumed = Date.now();
@@ -20134,14 +20527,19 @@ export class Engine {
     const colliderKeys = !!this.editorSelectedCollider
       && (this.editorTool === "kollision" || !this.editorSelectedCollider.owner);
     if (key === "r") {
-      if (colliderKeys) this.editorRotateSelectedCollider(e.shiftKey ? -1 : 1);
+      if (this.editorTool === "setzen") {
+        this.editorGhostRot += (e.shiftKey ? -1 : 1) * Math.PI / 12;
+        this.refreshEditorGhost();
+      } else if (colliderKeys) this.editorRotateSelectedCollider(e.shiftKey ? -1 : 1);
       else this.editorRotateSelected(e.shiftKey ? -1 : 1);
     } else if (key === "+" || key === "=") {
-      if (this.editorTool === "terrain") this.editorBrushSize = Math.min(90, this.editorBrushSize + 3);
+      if (this.editorTool === "setzen") { this.editorGhostScale = Math.min(3, this.editorGhostScale * 1.1); this.refreshEditorGhost(); }
+      else if (this.editorTool === "terrain") this.editorBrushSize = Math.min(90, this.editorBrushSize + 3);
       else if (colliderKeys) this.editorScaleSelectedCollider(1.1);
       else this.editorScaleSelected(1.1);
     } else if (key === "-") {
-      if (this.editorTool === "terrain") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
+      if (this.editorTool === "setzen") { this.editorGhostScale = Math.max(0.3, this.editorGhostScale / 1.1); this.refreshEditorGhost(); }
+      else if (this.editorTool === "terrain") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
       else if (colliderKeys) this.editorScaleSelectedCollider(1 / 1.1);
       else this.editorScaleSelected(1 / 1.1);
     } else if (key === "[") this.editorBrushSize = Math.max(3, this.editorBrushSize - 3);
@@ -20237,6 +20635,8 @@ export class Engine {
   setEditorTool(tool: EditorTool) {
     this.editorTool = tool;
     if (tool !== "terrain" && this.editorBrushRing) this.editorBrushRing.visible = false;
+    if (tool !== "setzen" && this.editorGhost) this.editorGhost.visible = false;
+    if (tool === "setzen") this.refreshEditorGhost();
   }
 
   setEditorBrush(mode: EditorBrushMode, size: number, strength: number) {
@@ -20281,7 +20681,10 @@ export class Engine {
   setEditorPlaceTyp(typ: string) {
     this.editorPlaceTyp = typ;
     this.editorTool = "setzen";
+    this.editorGhostRot = this.editorYaw + Math.PI;
+    this.editorGhostScale = 1;
     if (typ !== "weg") this.editorCancelDraft();
+    this.refreshEditorGhost();
   }
 
   editorJumpTo(id: string) {
@@ -20458,6 +20861,7 @@ export class Engine {
       snap: this.editorSnap,
       snapSize: this.editorSnapSize,
       placeTyp: this.editorPlaceTyp,
+      ghostFrei: this.editorGhostFrei,
       canUndo: this.editorUndoStack.length > 0,
       canRedo: this.editorRedoStack.length > 0,
       terrainCells,
@@ -20989,7 +21393,6 @@ export class Engine {
   applySettings() {
     const set = this.state.settings;
     if (!set) return;
-    applyVoiceSettings(set); // Stufe 43: An/Aus + Sprach-Lautstärke + Stumm
     if (!this.gpuChecked && this.gpuRendererName) {
       // Stufe 31: GPU-Name kommt je nach Backend aus WebGL-Probe (sofort)
       // oder WebGPU-Adapter (nach init) – Prüfung erst, wenn er da ist.
@@ -28937,8 +29340,6 @@ export class Engine {
           npc.group.add(npc.bubble);
           npc.bubbleUntil = this.now + 4.2;
           this.hooks.chat(npc.name, text, "NPC");
-          // Stufe 43: Begrüßung vertont (Entfernung = Lautstärke).
-          if (!this.currentDialog) speakGreeting(npc.name, text, npc.group.position.distanceTo(this.player.position));
         }
       }
       for (const npc of this.npcs) {

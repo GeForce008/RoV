@@ -745,6 +745,10 @@
 (function () {
   'use strict';
   if (window.__auralisUpdate) return;
+  // Stufe 41: Im Editor kein Spiel-Update-Button (Editor v1.1 ist
+  // unabhängig, aktualisiert sich über die live geladene editor.html).
+  var IS_EDITOR = !!window.__AURALIS_EDITOR_APP || /editor/i.test(location.pathname) || /[?&]editor/.test(location.search);
+  if (IS_EDITOR) { window.__auralisUpdate = { editor: true }; return; }
   var LIVE_URL = 'https://geforce008.github.io/RoV/index.html';
   var CHECK_INTERVAL_MS = 5 * 60 * 1000;
   var local = /^(127\.0\.0\.1|localhost|::1)$/.test(window.location.hostname);

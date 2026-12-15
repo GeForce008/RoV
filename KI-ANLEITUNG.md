@@ -26,6 +26,27 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
 8. **WebGPU ist entfernt (Stufe 36, Ronnys Entscheidung nach Freeze)** – Renderer immer WebGL-Backend (`forceWebGL`), keine WebGPU-Option in der UI, alte Einstellung auto/webgpu migriert auf webgl. TSL/Node-Materialien laufen auf dem WebGL-Backend. Nicht wieder einbauen ohne Ronnys ausdrückliche Anweisung.
 7. **`welt-overrides.json` im Repo-Root ist Ronnys veröffentlichter Editor-Stand (Stufe 35)** – wird beim Spielstart für alle angewendet. Nicht löschen/überschreiben ohne Grund; neue Stufen müssen das Laden/Anwenden erhalten.
 
+
+## ⛔ VERBOT: Kein Artifact-Bundle / keine alte Basis als `index.html` live (Ronny, 2026-12-15)
+
+**Die andere KI darf definitiv nicht nochmal so einen Quatsch machen und muss sich absolut
+daran halten.** Stufe 44 wurde als Artifact-Bundle auf alter Basis als `index.html` live
+gebracht und hat die Welt um ~20 Versionen zurückgespult (780-m-Welt statt 1326 m, keine
+PBR-Texturen, keine Editor-Overrides, Cloud/Charaktere kaputt).
+
+- **NIEMALS** ein Artifact-Bundle, eine exportierte Einzeldatei aus einer anderen Umgebung
+  oder einen Build auf alter Basis als `index.html` veröffentlichen.
+- Live geht **nur** ein Build aus dem **aktuellen `quellcode/` auf dem neuesten `main`**
+  (Basis-Head notieren, vor Upload erneut prüfen, Schutzregel Regel 5).
+- **Vor jedem Live-Gang prüfen:** Weltgröße 1326 m (`scaleWorldPositions`), PBR-Texturen
+  (`texturen.ts`), Biome (`biomeWeights`), Mauern/Orte, Batching/Shader-Warmup, Debug-Log,
+  Karte aufdecken (`discoveredCells`), Editor-Overrides v5 werden angewendet
+  (`loadWeltOverrides`), Cloud-Overlay genau einmal, Save-Version 1 **und** 2 laden,
+  Audio 499 Zeilen nur im Spiel, Editor-Version unverändert.
+- Fehlt davon etwas oder ist die Basis nicht der neueste `main`: **NICHT live bringen.**
+  Die Stufe dann nur als `stufe-<N>.html` bereitstellen und den Merge in `quellcode/`
+  abwarten. Kein „wird schon passen“.
+
 ## Spiel und Editor entkoppelt (Editor v1.2, Ronnys Regel 2026-12-15)
 
 Zuständigkeit: **deinemama677 (Kumpel) = Spiel/Funktionen, Ronny = Mapping/Welt-Editor.**

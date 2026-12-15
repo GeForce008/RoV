@@ -10,13 +10,13 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.4.2 – Stufe 44 Hotfix (Cloud/Charaktere repariert, Rainers große Stufe + Sprachausgabe)** · **Welt-Editor Editor v1.4** (eigene Versionsnummer, unabhängig vom Spiel).
+Aktuelle Version: **Auralis v4.5 – Stufe 45 (Welt-Rückschritt Stufe 44 repariert, 44-Funktionen behalten)** · **Welt-Editor Editor v1.4** (eigene Versionsnummer, unabhängig vom Spiel).
 
-Neu in Stufe 44: **Rainers große Stufe live** (langsamer leveln, viele neue Quests/Kreaturen, Basar/Markt getrennt, Gasthaus-Respawn, Reitrennen-Instanz, Haus markieren/Teleport, Fährstege mit Kapitän, Brunnen-Wasser, Pferd springen, Schilder/Gildenhalle) **mit vertonter deutscher Sprachausgabe** (499 Zeilen aus Stufe 43; Schalter + Sprach-Lautstärke in Hilfe → Einstellungen). Audio nur im Spiel, **nicht im Editor**; MP3-Daten in `voice-audio-1.js` bis `voice-audio-8.js`, die `index.html` lädt (siehe HOTFIXES Stufe 44).
-## 🛠️ Welt-Editor (Editor v1.4, getrennt vom Spiel v4.4.2)
+Neu in Stufe 45: **aktuelle Welt/Grafik zurück** (1326 m, PBR-Texturen, Biome, Mauern/Orte, Batching, Shader-Warmup, Debug-Log, Karte aufdecken, Editor-Overrides) mit den Stufe-44-Funktionen (Quests, Levelkurve, Reiten, Basar-/Haus-/Fähr-/Gasthaus-Daten) und **Kollisions-Bereinigung** der ganzen Welt (55 unsichtbare Wände entfernt, 35 Collider fest verankert). Audio 499 Zeilen nur im Spiel, **nicht im Editor**. Davor Stufe 44: **Rainers große Stufe live** (langsamer leveln, viele neue Quests/Kreaturen, Basar/Markt getrennt, Gasthaus-Respawn, Reitrennen-Instanz, Haus markieren/Teleport, Fährstege mit Kapitän, Brunnen-Wasser, Pferd springen, Schilder/Gildenhalle) **mit vertonter deutscher Sprachausgabe** (499 Zeilen aus Stufe 43; Schalter + Sprach-Lautstärke in Hilfe → Einstellungen). Audio nur im Spiel, **nicht im Editor**; MP3-Daten in `voice-audio-1.js` bis `voice-audio-8.js`, die `index.html` lädt (siehe HOTFIXES Stufe 44).
+## 🛠️ Welt-Editor (Editor v1.4, getrennt vom Spiel v4.5)
 
 Der Editor ist eine eigene Anwendung (`editor.html`, im Spiel über ESC → Editor) mit eigener
-Versionsnummer: **Editor v1.4** ≠ Spiel **v4.4.2 / Stufe 44**. Die Desktop-App lädt `editor.html`
+Versionsnummer: **Editor v1.4** ≠ Spiel **v4.5 / Stufe 45**. Die Desktop-App lädt `editor.html`
 live von GitHub Pages – Editor-Updates kommen deshalb ohne Spiel- und ohne Launcher-Update an.
 Der Editor ist komplett unabhängig: kein Spiel-Login, keine Cloud, kein HUD. Er holt nur die
 Live-Weltdaten (`welt-overrides.json` von GitHub Pages) und schiebt Änderungen beim

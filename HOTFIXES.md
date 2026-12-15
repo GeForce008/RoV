@@ -2,6 +2,38 @@
 
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
+## 2026-12-15 – Stufe 45 / Spiel v4.5: Welt-Rückschritt Stufe 44 repariert (Ronny + Muse)
+
+- Ronny: Stufe 44 sah aus wie vor 20 Versionen. Ursache: Artifact-Bundle auf alter
+  Basis als `index.html` live (780-m-Welt, keine PBR-Texturen/Biome/Batching/
+  Overrides, Cloud/Save kaputt, Hotfixes 44.1/44.2).
+- **⛔ Regel (KI-ANLEITUNG): Kein Artifact-Bundle/alte Basis als `index.html` live.**
+  Nur Build aus aktuellem `quellcode/` auf neuestem `main`; vor Live Weltgröße
+  1326 m, Texturen, Overrides, Cloud, Save v1+v2 prüfen, sonst nur `stufe-N.html`.
+- Stufe 45 Basis = aktueller Quellcode (1326 m, PBR, Biome, Mauern/Orte, Batching,
+  Shader-Warmup, Debug-Log, Karte aufdecken, Editor-Overrides v5, Editor v1.4
+  unverändert; `welt-overrides.json` = Kollisions-Bereinigung
+  (Eintrag unten, 55 unsichtbare Wände entfernt, 35 Collider verankert)).
+- Stufe-44-Funktionen portiert: 80 neue Quests (47 Gebiets-/13 Kreaturen-/
+  19 Zwischen-/1 Abschluss), Levelkurve langsamer/steiler ab Lv. 10, Reiten ab
+  Lv. 20, Trank-Cooldown 12 s, Haus/Lager-/Basar-/Fähr-/Gasthaus-Daten,
+  Stufe-44-Baupläne mit Kollision. Cloud genau einmal, Audio 499 Zeilen nur Spiel.
+- Ehrlich offen: Markt/Basar/Auktion, Teleport-Cooldowns, Reitrennen-Instanz,
+  Gasthaus-Respawn und neue Kreaturen als Gegner sind Daten/Baupläne bzw.
+  Teil-Gameplay, nicht vollständig wie im 44-Bundle; neue Quests unvertont.
+- Tests: Typecheck, Build, Cloud, Voice (499), Editor-Boot, Editor-Extras,
+  Stufe-41-Logik grün. Sichtprüfung Ronny steht aus.
+
+## 2026-12-15 – Welt-Kollision komplett geprüft/repariert (Ronny + Muse, nur welt-overrides.json)
+
+- Ronny: gesamte Welt/Kollision prüfen, verirrte Collider zurück an Objekte, herrenlose entfernen.
+- Editor v1.4 Auto-Fix headless mit Ronnys Live-Stand (645 Änderungen) gefahren: 6.830 Objekte, falsch sitzend 0, fehlend 0, verwaist 232, doppelt 14.
+- Sicher repariert in welt-overrides.json v5: 55 Collider gelöscht (52 von gelöschten Objekten: Palisade Sturmblick 21, Deko 14, Steinmauer Grauwacht 7, Wachturm 4, Felsen 2, Tor Sturmblick 2, Haus 1, Schrein 1; plus 3 echte Duplikate), 35 Collider neuer Objekte (24 Bäume, 11 Mauern) fest verankert.
+- 180 besitzerlose Collider bewusst NICHT gelöscht: Prüfung zeigte Hauswand-Segmente, Vegetation/Felsen und Weltgrenze – Löschen hätte Häuser begehbar gemacht. 11 Torpfosten, die der Auto-Fix als doppelt meldet, ebenfalls behalten (sonst 9 Tore ohne 2. Pfosten, Gegenprobe).
+- Objektpositionen, Terrain (592 Deltas), Wege und neue Objekte byte-genau aus Backup übernommen, nichts verschoben/gelöscht. Backup: backup-welt-overrides-0bf420b.json.
+- Gegenprobe Editor v1.4 mit neuer Datei: lädt v5, 645 Änderungen, 90 Kollision, falsch sitzend 0, fehlend 0, doppelt 11 (Torpfosten, bewusst), verwaist 180 (Hauswände etc., bewusst).
+- Kein index.html/editor.html geändert.
+
 ## 2026-12-15 – Offene Punkte von Rainer (für die andere KI, Muse fasst nichts an)
 
 - NPC-Kaufen darf nicht über Menü von überall gehen: Kaufen nur in der

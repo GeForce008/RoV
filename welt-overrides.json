@@ -1,9 +1,9 @@
 {
  "format": "auralis-welt-overrides",
- "version": 2,
- "quelle": "spiel-editor-veroeffentlichung",
+ "version": 5,
+ "quelle": "kollision-reparatur-editor-v1.4-autofix-geprueft",
  "erstellt": "2026-12-15T14:29:39.268Z",
- "hinweis": "Ronnys Editor-Stand aus dem Spiel. Wird beim Spielstart geladen und auf die Welt angewendet (Terrain, Objekte, Wege) – für alle Spieler sichtbar. Nicht löschen/überschreiben ohne Grund. Echte Weltkoordinaten (Welt 1,7x), terrain.deltas = Höhenänderung je Rasterzelle.",
+ "hinweis": "Ronnys Editor-Stand aus dem Spiel. Wird beim Spielstart geladen und auf die Welt angewendet (Terrain, Objekte, Wege) – für alle Spieler sichtbar. Nicht löschen/überschreiben ohne Grund. Echte Weltkoordinaten (Welt 1,7x), terrain.deltas = Höhenänderung je Rasterzelle. Kollision-Reparatur 2026-12-15: 52 Collider gelöschter Objekte + 3 doppelte entfernt (11 Torpfosten-Duplikate bewusst behalten, sonst Tore ohne 2. Pfosten), 35 Collider neuer Objekte fest verankert. 180 besitzerlose Collider bewusst behalten (Hauswände/Vegetation/Weltgrenze, keine unsichtbaren Wände im Nirgendwo). Objektpositionen/Terrain/Wege unverändert.",
  "aenderungen": [
   {
    "id": "weg:2",
@@ -14494,5 +14494,1680 @@
    "scale": 1,
    "yOffset": 0
   }
- ]
+ ],
+ "editorVersion": "Editor v1.4",
+ "spielVersion": "Auralis v4.4 – Stufe 44",
+ "colliderAenderungen": [
+  {
+   "id": "col:9",
+   "besitzerId": "deko:4",
+   "besitzerName": "Wegweiser: 🏠 Maklerhaus · Häuser kaufen",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": -7.65,
+    "z": 138.55,
+    "r": 0.3,
+    "top": 2.45
+   },
+   "neu": null
+  },
+  {
+   "id": "col:164",
+   "besitzerId": "station:4",
+   "besitzerName": "Werkbank",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 26.35,
+    "z": 111.35,
+    "hw": 1.1,
+    "hd": 0.55,
+    "rot": 0,
+    "top": 2.48
+   },
+   "neu": null
+  },
+  {
+   "id": "col:221",
+   "besitzerId": "deko:522",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 172.85,
+    "z": 65.71,
+    "hw": 8.5,
+    "hd": 0.18,
+    "rot": -0.6,
+    "top": 8.89
+   },
+   "neu": null
+  },
+  {
+   "id": "col:223",
+   "besitzerId": "deko:522",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 178.5,
+    "z": 82.98,
+    "hw": 0.18,
+    "hd": 6.49,
+    "rot": -0.6,
+    "top": 8.81
+   },
+   "neu": null
+  },
+  {
+   "id": "col:241",
+   "besitzerId": "mauer:22",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 89.91,
+    "z": 155.92,
+    "hw": 3.63,
+    "hd": 0.18,
+    "rot": 2.36,
+    "top": 9.58
+   },
+   "neu": null
+  },
+  {
+   "id": "col:251",
+   "besitzerId": "mauer:23",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 93.03,
+    "z": 154.72,
+    "hw": 1.45,
+    "hd": 0.4,
+    "rot": 2.36,
+    "top": 2.85
+   },
+   "neu": null
+  },
+  {
+   "id": "col:267",
+   "besitzerId": "deko:551",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 112.11,
+    "z": 52.7,
+    "hw": 0.18,
+    "hd": 6.39,
+    "rot": 0,
+    "top": 9.45
+   },
+   "neu": null
+  },
+  {
+   "id": "col:269",
+   "besitzerId": "deko:552",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 119.29,
+    "z": 63.56,
+    "hw": 4.23,
+    "hd": 0.18,
+    "rot": 0,
+    "top": 9.3
+   },
+   "neu": null
+  },
+  {
+   "id": "col:271",
+   "besitzerId": "deko:546",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 115.85,
+    "z": 43.2,
+    "hw": 1.2,
+    "hd": 0.55,
+    "rot": 0,
+    "top": 3.44
+   },
+   "neu": null
+  },
+  {
+   "id": "col:272",
+   "besitzerId": "deko:547",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 120.65,
+    "z": 45.58,
+    "hw": 1.55,
+    "hd": 1.28,
+    "rot": 0,
+    "top": 4.63
+   },
+   "neu": null
+  },
+  {
+   "id": "col:275",
+   "besitzerId": "deko:552",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 115.51,
+    "z": 59.99,
+    "hw": 0.9,
+    "hd": 0.6,
+    "rot": 0,
+    "top": 2.85
+   },
+   "neu": null
+  },
+  {
+   "id": "col:318",
+   "besitzerId": "deko:542",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 129.2,
+    "z": 37.4,
+    "hw": 61.2,
+    "hd": 0.6,
+    "rot": 0,
+    "top": 7.58
+   },
+   "neu": null
+  },
+  {
+   "id": "col:323",
+   "besitzerId": "turm:1",
+   "besitzerName": "Wachturm",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 68,
+    "z": 117.3,
+    "r": 2,
+    "top": 7.2
+   },
+   "neu": null
+  },
+  {
+   "id": "col:324",
+   "besitzerId": "turm:2",
+   "besitzerName": "Wachturm",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 190.4,
+    "z": 37.4,
+    "r": 2.4,
+    "top": 8.71
+   },
+   "neu": null
+  },
+  {
+   "id": "col:534",
+   "besitzerId": "haus:39",
+   "besitzerName": "Haus",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 224.4,
+    "z": 3.4,
+    "hw": 5.21,
+    "hd": 4.65,
+    "rot": 0,
+    "top": 9.79
+   },
+   "neu": null
+  },
+  {
+   "id": "col:535",
+   "besitzerId": "schrein:sturmblick",
+   "besitzerName": "Schrein: Außenposten Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 214.2,
+    "z": 20.4,
+    "r": 0.85,
+    "top": 8.18
+   },
+   "neu": null
+  },
+  {
+   "id": "col:710",
+   "besitzerId": "deko:482",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 180.2,
+    "z": 23.8,
+    "hw": 1.2,
+    "hd": 32.3,
+    "rot": 0,
+    "top": 10.45
+   },
+   "neu": null
+  },
+  {
+   "id": "col:711",
+   "besitzerId": "deko:523",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 119,
+    "z": 5.1,
+    "hw": 1.2,
+    "hd": 11.9,
+    "rot": 0,
+    "top": 10.67
+   },
+   "neu": null
+  },
+  {
+   "id": "col:712",
+   "besitzerId": "deko:538",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 119,
+    "z": 42.5,
+    "hw": 1.2,
+    "hd": 11.9,
+    "rot": 0,
+    "top": 9.4
+   },
+   "neu": null
+  },
+  {
+   "id": "col:713",
+   "besitzerId": "turm:5",
+   "besitzerName": "Wachturm",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 119,
+    "z": -6.8,
+    "r": 3.9,
+    "top": 9.98
+   },
+   "neu": null
+  },
+  {
+   "id": "col:714",
+   "besitzerId": "turm:6",
+   "besitzerName": "Wachturm",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 180.2,
+    "z": -6.8,
+    "r": 3.9,
+    "top": 10.11
+   },
+   "neu": null
+  },
+  {
+   "id": "col:715",
+   "besitzerId": "deko:553",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 159.8,
+    "z": 23.8,
+    "hw": 5,
+    "hd": 5,
+    "rot": 0,
+    "top": 8.7
+   },
+   "neu": null
+  },
+  {
+   "id": "col:857",
+   "besitzerId": "inst:felsen-natur:5",
+   "besitzerName": "Felsen",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 343.05,
+    "z": -352.66,
+    "hw": 1.2,
+    "hd": 0.55,
+    "rot": 0,
+    "top": 4.4
+   },
+   "neu": null
+  },
+  {
+   "id": "col:1422",
+   "besitzerId": "inst:felsen-natur:5",
+   "besitzerName": "Felsen",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 340.86,
+    "z": -353.36,
+    "r": 1.5,
+    "top": 8.75
+   },
+   "neu": null
+  },
+  {
+   "id": "col:1508",
+   "besitzerId": "deko:514",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 181.32,
+    "z": 42.14,
+    "r": 1.06,
+    "top": 8.47
+   },
+   "neu": null
+  },
+  {
+   "id": "col:1541",
+   "besitzerId": "deko:483",
+   "besitzerName": "Deko-Objekt",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 182.67,
+    "z": -20.38,
+    "r": 1.49,
+    "top": 11.74
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2298",
+   "besitzerId": "mauer:22",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 91.79,
+    "z": 157.78,
+    "hw": 0.85,
+    "hd": 1.93,
+    "rot": 2.85,
+    "top": 8.5
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2299",
+   "besitzerId": "mauer:23",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 92.76,
+    "z": 154.31,
+    "hw": 0.85,
+    "hd": 1.93,
+    "rot": 2.88,
+    "top": 8.5
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2300",
+   "besitzerId": "mauer:24",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 93.63,
+    "z": 150.8,
+    "hw": 0.85,
+    "hd": 1.93,
+    "rot": 2.91,
+    "top": 8.5
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2301",
+   "besitzerId": "mauer:25",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 94.4,
+    "z": 147.26,
+    "hw": 0.85,
+    "hd": 1.94,
+    "rot": 2.94,
+    "top": 8.5
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2302",
+   "besitzerId": "mauer:26",
+   "besitzerName": "Steinmauer Grauwacht",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 95.07,
+    "z": 143.7,
+    "hw": 0.85,
+    "hd": 1.94,
+    "rot": 2.97,
+    "top": 8.5
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2591",
+   "besitzerId": "palisade:155",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 216.82,
+    "z": -5.98,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -1.37,
+    "top": 8.26
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2592",
+   "besitzerId": "palisade:156",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 213.42,
+    "z": -5.11,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -1.27,
+    "top": 8.29
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2593",
+   "besitzerId": "palisade:157",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 210.1,
+    "z": -3.91,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -1.18,
+    "top": 8.31
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2594",
+   "besitzerId": "palisade:158",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 206.92,
+    "z": -2.42,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -1.08,
+    "top": 8.35
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2595",
+   "besitzerId": "palisade:159",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 203.89,
+    "z": -0.62,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.99,
+    "top": 8.31
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2596",
+   "besitzerId": "palisade:160",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 201.04,
+    "z": 1.44,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.9,
+    "top": 8.31
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2597",
+   "besitzerId": "palisade:161",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 198.4,
+    "z": 3.77,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.8,
+    "top": 8.09
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2598",
+   "besitzerId": "palisade:162",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 195.99,
+    "z": 6.34,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.71,
+    "top": 7.93
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2599",
+   "besitzerId": "palisade:163",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 193.84,
+    "z": 9.12,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.61,
+    "top": 7.79
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2600",
+   "besitzerId": "palisade:164",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 191.95,
+    "z": 12.09,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.52,
+    "top": 7.63
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2601",
+   "besitzerId": "palisade:165",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 190.35,
+    "z": 15.23,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.42,
+    "top": 7.48
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2602",
+   "besitzerId": "palisade:166",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 189.06,
+    "z": 18.5,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.33,
+    "top": 7.45
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2603",
+   "besitzerId": "palisade:167",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 188.07,
+    "z": 21.88,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.24,
+    "top": 7.45
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2604",
+   "besitzerId": "palisade:168",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 187.41,
+    "z": 25.34,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": -0.14,
+    "top": 7.45
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2605",
+   "besitzerId": "palisade:169",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 187.41,
+    "z": 35.86,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": 0.14,
+    "top": 7.41
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2606",
+   "besitzerId": "palisade:170",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 188.07,
+    "z": 39.32,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": 0.24,
+    "top": 7.37
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2607",
+   "besitzerId": "palisade:171",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 189.06,
+    "z": 42.7,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": 0.33,
+    "top": 7.4
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2608",
+   "besitzerId": "palisade:172",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 190.35,
+    "z": 45.97,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": 0.42,
+    "top": 7.44
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2609",
+   "besitzerId": "palisade:173",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 191.95,
+    "z": 49.11,
+    "hw": 0.35,
+    "hd": 1.76,
+    "rot": 0.52,
+    "top": 7.49
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2621",
+   "besitzerId": "palisade:168",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 187,
+    "z": 26,
+    "r": 0.45,
+    "top": 8.85
+   },
+   "neu": null
+  },
+  {
+   "id": "col:2622",
+   "besitzerId": "palisade:169",
+   "besitzerName": "Palisade Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 187,
+    "z": 35.2,
+    "r": 0.45,
+    "top": 8.81
+   },
+   "neu": null
+  },
+  {
+   "id": "auto:station:2:0",
+   "besitzerId": "station:2",
+   "besitzerName": "Schmiede",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "box",
+    "x": 30.6,
+    "z": 108.8,
+    "hw": 1.17,
+    "hd": 0.63,
+    "rot": 0,
+    "top": 2.95
+   },
+   "neu": null
+  },
+  {
+   "id": "kollision-neu-1",
+   "besitzerId": "baum:126",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-1",
+    "x": -538.65,
+    "z": 150.5,
+    "r": 0.44,
+    "top": -1.32
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -538.65,
+    "z": 150.5,
+    "r": 0.44,
+    "top": -1.32
+   }
+  },
+  {
+   "id": "kollision-neu-2",
+   "besitzerId": "baum:127",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-2",
+    "x": -536.2,
+    "z": 149.93,
+    "r": 0.44,
+    "top": 0.2
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -536.2,
+    "z": 149.93,
+    "r": 0.44,
+    "top": 0.2
+   }
+  },
+  {
+   "id": "kollision-neu-3",
+   "besitzerId": "baum:128",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-3",
+    "x": -520.9,
+    "z": 142.8,
+    "r": 0.44,
+    "top": 7.34
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -520.9,
+    "z": 142.8,
+    "r": 0.44,
+    "top": 7.34
+   }
+  },
+  {
+   "id": "kollision-neu-4",
+   "besitzerId": "baum:129",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-4",
+    "x": -525.72,
+    "z": 134.74,
+    "r": 0.44,
+    "top": 6.96
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -525.72,
+    "z": 134.74,
+    "r": 0.44,
+    "top": 6.96
+   }
+  },
+  {
+   "id": "kollision-neu-5",
+   "besitzerId": "baum:130",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-5",
+    "x": -519.25,
+    "z": 135.52,
+    "r": 0.44,
+    "top": 7.41
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -519.25,
+    "z": 135.52,
+    "r": 0.44,
+    "top": 7.41
+   }
+  },
+  {
+   "id": "kollision-neu-6",
+   "besitzerId": "baum:131",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-6",
+    "x": -516.51,
+    "z": 147.11,
+    "r": 0.44,
+    "top": 7.17
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -516.51,
+    "z": 147.11,
+    "r": 0.44,
+    "top": 7.17
+   }
+  },
+  {
+   "id": "kollision-neu-7",
+   "besitzerId": "baum:132",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-7",
+    "x": -524.54,
+    "z": 149.78,
+    "r": 0.44,
+    "top": 6.54
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -524.54,
+    "z": 149.78,
+    "r": 0.44,
+    "top": 6.54
+   }
+  },
+  {
+   "id": "kollision-neu-8",
+   "besitzerId": "baum:133",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-8",
+    "x": -532.72,
+    "z": 120.19,
+    "r": 0.44,
+    "top": 7.39
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -532.72,
+    "z": 120.19,
+    "r": 0.44,
+    "top": 7.39
+   }
+  },
+  {
+   "id": "kollision-neu-9",
+   "besitzerId": "baum:134",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-9",
+    "x": -519.4,
+    "z": 120.94,
+    "r": 0.44,
+    "top": 7.46
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -519.4,
+    "z": 120.94,
+    "r": 0.44,
+    "top": 7.46
+   }
+  },
+  {
+   "id": "kollision-neu-10",
+   "besitzerId": "baum:135",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-10",
+    "x": -529.63,
+    "z": 126.09,
+    "r": 0.44,
+    "top": 7.33
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -529.63,
+    "z": 126.09,
+    "r": 0.44,
+    "top": 7.33
+   }
+  },
+  {
+   "id": "kollision-neu-11",
+   "besitzerId": "baum:136",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-11",
+    "x": -520.65,
+    "z": 127,
+    "r": 0.44,
+    "top": 7.46
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -520.65,
+    "z": 127,
+    "r": 0.44,
+    "top": 7.46
+   }
+  },
+  {
+   "id": "kollision-neu-12",
+   "besitzerId": "baum:137",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-12",
+    "x": -540.29,
+    "z": 107.38,
+    "r": 0.44,
+    "top": 7.42
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -540.29,
+    "z": 107.38,
+    "r": 0.44,
+    "top": 7.42
+   }
+  },
+  {
+   "id": "kollision-neu-13",
+   "besitzerId": "baum:138",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-13",
+    "x": -546.31,
+    "z": 113.99,
+    "r": 0.44,
+    "top": 7.42
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -546.31,
+    "z": 113.99,
+    "r": 0.44,
+    "top": 7.42
+   }
+  },
+  {
+   "id": "kollision-neu-14",
+   "besitzerId": "baum:139",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-14",
+    "x": -543.98,
+    "z": 123.41,
+    "r": 0.44,
+    "top": 7.14
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -543.98,
+    "z": 123.41,
+    "r": 0.44,
+    "top": 7.14
+   }
+  },
+  {
+   "id": "kollision-neu-15",
+   "besitzerId": "baum:140",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-15",
+    "x": -537.4,
+    "z": 128.93,
+    "r": 0.44,
+    "top": 6.86
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -537.4,
+    "z": 128.93,
+    "r": 0.44,
+    "top": 6.86
+   }
+  },
+  {
+   "id": "kollision-neu-16",
+   "besitzerId": "baum:141",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-16",
+    "x": -527.55,
+    "z": 111.1,
+    "r": 0.44,
+    "top": 7.42
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -527.55,
+    "z": 111.1,
+    "r": 0.44,
+    "top": 7.42
+   }
+  },
+  {
+   "id": "kollision-neu-17",
+   "besitzerId": "baum:142",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-17",
+    "x": -537.69,
+    "z": 113.15,
+    "r": 0.44,
+    "top": 7.4
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -537.69,
+    "z": 113.15,
+    "r": 0.44,
+    "top": 7.4
+   }
+  },
+  {
+   "id": "kollision-neu-18",
+   "besitzerId": "baum:143",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-18",
+    "x": -514.25,
+    "z": 135.96,
+    "r": 0.44,
+    "top": 7.51
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -514.25,
+    "z": 135.96,
+    "r": 0.44,
+    "top": 7.51
+   }
+  },
+  {
+   "id": "kollision-neu-19",
+   "besitzerId": "baum:144",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-19",
+    "x": -514.64,
+    "z": 148.53,
+    "r": 0.44,
+    "top": 6.88
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -514.64,
+    "z": 148.53,
+    "r": 0.44,
+    "top": 6.88
+   }
+  },
+  {
+   "id": "kollision-neu-20",
+   "besitzerId": "baum:145",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-20",
+    "x": -519.57,
+    "z": 155.74,
+    "r": 0.44,
+    "top": 6.14
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -519.57,
+    "z": 155.74,
+    "r": 0.44,
+    "top": 6.14
+   }
+  },
+  {
+   "id": "kollision-neu-21",
+   "besitzerId": "baum:146",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-21",
+    "x": -521.62,
+    "z": 151.45,
+    "r": 0.44,
+    "top": 6.74
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -521.62,
+    "z": 151.45,
+    "r": 0.44,
+    "top": 6.74
+   }
+  },
+  {
+   "id": "kollision-neu-22",
+   "besitzerId": "baum:147",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-22",
+    "x": -514.59,
+    "z": 153.62,
+    "r": 0.44,
+    "top": 5.96
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -514.59,
+    "z": 153.62,
+    "r": 0.44,
+    "top": 5.96
+   }
+  },
+  {
+   "id": "kollision-neu-23",
+   "besitzerId": "baum:148",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-23",
+    "x": -533.11,
+    "z": 141.47,
+    "r": 0.44,
+    "top": 4.3
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -533.11,
+    "z": 141.47,
+    "r": 0.44,
+    "top": 4.3
+   }
+  },
+  {
+   "id": "kollision-neu-24",
+   "besitzerId": "baum:149",
+   "besitzerName": "Neuer Baum",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "circle",
+    "id": "kollision-neu-24",
+    "x": -536.46,
+    "z": 134.33,
+    "r": 0.44,
+    "top": 5.64
+   },
+   "standard": {
+    "kind": "circle",
+    "x": -536.46,
+    "z": 134.33,
+    "r": 0.44,
+    "top": 5.64
+   }
+  },
+  {
+   "id": "kollision-neu-25",
+   "besitzerId": "mauer:342",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-25",
+    "x": 67.01,
+    "z": 137.13,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 67.01,
+    "z": 137.13,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-26",
+   "besitzerId": "mauer:343",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-26",
+    "x": 66.91,
+    "z": 140.73,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 66.91,
+    "z": 140.73,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-27",
+   "besitzerId": "mauer:344",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-27",
+    "x": 66.81,
+    "z": 144.32,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 66.81,
+    "z": 144.32,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-28",
+   "besitzerId": "mauer:345",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-28",
+    "x": 66.76,
+    "z": 147.88,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 66.76,
+    "z": 147.88,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-29",
+   "besitzerId": "mauer:346",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-29",
+    "x": 66.66,
+    "z": 151.45,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 66.66,
+    "z": 151.45,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-30",
+   "besitzerId": "mauer:347",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-30",
+    "x": 66.63,
+    "z": 154.99,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 66.63,
+    "z": 154.99,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-31",
+   "besitzerId": "mauer:348",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-31",
+    "x": 70.64,
+    "z": 163.73,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 70.64,
+    "z": 163.73,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-32",
+   "besitzerId": "mauer:349",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-32",
+    "x": 70.31,
+    "z": 167.41,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 70.31,
+    "z": 167.41,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-33",
+   "besitzerId": "mauer:350",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-33",
+    "x": 70.29,
+    "z": 171.14,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 70.29,
+    "z": 171.14,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-34",
+   "besitzerId": "mauer:351",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-34",
+    "x": 71.58,
+    "z": 179.46,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   },
+   "standard": {
+    "kind": "box",
+    "x": 71.58,
+    "z": 179.46,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.3
+   }
+  },
+  {
+   "id": "kollision-neu-35",
+   "besitzerId": "mauer:352",
+   "besitzerName": "Neue Mauer",
+   "aktion": "neu",
+   "alt": null,
+   "neu": {
+    "kind": "box",
+    "id": "kollision-neu-35",
+    "x": 71.35,
+    "z": 185.91,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.28
+   },
+   "standard": {
+    "kind": "box",
+    "x": 71.35,
+    "z": 185.91,
+    "hw": 1.8,
+    "hd": 0.75,
+    "rot": 7.84,
+    "top": 7.28
+   }
+  },
+  {
+   "id": "auto:tor:9:0",
+   "besitzerId": "tor:9",
+   "besitzerName": "🗼 Tor von Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 187,
+    "z": 26,
+    "r": 2.2,
+    "top": 11.65
+   },
+   "neu": null
+  },
+  {
+   "id": "auto:tor:9:1",
+   "besitzerId": "tor:9",
+   "besitzerName": "🗼 Tor von Sturmblick",
+   "aktion": "geloescht",
+   "alt": {
+    "kind": "circle",
+    "x": 187,
+    "z": 35.2,
+    "r": 2.2,
+    "top": 11.61
+   },
+   "neu": null
+  }
+ ],
+ "texturen": [],
+ "bodenPatches": [],
+ "eigenBauplaene": []
 }

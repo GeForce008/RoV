@@ -3,6 +3,64 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 44 / Spiel v4.4 LIVE: Rainers Stufe + Sprachausgabe gemergt (Rainer + Muse)
+
+- Rainer: „dann lad das hoch“ (nach Bereitstellung als `stufe-44.html`).
+  Basis-Head bei Arbeitsbeginn `0a1a1d9`; vor dem Upload kam
+  Editor v1.3 (`21d5ccc`/`86e980f`, Ronny + Muse) dazu – Schutzregel:
+  angehalten, neuen Stand geholt, `KI-ANLEITUNG.md`/`HOTFIXES.md`
+  erneut gelesen, Einträge darauf neu gebaut. `index.html` und
+  `welt-overrides.json` waren unverändert. **Spiel-Stufe 44 / v4.4
+  live als `index.html`**; `editor.html`, `EDITOR_VERSION`
+  (Editor v1.3) und `welt-overrides.json` (SHA `05227e2a…`)
+  **nicht angefasst**.
+- Inhalt = Rainers große Stufe (siehe Eintrag darunter: langsamer
+  leveln, 47 Gebiets- + 19 Hauptgeschichts- + 13 Kreaturen-Quests,
+  neue Kreaturen, Axt, Trank-Cooldown 12 s, Reiten ab Lv. 20 +
+  Pferd springen, Schilder, Gildenhalle größer, Haus markieren/
+  Teleport 2 h + Gasthaus 1 h, Reitrennen-Instanz mit Ringen,
+  Gasthaus-Respawn, Markt getrennt + Basar + Auktionshaus
+  vorbereitet, Brunnen-Wasser, Fährstege mit Kapitän, Karten-Pfeil,
+  Angel-★1–★5, Stillsee-Steg begehbar, unsichtbare Wände weg,
+  Haus & Hauslager Taste Z) **plus Merge mit aktuellem `main`**:
+  - **Vertonte Sprachausgabe erhalten:** alle **499 Zeilen** aus
+    Live v4.3 übernommen (Dialoge, Begrüßungen, Quest-Anhören,
+    Story-Dialoge, Dankeszeilen), `speech.ts` = Voice-Brücke
+    (kein Browser-TTS für NPC-/Quest-Sprache), Dialoge sprechen
+    den rohen vertonten Text (`voiceText`), Story-Annahme spricht
+    Story-Dialog, Abgabe Dankeszeile, Begrüßungen in der Welt,
+    An/Aus + Sprach-Lautstärke + Stumm stoppen sofort.
+  - **Cloud-Overlay** aus `tools/cloud-overlay.js` genau einmal
+    (Marker `__auralisCloud`, Update-/PC-Download-Button enthalten).
+  - Version Stufe 44/v4.4 in Spiel, `quellcode/package.json`
+    (4.4.0), `sponsors.ts` (`GAME_VERSION`) und README.
+- **Audio-Dateien:** Große Dateien sind per API/Connector nicht
+  hochladbar (HTTP 413 schon bei ~10 MB; 25-MB-Einzeldatei geht
+  nur über die Weboberfläche, KI-ANLEITUNG). Darum liegen die
+  MP3-Daten unverändert (499 Zeilen, 40 kb/s mono) in
+  **`voice-audio-1.js` bis `voice-audio-8.js`** im Repo-Root;
+  `index.html` lädt alle Teile von GitHub Pages vor der
+  Voice-Runtime (Marker `window.__auralisVoice` genau einmal in
+  `index.html`, **kein Audio in `editor.html`**). Nächste Stufe
+  kann per `tools/voice-overlay.mjs` wieder alles in eine Datei
+  einbetten und die Teil-Dateien dann entfernen.
+- Tests: Artifact-Build/Typecheck grün, `node --check` Voice-Teile/
+  Runtime/Cloud-Overlay ok, Voice-Test: 499 Zeilen geladen,
+  Dankeszeile Mara spielt MP3, Aus blockiert. Live-Seite nach
+  Upload geprüft (v4.4, Marker, Voice-Dateien).
+- **Ehrlich offen / nächste Schritte andere KI (Stufe 45):**
+  Neue NPCs/Quests dieser Stufe (Kapitäne, Wirtinnen, Basar-
+  Händler, neue Quests) sind noch **nicht vertont** (stumm, kein
+  Browser-TTS-Ersatz) – Pipeline `~/workspace/auralis-voice`
+  neue Zeilen erzeugen. Rainers Spielstand-Basis enthält noch
+  nicht alle Repo-Teile von Ronny (PBR-Texturen `texturen.ts`,
+  Debug-Log, Editor-/Collider-Code in `engine.ts`/`App.tsx`,
+  Anwenden von `welt-overrides.json` im Spiel) – `quellcode/`
+  App/engine/state deshalb **bewusst nicht überschrieben**,
+  Quellcode-Merge auf neuestem `main` steht aus. Sicht-/Hörprüfung
+  durch Rainer/Ronny steht aus. Mitspieler simuliert, Dedicated
+  Server/UE5 später.
+
 ## 2026-12-15 – Rainers Stufe 43 bereitgestellt als `stufe-44.html` (Rainer + Muse, NICHT live, Merge nötig)
 
 - Rainer: „Ja, Stufe 43 auf GitHub hochladen und live stellen.“

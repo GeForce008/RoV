@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Stufe 43: Deutsche Sprachausgabe wieder im Spiel (Ronnys Anweisung
-// 2026-12-15) – vorproduzierte MP3-Stimmen je Questgeber/NPC, KEINE
+// Stufe 44: Deutsche Sprachausgabe im Spiel (Ronnys Anweisung
+// 2026-12-15, Merge Rainers Stufe + Voice) – vorproduzierte MP3-Stimmen je Questgeber/NPC, KEINE
 // Browser-TTS (speechSynthesis) für NPC-/Quest-Sprache.
 //
 // Architektur (Editor-Trennung): Die Audio-Daten + Runtime

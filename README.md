@@ -10,12 +10,13 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.3 – Stufe 43 (Sprachausgabe wieder im Spiel)** · **Welt-Editor Editor v1.3** (eigene Versionsnummer, unabhängig vom Spiel).
+Aktuelle Version: **Auralis v4.4 – Stufe 44 (Rainers große Stufe + Sprachausgabe)** · **Welt-Editor Editor v1.3** (eigene Versionsnummer, unabhängig vom Spiel).
 
-## 🛠️ Welt-Editor (Editor v1.3, getrennt vom Spiel v4.3)
+Neu in Stufe 44: **Rainers große Stufe live** (langsamer leveln, viele neue Quests/Kreaturen, Basar/Markt getrennt, Gasthaus-Respawn, Reitrennen-Instanz, Haus markieren/Teleport, Fährstege mit Kapitän, Brunnen-Wasser, Pferd springen, Schilder/Gildenhalle) **mit vertonter deutscher Sprachausgabe** (499 Zeilen aus Stufe 43; Schalter + Sprach-Lautstärke in Hilfe → Einstellungen). Audio nur im Spiel, **nicht im Editor**; MP3-Daten in `voice-audio-1.js` bis `voice-audio-8.js`, die `index.html` lädt (siehe HOTFIXES Stufe 44).
+## 🛠️ Welt-Editor (Editor v1.3, getrennt vom Spiel v4.4)
 
 Der Editor ist eine eigene Anwendung (`editor.html`, im Spiel über ESC → Editor) mit eigener
-Versionsnummer: **Editor v1.3** ≠ Spiel **v4.3 / Stufe 43**. Die Desktop-App lädt `editor.html`
+Versionsnummer: **Editor v1.3** ≠ Spiel **v4.4 / Stufe 44**. Die Desktop-App lädt `editor.html`
 live von GitHub Pages – Editor-Updates kommen deshalb ohne Spiel- und ohne Launcher-Update an.
 Der Editor ist komplett unabhängig: kein Spiel-Login, keine Cloud, kein HUD. Er holt nur die
 Live-Weltdaten (`welt-overrides.json` von GitHub Pages) und schiebt Änderungen beim

@@ -78,7 +78,7 @@ if (!einzeldatei) {
   // Auseinanderlaufen von Titel/Meta/Anzeige, Spiel-Version bleibt raus).
   const editorBootQuelle = await readFile(join(root, "src/game/editorBoot.ts"), "utf8");
   const editorVersionNummer = editorBootQuelle.match(
-    /EDITOR_VERSION_NUMMER\s*=\s*"([0-9]+\.[0-9]+)"/)?.[1];
+    /EDITOR_VERSION_NUMMER\s*=\s*"([0-9]+\.[0-9]+(?:\.[0-9]+)?)"/)?.[1];
   if (!editorVersionNummer)
     throw new Error("EDITOR_VERSION_NUMMER in src/game/editorBoot.ts nicht gefunden");
   const editorHtml = html

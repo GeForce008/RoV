@@ -71,9 +71,11 @@ if (!einzeldatei) {
   // Stufe 38 erkannte nur exakt "editor.html" – die ausgelieferte
   // "Auralis-Editor.html" startete deshalb als Spiel mit Login/Menü.
   // Der Marker überlebt jedes Umbenennen/Kopieren der Datei.
+  // Stufe 41: Editor eigene Version (v1.1, EDITOR_VERSION in
+  // src/game/editorBoot.ts) im Titel/Meta – Desktop-App-Titel + Log.
   const editorHtml = html
-    .replace("<title>Auralis – MMORPG</title>", "<title>Auralis – Welt-Editor</title>")
-    .replace("</head>", '<meta name="auralis-app" content="editor" />\n</head>')
+    .replace("<title>Auralis – MMORPG</title>", "<title>Auralis – Welt-Editor v1.1</title>")
+    .replace("</head>", '<meta name="auralis-app" content="editor" />\n<meta name="auralis-editor-version" content="1.1" />\n</head>')
     .replace('<script type="module">', '<script>window.__AURALIS_EDITOR_APP=true;</script>\n<script type="module">');
   if (!editorHtml.includes("__AURALIS_EDITOR_APP")) throw new Error("Editor-Marker konnte nicht eingebaut werden");
   await writeFile(join(root, "dist/editor.html"), editorHtml);

@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v4.1 – Stufe 41 (Gildenhalle, Karte aufdecken, Gebietsreise)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v4.1 – Stufe 41 (Kollision bearbeiten)** · **Welt-Editor Editor v1.1** (eigene Version) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -64,14 +64,20 @@ bun run dev                # bauen + lokal spielen: http://localhost:4173
 bun run build              # dist/index.html + main.js + main.css
 bun run build:einzeldatei  # dist/auralis-einzeldatei.html + dist/editor.html (Editor-App mit Marker)
 bun run test:editor-boot   # Editor-Erkennung/Live-Daten-Logik (Stufe 39)
+bun run test:collider      # Collider-Logik/Overrides v4 (Stufe 41, Editor v1.1)
 ```
 
 ## Neue Stufe veröffentlichen (aus den Modulen)
 
 1. `KI-ANLEITUNG.md` + `HOTFIXES.md` lesen, `main`-Head notieren.
-2. Änderung in den Modulen unter `quellcode/src/` machen,
-   `GAME_VERSION` in `src/game/sponsors.ts` und `version` in
-   `package.json` erhöhen.
+2. Änderung in den Modulen unter `quellcode/src/` machen.
+   **Versionen getrennt erhöhen:** Spiel = `GAME_VERSION` in
+   `src/game/sponsors.ts` + `version` in `package.json`;
+   Editor = `EDITOR_VERSION` in `src/game/editorBoot.ts`
+   (+ Titel/Meta in `build.mjs`). Der Editor (`editor.html`) wird von
+   der Desktop-App live geladen und aktualisiert sich unabhängig;
+   er holt nur `welt-overrides.json` und veröffentlicht nur dorthin
+   zurück (kein Login/Cloud/HUD).
 3. `bun run typecheck` und `bun run build:einzeldatei` – die
    Einzeldatei lokal im Browser durchspielen (Login, Charakter,
    Stadt, Kampf), nicht nur den Build ansehen.
@@ -131,6 +137,24 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Hash im Spielstand gespeichert; im Code steht kein fester Code.
 
 ## Stand dieser Module
+
+- Stufe 41 (Spiel v4.1, Editor v1.1): Kollision bearbeiten. Jeder
+  Collider ist ein eigenes editierbares Objekt mit stabiler ID +
+  Original-Snapshot (`src/game/colliderEditor.ts`, Datensätze in
+  `engine.ts`): anklicken (Raycast auf Anzeige-InstancedMeshes),
+  ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Entf löschen, Strg+D
+  duplizieren, Palette Box-/Zylinder-Collider, Kollision-Panel mit
+  Maßen/Besitzer/Zurücksetzen. Besitzer-Collider verankert (wandert
+  mit, relative Feinjustierung, Reset auf Standard-Link). Verwaiste
+  Collider: Liste/Filter/Ansprung/Mehrfachauswahl löschen. Fehlende
+  Kollision automatisch ergänzt (Haus-Grundflächen-Wände mit Tür,
+  Mauer/Palisade-Segment, Tor 2 Pfosten mit freiem Durchgang,
+  Station/Schrein/Turm), Zuordnung mit Typ-Radien + Score und
+  finaler Runde nach Batching-Überführung. Export v3 /
+  Overrides v4 mit `colliderAenderungen` (neu/geändert/gelöscht,
+  auch eigenständig/verwaist, idempotent angewendet, alte Dateien
+  lesbar). Editor-Version getrennt vom Spiel, Anzeige in
+  Kopfleiste/Boot/Titel/Log.
 
 - Stufe 34 (v3.4): Vollwertiger Welt-Editor (ESC → 🛠️ Editor).
   Terrain-Pinsel (Heben/Senken/Glätten/Abflachen/Berg/Tal, Größe/

@@ -2,6 +2,18 @@
 
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
+## 2026-12-15 – Offene Punkte von Rainer (für die andere KI, Muse fasst nichts an)
+
+- NPC-Kaufen darf nicht über Menü von überall gehen: Kaufen nur in der
+  Nähe des NPC. Das Menü-System (Handelsstation NPC-Kauf) entfernen.
+- Hauslager nur benutzbar, wenn man im Haus drinnen ist (nur Lager,
+  nicht das ganze Haus-System).
+- Charakter & Attribute kaputt (Screenshot): Ausrüstungsplätze riesig
+  und schmal, Text senkrecht Buchstabe für Buchstabe, Figur wie
+  Platzhalter. Bitte reparieren.
+- Nur dieser Eintrag, keine Spieländerung durch Muse.
+
+
 
 ## 2026-12-15 – Hotfix 44.2 / Spiel v4.4.2: Charaktere repariert (Save-Version 2)
 

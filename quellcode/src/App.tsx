@@ -15715,23 +15715,9 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             Lichtschächte und dichteste Vegetation.
           </div>
           <div className="mt-3 font-bold text-[#e8dcc0]">Renderer</div>
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="Renderer wählen">
-            {([["auto", "Automatisch"], ["webgpu", "WebGPU"], ["webgl", "WebGL"]] as const).map(([r, label]) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={(props.settings.renderer ?? "auto") === r}
-                className={`${(props.settings.renderer ?? "auto") === r ? "btn-gold" : "btn-dark"} min-h-10 rounded-md px-1 text-xs font-bold`}
-                onClick={() => props.updateSettings({ renderer: r })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
           <div className="mt-1 text-xs text-[#9db3a8]">
-            Automatisch = WebGPU, wenn verfügbar, sonst WebGL-Fallback. WebGPU entlastet die CPU bei
-            vielen Objekten. Änderung wird beim nächsten Spielstart wirksam (App neu starten oder
-            🔄-Update-Button). Welches Backend wirklich läuft, zeigt F9 und die Debug-Log-Datei.
+            WebGL (fest eingestellt). WebGPU wurde entfernt, weil das 3D-Bild damit
+            einfrieren konnte. Welcher Renderer läuft, zeigt F9 und die Debug-Log-Datei.
           </div>
         </div>
         )}

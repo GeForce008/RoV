@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v3.4 – Stufe 34 (Voll-Editor: Terrain, Mauern, Wege, Palette): Open-World-MMORPG im Browser (WebGPU/WebGL/TypeScript). Produktion von Boses.",
+  "description": "Auralis v3.5 – Stufe 35 (Editor direkt veröffentlichen): Open-World-MMORPG im Browser (WebGPU/WebGL/TypeScript). Produktion von Boses.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -28,5 +28,5 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "type": "module",
-  "version": "3.4.0"
+  "version": "3.5.0"
 }

@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.4 – Stufe 34 (Voll-Editor: Terrain, Mauern, Wege, Palette)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
+**Auralis v3.5 – Stufe 35 (Editor direkt veröffentlichen)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

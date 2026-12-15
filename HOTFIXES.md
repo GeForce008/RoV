@@ -723,3 +723,48 @@ keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
   Schatten, Nameplates, Dungeon-Dunkelheit, FPS.
 - Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
   Auto-Qualität bleibt entfernt.
+
+## 2026-12-15 – Stufe 32 Welt-Optik & Dörfer (Ronny + Muse)
+
+- Ronny-Kritik Stufe 30: Texturen vernachlässigt (vor allem Boden),
+  Dörfer brauchen Burgmauer/Palisaden, kreativer (Piratendörfer
+  etc.), Deko teilweise auseinandergerissen. Ursache: Bauen in
+  RAW-Koordinaten + Positionen x1,7 streckte alles, was Abstände
+  trägt (Palisadenpfähle 6,7 m Lücken, Mauerecken offen, Zäune/
+  Cluster/Blumenring/Acker zerrissen, Gras-Kachel 7,8 m).
+- Boden: Terrain-Shader mit Weltkoordinaten-UVs und festen
+  Kachelgrößen (Gras 4,6 m + zweite Probe gegen Raster, Erde
+  3,2 m, Sand 2,6 m, Fels 3,4 m an Steilhängen), neues
+  `aGround`-Attribut für Biom-Boden-Texturen (Wüste Sand, Schnee,
+  Asche, Moor statt Gras in Biomfarbe), weiche Übergänge.
+  Anisotropie-Default 16. Plätze + Erdwege für alle Orte, die
+  bisher nur Vertexfarben hatten (Salzhafen, Sturmhafen, Yumara,
+  Rebenhain, Blattheim, Aschenwacht, Sturmblick, Frost-/Oasen-/
+  Moor-/Berg-/Fischer-/Walddorf) inkl. Wege zwischen den Orten.
+- Mauern NEU in `buildStage32()` NACH `scaleWorldPositions()`
+  (echte Koordinaten, RAW-Angaben intern mit W() übersetzt):
+  Grauwacht + Salzhafen Stein-Burgmauer mit Zinnen, Wachtürmen
+  und Toren an den Straßen (Nord/Ost/West/Süd bzw. landseitig),
+  Yumara Sandstein-Tempelmauer, Oasendorf Sandstein, Windweiler
+  niedrige Steinmauer; Palisaden (0,58 m Pfahlabstand,
+  instanziiert, Querbalken, Kollision) für Grünau, Rebenhain,
+  Sturmblick, Aschenwacht (beide vorher OHNE Kollision),
+  Sturmhafen (Pirat, Totenkopf-Torflagge), Blattheim,
+  Frostlager, Moordorf, Fischerhafen/Waldhütten (Bogen).
+  Tore lassen Straßen frei, kein Segment im Wasser/in Häusern.
+  Alte lückenhafte Palisaden entfernt. Handwerksviertel- und
+  Festungsmauern in echter Länge gebaut (Ecken geschlossen,
+  Zinnen, UV in Metern, Geometrie-Klon wegen Box-Cache).
+- Kreative Orts-Deko als zusammenhängende Gruppen: Sturmhafen
+  Kanonen/Rumfässer/Totenkopf-Flaggen, Salzhafen + Fischerhafen
+  Fisch-Trockenracks/Netze, Oasendorf Zelte/Teppiche,
+  Frostlager Holzstapel/Zelt, Moordorf Bohlenwege, Windweiler/
+  Waldhütten Holzstapel, Rebenhain Weinfässer, Grünau Ernte.
+- Deko-Audit: Zäune/Blumenring/Brunnen/Acker+Weizen in Gruppen
+  bzw. echten Koordinaten; `buildDecorPack()` läuft jetzt nach
+  der Skalierung (Cluster/Kistenstapel bleiben zusammen, keine
+  schwebenden Kisten mehr).
+- Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
+  Auto-Qualität bleibt draußen, WebGPU/Fallback unverändert.
+  Sichtprüfung offen: Mauern/Tore an Straßen, NPC-Wege durch
+  Tore, Boden-Texturen/Biom-Übergänge, FPS in Grauwacht.

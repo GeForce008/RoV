@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v3.1 – Stufe 31 (WebGPU)** (Renderer jetzt WebGPU mit automatischem WebGL-Fallback; Einstellung „Renderer“ unter Grafik, F9/Debug-Log zeigen das echte Backend. Wasser/Himmel/Terrain als TSL-Shader portiert.)
+Aktuelle Version: **Auralis v3.2 – Stufe 32 (Welt-Optik & Dörfer)** (Boden-Texturen in Weltkoordinaten mit Biom-Texturen, Stein-Burgmauern/Palisaden mit Toren an allen Orten, Piraten-/Fischer-/Wüsten-/Frost-Deko je Ort, Deko-Positionen nach der Welt-Skalierung repariert. WebGPU mit WebGL-Fallback bleibt.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

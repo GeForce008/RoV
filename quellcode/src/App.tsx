@@ -4427,7 +4427,7 @@ export function App() {
                         </div>
                       )}
                       <div className="mt-1 text-[#9db3a8]">
-                        Veröffentlichen merged deine Änderungen in die aktuelle Live-Datei – ältere Basis löscht keine neueren Änderungen mehr.
+                        Veröffentlichen merged objektweise mit dem aktuellen Live-Stand – ihr könnt parallel an verschiedenen Dörfern arbeiten, beide Änderungen bleiben drin. Nur dasselbe Objekt von beiden geändert = deine Version gewinnt mit Warnung.
                       </div>
                     </div>
                     <p className="mt-2 text-sm leading-relaxed">

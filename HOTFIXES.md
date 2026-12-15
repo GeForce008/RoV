@@ -2,6 +2,35 @@
 
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
+## 2026-12-15 – Welt-Kollision KOMPLETT neu aufgebaut (Ronny + Muse, nur welt-overrides.json)
+
+- Ronny (Screenshot Editor Grauwacht): rote Collider überall falsch/übergroß/
+  verdreht, nicht an Häusern/Mauern. Erster Fix (55 unsichtbare Wände) reichte nicht.
+- Ursache gefunden: Welt-Skalierung Stufe 30 (1,7x) hat Collider-ZENTREN absolut
+  skaliert, Größen aber nicht. Jeder Collider mit Abstand zum Objektzentrum
+  (Hauswände, Möbel, Deko) wurde dadurch 1,7x zu weit vom Objekt weggeschoben.
+  Dazu Vollboxen statt Hauswände und räumliche Zuordnung, die fremde Collider
+  an Häuser/Mauern gehängt hat (Häuser bis 29 Collider).
+- Neu aufgebaut aus echten Objektmaßen (Grundfläche/BBox/Torpfosten), Editor
+  v1.4 Stufe 45 headless mit Ronnys Live-Stand: 97 Häuser/Spielerhaus jetzt
+  Wände + Türöffnung statt Vollbox (480+5 Wand-Collider), Mauern 347 und
+  Palisaden 538 je exakt ein Segment, Tore 23x2 Pfosten mit freiem Durchgang,
+  Türme 11, Stationen 17, Schreine 15, Bäume 149 Stamm-Kreise, Felsen 142,
+  Deko 805 passend zur sichtbaren Größe. Verwaiste 180 -> 0, unsichtbare
+  Grundstücks-Grenzlinien (bis 187 m) entfernt, keine Boxen im Nirgendwo.
+- Zahlen: Collider lebend 2.517 -> 2.586; Änderungen 2.280 (1.020 neu,
+  289 geändert, 971 gelöscht inkl. 55 früherer Löschungen; 1.312 exakt
+  sitzende unverändert). Objektpositionen/Terrain/Wege/neue Objekte
+  unverändert (deep-equal gegen Backup geprüft).
+- Verifiziert: neue Datei im Editor neu geladen, Auto-Fix falsch 0 / fehlend 0 /
+  verwaist 0 / doppelt 4 (bewusst, Torpfosten/Pyramiden-Stufen); Top-Down-
+  Screenshots Grauwacht/Sturmblick/Salzhafen selbst angesehen: Wände auf den
+  Häusern, Palisadenring exakt, keine roten Slabs mehr.
+- Ehrlich offen: Türöffnung mittig an der Vorderseite (+z), bei Spezialgebäuden
+  kann die echte Tür seitlich sitzen; große Deko ohne bisherige Kollision
+  bewusst nicht neu zugemauert; kleine Felsen-Trümmer weiter begehbar.
+  Sichtprüfung auf Ronnys PC steht aus.
+
 ## 2026-12-15 – Stufe 45 / Spiel v4.5: Welt-Rückschritt Stufe 44 repariert (Ronny + Muse)
 
 - Ronny: Stufe 44 sah aus wie vor 20 Versionen. Ursache: Artifact-Bundle auf alter

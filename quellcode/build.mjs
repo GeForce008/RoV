@@ -10,7 +10,8 @@
 // Cloud-Overlay (tools/cloud-overlay.js, Marker __auralisCloud, genau
 // einmal vor </body>) und Performance-Patches (tools/perf-patch.mjs)
 // angewendet und die Tests aus der Checkliste gefahren werden.
-// Sprachausgabe ist pausiert (erst zum Schluss wieder einbauen).
+// Sprachausgabe (Stufe 43): Audio-Overlay NUR auf die Spiel-Datei
+// (tools/voice-overlay.mjs), niemals auf dist/editor.html.
 // Die Live-index.html im Repo-Root niemals blind überschreiben.
 // ─────────────────────────────────────────────────────────────────────────────
 

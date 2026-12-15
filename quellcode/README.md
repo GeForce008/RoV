@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v4.2 – Stufe 42 (Kollision bearbeiten, Gildenhalle, Karte aufdecken)** · **Welt-Editor Editor v1.2** (eigene Version, Auto-Kollision-Fix) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v4.3 – Stufe 43 (Sprachausgabe wieder im Spiel)** · **Welt-Editor Editor v1.2** (eigene Version, Auto-Kollision-Fix) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

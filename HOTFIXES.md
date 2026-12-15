@@ -3,15 +3,21 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
-> **📜 Changelog-Vertrag (Ronny, 2026-12-15):** Diese Datei ist der gemeinsame
-> Changelog beider KIs und verbindlicher Vertrag. Vor jeder Ausführung lesen,
-> alles daraus in die neue Version übernehmen (Texturen, Audio, Cloud, Save v2,
-> Editor-Overrides, Batching, Shader, Debug, Karte, Kollision, Baupläne),
-> nur neue Inhalte/Änderungen dazu, nichts überschreiben, nie Versionen
-> zurückspulen. Beide KIs schreiben Einträge (wer/welche KI, was, warum, offen,
-> Tests), Einträge der anderen KI nie löschen. Fehlt ein Feature oder ist die
-> Basis nicht der neueste `main`: Stopp, nur `stufe-<N>.html`, Merge abwarten.
-> Details + Pflicht-Checkliste: `KI-ANLEITUNG.md`, Abschnitt Changelog-Vertrag.
+## 2026-12-15 – Changelog-Vertrag zurückgenommen (Ronny + Muse, nur Doku)
+
+- Ronny: Die letzte Erinnerung / der Changelog-Vertrag wird
+  zurückgenommen. Die andere KI hat keinen Bock weiterzumachen, wendet
+  nur noch das an, was im Changelog steht, und arbeitet nicht mit
+  neuen Sachen.
+- Entfernt: Changelog-Vertrag-Abschnitt und Pflicht-Checkliste in
+  `KI-ANLEITUNG.md`, Vertrags-Banner oben in dieser Datei.
+- Stattdessen kurz und klar: **Neue Inhalte/Funktionen sind
+  ausdrücklich erwünscht und erlaubt.** Der Changelog dokumentiert nur,
+  was getan wurde – er ist keine Arbeitsliste und kein Auftrag.
+  Bestehende Features (Texturen, Audio, Cloud, Editor-Daten) beim
+  Bauen nicht verlieren, auf aktuellem `main`/`quellcode/` bauen,
+  kein altes Bundle als `index.html` live.
+- Keine Spiel-/Editor-Änderung, alle älteren Einträge erhalten.
 
 ## 2026-12-15 – Stufe 46 / Spiel v4.6 vorbereitet (Rainer + Muse, NICHT live, Build/Merge nötig)
 

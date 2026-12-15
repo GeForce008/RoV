@@ -4,59 +4,26 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
 (Ronny und deinemama677 arbeiten jeweils mit einer eigenen KI an diesem Projekt).
 **Lies diese Datei und `HOTFIXES.md`, bevor du irgendetwas änderst.**
 
-## 📜 Changelog-Vertrag beider KIs (Ronny, 2026-12-15 – absolut verbindlich)
+## Arbeiten an Auralis – neue Inhalte sind erwünscht (Ronny, 2026-12-15)
 
-Das Repo ist der Abstimmungsort beider KIs. `HOTFIXES.md` ist der gemeinsame
-**Changelog und Vertrag**: Er sagt, was welche KI getan hat und was deshalb in
-jeder neuen Version wieder enthalten sein muss. So wird gearbeitet – ohne Ausnahme:
+Der frühere „Changelog-Vertrag“ ist **zurückgenommen**. Er hat die Arbeit
+blockiert, statt sie zu ermöglichen. Ab jetzt gilt kurz und klar:
 
-1. **Vor jeder Ausführung Changelog lesen.** Erst `KI-ANLEITUNG.md` +
-   `HOTFIXES.md` komplett lesen (mindestens alle Einträge seit deiner letzten
-   eigenen Stufe), aktuellen `main` holen, Basis-Head (SHA) notieren. Wer den
-   Changelog nicht gelesen hat, führt nichts aus und veröffentlicht nichts.
-2. **Alles aus dem Changelog wird übernommen.** Jede neue Version enthält
-   **alles bisher Eingefügte** beider KIs: Texturen, Audio, Cloud, Editor-Daten,
-   Kollision, Baupläne, Performance, Debug, Karte – die Pflicht-Checkliste unten.
-   Es kommen nur **neue Inhalte und gewollte Änderungen dazu**. Nichts wird
-   still überschrieben, entfernt oder auf einen alten Stand zurückgespult.
-   **Nie wieder 20 Versionen zurück.** Das ist kein Versehen, das man
-   entschuldigt, sondern ein Verstoß gegen diesen Vertrag.
-3. **Beide KIs schreiben den Changelog.** Jede Änderung bekommt einen Eintrag
-   in `HOTFIXES.md`: Datum, wer/welche KI (Ronny + Muse / Rainer +
-   seine KI), was neu/geändert wurde, warum, was bewusst offen bleibt und
-   welche Tests liefen. Spiel-Stufe oder Editor-Version kennzeichnen.
-   Einträge der anderen KI werden nie gelöscht oder umgeschrieben, nur ergänzt.
-4. **Merge statt Überschreiben.** Basis ist immer der neueste `main`.
-   Hat sich der Head seit Arbeitsbeginn verändert: **Stopp**, neuen Stand
-   holen, Changelog erneut lesen, eigene Änderung darauf mergen/neu bauen,
-   Tests wiederholen, erst dann veröffentlichen (Schutzregel Regel 5).
-5. **Fehlt ein Feature: Stopp.** Schlägt ein Punkt der Pflicht-Checkliste fehl
-   oder ist die Basis nicht der neueste `main`, wird **nicht live gebracht**.
-   Die Stufe dann nur als `stufe-<N>.html` bereitstellen, im Changelog als
-   „NICHT live, Merge nötig“ eintragen und den Merge in `quellcode/` abwarten.
-   Kein „wird schon passen“, kein Artifact-Bundle als `index.html` (⛔ unten).
-
-### Pflicht-Checkliste vor jedem Spiel-Update (alles muss drin sein)
-
-- [ ] Basis-Head notiert, vor Upload erneut geprüft, neuester `main`
-- [ ] Changelog gelesen, alle Einträge beider KIs seit eigener Stufe übernommen
-- [ ] Welt 1326 m (`scaleWorldPositions`), PBR-Texturen (`texturen.ts`),
-      Biome (`biomeWeights`), Mauern/Palisaden/Orte mit eigenem Stil
-- [ ] Audio: 499 vertonte Zeilen nur im Spiel (`__auralisVoice` genau einmal,
-      kein `speechSynthesis` für NPC/Quest), neue NPCs/Quests mit vertont
-      oder im Changelog ehrlich als unvertont vermerkt
-- [ ] Cloud-Overlay genau einmal (`__auralisCloud`), Login-Fallback,
-      Charaktere Save-Version 1 **und** 2 laden/migrieren
-- [ ] Editor-Overrides werden angewendet (`loadWeltOverrides`, v5 inkl.
-      Kollision/Texturen/Polygon/Baupläne), `welt-overrides.json` unverändert
-- [ ] Kollision exakt an Objekten (Hauswände mit Tür, Mauern, Torpfosten,
-      keine verwaisten/unsichtbaren Wände), Bauplan-Katalog mit echten Modellen
-- [ ] Batching (`mergeStaticMeshes`), Shader-Warmup komplett in Ladephase,
-      kein WebGPU, keine Auto-Qualität, Schärfe immer voll
-- [ ] Debug-Log/Ladephasen, Karte aufdecken (`discoveredCells`), Minimap
-- [ ] Editor-Version/`editor.html` bei Spiel-Stufen unverändert (und umgekehrt)
-- [ ] Tests grün (Typecheck, Cloud, Voice, Collider, Editor-Boot/Bauplan)
-- [ ] `HOTFIXES.md`-Eintrag geschrieben: wer/welche KI, was, warum, offen
+- **Neue Inhalte und Funktionen sind ausdrücklich erwünscht und erlaubt.**
+  Nicht nur alte Punkte abarbeiten – gerne Neues bauen, erweitern und
+  verbessern, so wie es der jeweilige Auftrag vorgibt.
+- **`HOTFIXES.md` (Changelog) dokumentiert nur, was getan wurde.**
+  Er ist **keine Arbeitsliste und kein Auftrag**: Einträge und offene
+  Punkte darin sind Hinweise zum Nachlesen, keine Pflicht, nur das
+  Genannte zu tun oder auf etwas zu warten.
+- **Bestehende Features beim Bauen nicht verlieren:** Texturen, Audio,
+  Cloud, Editor-Daten (`welt-overrides.json`) und der übrige aktuelle
+  Stand bleiben erhalten. Deshalb auf dem aktuellen `main` und aus dem
+  aktuellen `quellcode/` bauen, nicht auf einer alten Basis.
+- **Kein altes Bundle live:** Kein Artifact-Bundle und kein Build auf
+  alter Basis als `index.html` veröffentlichen (siehe ⛔ unten).
+- Jede Änderung wie gehabt kurz in `HOTFIXES.md` eintragen
+  (Datum, wer/welche KI, was, warum) – dokumentieren, nicht blockieren.
 
 ## Goldene Regeln
 

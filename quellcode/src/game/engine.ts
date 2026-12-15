@@ -17,6 +17,7 @@ import * as TSL from "three/tsl";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
 import { debugLog, installDebugLog } from "./debuglog";
+import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer, WELT_OVERRIDES_DATEI } from "./weltOverrides";
 import {
 CONTRACTS,
 FACTIONS,
@@ -3354,6 +3355,9 @@ export class Engine {
     this.buildWorld();
     this.buildPlayer();
     this.spawnAll();
+    // Stufe 35: Ronnys veröffentlichter Editor-Stand (welt-overrides.json)
+    // wird asynchron geladen und auf die Welt angewendet – für alle sichtbar.
+    void this.loadWeltOverrides();
     this.applySettings();
     this.refreshMountVisual();
     this.refreshCompanionVisual();
@@ -18355,6 +18359,7 @@ export class Engine {
         gepflastert: eo.road!.paved,
         geloescht: eo.deleted,
         neu: !!eo.isNew,
+        geaendert: this.editorChangeOf(eo) !== null,
       }));
     const neueObjekte = this.editorObjects
       .filter((eo) => eo.isNew && !eo.deleted && !eo.road)
@@ -18367,9 +18372,9 @@ export class Engine {
     return {
       format: "auralis-welt-export",
       version: 2,
-      quelle: "spiel-editor-stufe34",
+      quelle: "spiel-editor-stufe35",
       erstellt: new Date().toISOString(),
-      hinweis: "Echte Weltkoordinaten (Welt 1,7x). terrain.deltas = Höhenänderung in Metern je Rasterzelle (x/z = Zellmittelpunkt). An Muse schicken zum Einbau in die nächste Stufe.",
+      hinweis: "Echte Weltkoordinaten (Welt 1,7x). terrain.deltas = Höhenänderung in Metern je Rasterzelle (x/z = Zellmittelpunkt). Backup-Datei; veröffentlicht wird als welt-overrides.json ins GitHub-Repo.",
       aenderungen,
       alleObjekte,
       terrain: {
@@ -18395,10 +18400,124 @@ export class Engine {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     this.hooks.toast(
-      `💾 Export v2: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen, ${data.wege.length} Wege. Datei an Muse schicken!`,
+      `💾 Export: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen. Backup-Datei gespeichert.`,
       "#a5d6a7",
     );
     debugLog("EDITOR", `Export v2: ${data.aenderungen.length} Änderungen, ${data.terrain.deltas.length} Terrain-Zellen`);
+  }
+
+
+  // ── Stufe 35: Overrides laden + Editor direkt veröffentlichen ──────
+  /** welt-overrides.json laden (gleiche Origin; im PC-Launcher Fallback
+   *  auf GitHub Pages, damit Ronnys Stand auch lokal sichtbar ist). */
+  private async loadWeltOverrides() {
+    const urls: string[] = [];
+    try { urls.push(new URL(WELT_OVERRIDES_DATEI, window.location.href).href); } catch { /* ignore */ }
+    const pages = `https://geforce008.github.io/RoV/${WELT_OVERRIDES_DATEI}`;
+    if (!urls.includes(pages)) urls.push(pages);
+    for (const url of urls) {
+      try {
+        const res = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (weltOverridesLeer(data)) { debugLog("WELT", "welt-overrides.json leer – Originalwelt"); return; }
+        const r = this.applyWeltOverrides(data);
+        debugLog("WELT", `Overrides angewendet: ${r.applied} Objekte, ${r.terrain} Terrain-Zellen, ${r.wege} Wege, ${r.fehler.length} unbekannt`);
+        if (r.applied || r.terrain || r.wege)
+          this.hooks.toast("🌍 Veröffentlichte Welt-Änderungen geladen (Editor-Stand).", "#a5d6a7");
+        return;
+      } catch { /* nächste URL / Originalwelt */ }
+    }
+    debugLog("WELT", "Keine welt-overrides.json erreichbar – Originalwelt");
+  }
+
+  /** Overrides auf die gebaute Welt anwenden (alle Spieler). */
+  private applyWeltOverrides(data: unknown) {
+    if (!this.perfReady) this.perfInit();
+    this.registerDynamicEditorObjects();
+    this.registerInstancedEditorObjects();
+    this.registerDataEditorObjects();
+    this.captureEditorOrigins(); // Originale VOR Overrides = Export bleibt kumulativ
+    // Collider-Standorte der geänderten Objekte merken (mitziehen)
+    const d = data as { aenderungen?: { id: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number } | null }[] };
+    const vorher = new Map<string, { x: number; z: number; rot: number; scale: number; typ: string; pickR?: number }>();
+    for (const ch of d.aenderungen ?? []) {
+      const eo = this.editorById.get(ch.id);
+      if (eo) vorher.set(ch.id, { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1, typ: eo.typ, pickR: eo.pickR });
+    }
+    this.convertEditorBatched();
+    const res = this.importEditorExport(JSON.stringify(data));
+    this.editorUndoStack = [];
+    this.editorRedoStack = [];
+    // Daten-Objekte in die Spiel-Logik übernehmen
+    for (const eo of this.editorObjects) {
+      if (eo.proxyOnly) eo.obj.visible = false;
+      const x = eo.obj.position.x, z = eo.obj.position.z;
+      if (eo.id.startsWith("safezone:")) {
+        const zn = SAFE_ZONES[Number(eo.id.split(":")[1])];
+        if (zn) { zn.x = x; zn.z = z; if (eo.radius) zn.r = eo.radius; }
+      } else if (eo.id.startsWith("ort:")) {
+        const poi = POIS.find((q) => `ort:${q.id}` === eo.id);
+        if (poi) { poi.x = x; poi.z = z; }
+      } else if (eo.id.startsWith("region:")) {
+        const reg = REGIONS.find((q) => `region:${q.id}` === eo.id);
+        if (reg) { reg.x = x; reg.z = z; }
+      } else if (eo.id.startsWith("angel:")) {
+        const spot = FISHING_SPOTS.find((q) => `angel:${q.id}` === eo.id);
+        if (spot) { spot.x = x; spot.z = z; }
+      }
+    }
+    for (const node of this.nodes) {
+      const eo = node.group.userData.editorObject as EditorObject | undefined;
+      if (eo && !eo.deleted) { node.pos.x = eo.obj.position.x; node.pos.z = eo.obj.position.z; }
+    }
+    // Collider geänderter/gelöschter Objekte mitziehen bzw. entfernen
+    const radien: Record<string, number> = { haus: 6, spielerhaus: 7, station: 5, mauer: 3, palisade: 3, tor: 4, turm: 3, schrein: 2.5, deko: 1.6, baum: 1.6, felsen: 1.8, dungeonEingang: 3 };
+    const bewegt = new Set<object>();
+    for (const ch of d.aenderungen ?? []) {
+      const alt = vorher.get(ch.id);
+      if (!alt) {
+        if (ch.aktion === "neu" && ch.neu && ["haus", "mauer", "palisade", "tor", "turm", "station", "baum", "felsen"].includes((ch as { typ?: string }).typ ?? ""))
+          this.addCircleCollider(ch.neu.x, ch.neu.z, 1.2 * (ch.neu.scale || 1));
+        continue;
+      }
+      const radius = alt.pickR ?? radien[alt.typ] ?? 2;
+      const dx = ch.neu ? ch.neu.x - alt.x : 0;
+      const dz = ch.neu ? ch.neu.z - alt.z : 0;
+      const dRot = ch.neu ? ch.neu.rot - alt.rot : 0;
+      const fScale = ch.neu ? (ch.neu.scale || 1) / (alt.scale || 1) : 1;
+      this.colliders = this.colliders.filter((c) => {
+        if (Math.hypot(c.x - alt.x, c.z - alt.z) > radius || bewegt.has(c)) return true;
+        bewegt.add(c);
+        if (ch.aktion === "geloescht") return false;
+        const ox = (c.x - alt.x) * fScale, oz = (c.z - alt.z) * fScale;
+        const cos = Math.cos(dRot), sin = Math.sin(dRot);
+        c.x = alt.x + dx + ox * cos + oz * sin;
+        c.z = alt.z + dz - ox * sin + oz * cos;
+        if (c.kind === "box") { c.hw *= fScale; c.hd *= fScale; c.rot += dRot; }
+        else c.r *= fScale;
+        return true;
+      });
+    }
+    // Spieler auf neue Bodenhöhe setzen
+    if (!this.previewMode) {
+      const p = this.player.position;
+      p.y = Math.max(p.y, this.groundHeightAt(p.x, p.z) + 0.03);
+    }
+    return res;
+  }
+
+  /** Speichern & Veröffentlichen: Backup-Export herunterladen UND
+   *  welt-overrides.json per GitHub-API hochladen. Token nur vom
+   *  Aufrufer (localStorage in App), nie loggen/speichern hier. */
+  async publishEditorToGithub(token: string): Promise<{ ok: boolean; message: string; commitUrl?: string }> {
+    this.downloadEditorExport();
+    const overrides = buildWeltOverrides(this.buildEditorExport());
+    const res = await uploadWeltOverrides(token, overrides);
+    debugLog("EDITOR", res.ok ? "Welt veröffentlicht (GitHub)" : `Veröffentlichen fehlgeschlagen: ${res.message}`);
+    if (res.ok) this.hooks.toast("🚀 Welt veröffentlicht! Kurz warten, dann Update-Button/Neustart.", "#a5d6a7");
+    else this.hooks.toast(`⚠️ ${res.message}`, "#ef9a9a");
+    return res;
   }
 
   /** Export-Datei (v1 oder v2) wieder einspielen. */
@@ -18416,7 +18535,7 @@ export class Engine {
     } catch {
       return { ok: false, applied: 0, terrain: 0, wege: 0, fehler: ["Datei ist kein gültiges JSON."] };
     }
-    if (data.format !== "auralis-welt-export" || !Array.isArray(data.aenderungen)) {
+    if ((data.format !== "auralis-welt-export" && data.format !== "auralis-welt-overrides") || !Array.isArray(data.aenderungen)) {
       return { ok: false, applied: 0, terrain: 0, wege: 0, fehler: ["Kein Auralis-Welt-Export (format/aenderungen fehlt)."] };
     }
     const affected: EditorObject[] = [];

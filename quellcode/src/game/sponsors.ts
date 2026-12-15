@@ -37,7 +37,7 @@ export interface SponsorSlot {
 }
 
 export const PRODUCTION_LABEL = "Produktion von Boses";
-export const GAME_VERSION = "Auralis v3.4 – Stufe 34 (Voll-Editor: Terrain, Mauern, Wege, Palette)";
+export const GAME_VERSION = "Auralis v3.5 – Stufe 35 (Editor direkt veröffentlichen)";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;

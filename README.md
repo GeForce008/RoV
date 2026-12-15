@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v3.4 – Stufe 34 (Voll-Editor: Terrain, Mauern, Wege, Palette)** (ESC → 🛠️ Editor: freie Flugkamera WASD/C/Strg, Terrain-Pinsel Heben/Senken/Glätten/Flach/Berg/Tal, alle Objekte editierbar – Mauern/Palisaden/Tore, Wege mit Wegpunkten, Bäume/Felsen/Deko einzeln, Orte/Regionen/SafeZones mit Radius, Palette zum Neu-Setzen, Mehrfachauswahl, Undo/Redo, Objektliste mit Suche, Export v2 + Import als auralis-welt-export.json. WebGPU mit WebGL-Fallback.)
+Aktuelle Version: **Auralis v3.5 – Stufe 35 (Editor direkt veröffentlichen)** (ESC → 🛠️ Editor wie Stufe 34, plus „🚀 Speichern & Veröffentlichen“: Backup-Exportdatei + welt-overrides.json direkt per GitHub-API ins Repo, beim Spielstart für alle Spieler angewendet. Token nur lokal auf Ronnys Gerät, nie im Code. WebGPU mit WebGL-Fallback.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

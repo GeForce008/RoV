@@ -904,3 +904,40 @@ Vegetations-Bäume, Wege, Terrain).
   (55 m) ist ein Arbeitswert für den Einbau.
 - Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
   Auto-Qualität bleibt entfernt, Schärfe immer voll, WebGPU bleibt.
+
+## 2026-12-15 – Stufe 35 Editor direkt veröffentlichen (Ronny + Muse)
+
+Basis: Stufe 34 (Head `1664f2d`). Ronny wollte: Editor fertig,
+Speichern drücken, Exportdatei zur Sicherheit UND direkt ins GitHub
+hochgeladen, komplett gleich für alle sichtbar.
+
+- **Override-System:** Beim Spielstart lädt das Spiel
+  `welt-overrides.json` von gleicher Origin (GitHub Pages Root,
+  Cache-Busting; im PC-Launcher Fallback auf die Pages-URL) und
+  wendet Terrain-Deltas, Objekt-Änderungen/neue/gelöschte Objekte
+  und Wege auf die gebaute Welt an – für alle Spieler sichtbar.
+  Datei fehlt/leer/Fehler: Originalwelt, kein Crash. Collider
+  geänderter Objekte ziehen mit (Heuristik über Nähe zum alten
+  Standort), SafeZones/Orte/Regionen/Angelstellen/Sammelknoten
+  übernehmen neue Positionen in die Spiellogik. Originale werden
+  vor dem Anwenden erfasst, Exporte bleiben kumulativ.
+- **„🚀 Speichern & Veröffentlichen“** im Editor: lädt zuerst die
+  Backup-Datei `auralis-welt-export.json` herunter, lädt dann die
+  schlanke `welt-overrides.json` (ohne alleObjekte-Liste) per
+  GitHub Contents-API (PUT, SHA falls vorhanden, Commit mit Datum)
+  nach `GeForce008/RoV` main. „💾 Nur Export“ bleibt.
+- **Sicherheit:** Kein Token im Code/Repo/Export. Ronny erstellt
+  einmalig einen fein abgestuften Token (github.com/settings/tokens,
+  nur GeForce008/RoV, Contents Read and write) und fügt ihn im
+  Editor ein; gespeichert nur in localStorage dieses Geräts,
+  Passwort-Feld, „Token vergessen“-Button, klare Fehlermeldungen
+  (ungültig/keine Rechte/offline/Konflikt).
+- `welt-overrides.json` liegt initial leer im Repo-Root.
+  **Regel für beide KIs: Diese Datei ist Ronnys Editor-Stand –
+  nicht löschen/überschreiben ohne Grund.** Einbau in die Quelle
+  ist optional; Overrides wirken auch ohne Einbau.
+- Grenzen ehrlich: Neue Palette-Objekte erscheinen als die
+  Platzhalter-Meshes aus dem Editor; Tür-/Quest-Interaktionspunkte
+  einzelner verschobener Gebäude ziehen nur über die Collider-
+  Heuristik mit. Nach Veröffentlichung GitHub Pages kurz warten,
+  dann Update-Button/Neustart.

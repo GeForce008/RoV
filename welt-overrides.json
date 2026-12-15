@@ -1,0 +1,10 @@
+{
+ "format": "auralis-welt-overrides",
+ "version": 2,
+ "quelle": "spiel-editor-veroeffentlichung",
+ "hinweis": "Ronnys Editor-Stand. Noch leer = Originalwelt. Wird aus dem Spiel-Editor (Speichern & Veroeffentlichen) ueberschrieben, nicht loeschen.",
+ "aenderungen": [],
+ "terrain": { "deltas": [] },
+ "wege": [],
+ "neueObjekte": []
+}

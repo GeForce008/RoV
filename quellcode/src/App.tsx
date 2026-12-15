@@ -67,6 +67,7 @@ import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, dungeonMi
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
+import { EditorDockPanel, EDITOR_PRESET_LABELS, useEditorLayout, type EditorLayoutPreset, type EditorPanelId } from "./EditorDock";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
 import { germanVoices, speakDialog, speakGerman, speakQuest, speechSupported, stopSpeaking } from "./game/speech";
 import {
@@ -981,6 +982,10 @@ export function App() {
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
+  // Editor v1.5: modulares Docking-Layout (Panels ziehen/resizen/Presets,
+  // gespeichert in localStorage – siehe EditorDock.tsx).
+  const editorLayout = useEditorLayout();
+  const [editorModuleOpen, setEditorModuleOpen] = useState(false);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
@@ -3537,7 +3542,7 @@ export function App() {
               links Werkzeuge/Pinsel/Palette, rechts Liste + Auswahl */}
           {editorActive && (
             <>
-              <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
+              <div className="absolute inset-x-0 top-0 z-[70] flex h-[52px] items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214]/95 px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)] backdrop-blur-md [&>*]:shrink-0 [&_button]:min-h-9 [&_button]:px-2.5 [&_button]:text-xs [&_label]:min-h-9 [&_label]:px-2.5 [&_label]:text-xs">
                 <span className="game-font text-base font-bold text-[#ffe082]" title={`Eigene Editor-Version: ${EDITOR_VERSION}`}>🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
                 <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-[11px] font-bold text-[#9db3a8]" title="Editor- und Spiel-Version sind getrennt. Der Editor lädt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json.">
                   Spiel: {GAME_VERSION}
@@ -3577,9 +3582,42 @@ export function App() {
                 >
                   🔧 Kollision automatisch reparieren
                 </button>
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>
-                  {editorPanelsOpen ? "◀ Panels" : "▶ Panels"}
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)} title="Alle Module ein-/ausblenden">
+                  {editorPanelsOpen ? "◀ Module" : "▶ Module"}
                 </button>
+                <div className="relative">
+                  <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorModuleOpen(v=>!v)} title="Layout-Preset wählen, Module ein-/ausblenden, Layout zurücksetzen">
+                    🧩 Layout ▾
+                  </button>
+                  {editorModuleOpen && (
+                    <div className="fixed left-1/2 top-[56px] z-[95] w-[300px] -translate-x-1/2 rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-3 shadow-2xl" role="menu" aria-label="Editor-Layout">
+                      <div className="mb-2 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Layout-Preset</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(Object.keys(EDITOR_PRESET_LABELS) as EditorLayoutPreset[]).map((name) => (
+                          <button key={name} type="button"
+                            className={`min-h-9 rounded-lg px-2 text-xs font-bold ${editorLayout.preset === name ? "btn-gold" : "btn-dark"}`}
+                            onClick={() => { editorLayout.applyPreset(name); setEditorPanelsOpen(true); }}>
+                            {EDITOR_PRESET_LABELS[name]}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mb-1 mt-3 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Module anzeigen</div>
+                      {([["werkzeuge","🛠️ Werkzeuge"],["bauen","📐 Bauen & Terrain"],["bearbeiten","🎨 Bearbeiten"],["objekte","📋 Objekte & Kollision"]] as [EditorPanelId,string][]).map(([id,label]) => (
+                        <label key={id} className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-bold">
+                          <input type="checkbox" checked={!editorLayout.layout[id].hidden}
+                            onChange={(e) => { editorLayout.update(id, { hidden: !e.target.checked }); if (e.target.checked) setEditorPanelsOpen(true); }} />
+                          {label}
+                          <span className="ml-auto text-[10px] font-normal text-[#9db3a8]">{editorLayout.layout[id].dock === "left" ? "links" : editorLayout.layout[id].dock === "right" ? "rechts" : "frei"}</span>
+                        </label>
+                      ))}
+                      <p className="mt-2 text-[11px] leading-snug text-[#9db3a8]">Panels an der Kopfzeile ziehen: Rand = andocken, Mitte = frei. Kanten unten/rechts = Größe. Layout wird automatisch gespeichert.</p>
+                      <div className="mt-2 flex gap-1.5">
+                        <button type="button" className="btn-dark min-h-9 flex-1 rounded-lg text-xs font-bold" onClick={() => { editorLayout.resetLayout(); setEditorPanelsOpen(true); }}>↺ Layout zurücksetzen</button>
+                        <button type="button" className="btn-gold min-h-9 flex-1 rounded-lg text-xs font-black" onClick={() => setEditorModuleOpen(false)}>Fertig</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorHelpOpen(true)}>❓ Hilfe</button>
                 <button
                   type="button"
@@ -3642,6 +3680,7 @@ export function App() {
                   <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#c9a24b]/50 bg-[#101812] p-5 text-[#e8dcc0]" onClick={(e)=>e.stopPropagation()}>
                     <div className="mb-3 text-xl font-black text-[#ffe082]">❓ Editor-Hilfe</div>
                     <ul className="space-y-2 text-sm leading-relaxed">
+                      <li><b>Layout (Editor v1.5):</b> Jedes Modul (Werkzeuge/Bauen/Bearbeiten/Objekte) an der Kopfzeile ziehen – linker/rechter Rand dockt an, Mitte schwebt frei. Kanten unten/rechts ziehen die Größe, ▾ klappt ein, ✕ blendet aus. Oben „🧩 Layout“: Presets Standard/Mapping/Kollision/Bauen, Module ein-/ausblenden, Reset. Dein Layout wird gespeichert.</li>
                       <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Tempo ({editorInfo.speed} m/s)</li>
                       <li><b>Objekte:</b> anklicken, linke Maustaste gedrückt halten und schieben. R drehen, +/− Größe, Entf löschen, Strg+D duplizieren.</li>
                       <li><b>Kollision ({EDITOR_VERSION}):</b> 🧱-Knopf oben zeigt Kollisions-Boxen/Zylinder (rot = gehört zu Objekt, orange = Auswahl, gelb = aktiv, hellorange = verwaist). Werkzeug <b>🧱 Kollision (7)</b> wählen, dann Collider anklicken und ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Entf löschen, Strg+D duplizieren. Maße auch links im Kollision-Panel per Regler.</li>
@@ -3659,9 +3698,17 @@ export function App() {
                   </div>
                 </div>
               )}
-              {/* Links: Werkzeuge, Pinsel, Palette */}
-              <div className={`absolute bottom-3 left-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[240px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
-                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–8)</div>
+              {/* Editor v1.5: Dock-Spalten + freie Ebene. Gedockte Module
+                  stehen in eigenen Spalten zwischen Kopf- (52px) und
+                  Statusleiste (34px) – nichts lappt mehr übereinander. */}
+              <div className={`pointer-events-none absolute inset-x-0 bottom-[34px] top-[52px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} items-stretch justify-between gap-2 p-2`}>
+                <div id="editor-dock-left" className="flex min-h-0 max-w-[46vw] flex-col items-start gap-2 overflow-y-auto overscroll-contain pr-0.5" />
+                <div id="editor-dock-right" className="flex min-h-0 max-w-[46vw] flex-col items-end gap-2 overflow-y-auto overscroll-contain pl-0.5" />
+              </div>
+              <div id="editor-dock-float" className={`pointer-events-none absolute inset-0 z-[75] ${editorPanelsOpen ? "" : "hidden"}`} />
+              {/* Modul: Werkzeuge */}
+              <EditorDockPanel id="werkzeuge" title="Werkzeuge" icon="🛠️" layout={editorLayout.layout.werkzeuge} onChange={(patch) => editorLayout.update("werkzeuge", patch)}>
+                <div className="text-[11px] font-bold text-[#9db3a8]">Werkzeug wählen – Tasten 1–8 gehen auch.</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
                     ["auswahl", "🖱️ Auswahl"], ["verschieben", "✋ Schieben"],
@@ -3696,7 +3743,10 @@ export function App() {
                   </select>
                 </label>
 
-                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Terrain-Pinsel</div>
+              </EditorDockPanel>
+              {/* Modul: Bauen & Terrain */}
+              <EditorDockPanel id="bauen" title="Bauen" icon="📐" layout={editorLayout.layout.bauen} onChange={(patch) => editorLayout.update("bauen", patch)}>
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">⛰️ Terrain-Pinsel</div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {([
                     ["heben", "⬆ Heben"], ["senken", "⬇ Senken"], ["glaetten", "〰 Glätten"],
@@ -3812,8 +3862,11 @@ export function App() {
                 </p>
 
 
+              </EditorDockPanel>
+              {/* Modul: Bearbeiten (Texturen, Polygon, Kollision, Auswahl) */}
+              <EditorDockPanel id="bearbeiten" title="Bearbeiten" icon="🎨" layout={editorLayout.layout.bearbeiten} onChange={(patch) => editorLayout.update("bearbeiten", patch)}>
                 {/* Editor v1.4: eigene Texturen */}
-                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🖼️ Eigene Texturen</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🖼️ Eigene Texturen</div>
                 <label className="btn-dark flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold">
                   📁 Bild importieren …
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden"
@@ -4115,10 +4168,10 @@ export function App() {
                     )}
                   </div>
                 )}
-              </div>
+              </EditorDockPanel>
 
-              {/* Rechts: Objektliste mit Suche/Filter/Ansprung */}
-              <div className={`absolute bottom-3 right-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
+              {/* Modul: Objekte & Kollision (Liste, Suche, Verwaiste) */}
+              <EditorDockPanel id="objekte" title="Objekte" icon="📋" layout={editorLayout.layout.objekte} onChange={(patch) => editorLayout.update("objekte", patch)}>
                 <button
                   type="button"
                   className="btn-dark min-h-9 rounded-lg text-xs font-black"
@@ -4248,6 +4301,15 @@ export function App() {
                   Kollision: Werkzeug 🧱 Kollision (7), Collider anklicken/ziehen, Maße links, Verwaiste oben in der Liste.
                   Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
+              </EditorDockPanel>
+              {/* Editor v1.5: Statusleiste unten – Werkzeug, Auswahl, Hilfe */}
+              <div className="absolute inset-x-0 bottom-0 z-[70] flex h-[34px] items-center gap-3 overflow-x-auto whitespace-nowrap border-t border-[#8a743f]/60 bg-[#0d1214]/95 px-3 text-[11px] font-bold text-[#9db3a8] backdrop-blur-md [&>*]:shrink-0">
+                <span className="text-[#ffe082]">🛠️ {editorInfo.tool}</span>
+                <span>{editorInfo.selectedName ? `Auswahl: ${editorInfo.selectedName}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}` : "Keine Auswahl"}</span>
+                <span>{editorInfo.changeCount} Änderungen</span>
+                <span>Tempo {editorInfo.speed} m/s</span>
+                <span className="hidden md:inline">WASD fliegen · Leertaste hoch · Strg runter · rechte Maustaste umsehen · R drehen · Entf löschen · Strg+Z rückgängig</span>
+                <span className="ml-auto hidden lg:inline">Module an der Kopfzeile ziehen · 🧩 Layout = Presets/Reset</span>
               </div>
 
               {/* Editor v1.2: Auto-Kollision-Fix – Analyse/Vorschau.
@@ -4409,6 +4471,22 @@ export function App() {
                 <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70 p-3">
                   <div className="max-h-[92dvh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-[#c9a24b]/60 bg-[#101711] p-5 text-[#e6f0e8] shadow-2xl">
                     <div className="game-font text-xl font-black text-[#ffe082]">🚀 Welt veröffentlichen</div>
+                    <div className="mt-3 rounded-xl border border-[#8a743f]/60 bg-black/50 p-3 text-sm leading-relaxed">
+                      <b className="text-[#ffe082]">Stand:</b> {editorInfo.changeCount} Objekt-Änderungen
+                      {editorInfo.colliderChangeCount > 0 ? ` (davon ${editorInfo.colliderChangeCount} Kollision)` : ""}
+                      {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""} in dieser Editor-Sitzung.<br />
+                      <b className="text-[#ffe082]">Live-Basis:</b> {weltOverridesInfoText(liveStand)}
+                      {(!liveStand || liveStand.fehler || !liveStand.live) && (
+                        <div className="mt-1 font-bold text-[#ef9a9a]">
+                          ⚠️ Achtung: Live-Daten nicht frisch von GitHub Pages geladen – Basis könnte veraltet sein.
+                          Beim Veröffentlichen wird trotzdem mit der aktuellen Live-Datei gemerged (nichts wird überschrieben),
+                          besser vorher „🔄 Live-Daten neu laden“ drücken.
+                        </div>
+                      )}
+                      <div className="mt-1 text-[#9db3a8]">
+                        Veröffentlichen merged deine Änderungen in die aktuelle Live-Datei – ältere Basis löscht keine neueren Änderungen mehr.
+                      </div>
+                    </div>
                     <p className="mt-2 text-sm leading-relaxed">
                       Deine Änderungen werden als <b>welt-overrides.json</b> direkt ins GitHub-Repo
                       <b> GeForce008/RoV</b> hochgeladen und sind dann für <b>alle Spieler</b> sichtbar –

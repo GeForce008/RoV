@@ -64,6 +64,7 @@ onFirebaseStatusChange,
 } from "./game/firebase";
 import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
+import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
 import { debugLogLineCount, debugLogTarget, downloadDebugLog } from "./game/debuglog";
 import {
@@ -883,6 +884,14 @@ export function App() {
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
+  // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishToken, setPublishToken] = useState("");
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [publishStatus, setPublishStatus] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
+  const [tokenGespeichert, setTokenGespeichert] = useState(() => {
+    try { return !!localStorage.getItem(GITHUB_TOKEN_KEY); } catch { return false; }
+  });
   const editorListResult = useMemo(() => {
     const eng = engineRef.current;
     if (!editorActive || !editorListOpen || !eng) return { total: 0, rows: [] as ReturnType<Engine["editorListObjects"]>["rows"] };
@@ -3231,7 +3240,7 @@ export function App() {
           {editorActive && (
             <>
               <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
-                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor Stufe 34</span>
+                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor Stufe 35</span>
                 <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
                   {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen
                   {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
@@ -3282,10 +3291,17 @@ export function App() {
                 </label>
                 <button
                   type="button"
-                  className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
+                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
                   onClick={() => engine.downloadEditorExport()}
                 >
-                  💾 Speichern / Export v2
+                  💾 Nur Export
+                </button>
+                <button
+                  type="button"
+                  className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
+                  onClick={() => { setPublishStatus(null); setPublishOpen(true); }}
+                >
+                  🚀 Speichern &amp; Veröffentlichen
                 </button>
                 <button
                   type="button"
@@ -3521,9 +3537,100 @@ export function App() {
                 <div className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-relaxed text-[#9db3a8]">
                   <span className="font-black text-[#ffe082]">So geht's:</span> Werkzeug wählen, Objekt anklicken und ziehen.
                   Mauern, Tore, Wege, Bäume, Felsen, Deko, Orte, SafeZones (grüner Ring = Radius) und Regionen sind alle editierbar.
-                  Fertig? Oben <b>Export v2</b> speichern und die Datei an Muse schicken – er baut alles fest ein und veröffentlicht.
+                  Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
               </div>
+
+              {publishOpen && (
+                <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70 p-3">
+                  <div className="max-h-[92dvh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-[#c9a24b]/60 bg-[#101711] p-5 text-[#e6f0e8] shadow-2xl">
+                    <div className="game-font text-xl font-black text-[#ffe082]">🚀 Welt veröffentlichen</div>
+                    <p className="mt-2 text-sm leading-relaxed">
+                      Deine Änderungen werden als <b>welt-overrides.json</b> direkt ins GitHub-Repo
+                      <b> GeForce008/RoV</b> hochgeladen und sind dann für <b>alle Spieler</b> sichtbar.
+                      Zusätzlich wird die Exportdatei als Backup auf deinem PC gespeichert.
+                    </p>
+                    {!tokenGespeichert && (
+                      <div className="mt-3 rounded-xl border border-[#3a4a42] bg-black/50 p-3 text-sm leading-relaxed">
+                        <b className="text-[#ffe082]">Einmalig: GitHub-Token erstellen</b>
+                        <ol className="ml-5 mt-1 list-decimal space-y-1">
+                          <li>Öffne <b>github.com/settings/tokens</b> (eingeloggt als GeForce008)</li>
+                          <li><b>Generate new token → Fine-grained token</b></li>
+                          <li>Name z. B. „Auralis Editor“, Ablaufzeit wählen</li>
+                          <li>Repository access: <b>Only select repositories → GeForce008/RoV</b></li>
+                          <li>Permissions → Repository permissions → <b>Contents: Read and write</b></li>
+                          <li>Token erzeugen, kopieren und hier unten einfügen</li>
+                        </ol>
+                        <p className="mt-2 text-[#9db3a8]">
+                          Der Token wird nur auf diesem Gerät gespeichert (Browser/Launcher),
+                          nie ins Spiel, Repo oder die Exportdatei geschrieben.
+                        </p>
+                      </div>
+                    )}
+                    <label className="mt-4 block text-sm font-bold">
+                      GitHub-Token {tokenGespeichert ? "(auf diesem Gerät gespeichert – leer lassen zum Weiterverwenden)" : ""}
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        placeholder={tokenGespeichert ? "•••••••• (gespeichert)" : "github_pat_… hier einfügen"}
+                        value={publishToken}
+                        onChange={(e) => setPublishToken(e.target.value)}
+                        className="mt-1 min-h-11 w-full rounded-lg bg-[#1c2620] px-3 text-sm"
+                      />
+                    </label>
+                    {publishStatus && (
+                      <div className={`mt-3 rounded-xl border p-3 text-sm leading-relaxed ${publishStatus.ok ? "border-[#66bb6a]/60 bg-[#66bb6a]/10" : "border-[#ef5350]/60 bg-[#ef5350]/10"}`}>
+                        {publishStatus.text}
+                        {publishStatus.url && (
+                          <> <a className="font-bold text-[#ffe082] underline" href={publishStatus.url} target="_blank" rel="noreferrer">Commit auf GitHub ansehen</a></>
+                        )}
+                      </div>
+                    )}
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={publishBusy}
+                        className="btn-gold min-h-11 flex-1 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                        onClick={() => {
+                          const token = publishToken.trim() || (() => { try { return localStorage.getItem(GITHUB_TOKEN_KEY) ?? ""; } catch { return ""; } })();
+                          if (!token) { setPublishStatus({ ok: false, text: "Bitte zuerst den GitHub-Token einfügen (Anleitung oben)." }); return; }
+                          try { localStorage.setItem(GITHUB_TOKEN_KEY, token); setTokenGespeichert(true); } catch { /* ignore */ }
+                          setPublishBusy(true);
+                          setPublishStatus(null);
+                          void engine.publishEditorToGithub(token).then((res) => {
+                            setPublishBusy(false);
+                            setPublishToken("");
+                            setPublishStatus({ ok: res.ok, text: res.message, url: res.commitUrl });
+                          });
+                        }}
+                      >
+                        {publishBusy ? "⏳ Wird hochgeladen …" : "🚀 Jetzt veröffentlichen"}
+                      </button>
+                      <button type="button" className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold" onClick={() => setPublishOpen(false)}>
+                        Schließen
+                      </button>
+                      {tokenGespeichert && (
+                        <button
+                          type="button"
+                          className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
+                          onClick={() => {
+                            try { localStorage.removeItem(GITHUB_TOKEN_KEY); } catch { /* ignore */ }
+                            setTokenGespeichert(false);
+                            setPublishToken("");
+                            setPublishStatus({ ok: true, text: "Token auf diesem Gerät vergessen. Beim nächsten Veröffentlichen neu einfügen." });
+                          }}
+                        >
+                          Token vergessen
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-3 text-xs leading-relaxed text-[#9db3a8]">
+                      Nach dem Hochladen braucht GitHub Pages kurz (meist unter einer Minute).
+                      Dann Update-Button drücken oder Spiel neu starten – alle sehen die neue Welt.
+                    </p>
+                  </div>
+                </div>
+              )}
             </>
           )}
           {panel && (

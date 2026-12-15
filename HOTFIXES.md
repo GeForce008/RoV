@@ -3,6 +3,52 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Editor v1.4: eigene Texturen + Polygon-Editor + Stufe-44-Baupläne (Ronny + Muse)
+
+- Basis-Head `9b15261` (Spiel v4.4/Stufe 44 live, Editor v1.3);
+  Publish-Merge auf Head `307820a` (Hotfix 44.1 / Spiel v4.4.1:
+  Cloud/Charaktere repariert, Eintrag unten erhalten).
+  Ronny: eigene Texturen in den Editor (auf Häuser/Boden anwenden),
+  3D-Polygon-Editor (Bäume usw. modulieren), Editor auf Stufe 44
+  anpassen (neue Gebäude/Objekte). **Nur Editor** – `index.html`,
+  Spiel-Version v4.4.1 und `welt-overrides.json` nicht angefasst,
+  kein Audio im Editor.
+- **Stufe-44-Stand ehrlich:** Stufe 44 ist live in `index.html`,
+  der Quellcode (`quellcode/` App/engine/state) ist noch nicht
+  vollständig darauf gemergt (siehe Stufe-44-Eintrag unten).
+  Neue Stufe-44-Sachen sind deshalb als Baupläne im Editor
+  setzbar/editierbar (Kategorie „Stufe 44“: Basarstand,
+  Auktionshaus, große Gildenhalle, Fährsteg, Kapitän/Wirtin/
+  Basar-Händler, Reitrennen-Ring, Schildtafel, Brunnen mit
+  Wasser – echte Modelle, Vorschau, feste Kollision).
+  Bereits im Quellcode editierbar: Gildenhalle Grauwacht,
+  Gasthaus/Brunnen/Schilder als Baupläne. Quellcode-Merge
+  Stufe 44 (App/engine/state) steht weiter aus – danach Editor
+  erneut abgleichen.
+- **Eigene Texturen:** Bild importieren (PNG/JPG/WebP/GIF/AVIF,
+  UI verkleinert auf max. 1024 px JPEG), Bibliothek mit Vorschau,
+  Wiederholung/Drehung, auf Auswahl (Haus/Mauer/Objekt) oder als
+  Boden-Bereich (Radius, Gelände folgend) anwenden, entfernen/
+  löschen, Undo. Export/Overrides **Version 5**: `texturen`
+  (nur benutzte, Bilddaten eingebettet, Warnung > 500 KB,
+  hart max. 900 KB je Textur), `bodenPatches`, `eigenBauplaene`,
+  `textur`/`polygon` je Objekt-Änderung. Spiel wendet sie beim
+  Laden der Overrides an (gemeinsame Engine `engine.ts` +
+  `editorExtras.ts` – muss mit der nächsten Spiel-Stufe in den
+  Spiel-Build, sonst zeigt das Live-Spiel neue Texturen/Formen
+  noch nicht).
+- **Polygon-Editor:** Werkzeug 🔷 Polygon (Taste 8), türkise
+  Eckpunkte (8 BBox-Ecken) ziehen, Regler Streckung X/Y/Z,
+  Neigung, Verdrehung, Wölbung, Form zurücksetzen, Undo.
+  „Als eigenen Bauplan speichern“ merkt sich Bauplan + Textur +
+  Form; eigene Baupläne per Klick wieder setzen.
+- Neues Modul `quellcode/src/game/editorExtras.ts` (reine Logik)
+  + `quellcode/scripts/test-editor-extras.ts` (57 Checks).
+  Tests: Typecheck sauber, Editor-Extras/Editor-Boot/Stufe-41
+  grün, Einzeldatei-Build ok, Editor-Marker v1.4, kein Audio.
+  Ehrlich offen: keine echte Sicht-/Klickprüfung – Ronny prüft
+  Textur-Import, Polygon-Ziehen und Stufe-44-Baupläne am PC.
+
 ## 2026-12-15 – Hotfix 44.1 / Spiel v4.4.1: Cloud/Charaktere repariert (Ronny + Muse)
 
 - Ronny: „keine Cloud-Verbindung mehr, Charaktere werden nicht geladen.“

@@ -10,19 +10,19 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.4.1 – Stufe 44 Hotfix (Cloud/Charaktere repariert, Rainers große Stufe + Sprachausgabe)** · **Welt-Editor Editor v1.3** (eigene Versionsnummer, unabhängig vom Spiel).
+Aktuelle Version: **Auralis v4.4.1 – Stufe 44 Hotfix (Cloud/Charaktere repariert, Rainers große Stufe + Sprachausgabe)** · **Welt-Editor Editor v1.4** (eigene Versionsnummer, unabhängig vom Spiel).
 
 Neu in Stufe 44: **Rainers große Stufe live** (langsamer leveln, viele neue Quests/Kreaturen, Basar/Markt getrennt, Gasthaus-Respawn, Reitrennen-Instanz, Haus markieren/Teleport, Fährstege mit Kapitän, Brunnen-Wasser, Pferd springen, Schilder/Gildenhalle) **mit vertonter deutscher Sprachausgabe** (499 Zeilen aus Stufe 43; Schalter + Sprach-Lautstärke in Hilfe → Einstellungen). Audio nur im Spiel, **nicht im Editor**; MP3-Daten in `voice-audio-1.js` bis `voice-audio-8.js`, die `index.html` lädt (siehe HOTFIXES Stufe 44).
-## 🛠️ Welt-Editor (Editor v1.3, getrennt vom Spiel v4.4)
+## 🛠️ Welt-Editor (Editor v1.4, getrennt vom Spiel v4.4.1)
 
 Der Editor ist eine eigene Anwendung (`editor.html`, im Spiel über ESC → Editor) mit eigener
-Versionsnummer: **Editor v1.3** ≠ Spiel **v4.4 / Stufe 44**. Die Desktop-App lädt `editor.html`
+Versionsnummer: **Editor v1.4** ≠ Spiel **v4.4.1 / Stufe 44**. Die Desktop-App lädt `editor.html`
 live von GitHub Pages – Editor-Updates kommen deshalb ohne Spiel- und ohne Launcher-Update an.
 Der Editor ist komplett unabhängig: kein Spiel-Login, keine Cloud, kein HUD. Er holt nur die
 Live-Weltdaten (`welt-overrides.json` von GitHub Pages) und schiebt Änderungen beim
 Veröffentlichen nur als `welt-overrides.json` zurück.
 
-Neu in Editor v1.3: **📐 Bauplan-Katalog** mit 3D-Vorschau (43 echte Baupläne: Häuser wie die Dorfhäuser, Bäume, Felsen, Deko …), Ghost-Vorschau in der Welt (grün = frei, rot = Kollision/Wasser, R drehen, +/− Größe, Esc abbrechen). Davor Editor v1.2: **„🔧 Kollision automatisch reparieren“** in der Editor-Leiste –
+Neu in Editor v1.4: **🖼️ eigene Texturen** (Bild importieren, Bibliothek, auf Haus/Mauer/Objekt oder als Boden-Bereich anwenden, Wiederholung/Drehung/Radius, max. 900 KB, Export in welt-overrides.json v5), **🔷 Polygon-Editor** (Werkzeug 8: Eckpunkte ziehen, Streckung/Neigung/Verdrehung/Wölbung per Regler, als eigenen Bauplan speichern) und **Stufe-44-Baupläne** im Katalog (Basarstand, Auktionshaus, große Gildenhalle, Fährsteg, Kapitän/Wirtin/Basar-Händler, Reitrennen-Ring, Schildtafel, Brunnen mit Wasser). Davor Editor v1.3: **📐 Bauplan-Katalog** mit 3D-Vorschau (43 echte Baupläne: Häuser wie die Dorfhäuser, Bäume, Felsen, Deko …), Ghost-Vorschau in der Welt (grün = frei, rot = Kollision/Wasser, R drehen, +/− Größe, Esc abbrechen). Davor Editor v1.2: **„🔧 Kollision automatisch reparieren“** in der Editor-Leiste –
 Analyse/Vorschau-Bericht (falsch sitzende Collider ans Objekt zurück, fehlende
 Haus-/Mauer-/Tor-Kollision ergänzen bzw. gelöschte wiederherstellen, verwaiste/
 herumliegende und doppelte Collider nur mit Häkchen löschen, Standard aus),

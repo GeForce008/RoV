@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.2 – Stufe 32 (Welt-Optik & Dörfer)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
+**Auralis v3.3 – Stufe 33 (Welt-Optik & Dörfer)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

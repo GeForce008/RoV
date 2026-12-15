@@ -3,6 +3,57 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Editor v1.2 Auto-Kollision-Fix + Entkopplung (Ronny + Muse, NICHT veröffentlicht, keine Spiel-Stufe)
+
+- Basis: Head `f2ba373`, Stufe 42 / Spiel **v4.2 unverändert**
+  (`GAME_VERSION`, Spielversion in `package.json` und `index.html`
+  nicht angefasst), Editor eigene Version **Editor v1.2**
+  (`EDITOR_VERSION` in `editorBoot.ts`, Anzeige Kopfleiste/Boot/
+  Titel/Log, `build.mjs` liest die Nummer aus `editorBoot.ts` für
+  Titel/Meta). `welt-overrides.json` nicht angefasst, nichts
+  veröffentlicht – vor Upload Head erneut prüfen (Schutzregel).
+- **„🔧 Kollision automatisch reparieren“** (Editor-Leiste):
+  Analyse/Vorschau-Bericht, verändert erst nach Bestätigung etwas.
+  Falsch sitzende Besitzer-Collider ans Objekt zurück (Standard-Link;
+  Schwellen >0,75 m Abstand, >30 % Maß-Abweichung oder >15° verdreht –
+  Feinjustierung darunter bleibt), fehlende Haus-/Spielerhaus-/
+  Mauer-/Palisaden-/Tor-Kollision ergänzen (Auto-Ergänzung wie
+  Editor v1.1: Haus-Wände mit Türöffnung, Mauer-Segment, Tor 2 Pfosten
+  mit freiem Durchgang) bzw. gelöschte Besitzer-Collider
+  wiederherstellen, verwaiste/herumliegende Collider (kein Besitzer
+  oder Besitzer gelöscht; eigenständig neu gesetzte zählen nie als
+  verwaist) und doppelte (deckungsgleiche) Collider nur mit Häkchen
+  löschen (Standard aus, sicher; Beispiele im Dialog anspringbar,
+  Verwaiste auch über die Liste). Reine Logik testbar in
+  `colliderEditor.ts` (`analyzeColliderFix`/`planColliderFix`,
+  Überschneidungen ohne Doppelzählung), Engine wendet den
+  analysierten Bericht exakt an. Ganzer Fix = **ein Undo-Schritt**
+  (Strg+Z/Redo), Export/Veröffentlichen wie gehabt über
+  `colliderAenderungen` nur als `welt-overrides.json`,
+  Änderungs-Zähler oben zählt mit.
+- **Entkopplung Spiel/Editor (Ronnys Regel):** Kumpel = Spiel/
+  Funktionen, Ronny = Mapping/Editor, nicht ins Gehege. Regeln in
+  `KI-ANLEITUNG.md` („Spiel und Editor entkoppelt“, inkl.
+  Editor-Upload-Checkliste) und `README.md`: Spiel-Updates nur
+  `index.html` + Spielcode (`editor.html`/Editor-Version nicht
+  anfassen), Editor-Updates nur `editor.html` + Editorcode
+  (`index.html`/Spiel-Version nicht anfassen, keine Spiel-Stufe),
+  gemeinsame Dateien (`engine.ts`/`App.tsx`, `engine.ts` als
+  gemeinsam Spiel+Editor gekennzeichnet) nur im eigenen Teil ändern,
+  gemeinsame Daten nur `welt-overrides.json` (Editor holt nur diese
+  live und veröffentlicht nur diese zurück), Desktop-App lädt
+  `editor.html` live, Schutzregel Head vor jedem Upload prüfen.
+- Tests: Typecheck grün, `test:collider` grün (inkl. Auto-Fix-
+  Analyse/Plan: Schwellen, verwaist vs. eigenständig, doppelt,
+  fehlend/wiederherstellen, Standard-Häkchen aus, keine
+  Doppelzählung), `test:editor-boot` grün, `test:stufe41` grün,
+  `tools/test-cloud.mjs` grün, jsdom-Smoke `editor.html` 0 Fehler
+  (Titel/Meta Editor v1.2, Marker + Cloud-Overlay vorhanden).
+  `index.html`/`welt-overrides.json`/`package.json`-Spielversion
+  per Hash unverändert. NICHT bewiesen: Sicht-/Klickprüfung des
+  Dialogs in der echten Welt – Ronny muss den Auto-Fix im Editor
+  einmal ansehen (Bericht-Zahlen, Anwenden, Strg+Z).
+
 ## 2026-12-15 – Stufe 42 Merge: Kollision bearbeiten + Gildenhalle/Karte (Ronny + Muse)
 
 - Zusammenführung: Buddy-Stufe 41 (Head `ad50e31`, Gildenhalle Grauwacht,

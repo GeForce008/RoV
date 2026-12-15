@@ -26,6 +26,57 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
 8. **WebGPU ist entfernt (Stufe 36, Ronnys Entscheidung nach Freeze)** – Renderer immer WebGL-Backend (`forceWebGL`), keine WebGPU-Option in der UI, alte Einstellung auto/webgpu migriert auf webgl. TSL/Node-Materialien laufen auf dem WebGL-Backend. Nicht wieder einbauen ohne Ronnys ausdrückliche Anweisung.
 7. **`welt-overrides.json` im Repo-Root ist Ronnys veröffentlichter Editor-Stand (Stufe 35)** – wird beim Spielstart für alle angewendet. Nicht löschen/überschreiben ohne Grund; neue Stufen müssen das Laden/Anwenden erhalten.
 
+## Spiel und Editor entkoppelt (Editor v1.2, Ronnys Regel 2026-12-15)
+
+Zuständigkeit: **deinemama677 (Kumpel) = Spiel/Funktionen, Ronny = Mapping/Welt-Editor.**
+Man kommt sich nicht ins Gehege: Der Editor ist abgekapselt, holt nur die Welt-Daten
+und veröffentlicht nur `welt-overrides.json` zurück. Editor-Updates laufen unabhängig
+von Spiel-Stufen und umgekehrt.
+
+- **Spiel-Updates** (neue Stufe): nur `index.html` + Spielcode anfassen
+  (`GAME_VERSION` in `quellcode/src/game/sponsors.ts`, Spielversion in
+  `quellcode/package.json`, Spiel-Teile von `engine.ts`/`App.tsx`/`state.ts` …).
+  **`editor.html`, `EDITOR_VERSION` (`editorBoot.ts`) und Editor-Verhalten NICHT
+  anfassen** – eine Spiel-Stufe erhöht die Editor-Version nicht und baut den
+  Editor nicht „nebenbei“ neu.
+- **Editor-Updates** (eigene Editor-Version, z. B. Editor v1.2): nur `editor.html`
+  + Editorcode anfassen (`editorBoot.ts`, `colliderEditor.ts`, `weltOverrides.ts`,
+  Editor-Teile von `App.tsx`/`engine.ts`, Editor-Titel/Meta in
+  `quellcode/build.mjs`, Editor-Tests). **`index.html`, `GAME_VERSION` und die
+  Spielversion in `package.json` NICHT anfassen** – ein Editor-Update ist keine
+  Spiel-Stufe und ändert keine Spiel-Version.
+- **Gemeinsame Dateien** (`engine.ts`, `App.tsx` enthalten Spiel- und Editorcode):
+  Wer sie anfasst, ändert nur seinen Teil (Spiel bzw. Editor), kennzeichnet das im
+  `HOTFIXES.md`-Eintrag und lässt Version/Verhalten der anderen Seite unverändert.
+  `engine.ts` ist ausdrücklich als gemeinsam Spiel+Editor zu kennzeichnen.
+- **Gemeinsame Daten nur `welt-overrides.json`:** Der Editor holt nur diese Datei
+  live (GitHub Pages) und schiebt Änderungen beim Veröffentlichen nur als diese
+  Datei zurück; das Spiel lädt sie beim Start. Keine andere Datei ist der
+  Übergabepunkt zwischen Mapping und Spiel.
+- **Desktop-App:** Die Editor-Desktop-App lädt `editor.html` live von GitHub Pages –
+  ein Editor-Update kommt ohne Spiel-Update und ohne Launcher-Update an.
+- **Schutzregel gilt für beide Seiten:** Basis-Head von `main` bei Arbeitsbeginn
+  notieren und **unmittelbar vor jedem Upload erneut prüfen** (Regel 5 oben).
+  Hat sich der Head verändert: nicht hochladen, neuen Stand holen, Änderung darauf
+  neu bauen, Tests wiederholen.
+- **`HOTFIXES.md`-Einträge kennzeichnen**, ob es eine Spiel-Stufe oder eine
+  Editor-Version ist (z. B. „Editor v1.2, keine Spiel-Stufe“).
+
+### Checkliste Editor-Upload (statt Spiel-Checkliste unten)
+
+- [ ] Basis-Head notiert und vor Upload erneut geprüft (Schutzregel)
+- [ ] Nur `editor.html` + Editorcode + Doku im Upload, **kein `index.html`**
+- [ ] `GAME_VERSION` und Spielversion in `package.json` unverändert
+- [ ] `EDITOR_VERSION` in `editorBoot.ts` erhöht, Anzeige/Titel/Meta zeigen sie
+      (`build.mjs` liest die Nummer aus `editorBoot.ts`)
+- [ ] `welt-overrides.json` nicht angefasst (ändert nur Ronnys Veröffentlichen
+      aus dem Editor heraus)
+- [ ] Cloud-Overlay in `editor.html` genau einmal (Marker `__auralisCloud`,
+      Cloud-/Update-UI im Editor ausgeblendet), Editor-Marker vorhanden
+- [ ] Tests grün: Typecheck, `test:collider`, `test:editor-boot`,
+      `tools/test-cloud.mjs`, jsdom-Smoke der `editor.html`
+- [ ] `HOTFIXES.md`-Eintrag als Editor-Version gekennzeichnet, keine Spiel-Stufe
+
 ## Was in `index.html` erhalten bleiben MUSS
 
 Diese Bestandteile wurden nachträglich eingebaut und dürfen bei neuen Stufen **nicht verloren gehen**.

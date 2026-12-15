@@ -10,16 +10,25 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.2 – Stufe 42 (Kollision bearbeiten, Gildenhalle, Karte aufdecken, Gebietsreise)** · **Welt-Editor Editor v1.1** (eigene Versionsnummer, unabhängig vom Spiel).
+Aktuelle Version: **Auralis v4.2 – Stufe 42 (Kollision bearbeiten, Gildenhalle, Karte aufdecken, Gebietsreise)** · **Welt-Editor Editor v1.2** (eigene Versionsnummer, unabhängig vom Spiel).
 
-## 🛠️ Welt-Editor (Editor v1.1, getrennt vom Spiel v4.2)
+## 🛠️ Welt-Editor (Editor v1.2, getrennt vom Spiel v4.2)
 
 Der Editor ist eine eigene Anwendung (`editor.html`, im Spiel über ESC → Editor) mit eigener
-Versionsnummer: **Editor v1.1** ≠ Spiel **v4.2 / Stufe 42**. Die Desktop-App lädt `editor.html`
+Versionsnummer: **Editor v1.2** ≠ Spiel **v4.2 / Stufe 42**. Die Desktop-App lädt `editor.html`
 live von GitHub Pages – Editor-Updates kommen deshalb ohne Spiel- und ohne Launcher-Update an.
 Der Editor ist komplett unabhängig: kein Spiel-Login, keine Cloud, kein HUD. Er holt nur die
 Live-Weltdaten (`welt-overrides.json` von GitHub Pages) und schiebt Änderungen beim
 Veröffentlichen nur als `welt-overrides.json` zurück.
+
+Neu in Editor v1.2: **„🔧 Kollision automatisch reparieren“** in der Editor-Leiste –
+Analyse/Vorschau-Bericht (falsch sitzende Collider ans Objekt zurück, fehlende
+Haus-/Mauer-/Tor-Kollision ergänzen bzw. gelöschte wiederherstellen, verwaiste/
+herumliegende und doppelte Collider nur mit Häkchen löschen, Standard aus),
+angewendet erst nach Bestätigung als ein Undo-Schritt; Export/Veröffentlichen wie
+gehabt nur als `welt-overrides.json`. Dazu die Entkopplung Spiel/Editor als Regel
+in `KI-ANLEITUNG.md`: Spiel-Updates nur `index.html` + Spielcode, Editor-Updates
+nur `editor.html` + Editorcode, gemeinsame Daten nur `welt-overrides.json`.
 
 Neu in Editor v1.1: Collider sind eigene editierbare Objekte – anklicken, ziehen, R drehen,
 +/− Größe, Maße (Breite/Tiefe/Radius/Höhe/Rotation) per Regler im Kollision-Panel, Entf

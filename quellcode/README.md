@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.6 – Stufe 36 (WebGL statt WebGPU, Freeze-Fix)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v3.7 – Stufe 37 (Detail-Debug-Log & Ladezeiten)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –

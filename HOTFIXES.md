@@ -58,6 +58,18 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   Datei auch als Auralis-Editor.html für Ronny.
 - Keine Auto-Qualität, Schärfe voll, WebGL, Detail-Log bleibt.
 
+## 2026-12-15 – Wunsch: Questfolge durch die Gebiete mit Levelbereichen (Rainer + Muse, für die andere KI)
+
+- Rainer wünscht eine klare Questfolge: Start in Grauwacht/Grauwald,
+  Quest annehmen, abschließen, dann per Quest ins nächste Gebiet
+  geschickt werden (z. B. Schneegebiet, Lavagebiet usw.).
+- Jedes Gebiet mit Levelbereich, z. B. Startgebiet Level 0–10,
+  Schneegebiet Level 10–25, danach weiter aufsteigend. Gegner, Quests
+  und Belohnungen passend zum Levelbereich.
+- Übergang immer über Quest (NPC schickt den Spieler weiter), damit man
+  nie ohne Ziel dasteht. Hauptquest-Kette durch alle Gebiete.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
+
 ## 2026-12-15 – Wunsch: Karte aufdecken / Erkunden (Rainer + Muse, für die andere KI)
 
 - Rainer wünscht: Die Karte muss erkundet werden. Nicht erkundete

@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v4.1 – Stufe 41 (Kollision bearbeiten)** · **Welt-Editor Editor v1.1** (eigene Version) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v4.2 – Stufe 42 (Kollision bearbeiten, Gildenhalle, Karte aufdecken)** · **Welt-Editor Editor v1.2** (eigene Version, Auto-Kollision-Fix) · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -64,20 +64,29 @@ bun run dev                # bauen + lokal spielen: http://localhost:4173
 bun run build              # dist/index.html + main.js + main.css
 bun run build:einzeldatei  # dist/auralis-einzeldatei.html + dist/editor.html (Editor-App mit Marker)
 bun run test:editor-boot   # Editor-Erkennung/Live-Daten-Logik (Stufe 39)
-bun run test:collider      # Collider-Logik/Overrides v4 (Stufe 41, Editor v1.1)
+bun run test:collider      # Collider-Logik/Overrides v4 + Auto-Fix (Editor v1.2)
 ```
 
 ## Neue Stufe veröffentlichen (aus den Modulen)
 
 1. `KI-ANLEITUNG.md` + `HOTFIXES.md` lesen, `main`-Head notieren.
 2. Änderung in den Modulen unter `quellcode/src/` machen.
-   **Versionen getrennt erhöhen:** Spiel = `GAME_VERSION` in
-   `src/game/sponsors.ts` + `version` in `package.json`;
-   Editor = `EDITOR_VERSION` in `src/game/editorBoot.ts`
-   (+ Titel/Meta in `build.mjs`). Der Editor (`editor.html`) wird von
-   der Desktop-App live geladen und aktualisiert sich unabhängig;
+   **Versionen getrennt erhöhen (Entkopplung, KI-ANLEITUNG.md):**
+   Spiel-Update = nur `index.html` + Spielcode, Spiel-Version =
+   `GAME_VERSION` in `src/game/sponsors.ts` + `version` in
+   `package.json`; `editor.html`/`EDITOR_VERSION`/Editor-Verhalten
+   dabei nicht anfassen. Editor-Update = nur `editor.html` +
+   Editorcode (`editorBoot.ts`, `colliderEditor.ts`,
+   `weltOverrides.ts`, Editor-Teile von `App.tsx`/`engine.ts` –
+   `engine.ts` ist gemeinsam Spiel+Editor, nur Editor-Teile ändern),
+   Editor-Version = `EDITOR_VERSION` in `src/game/editorBoot.ts`
+   (`build.mjs` liest die Nummer von dort für Titel/Meta);
+   `index.html`/`GAME_VERSION`/Spielversion dabei nicht anfassen,
+   keine Spiel-Stufe. Der Editor (`editor.html`) wird von der
+   Desktop-App live geladen und aktualisiert sich unabhängig;
    er holt nur `welt-overrides.json` und veröffentlicht nur dorthin
-   zurück (kein Login/Cloud/HUD).
+   zurück (kein Login/Cloud/HUD). Gemeinsame Daten Spiel<->Editor
+   nur `welt-overrides.json`.
 3. `bun run typecheck` und `bun run build:einzeldatei` – die
    Einzeldatei lokal im Browser durchspielen (Login, Charakter,
    Stadt, Kampf), nicht nur den Build ansehen.
@@ -137,6 +146,21 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Hash im Spielstand gespeichert; im Code steht kein fester Code.
 
 ## Stand dieser Module
+
+- Editor v1.2 (Spiel unverändert v4.2 / Stufe 42, keine Spiel-Stufe):
+  „🔧 Kollision automatisch reparieren“ – Analyse/Vorschau-Bericht
+  (reine Logik `analyzeColliderFix`/`planColliderFix` in
+  `src/game/colliderEditor.ts`, Tests in `scripts/test-collider.ts`):
+  falsch sitzende Besitzer-Collider ans Objekt zurück (Schwellen
+  0,75 m / 30 % Maß / 15°, Feinjustierung bleibt), fehlende
+  Haus-/Mauer-/Palisaden-/Tor-Kollision ergänzen bzw. gelöschte
+  Besitzer-Collider wiederherstellen, verwaiste/herumliegende und
+  doppelte Collider nur mit Häkchen löschen (Standard aus,
+  eigenständig neu gesetzte zählen nie als verwaist). Anwenden erst
+  nach Bestätigung als ein Undo-Schritt, Export/Veröffentlichen wie
+  gehabt (`colliderAenderungen`, nur `welt-overrides.json`).
+  Entkopplung Spiel/Editor als Regel in `KI-ANLEITUNG.md` +
+  Root-`README.md`.
 
 - Stufe 41 (Spiel v4.1, Editor v1.1): Kollision bearbeiten. Jeder
   Collider ist ein eigenes editierbares Objekt mit stabiler ID +

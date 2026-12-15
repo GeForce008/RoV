@@ -19,7 +19,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
 import { DISCOVERY_RADIUS, POI_DISCOVERY_RADIUS, discoveryCellsAround } from "./karte";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
-import { buildWeltOverrides, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
+import { buildWeltOverrides, mergeBericht, mergeWeltOverrides3, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
   analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld,
@@ -28,6 +28,7 @@ import {
   type ColliderSpec, type LocalCollider,
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
+import { fetchWeltLive, fetchWeltLiveMeta, publishWeltLive } from "./firebase";
 import { applyVoiceSettings, speakGreeting, speakStoryDialogue, speakThanks } from "./speech";
 import { bauplanFuerPaletteTyp, parsePaletteTyp } from "./bauplanKatalog";
 import {
@@ -2945,6 +2946,8 @@ export class Engine {
   worldLoadError: string | null = null;
   /** Stand der geladenen welt-overrides.json (Version/Zeit/Quelle). */
   weltOverridesStand: WeltOverridesInfo | null = null;
+  /** Editor v1.7: Basis-Stand beim Laden (Objekt-Merge gleichzeitiges Arbeiten). */
+  private editorBasisOverrides: unknown = null;
   /** Stufe 40: Ergebnis des Shader-Warmups (Ladephase, s. unten). */
   shaderWarmupStand: {
     programme: number; repraesentanten: number; materialien: number;
@@ -9297,8 +9300,6 @@ export class Engine {
     this.banner(-5, 79, FACTIONS.sturmklinge.color, 2.6);
     // Stufe 25: Steg von Grauwacht (Landanschluss, Planken, Pfähle, Schild)
     this.buildPier({ x: -8, z: 99, dx: 0, dz: 1, length: 20, width: 3.6, endY: 0.52, sign: "⚓ Steg von Grauwacht", lantern: true });
-    for (const [bx, bz, r] of [[-16, 116, 0.4], [4, 120, -0.3], [16, 112, 0.9]] as [number, number, number][])
-      this.ship(bx, bz, r, 0.55, 0xe8dcc0, 1);
     // Dichte Stadt-Details: Laternen, Fässer, Kisten, Zäune, Blumen
     const mats = this.materials();
     const barrelAt = (x: number, z: number) => {
@@ -9675,16 +9676,14 @@ export class Engine {
    * Kabine, Mast(en) mit Takelage und gewölbten Stoffsegeln. Liegt korrekt
    * im Wasser (Wasserlinie -0,55) und schaukelt leicht auf den Wellen.
    */
-  private ship(x: number, z: number, rot: number, scale: number, sailColor: number, masts = 2) {
+  /** Schiff-Modell als Gruppe (Ursprung = Wasserlinie). Nur noch als
+   *  Editor-Bauplan platzierbar – keine Welt-Spawns mehr (Stufe 46.2). */
+  private buildShipGroup(scale: number, sailColor: number, masts = 2): THREE.Group {
     const g = new THREE.Group();
-    const baseY = -0.38;
-    g.position.set(x, baseY, z);
-    g.rotation.y = rot;
     g.scale.setScalar(scale);
     const hullMat = this.materials().woodPlanks!.clone();
     hullMat.color = new THREE.Color(0x9a7a58);
     const darkWood = mat(0x4a3520, 0.92);
-    const trimMat = mat(0x7a3b2a, 0.85);
 
     // ── Rumpf als Loft über Querschnitte: spitzer Bug, runder Heckspiegel,
     //    Kiel unter der Wasserlinie, Deck mit leichtem Sprung (Sheer).
@@ -9729,12 +9728,7 @@ export class Engine {
     const stern = this.boxMat(g, 2.5, 2.1, 0.22, 0, 0.85, -L / 2 + 0.05, hullMat);
     stern.rotation.x = 0.12;
     this.addBox(g, 0.16, 1.7, 0.7, 0, -0.35, -L / 2 - 0.3, 0x4a3520);
-    // Wasserpass-Streifen (dunkler Anstrich an der Wasserlinie)
-    const stripe = new THREE.Mesh(new THREE.TorusGeometry(1, 0.09, 6, 40), trimMat);
-    stripe.scale.set(W / 2 + 0.06, L / 2 - 0.4, 1);
-    stripe.rotation.x = Math.PI / 2;
-    stripe.position.y = 0.02;
-    g.add(stripe);
+    // (Wasserpass-Torus entfernt: schwebte als roter Ring ums Schiff)
 
     // ── Deck aus Planken + Reling (Pfosten + Handlauf entlang der Bordwand)
     const deck = this.boxMat(g, W - 0.35, 0.16, L - 1.6, 0, 1.62, -0.2, this.materials().woodPlanks!);
@@ -9810,7 +9804,7 @@ export class Engine {
 
     // ── Masten, Rahen, gewölbte Segel, Takelage
     const rigPts: number[] = [];
-    const mastDefs: [number, number][] = masts > 1 ? [[2.4, 9.6], [-1.4, 7.8]] : [[0.6, 7.2]];
+    const mastDefs: [number, number][] = masts >= 3 ? [[3.4, 10.4], [0.4, 11.2], [-2.6, 8.6]] : masts > 1 ? [[2.4, 9.6], [-1.4, 7.8]] : [[0.6, 7.2]];
     for (const [mz, mh] of mastDefs) {
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.19, mh, 8), darkWood);
       mast.position.set(0, 1.6 + mh / 2, mz);
@@ -9824,7 +9818,7 @@ export class Engine {
       }
       rigPts.push(top.x, top.y, top.z, 0, 2.9, L / 2 + 2.4);
       rigPts.push(top.x, top.y, top.z, 0, 3.1, -L / 2 + 0.4);
-      const sailW = masts > 1 ? 4.5 : 3.6;
+      const sailW = masts >= 3 ? 4.2 : masts > 1 ? 4.5 : 3.6;
       const sailH = mh - 3.0;
       const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, sailW + 0.5, 6), darkWood);
       yard.rotation.z = Math.PI / 2;
@@ -9890,8 +9884,6 @@ export class Engine {
     arms.rotation.z = Math.PI;
     anchor.add(arms);
     g.add(anchor);
-    this.scene.add(g);
-    this.ships.push({ group: g, baseY, phase: Math.random() * 6 });
     return g;
   }
 
@@ -10573,11 +10565,6 @@ export class Engine {
     this.ferryPier(-192, 102, 136, "⛵ Schiff nach Yumara · 60 Gold", "#a5d6a7", 0x2e7a35);
     this.ferryPier(-178, 102, 136, "⛵ Schiff nach Sturmhafen · 40 Gold", "#ffd54f", 0xb84a32);
     this.buildPier({ x: -152, z: 97.5, dx: 0, dz: 1, length: 35, width: 4.4, endY: 0.72, sign: "⚓ Kai von Salzhafen" });
-    this.ship(-203, 138, 0.45, 1.15, 0x2e7a35);
-    this.ship(-167, 140, -0.45, 1.15, 0xb84a32);
-    this.ship(-140, 138, -0.7, 1.0, 0xe8dcc0);
-    this.ship(-166, 154, 0.15, 1.35, 0xf5eeda);
-    this.ship(-118, 122, -1.2, 0.8, 0xdcc8a4);
     // Leuchtturm mit rotierendem Lichtkegel
     const lx = -206;
     const lz = 112;
@@ -10808,9 +10795,6 @@ export class Engine {
     });
     // Stufe 43/46: Großer eigener Fährsteg nach Salzhafen mit Kapitän Roan
     this.ferryPier(-285, 204, 184, "⛵ Schiff nach Salzhafen · 40 Gold", "#ffd54f", 0x14100c);
-    this.ship(-296, 176, 0.35, 1.25, 0x2a2a32, 3);
-    this.ship(-268, 176, -0.8, 0.95, 0xf2e8d0);
-    this.ship(-322, 196, 1.1, 0.85, 0xe8dcc0, 1);
     this.interactables.push({
       pos: new THREE.Vector3(-285, 0, 184),
       label: "⛵ Mit Kapitän Roan nach Salzhafen (Überfahrt 40 Gold)",
@@ -11175,8 +11159,6 @@ export class Engine {
     });
     // Stufe 43/46: Großer eigener Fährsteg nach Salzhafen mit Kapitänin Tia
     this.ferryPier(235, 204, 184, "⛵ Schiff nach Salzhafen · 60 Gold", "#a5d6a7", 0x2e7a35);
-    this.ship(224, 174, 0.3, 1.15, 0x2e7a35, 2);
-    this.ship(248, 176, -0.7, 0.9, 0xf2e8d0);
     this.interactables.push({
       pos: new THREE.Vector3(235, 0, 184),
       label: "⛵ Mit Kapitänin Tia nach Salzhafen (Überfahrt 60 Gold)",
@@ -16996,7 +16978,7 @@ export class Engine {
     for (const [x, z] of [[232, 282], [256, 278]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
     this.spawnOld("wolf", 278, 262, { name: "Sonnenjaguar von Yumara", level: 27, hpMult: 6.5, dmgMult: 2.1, xpMult: 3.2, worldBossId: "sonnenjaguar", questTag: "jaguar" });
-    this.spawnNpcs();
+    // Stufe 46.2: spawnNpcs nur einmal (nach buildInns) – 46.1-Fix
     // ── Stufe 43/46 (großes Update): mehr Gegner je Gebiet (mehr Quests + größere Ziele,
     //    weniger XP pro Gegner – kein Warten auf Respawn) ──────────────────
     for (const [x, z] of [[-58, -18], [-84, 8], [-40, 24]] as [number, number][])
@@ -18823,6 +18805,7 @@ export class Engine {
       deko: [{ kind: "box", lx: 0, lz: 0, hw: 0.8, hd: 0.55, topAbove: 1.1 }],
       berg: [{ kind: "circle", lx: 0, lz: 0, r: 9, topAbove: 14 }],
       turm: [{ kind: "circle", lx: 0, lz: 0, r: 2.2, topAbove: 9 }],
+      schiff: [{ kind: "box", lx: 0, lz: 0, hw: 1.9, hd: 5.8, topAbove: 3.2 }],
     };
     // Editor v1.3: Bauplan-Variante bestimmt die feste Kollision.
     const plan = bauplanFuerPaletteTyp(typ);
@@ -20442,6 +20425,19 @@ export class Engine {
         }
         break;
       }
+      case "schiff": {
+        const conf: Record<string, [number, number, number]> = {
+          segelschiff: [1.15, 0xe8dcc0, 2],
+          piratenschiff: [1.25, 0x2a2a32, 3],
+          faehrschiff: [1.15, 0x2e7a35, 2],
+          boot: [0.55, 0xe8dcc0, 1],
+        };
+        const [sc, col, m] = conf[variante] ?? conf.segelschiff!;
+        const shipG = this.buildShipGroup(sc, col, m);
+        shipG.position.y = 0.38; // Wasserlinie auf Platzier-Höhe
+        g.add(shipG);
+        break;
+      }
       default: { // deko-Varianten
         if (variante === "laterne") {
           cyl(0.09, 0.14, 3.0, 0x3a3a42, 0, 1.5, 0, 8);
@@ -20569,13 +20565,13 @@ export class Engine {
     this.editorGhost.visible = !!this.editorGhostAt;
     if (this.editorGhostAt) {
       const { x, z } = this.editorGhostAt;
-      this.editorGhost.position.set(x, terrainHeight(x, z), z);
+      this.editorGhost.position.set(x, typ.startsWith("schiff") ? Math.max(terrainHeight(x, z), -0.38) : terrainHeight(x, z), z);
       this.editorGhost.rotation.y = this.editorGhostRot;
       this.editorGhost.scale.setScalar(this.editorGhostScale);
       // Grün = Platz frei, Rot = Kollision/Wasser im Weg
       const plan = bauplanFuerPaletteTyp(typ);
       const r = Math.max(plan?.breite ?? 2, plan?.tiefe ?? 2) * 0.5 * this.editorGhostScale;
-      let frei = terrainHeight(x, z) > 0.4 || typ === "teich";
+      let frei = terrainHeight(x, z) > 0.4 || typ === "teich" || typ.startsWith("schiff"); // Schiff darf aufs Wasser
       if (frei) {
         for (const rec of this.editorColliderRecords) {
           if (rec.deleted) continue;
@@ -20633,7 +20629,7 @@ export class Engine {
     const { typ } = parsePaletteTyp(paletteTyp);
     const plan = bauplanFuerPaletteTyp(paletteTyp);
     const group = this.buildEditorPaletteObject(paletteTyp);
-    group.position.set(x, terrainHeight(x, z), z);
+    group.position.set(x, typ === "schiff" ? Math.max(terrainHeight(x, z), -0.38) : terrainHeight(x, z), z);
     group.rotation.y = this.editorGhostRot;
     group.scale.setScalar(this.editorGhostScale);
     this.scene.add(group);
@@ -22327,7 +22323,49 @@ export class Engine {
    * Desktop-App (127.0.0.1) und als lokale Datei – sonst sieht man eine
    * alte lokale Kopie statt der Änderungen anderer. Stand (Version/
    * erstellt/Zeit/Quelle) landet in weltOverridesStand für die UI. */
+  private weltLiveTimer: ReturnType<typeof setInterval> | null = null;
+  /** Stufe 46.2: Live-Welt aus Firestore (Editor ohne Token). Pollt im
+   *  Spiel alle 20 s; neue Welt wird ohne Charakterverlust angewendet. */
+  private startWeltLivePoll() {
+    if (this.weltLiveTimer || this.editorActive) return;
+    this.weltLiveTimer = setInterval(() => { void this.checkWeltLive(); }, 20_000);
+  }
+  private async checkWeltLive() {
+    try {
+      const meta = await fetchWeltLiveMeta();
+      if (!meta) return;
+      const cur = this.weltOverridesStand?.erstellt ?? "";
+      if (meta.erstellt <= cur) return;
+      const live = await fetchWeltLive();
+      if (!live || weltOverridesLeer(live.data)) return;
+      const r = this.applyWeltOverrides(live.data);
+      this.weltOverridesStand = weltOverridesInfo(live.data, "firestore:welt/live");
+      debugLog("WELT", `Live-Welt aktualisiert (Firestore ${live.erstellt}): ${r.applied} Objekte`);
+      this.hooks.toast("🌍 Welt wurde aktualisiert – Map ist neu geladen, Charakter bleibt.", "#a5d6a7");
+    } catch { /* Poll-Fehler nie spielblockierend */ }
+  }
   private async loadWeltOverrides(): Promise<WeltOverridesInfo> {
+    // Firestore-Live-Welt vs. GitHub-Datei: neuerer Stand gewinnt.
+    try {
+      const live = await fetchWeltLive();
+      if (live && !weltOverridesLeer(live.data)) {
+        const urls0 = weltOverridesUrls(window.location.href);
+        let fileErstellt = "";
+        try {
+          const fr = await fetch(cacheBustUrl(urls0[0]!), { cache: "no-store" });
+          if (fr.ok) fileErstellt = (await fr.json())?.erstellt ?? "";
+        } catch { /* Datei optional */ }
+        if (live.erstellt >= fileErstellt) {
+          const info = weltOverridesInfo(live.data, "firestore:welt/live");
+          this.weltOverridesStand = info;
+          this.editorBasisOverrides = structuredClone(live.data);
+          const r = this.applyWeltOverrides(live.data);
+          debugLog("WELT", `Live-Welt aus Firestore angewendet: ${r.applied} Objekte, Stand=${live.erstellt}`);
+          this.startWeltLivePoll();
+          return info;
+        }
+      }
+    } catch { /* Fallback Datei unten */ }
     const urls = weltOverridesUrls(window.location.href);
     const fehler: string[] = [];
     for (const url of urls) {
@@ -22337,6 +22375,7 @@ export class Engine {
         const data = await res.json();
         const info = weltOverridesInfo(data, url);
         this.weltOverridesStand = info;
+        this.editorBasisOverrides = structuredClone(data);
         if (weltOverridesLeer(data)) {
           debugLog("WELT", `welt-overrides.json leer (Originalwelt), Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
           return info;
@@ -22344,7 +22383,8 @@ export class Engine {
         const r = this.applyWeltOverrides(data);
         debugLog("WELT", `Live-Overrides angewendet: ${r.applied} Objekte, ${r.terrain} Terrain-Zellen, ${r.wege} Wege, ${r.kollision} Collider-Änderungen, ${r.fehler.length} unbekannt, Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
         if (r.applied || r.terrain || r.wege || r.kollision)
-          this.hooks.toast("🌍 Live-Welt-Änderungen geladen (Editor-Stand von GitHub Pages).", "#a5d6a7");
+          this.hooks.toast("🌍 Live-Welt-Änderungen geladen (Editor-Stand).", "#a5d6a7");
+        this.startWeltLivePoll();
         return info;
       } catch (err) {
         fehler.push(`${url} → ${err instanceof Error ? err.message : String(err)}`);
@@ -22390,6 +22430,7 @@ export class Engine {
     this.convertEditorBatched();
     this.assignEditorColliders(true);
     const res = this.importEditorExport(JSON.stringify(data));
+    debugLog("WELT", `Editor-Löschungen angewendet: ${res.applied} Änderungen (Alt-Positions-Match, editorDeleted respektiert)`);
     this.editorUndoStack = [];
     this.editorRedoStack = [];
     // Daten-Objekte in die Spiel-Logik übernehmen
@@ -22433,13 +22474,43 @@ export class Engine {
   async publishEditorToGithub(token: string): Promise<{ ok: boolean; message: string; commitUrl?: string }> {
     this.downloadEditorExport();
     const overrides = buildWeltOverrides(this.buildEditorExport());
-    const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null);
+    const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null, this.editorBasisOverrides);
     debugLog("EDITOR", res.ok ? "Welt veröffentlicht (GitHub)" : `Veröffentlichen fehlgeschlagen: ${res.message}`);
     if (res.ok) this.hooks.toast("🚀 Welt veröffentlicht! Kurz warten, dann Update-Button/Neustart.", "#a5d6a7");
     else this.hooks.toast(`⚠️ ${res.message}`, "#ef9a9a");
     return res;
   }
 
+
+  /** Stufe 46.2: Ohne GitHub-Token veröffentlichen – Firestore Live-Welt.
+   *  Login = Ronny-Account (einmalig), danach Session auf dem Gerät. */
+  async publishEditorLive(email: string, password: string): Promise<{ ok: boolean; message: string }> {
+    this.downloadEditorExport();
+    const overrides = buildWeltOverrides(this.buildEditorExport());
+    // Editor v1.7 Objekt-Merge: aktuellen Live-Stand holen und mit
+    // Basis (beim Laden) + eigenen Änderungen je Objekt mergen, damit
+    // paralleles Arbeiten (Dorf A / Dorf B) sich nicht überschreibt.
+    let zuVeroeffentlichen: unknown = overrides;
+    let bericht = "";
+    try {
+      const live = await fetchWeltLive();
+      if (live?.data) {
+        const merge = mergeWeltOverrides3(this.editorBasisOverrides, live.data, overrides);
+        zuVeroeffentlichen = merge.overrides;
+        bericht = mergeBericht(merge);
+        debugLog("EDITOR", `Objekt-Merge: uebernommen=${merge.uebernommen} eigene=${merge.eigene} konflikte=${merge.konflikte.length}`);
+      }
+    } catch { /* Live nicht lesbar: eigenen Stand veröffentlichen wie bisher */ }
+    const res = await publishWeltLive(email, password, zuVeroeffentlichen);
+    debugLog("EDITOR", res.ok ? "Welt live veröffentlicht (Firestore)" : `Live-Veröffentlichen fehlgeschlagen: ${res.message}`);
+    this.hooks.toast(res.ok ? "🚀 Welt sofort live für alle Spieler!" : `⚠️ ${res.message}`, res.ok ? "#a5d6a7" : "#ef9a9a");
+    if (res.ok) {
+      this.weltOverridesStand = weltOverridesInfo(zuVeroeffentlichen, "firestore:welt/live");
+      this.editorBasisOverrides = structuredClone(zuVeroeffentlichen);
+      return { ok: true, message: bericht + res.message };
+    }
+    return res;
+  }
 
   /** Editor v1.5: Objekt zu einer gespeicherten Änderung finden.
    *  Reihenfolge: stabile ID → alte ID (nur wenn Typ/Alt-Position
@@ -22544,7 +22615,7 @@ export class Engine {
     let applied = 0;
     const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0, colliderSpecs?: EditorColliderSpec[]) => {
       const group = this.buildEditorPaletteObject(typ);
-      group.position.set(x, terrainHeight(x, z) + yOffset, z);
+      group.position.set(x, (typ.startsWith("schiff") ? Math.max(terrainHeight(x, z), -0.38) : terrainHeight(x, z)) + yOffset, z);
       group.rotation.y = rot;
       group.scale.setScalar(scale || 1);
       this.scene.add(group);

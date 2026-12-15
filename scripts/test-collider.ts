@@ -1,4 +1,4 @@
-// Stufe 42 / Editor v1.2: Collider-Logik-Test (bun run test:collider).
+// Stufe 42 / Editor v1.3: Collider-Logik-Test (bun run test:collider).
 // Reine Logik aus colliderEditor.ts + weltOverrides.ts + editorBoot.ts:
 // Specs/Matching (idempotent, Index-Verschiebung), Auto-Collider
 // (Haus-Wände mit Tür, Tor-Pfosten mit Durchgang, Mauer-Segment),
@@ -22,8 +22,8 @@ const check = (name: string, ok: boolean) => {
 };
 
 // Versionen getrennt
-check("Editor v1.2", EDITOR_VERSION === "Editor v1.2");
-check("Spiel v4.2 Stufe 42", GAME_VERSION.includes("v4.2") && GAME_VERSION.includes("Stufe 42"));
+check("Editor v1.3", EDITOR_VERSION === "Editor v1.3");
+check("Spiel v4.3 Stufe 43", GAME_VERSION.includes("v4.3") && GAME_VERSION.includes("Stufe 43"));
 
 // Specs + Gleichheit (Rotation modulo 180°, 90°-Tausch)
 const box = specOf({ kind: "box", x: 10, z: 20, hw: 3, hd: 1, rot: 0.5, top: 8 }, "col:1");
@@ -102,7 +102,7 @@ const overrides = buildWeltOverrides({
 check("Overrides Version 4", overrides.version === 4);
 check("Overrides colliderAenderungen enthalten", overrides.colliderAenderungen.length === 2);
 check("Overrides Editor-/Spiel-Version getrennt",
-  overrides.editorVersion === "Editor v1.2" && String(overrides.spielVersion).includes("v4.2"));
+  overrides.editorVersion === "Editor v1.3" && String(overrides.spielVersion).includes("v4.3"));
 check("Nur Kollision = nicht leer", !weltOverridesLeer(overrides));
 check("Alte Overrides (v3, ohne Feld) lesbar/leer-Erkennung",
   weltOverridesLeer({ version: 3, aenderungen: [], terrain: { deltas: [] }, wege: [], neueObjekte: [] }));
@@ -115,7 +115,7 @@ check("Info Kollision gezählt", info.kollision === 2 && !info.leer && info.vers
 check("Info-Text mit Kollision", weltOverridesInfoText(info).includes("2 Kollision"));
 
 
-// ── Editor v1.2: Auto-Kollision-Fix (Analyse + Plan, reine Logik) ────
+// ── Editor v1.3: Auto-Kollision-Fix (Analyse + Plan, reine Logik) ────
 const stdBox = { kind: "box" as const, x: 100, z: 50, hw: 3, hd: 0.2, rot: 0, top: 56 };
 check("Abweichung klein = Feinjustierung, nicht falsch",
   !colliderAbweichung({ ...stdBox, x: 100.4 }, stdBox).falsch);

@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v3.2 – Stufe 32 (Welt-Optik & Dörfer)** (Boden-Texturen in Weltkoordinaten mit Biom-Texturen, Stein-Burgmauern/Palisaden mit Toren an allen Orten, Piraten-/Fischer-/Wüsten-/Frost-Deko je Ort, Deko-Positionen nach der Welt-Skalierung repariert. WebGPU mit WebGL-Fallback bleibt.)
+Aktuelle Version: **Auralis v3.3 – Stufe 33 (Welt-Editor im Spiel)** (ESC → 🛠️ Editor: freie Flugkamera WASD/C/Strg, Objekte mit der Maus schieben, Speichern/Export als auralis-welt-export.json. WebGPU mit WebGL-Fallback, Mauern/Orte aus Stufe 32 bleiben.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

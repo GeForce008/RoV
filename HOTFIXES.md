@@ -768,3 +768,40 @@ keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
   Auto-Qualität bleibt draußen, WebGPU/Fallback unverändert.
   Sichtprüfung offen: Mauern/Tore an Straßen, NPC-Wege durch
   Tore, Boden-Texturen/Biom-Übergänge, FPS in Grauwacht.
+
+## 2026-12-15 – Stufe 33 Welt-Editor im Spiel (Ronny + Muse)
+
+- Ronny wollte den Editor IM Spiel statt externer Datei: ESC drücken,
+  oben „🛠️ Editor“ wählen, freie Kamera ohne Charakter, Objekte mit
+  der Maus schieben, Speichern drücken, Exportdatei an Muse schicken,
+  Muse setzt in die Spielwelt um und veröffentlicht.
+- Engine (`engine.ts`): Editor-Modus mit Flugkamera (WASD relativ zur
+  Blickrichtung, C hoch, Strg runter, Shift schnell, rechte Maustaste
+  gedrückt umsehen, Mausrad = Tempo). Spielfigur/Reittier/Begleiter
+  und HUD ausgeblendet, Spielwelt eingefroren (kein Kampf, keine
+  NPC-Wanderung, kein Einfluss auf Spielstand/Cloud).
+- Editierbare Objekte registriert mit ID/Typ/Name: alle Häuser aus
+  `house()` (Meshes je Material lokal gemergt, damit sie trotz
+  Stufe-29-Chunk-Batching einzeln greifbar bleiben, ohne tausende
+  Draw Calls zurückzubringen; registrierte Objekte sind vom Chunk-
+  Batching ausgenommen), Schreine, Schmiede + Crafting-Stationen,
+  plus beim Editor-Start NPCs, Gegner und Sammelknoten (Bäume/Erz/
+  Kräuter) mit Home-Position als Original.
+- Bedienung: linke Maustaste gedrückt halten + ziehen = Objekt folgt
+  der Maus auf dem Boden (Terrainhöhe), loslassen = ablegen. Gelber
+  Auswahlring + Name in der Editor-Leiste. R drehen (Shift = zurück),
+  +/− Größe, Entf löschen, Strg+Z Rückgängig. Distanz-Culling- und
+  Licht-Pool-Zentrum folgen im Editor der Kamera; gelöschte Objekte
+  werden vom Culling nicht wieder eingeblendet.
+- Export: „💾 Speichern / Export“ lädt `auralis-welt-export.json`
+  herunter (gleiches Format wie externer Editor: aenderungen mit
+  id/typ/name/aktion/alt/neu x/z/rot/scale + alleObjekte, echte
+  Weltkoordinaten x1,7) und sichert zusätzlich in localStorage.
+  Einbau in die Quelle macht Muse nach Ronnys Datei.
+- Grenzen ehrlich: Mauern/Palisaden (Stufe 32, Segment-/Instanz-Bau),
+  prozedurale Deko (Fässer/Kisten/Pilze/Laternen instanziiert),
+  Bäume der Vegetation und Wege sind nicht einzeln editierbar.
+  Kollision/Interaktionspunkte ziehen erst beim Einbau durch Muse
+  mit um, im Editor bewegt sich nur das sichtbare Objekt.
+- Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
+  Auto-Qualität bleibt entfernt, WebGPU erhalten.

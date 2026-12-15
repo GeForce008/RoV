@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v3.5 – Stufe 35 (Editor direkt veröffentlichen)** (ESC → 🛠️ Editor wie Stufe 34, plus „🚀 Speichern & Veröffentlichen“: Backup-Exportdatei + welt-overrides.json direkt per GitHub-API ins Repo, beim Spielstart für alle Spieler angewendet. Token nur lokal auf Ronnys Gerät, nie im Code. WebGPU mit WebGL-Fallback.)
+Aktuelle Version: **Auralis v3.6 – Stufe 36 (WebGL statt WebGPU, Freeze-Fix)** (WebGPU entfernt, Renderer fest WebGL; Render-Loop mit Fehler-Recovery, echte Draw-Call-/Dreieck-Zähler in Log/F9. Editor + Direkt-Veröffentlichen wie Stufe 35.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

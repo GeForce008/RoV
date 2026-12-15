@@ -23,6 +23,7 @@ Diese Datei ist die gemeinsame Arbeitsgrundlage für alle Menschen und KIs, die 
    Eine Live-Datei (`index.html`) für alle; kein Zwei-Dateien-System und kein täglicher Merge
    (die komprimierte Einzeldatei ist nicht sauber mergebar).
 6. Spielinhalte (Quests, Werte, NPCs) nicht ungefragt verändern, wenn nur ein Hotfix gefragt ist.
+8. **WebGPU ist entfernt (Stufe 36, Ronnys Entscheidung nach Freeze)** – Renderer immer WebGL-Backend (`forceWebGL`), keine WebGPU-Option in der UI, alte Einstellung auto/webgpu migriert auf webgl. TSL/Node-Materialien laufen auf dem WebGL-Backend. Nicht wieder einbauen ohne Ronnys ausdrückliche Anweisung.
 7. **`welt-overrides.json` im Repo-Root ist Ronnys veröffentlichter Editor-Stand (Stufe 35)** – wird beim Spielstart für alle angewendet. Nicht löschen/überschreiben ohne Grund; neue Stufen müssen das Laden/Anwenden erhalten.
 
 ## Was in `index.html` erhalten bleiben MUSS

@@ -941,3 +941,26 @@ hochgeladen, komplett gleich für alle sichtbar.
   einzelner verschobener Gebäude ziehen nur über die Collider-
   Heuristik mit. Nach Veröffentlichung GitHub Pages kurz warten,
   dann Update-Button/Neustart.
+
+
+## 2026-12-15 – Stufe 36 WebGPU raus, WebGL + Freeze-Fix (Ronny + Muse)
+
+Basis: Stufe 35 (Head `d3c123b`). Ronny: Gegner getötet, Loot
+eingesammelt, 3D-Bild eingefroren, UI lief weiter. Log: WebGPU
+aktiv (RTX 3060), calls=0/dreiecke=0, FPS Stadt 24–33, ältere
+Session massenhaft „Invalid value used as weak map key“.
+
+- **WebGPU komplett raus:** Renderer immer WebGL-Backend
+  (`forceWebGL`), UI-Option Automatisch/WebGPU/WebGL entfernt
+  (fest WebGL), gespeicherte Einstellung auto/webgpu und
+  localStorage werden auf webgl migriert. TSL/Node-Materialien
+  (Wasser/Himmel/Terrain) laufen auf dem WebGL-Backend weiter.
+  Log/F9 zeigt WebGL + GPU-Name.
+- **Echte Zähler:** Draw Calls/Dreiecke werden direkt nach dem
+  Rendern erfasst (vorher las das Log nach dem Reset = 0).
+- **Freeze-Schutz:** Update/Perf/Render getrennt abgesichert,
+  Fehler mit Stack ins Debug-Log (gedrosselt), Loop läuft weiter.
+  Bei wiederholtem Render-Fehler werden Objekte ohne gültiges
+  Material/Geometrie (Weak-Map-Key-Ursache) ausgeblendet und
+  Loot-Drops entfernt, statt dass das Bild stehen bleibt.
+- Editor bleibt, Cloud einmal, keine Voice, keine Auto-Qualität.

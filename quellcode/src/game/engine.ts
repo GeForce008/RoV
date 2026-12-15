@@ -30,6 +30,12 @@ import {
 import { GAME_VERSION } from "./sponsors";
 import { bauplanFuerPaletteTyp, parsePaletteTyp } from "./bauplanKatalog";
 import {
+  clampPolygon, deformierePunkt, eigenBauplanId, polygonIstStandard,
+  standardPolygon, texturAnwendungNormalisieren, texturPruefen,
+  type EigenBauplan, type EditorTextur, type PolygonDeform,
+  type TexturAnwendung,
+} from "./editorExtras";
+import {
 CONTRACTS,
 FACTIONS,
 FACTION_QUESTS,
@@ -1266,6 +1272,11 @@ interface EditorObject {
    *  2=final mit BBoxen). Verhindert, dass Häuser nur einen Teil ihrer
    *  Collider bekommen, weil BBoxen im Batching fehlten. */
   colliderAssignStage?: number;
+  /** Editor v1.4: eigene Textur / Polygon-Verformung am Objekt. */
+  textur?: TexturAnwendung | null;
+  origTextur?: TexturAnwendung | null;
+  polygon?: PolygonDeform | null;
+  origPolygon?: PolygonDeform | null;
 }
 
 /** Stufe 40: Ein Collider, der fest zu einem Editor-Objekt gehört.
@@ -1318,11 +1329,13 @@ interface EditorColliderRecord {
  *  Werte, mit stabiler Collider-ID). */
 type EditorColliderSpec = ColliderSpec;
 /** Stufe 41: Kollision-Werkzeug (Collider anklicken/ziehen/drehen). */
-type EditorTool = "auswahl" | "verschieben" | "drehen" | "skalieren" | "terrain" | "setzen" | "kollision";
+type EditorTool = "auswahl" | "verschieben" | "drehen" | "skalieren" | "terrain" | "setzen" | "kollision" | "polygon";
 type EditorBrushMode = "heben" | "senken" | "glaetten" | "abflachen" | "berg" | "tal";
 interface EditorSnap {
   id: string; x: number; z: number; rot: number; scale: number;
   deleted: boolean; yOffset: number; radius?: number;
+  textur?: TexturAnwendung | null;
+  polygon?: PolygonDeform | null;
 }
 /** Stufe 41: Collider-Snapshot für Undo/Redo. */
 interface EditorColliderSnap {
@@ -1339,6 +1352,8 @@ interface EditorUndoEntry {
   terrain?: [number, number][];
   roads?: { id: string; pts: { x: number; z: number }[]; width: number; deleted: boolean }[];
   colliders?: EditorColliderSnap[];
+  /** Editor v1.4: Texturen/Boden-Patches/Eigen-Baupläne als JSON. */
+  extras?: string;
 }
 
 interface Limbs {
@@ -2924,6 +2939,14 @@ export class Engine {
   /** Editor v1.2: zuletzt analysierter Auto-Fix-Bericht (Vorschau);
    *  angewendet wird exakt dieser Stand, nicht eine neue Analyse. */
   private editorColliderFixBericht: ColliderFixBericht | null = null;
+  // Editor v1.4: eigene Texturen, Boden-Patches, Polygon, Eigen-Baupläne
+  private editorTexturen = new Map<string, EditorTextur>();
+  private editorBodenPatches: { id: string; x: number; z: number; anwendung: TexturAnwendung; mesh: THREE.Mesh | null }[] = [];
+  private editorEigenBauplaene: EigenBauplan[] = [];
+  private editorPolygonHandles: THREE.Group | null = null;
+  private editorPolygonDrag: { ecke: number; startX: number; startY: number; start: { dx: number; dy: number; dz: number } } | null = null;
+  private editorOrigMaterialien = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private editorOrigGeometrien = new WeakMap<THREE.Mesh, { geo: THREE.BufferGeometry; pos: Float32Array }>();
   private editorInstRegistered = false;
   private editorDataRegistered = false;
   private editorConverted = false;
@@ -17296,6 +17319,8 @@ export class Engine {
       eo.yOffset = eo.obj.position.y - terrainHeight(eo.obj.position.x, eo.obj.position.z);
       eo.origYOffset = eo.yOffset;
       if (eo.radius !== undefined && eo.origRadius === undefined) eo.origRadius = eo.radius;
+      if (eo.origTextur === undefined) eo.origTextur = eo.textur ? { ...eo.textur } : null;
+      if (eo.origPolygon === undefined) eo.origPolygon = eo.polygon ? JSON.parse(JSON.stringify(eo.polygon)) : null;
       if (eo.instParts && !eo.instProxyOrig) {
         eo.instProxyOrig = new THREE.Matrix4().compose(
           eo.obj.position.clone(),
@@ -18680,6 +18705,7 @@ export class Engine {
     }
     this.refreshEditorRings();
     this.refreshWaypointHandles();
+    this.refreshPolygonHandles();
     this.editorColliderVizDirty = true; // Stufe 40: Auswahl = orange
   }
 
@@ -18759,6 +18785,8 @@ export class Engine {
       id: eo.id, x: eo.obj.position.x, z: eo.obj.position.z,
       rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1,
       deleted: eo.deleted, yOffset: eo.yOffset, radius: eo.radius,
+      textur: eo.textur ? { ...eo.textur } : null,
+      polygon: eo.polygon ? JSON.parse(JSON.stringify(eo.polygon)) : null,
     };
   }
 
@@ -18809,6 +18837,7 @@ export class Engine {
         ?.map((snap) => this.editorColliderById.get(snap.id))
         .filter((rec): rec is EditorColliderRecord => !!rec)
         .map((rec) => this.colliderSnapOf(rec)),
+      extras: entry.extras !== undefined ? this.editorExtrasSnapshot() : undefined,
     };
   }
 
@@ -18822,6 +18851,8 @@ export class Engine {
       eo.obj.scale.setScalar(snap.scale);
       if (snap.radius !== undefined) eo.radius = snap.radius;
       this.moveEditorObject(eo, snap.x, snap.z, { keepRoadPts: true });
+      if (snap.textur !== undefined) this.applyEditorTextur(eo, snap.textur);
+      if (snap.polygon !== undefined) this.applyEditorPolygon(eo, snap.polygon);
     }
     for (const rs of entry.roads ?? []) {
       const eo = this.editorById.get(rs.id);
@@ -18880,6 +18911,7 @@ export class Engine {
         if (rec.owner) this.syncEditorColliders(rec.owner);
       }
     }
+    if (entry.extras !== undefined) this.restoreEditorExtras(entry.extras);
     this.setEditorSelection(this.editorSelection.filter((eo) => !eo.deleted), this.editorSelected?.deleted ? null : this.editorSelected);
     if (this.editorSelectedCollider?.deleted) this.editorSelectedCollider = null;
     this.editorColliderSelection = this.editorColliderSelection.filter((rec) => !rec.deleted);
@@ -19163,6 +19195,12 @@ export class Engine {
         else if (variante === "ziegel") haus(8, 6.5, 2, mats.brickWall!, mats.shingleGreen!, 0x2a6b5e);
         else if (variante === "putz-rose") haus(7.5, 6.5, 2, mats.plasterRose!, mats.shinglePlum!, 0x8a5a2a, { balkon: true });
         else if (variante === "gasthaus") haus(11, 8.5, 2, mats.fachwerkC!, mats.shingleTerra!, 0x7a3b2a, { balkon: true, schild: true, laternen: true });
+        else if (variante === "auktion") { haus(13, 9.5, 2, mats.stoneWall!, mats.shingleDark!, 0xc9a24b, { balkon: true, gauben: true, schild: true, laternen: true });
+          for (const sx of [-4.5,-1.5,1.5,4.5]) cyl(0.32,0.38,4.4,0xd8d2c2,sx,2.2,5.6,10);
+          boxM(11,0.4,2.2,mats.stone!,0,4.6,5.6); }
+        else if (variante === "gildenhalle") { haus(18, 13, 2, mats.fachwerkB!, mats.shingleSlate!, 0x8a2a3a, { balkon: true, gauben: true, schild: true, laternen: true });
+          for (const sx of [-6,6]) { box(1.4,3.4,0.12,0x8a2a3a,sx,4.2,6.65); box(1.4,0.5,0.14,0xc9a24b,sx,5.7,6.66); }
+          cyl(0.06,0.06,3,0x4a3520,0,13.2,0,6); box(1.8,1,0.06,0x8a2a3a,0.95,14.2,0); }
         else haus(9, 7.5, 2, mats.fachwerk!, mats.shingleRed!, 0x2a6b5e, { balkon: true, gauben: true, laternen: true });
         break;
       }
@@ -19296,7 +19334,7 @@ export class Engine {
       }
       case "npc":
       case "gegner": {
-        const cloth = typ === "npc" ? 0x3d6b8a : 0x5a2e2e;
+        const cloth = typ === "gegner" ? 0x5a2e2e : variante === "kapitaen" ? 0x1f3a5f : variante === "wirtin" ? 0x8a3b5e : variante === "basarhaendler" ? 0xc9862a : 0x3d6b8a;
         cyl(0.32, 0.42, 1.15, cloth, 0, 1.05, 0, 10);
         add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(0xf2c9a0)), 0, 1.95, 0);
         box(0.22, 0.75, 0.22, cloth, -0.52, 1.15, 0);
@@ -19308,6 +19346,13 @@ export class Engine {
             const horn = add(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 6), mat(0xe8dcc0)), side * 0.28, 2.3, 0);
             horn.rotation.z = side * -0.5;
           }
+        } else if (variante === "kapitaen") {
+          cyl(0.36, 0.38, 0.18, 0x14263f, 0, 2.2, 0, 10); box(0.7,0.08,0.4,0xc9a24b,0,2.12,0.25);
+        } else if (variante === "wirtin") {
+          add(new THREE.Mesh(new THREE.SphereGeometry(0.34,10,8), mat(0x6b3a1f)), 0, 2.08, -0.08);
+          box(0.62,0.8,0.08,0xf2ead8,0,1.05,0.4);
+        } else if (variante === "basarhaendler") {
+          cyl(0.3,0.42,0.42,0xf2e4c4,0,2.32,0,10);
         } else {
           cyl(0.34, 0.36, 0.16, 0x8a5a2a, 0, 2.2, 0, 10);
         }
@@ -19324,6 +19369,12 @@ export class Engine {
           for (let i = 0; i < 4; i++) {
             cyl(0.09, 0.13, 0.42, farben[i]!, -0.9 + i * 0.45, 1.35, 0.25, 8);
           }
+        } else if (variante === "basar") {
+          const dach = box(4.6, 0.12, 3.0, 0x7a3fd1, 0, 3.4, 0); dach.rotation.x = 0.16;
+          for (let i=0;i<6;i++) box(0.75,0.13,3.0,i%2?0xf2c94c:0xc23b6e,-1.9+i*0.76,3.42,0).rotation.x=0.16;
+          for (let i=0;i<5;i++){ boxM(0.6,0.4,0.6,mats.woodPlanks!,-1.4+i*0.7,1.35,0.2);
+            add(new THREE.Mesh(new THREE.SphereGeometry(0.26,9,7),mat([0xe57373,0xffe082,0x7fe7d2,0xba68c8,0xff8a65][i]!)),-1.4+i*0.7,1.65,0.2); }
+          for (const sx of [-2,2]) cyl(0.09,0.11,3.3,0x5d4023,sx,1.65,1.2,7);
         } else if (variante === "marktstand") {
           const dach = box(3.8, 0.12, 2.4, 0xb84a32, 0, 3.15, 0); dach.rotation.x = 0.18;
           for (let i = 0; i < 5; i++) box(0.7, 0.13, 2.4, 0xf2e4c4, -1.5 + i * 0.75, 3.16 + 0, 0).rotation.x = 0.18;
@@ -19340,6 +19391,17 @@ export class Engine {
             new THREE.MeshStandardMaterial({ color: 0xff8a3d, emissive: 0xff5a1f, emissiveIntensity: 1.6 })), 1.0, 0.95, 0.4);
           glut.castShadow = false;
         }
+        break;
+      }
+      case "steg": {
+        boxM(3.2, 0.28, 12, mats.woodPlanks!, 0, 1.15, 0);
+        for (let i=0;i<6;i++) for (const sx of [-1.35,1.35]) cyl(0.16,0.2,2.6,0x5d4023,sx,0,-5+i*2,8);
+        for (const sx of [-1.5,1.5]) box(0.14,0.14,12,0x6b4a2a,sx,2.0,0);
+        cyl(0.09,0.13,3.2,0x3a3a42,1.3,2.6,5.2,8);
+        const lampe = add(new THREE.Mesh(new THREE.BoxGeometry(0.36,0.5,0.36),
+          new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffb84d,emissiveIntensity:1.5})),1.3,4.35,5.2);
+        lampe.castShadow=false;
+        boxM(1.7,0.9,0.1,mats.woodPlanks!,-1.1,2.5,-5.4);
         break;
       }
       case "schrein": {
@@ -19442,6 +19504,25 @@ export class Engine {
             cyl(0.025, 0.025, 0.4, 0x4a7a34, fx, 0.55, fz, 5);
             add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat(farben[i % farben.length]!)), fx, 0.8, fz);
           }
+        } else if (variante === "reitring") {
+          const ring = add(new THREE.Mesh(new THREE.TorusGeometry(2.2,0.16,10,36),
+            new THREE.MeshStandardMaterial({color:0xf2c94c,emissive:0xc9862a,emissiveIntensity:0.7,roughness:0.3,metalness:0.6})),0,2.6,0);
+          ring.castShadow=false;
+          for (const sx of [-2.2,2.2]) cyl(0.12,0.16,1.2,0x5d4023,sx,0.6,0,8);
+        } else if (variante === "schildtafel") {
+          for (const sx of [-0.85,0.85]) box(0.18,2.8,0.18,timber,sx,1.4,0);
+          boxM(2.2,1.25,0.12,mats.woodPlanks!,0,2.05,0);
+          box(2.3,0.16,0.2,timber,0,2.75,0);
+          for (let i=0;i<3;i++) box(1.7-i*0.25,0.13,0.05,0x3a2c1c,-0.1,2.35-i*0.32,0.09);
+        } else if (variante === "brunnen-wasser") {
+          const ring2 = add(new THREE.Mesh(new THREE.CylinderGeometry(1.65,1.8,1.0,12,1,true), mats.stoneWall!),0,0.5,0);
+          ring2.material=(mats.stoneWall! as THREE.MeshStandardMaterial).clone();
+          (ring2.material as THREE.MeshStandardMaterial).side=THREE.DoubleSide;
+          const wasser2=add(new THREE.Mesh(new THREE.CircleGeometry(1.55,24),
+            new THREE.MeshStandardMaterial({color:0x4aa8d8,transparent:true,opacity:0.85,roughness:0.1})),0,0.86,0);
+          wasser2.rotation.x=-Math.PI/2;
+          for (const sx of [-1.5,1.5]) box(0.18,2.7,0.18,timber,sx,1.35,0);
+          const dach2=add(new THREE.Mesh(hipRoofGeometry(3.8,2.4,1.1,0.3),mats.shingleTerra!),0,2.7,0); dach2.castShadow=true;
         } else { // fass-kiste
           cyl(0.44, 0.38, 0.98, 0x9a7448, -0.55, 0.49, 0, 11);
           cyl(0.46, 0.46, 0.09, 0x3a3a42, -0.55, 0.75, 0, 11);
@@ -20137,6 +20218,18 @@ export class Engine {
       return true;
     }
     if (e.button !== 0) return true;
+    if (this.editorTool === "polygon" && this.editorPolygonHandles) {
+      const ray = this.editorRayFromClient(e.clientX, e.clientY);
+      const hits = ray.intersectObjects(this.editorPolygonHandles.children, false);
+      const idx = hits[0]?.object.userData.polygonEcke as number | undefined;
+      if (idx !== undefined && this.editorSelected) {
+        if (!this.editorSelected.polygon) this.editorSelected.polygon = standardPolygon();
+        this.pushEditorUndo("Polygon-Ecke ziehen", [this.editorSelected]);
+        this.editorPolygonDrag = { ecke: idx, startX: e.clientX, startY: e.clientY,
+          start: { ...this.editorSelected.polygon.ecken[idx]! } };
+        return true;
+      }
+    }
     if (this.editorTool === "terrain") {
       const point = this.editorTerrainPoint(e.clientX, e.clientY);
       if (!point) return true;
@@ -20259,6 +20352,15 @@ export class Engine {
         this.editorPitch - (e.clientY - this.editorLook.y) * 0.0042, -1.45, 1.45,
       );
       this.editorLook = { x: e.clientX, y: e.clientY };
+      return true;
+    }
+    if (this.editorPolygonDrag && this.editorSelected?.polygon) {
+      const d = this.editorPolygonDrag;
+      const ecke = this.editorSelected.polygon.ecken[d.ecke]!;
+      ecke.dx = d.start.dx + (e.clientX - d.startX) * 0.02;
+      ecke.dy = d.start.dy - (e.clientY - d.startY) * 0.02;
+      this.editorSelected.polygon = clampPolygon(this.editorSelected.polygon);
+      this.applyEditorPolygon(this.editorSelected, this.editorSelected.polygon);
       return true;
     }
     if (this.editorTool === "setzen") {
@@ -20419,6 +20521,7 @@ export class Engine {
 
   private editorPointerUp(_e?: PointerEvent): boolean {
     if (!this.editorActive) return false;
+    if (this.editorPolygonDrag) { this.editorPolygonDrag = null; return true; }
     if (this.editorLook) { this.editorLook = null; return true; }
     if (this.editorBrushStroke) {
       const stroke = this.editorBrushStroke;
@@ -20511,6 +20614,7 @@ export class Engine {
     }
     if (key === "enter" && this.editorRoadDraft) { this.editorFinishRoad(); return true; }
     const tools: Record<string, EditorTool> = {
+      "8": "polygon",
       "1": "auswahl", "2": "verschieben", "3": "drehen",
       "4": "skalieren", "5": "terrain", "6": "setzen", "7": "kollision",
     };
@@ -20634,6 +20738,7 @@ export class Engine {
   // ── Öffentliche Editor-API für die UI (App.tsx) ────────────────────
   setEditorTool(tool: EditorTool) {
     this.editorTool = tool;
+    this.refreshPolygonHandles();
     if (tool !== "terrain" && this.editorBrushRing) this.editorBrushRing.visible = false;
     if (tool !== "setzen" && this.editorGhost) this.editorGhost.visible = false;
     if (tool === "setzen") this.refreshEditorGhost();
@@ -20777,6 +20882,8 @@ export class Engine {
         alt: null,
         neu: { x: r2(x), z: r2(z), rot: r2(rot), scale: r2(scale), yOffset: r2(eo.yOffset) },
         ...(eo.paletteTyp ? { paletteTyp: eo.paletteTyp } : {}),
+        ...(eo.textur ? { textur: eo.textur } : {}),
+        ...(eo.polygon && !polygonIstStandard(eo.polygon) ? { polygon: eo.polygon } : {}),
         collider: this.editorColliderSpecsOf(eo), // Stufe 40
       };
     }
@@ -20784,7 +20891,9 @@ export class Engine {
     // Objekt ist auch eine Änderung (Export + Zähler + Liste).
     const colliderChanged = (eo.colliders ?? []).some(
       (link) => link.record && this.colliderChangeOf(link.record) !== null);
-    if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged && !colliderChanged) return null;
+    const extrasChanged = JSON.stringify(eo.textur ?? null) !== JSON.stringify(eo.origTextur ?? null)
+      || JSON.stringify(eo.polygon ?? null) !== JSON.stringify(eo.origPolygon ?? null);
+    if (!eo.deleted && !moved && !rotated && !scaled && !heightChanged && !roadChanged && !colliderChanged && !extrasChanged) return null;
     return {
       id: eo.id, typ: eo.typ, name: eo.name,
       aktion: eo.deleted ? ("geloescht" as const) : ("geaendert" as const),
@@ -20800,6 +20909,8 @@ export class Engine {
           teile: eo.instParts.length,
         },
       } : {}),
+      ...(eo.textur !== undefined ? { textur: eo.textur } : {}),
+      ...(eo.polygon !== undefined ? { polygon: eo.polygon } : {}),
       collider: this.editorColliderSpecsOf(eo), // Stufe 40: absolute Lage
     };
   }
@@ -20855,6 +20966,11 @@ export class Engine {
       orphanColliderCount: this.editorColliderRecords.filter(
         (r) => !r.deleted && !r.owner && Math.abs(r.collider.x) <= INSTANCE_X).length,
       tool: this.editorTool,
+      texturen: [...this.editorTexturen.values()].map((t) => ({ id: t.id, name: t.name, dataUrl: t.dataUrl, breite: t.breite, hoehe: t.hoehe, bytes: t.bytes })),
+      bodenPatches: this.editorBodenPatches.length,
+      eigenBauplaene: this.editorEigenBauplaene.map((e) => ({ ...e })),
+      selectedTextur: sel?.textur ?? null,
+      selectedPolygon: sel?.polygon ?? standardPolygon(),
       brushMode: this.editorBrushMode,
       brushSize: this.editorBrushSize,
       brushStrength: this.editorBrushStrength,
@@ -20879,6 +20995,244 @@ export class Engine {
         deleted: sel.deleted,
       } : null,
     };
+  }
+
+
+  // ── Editor v1.4: eigene Texturen + Polygon-Editor + Eigen-Baupläne ──
+  private editorExtrasSnapshot(): string {
+    return JSON.stringify({
+      texturen: [...this.editorTexturen.values()],
+      bodenPatches: this.editorBodenPatches.map((bp) => ({ id: bp.id, x: bp.x, z: bp.z, anwendung: bp.anwendung })),
+      eigenBauplaene: this.editorEigenBauplaene,
+    });
+  }
+  private restoreEditorExtras(json: string) {
+    try {
+      const d = JSON.parse(json) as { texturen?: EditorTextur[]; bodenPatches?: {id:string;x:number;z:number;anwendung:TexturAnwendung}[]; eigenBauplaene?: EigenBauplan[] };
+      this.editorTexturen = new Map((d.texturen ?? []).map((t) => [t.id, t]));
+      for (const bp of this.editorBodenPatches) if (bp.mesh) this.scene.remove(bp.mesh);
+      this.editorBodenPatches = (d.bodenPatches ?? []).map((bp) => ({ ...bp, mesh: null }));
+      for (const bp of this.editorBodenPatches) this.buildBodenPatch(bp);
+      this.editorEigenBauplaene = d.eigenBauplaene ?? [];
+    } catch { /* kaputter Snapshot: nichts tun */ }
+  }
+  private pushExtrasUndo(label: string, eos: EditorObject[] = []) {
+    const entry = this.pushEditorUndo(label, eos);
+    entry.extras = this.editorExtrasSnapshot();
+    // pushEditorUndo hat schon gepusht; extras muss VOR Änderung stehen:
+    // Aufrufer rufen diese Methode vor der Änderung auf.
+    return entry;
+  }
+  editorTexturImport(name: string, dataUrl: string, breite: number, hoehe: number):
+    { ok: boolean; message: string; id?: string } {
+    const pruefung = texturPruefen({ name, dataUrl, breite, hoehe });
+    if (!pruefung.ok) return { ok: false, message: pruefung.fehler ?? "Textur abgelehnt." };
+    this.pushExtrasUndo("Textur importieren");
+    const id = eigenBauplanId(name, this.editorTexturen.keys()).replace(/^eigen-/, "textur-");
+    this.editorTexturen.set(id, { id, name: name.trim(), dataUrl, breite, hoehe, bytes: pruefung.bytes });
+    debugLog("EDITOR", `Textur importiert (${EDITOR_VERSION}): ${name} ${breite}x${hoehe}, ${pruefung.bytes} B`);
+    return { ok: true, id, message: pruefung.warnung ?? `Textur „${name}“ in der Bibliothek.` };
+  }
+  editorTexturLoeschen(id: string) {
+    this.pushExtrasUndo("Textur löschen");
+    this.editorTexturen.delete(id);
+    for (const eo of this.editorObjects) if (eo.textur?.texturId === id) this.applyEditorTextur(eo, null);
+    this.editorBodenPatches = this.editorBodenPatches.filter((bp) => {
+      if (bp.anwendung.texturId !== id) return true;
+      if (bp.mesh) this.scene.remove(bp.mesh);
+      return false;
+    });
+  }
+  private makeEditorTexture(anwendung: TexturAnwendung): THREE.Texture | null {
+    const eintrag = this.editorTexturen.get(anwendung.texturId);
+    if (!eintrag) return null;
+    const tex = new THREE.TextureLoader().load(eintrag.dataUrl);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(anwendung.wiederholung, anwendung.wiederholung);
+    tex.center.set(0.5, 0.5);
+    tex.rotation = anwendung.drehungGrad * Math.PI / 180;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }
+  /** Textur auf Objekt anwenden/entfernen (Original-Materialien merken). */
+  applyEditorTextur(eo: EditorObject, anwendung: TexturAnwendung | null) {
+    eo.textur = anwendung ? texturAnwendungNormalisieren({ ...anwendung, ziel: "objekt" }) : null;
+    const tex = eo.textur ? this.makeEditorTexture(eo.textur) : null;
+    eo.obj.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh.userData.editorRingFor) return;
+      if (!this.editorOrigMaterialien.has(mesh))
+        this.editorOrigMaterialien.set(mesh, mesh.material as THREE.Material | THREE.Material[]);
+      const orig = this.editorOrigMaterialien.get(mesh)!;
+      if (!tex) { mesh.material = orig; return; }
+      const cloneOne = (m: THREE.Material) => {
+        const c = m.clone() as THREE.MeshStandardMaterial;
+        if ("map" in c) { c.map = tex; c.color?.set(0xffffff); c.needsUpdate = true; }
+        return c;
+      };
+      mesh.material = Array.isArray(orig) ? orig.map(cloneOne) : cloneOne(orig);
+    });
+  }
+  editorTexturAufAuswahl(anwendung: TexturAnwendung | null) {
+    const eo = this.editorSelected;
+    if (!eo) { this.hooks.toast("Erst ein Objekt auswählen, dann Textur anwenden.", "#ef9a9a"); return; }
+    this.pushEditorUndo(anwendung ? "Textur anwenden" : "Textur entfernen", [eo]);
+    this.applyEditorTextur(eo, anwendung);
+    this.hooks.toast(anwendung ? "🖼️ Textur auf Auswahl angewendet." : "Textur entfernt.", "#a5d6a7");
+  }
+  private buildBodenPatch(bp: { id: string; x: number; z: number; anwendung: TexturAnwendung; mesh: THREE.Mesh | null }) {
+    if (bp.mesh) this.scene.remove(bp.mesh);
+    const tex = this.makeEditorTexture(bp.anwendung);
+    if (!tex) { bp.mesh = null; return; }
+    const radius = bp.anwendung.radius ?? 8;
+    const geo = new THREE.CircleGeometry(radius, 40);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = bp.x + pos.getX(i), wz = bp.z + pos.getZ(i);
+      pos.setY(i, terrainHeight(wx, wz) + 0.07);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      map: tex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    mesh.position.set(bp.x, 0, bp.z);
+    // Y steckt schon absolut in den Vertices; Position nur X/Z-Versatz
+    // rückgängig machen: Vertices sind relativ, Höhe absolut -> Mesh y=0.
+    mesh.receiveShadow = true;
+    mesh.name = "editor-boden-textur";
+    bp.mesh = mesh;
+    this.scene.add(mesh);
+  }
+  editorBodenTexturSetzen(anwendung: TexturAnwendung) {
+    const eo = this.editorSelected;
+    const x = eo?.obj.position.x ?? this.editorCamPos.x;
+    const z = eo?.obj.position.z ?? this.editorCamPos.z;
+    this.pushExtrasUndo("Boden-Textur setzen");
+    const bp = {
+      id: `boden-${Date.now().toString(36)}`, x, z,
+      anwendung: texturAnwendungNormalisieren({ ...anwendung, ziel: "boden" }),
+      mesh: null as THREE.Mesh | null,
+    };
+    this.editorBodenPatches.push(bp);
+    this.buildBodenPatch(bp);
+    this.hooks.toast("🖼️ Boden-Textur gesetzt (Radius im Panel einstellbar, Export nimmt sie mit).", "#a5d6a7");
+  }
+  editorBodenTexturenEntfernen() {
+    this.pushExtrasUndo("Boden-Texturen entfernen");
+    for (const bp of this.editorBodenPatches) if (bp.mesh) this.scene.remove(bp.mesh);
+    this.editorBodenPatches = [];
+  }
+  /** Polygon-Verformung auf alle Meshes des Objekts anwenden. */
+  applyEditorPolygon(eo: EditorObject, deform: PolygonDeform | null) {
+    eo.polygon = deform ? clampPolygon(deform) : null;
+    const aktiv = eo.polygon && !polygonIstStandard(eo.polygon) ? eo.polygon : null;
+    eo.obj.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(eo.obj);
+    // BBox in Objekt-Lokalraum näherungsweise über Weltbox minus Position
+    const inv = eo.obj.matrixWorld.clone().invert();
+    const meshes: THREE.Mesh[] = [];
+    eo.obj.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) meshes.push(m); });
+    for (const mesh of meshes) {
+      let orig = this.editorOrigGeometrien.get(mesh);
+      if (!orig) {
+        const geo = (mesh.geometry as THREE.BufferGeometry).clone();
+        mesh.geometry = geo;
+        orig = { geo, pos: new Float32Array((geo.attributes.position as THREE.BufferAttribute).array) };
+        this.editorOrigGeometrien.set(mesh, orig);
+      }
+      const posAttr = orig.geo.attributes.position as THREE.BufferAttribute;
+      if (!aktiv) {
+        posAttr.array.set(orig.pos);
+      } else {
+        // Mesh-Lokal -> Objekt-Lokal für BBox-Deform, dann zurück
+        mesh.updateWorldMatrix(true, false);
+        const meshZuObjekt = inv.clone().multiply(mesh.matrixWorld);
+        const objektZuMesh = meshZuObjekt.clone().invert();
+        const lokaleBox = new THREE.Box3();
+        const v = new THREE.Vector3();
+        for (let i = 0; i < orig.pos.length; i += 3) {
+          v.set(orig.pos[i]!, orig.pos[i + 1]!, orig.pos[i + 2]!).applyMatrix4(meshZuObjekt);
+          lokaleBox.expandByPoint(v);
+        }
+        const bbox = {
+          minX: lokaleBox.min.x, minY: lokaleBox.min.y, minZ: lokaleBox.min.z,
+          maxX: lokaleBox.max.x, maxY: lokaleBox.max.y, maxZ: lokaleBox.max.z,
+        };
+        void box;
+        for (let i = 0; i < orig.pos.length; i += 3) {
+          v.set(orig.pos[i]!, orig.pos[i + 1]!, orig.pos[i + 2]!).applyMatrix4(meshZuObjekt);
+          const d = deformierePunkt({ x: v.x, y: v.y, z: v.z }, bbox, aktiv);
+          v.set(d.x, d.y, d.z).applyMatrix4(objektZuMesh);
+          posAttr.setXYZ(i / 3, v.x, v.y, v.z);
+        }
+      }
+      posAttr.needsUpdate = true;
+      orig.geo.computeVertexNormals();
+      orig.geo.computeBoundingSphere();
+    }
+    this.refreshPolygonHandles();
+  }
+  editorPolygonSetzen(patch: Partial<PolygonDeform>) {
+    const eo = this.editorSelected;
+    if (!eo) { this.hooks.toast("Erst ein Objekt auswählen (Baum/Felsen/Haus), dann Polygon formen.", "#ef9a9a"); return; }
+    this.pushEditorUndo("Polygon formen", [eo]);
+    const aktuell = eo.polygon ?? standardPolygon();
+    this.applyEditorPolygon(eo, clampPolygon({ ...aktuell, ...patch, ecken: patch.ecken ?? aktuell.ecken }));
+  }
+  editorPolygonZuruecksetzen() {
+    const eo = this.editorSelected;
+    if (!eo) return;
+    this.pushEditorUndo("Polygon zurücksetzen", [eo]);
+    this.applyEditorPolygon(eo, null);
+  }
+  private refreshPolygonHandles() {
+    if (this.editorPolygonHandles) { this.scene.remove(this.editorPolygonHandles); this.editorPolygonHandles = null; }
+    const eo = this.editorSelected;
+    if (!this.editorActive || this.editorTool !== "polygon" || !eo || eo.deleted) return;
+    const box = new THREE.Box3().setFromObject(eo.obj);
+    if (box.isEmpty()) return;
+    const group = new THREE.Group();
+    for (let i = 0; i < 8; i++) {
+      const handle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0x7fe7d2, depthTest: false }),
+      );
+      handle.position.set(
+        i & 1 ? box.max.x : box.min.x,
+        i & 2 ? box.max.y : box.min.y,
+        i & 4 ? box.max.z : box.min.z,
+      );
+      handle.renderOrder = 1001;
+      handle.userData.polygonEcke = i;
+      group.add(handle);
+    }
+    this.scene.add(group);
+    this.editorPolygonHandles = group;
+  }
+  editorEigenBauplanSpeichern(name: string): { ok: boolean; message: string } {
+    const eo = this.editorSelected;
+    if (!eo) return { ok: false, message: "Erst ein Objekt auswählen." };
+    const bauplanId = eo.paletteTyp ?? eo.typ;
+    this.pushExtrasUndo("Eigenen Bauplan speichern");
+    const id = eigenBauplanId(name, this.editorEigenBauplaene.map((e) => e.id));
+    this.editorEigenBauplaene.push({
+      id, name: name.trim() || "Eigener Bauplan", bauplanId,
+      ...(eo.textur ? { textur: { ...eo.textur } } : {}),
+      ...(eo.polygon && !polygonIstStandard(eo.polygon) ? { polygon: JSON.parse(JSON.stringify(eo.polygon)) } : {}),
+    });
+    this.hooks.toast(`📐 Eigener Bauplan „${name}“ gespeichert (im Export/Veröffentlichen enthalten).`, "#a5d6a7");
+    return { ok: true, message: "Gespeichert." };
+  }
+  editorEigenBauplanSetzen(id: string) {
+    const eigen = this.editorEigenBauplaene.find((e) => e.id === id);
+    if (!eigen) return;
+    const x = this.editorCamPos.x, z = this.editorCamPos.z;
+    const eo = this.editorPlaceObject(eigen.bauplanId, x, z);
+    if (eigen.textur) this.applyEditorTextur(eo, eigen.textur);
+    if (eigen.polygon) this.applyEditorPolygon(eo, eigen.polygon);
+    this.setEditorSelection([eo], eo);
   }
 
   private buildEditorExport() {
@@ -20933,6 +21287,13 @@ export class Engine {
       wege,
       neueObjekte,
       colliderAenderungen: this.colliderChanges(),
+      // Editor v1.4: nur benutzte Texturen + Boden-Patches + Eigen-Baupläne
+      texturen: [...this.editorTexturen.values()].filter((t) =>
+        this.editorObjects.some((eo) => eo.textur?.texturId === t.id)
+        || this.editorBodenPatches.some((bp) => bp.anwendung.texturId === t.id)
+        || this.editorEigenBauplaene.some((e) => e.textur?.texturId === t.id)),
+      bodenPatches: this.editorBodenPatches.map((bp) => ({ id: bp.id, x: r2(bp.x), z: r2(bp.z), anwendung: bp.anwendung })),
+      eigenBauplaene: this.editorEigenBauplaene,
     };
   }
 
@@ -21082,11 +21443,14 @@ export class Engine {
     const fehler: string[] = [];
     let data: {
       format?: string; version?: number;
-      aenderungen?: { id: string; typ?: string; name?: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string; collider?: EditorColliderSpec[] }[];
+      aenderungen?: { id: string; typ?: string; name?: string; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string; collider?: EditorColliderSpec[]; textur?: TexturAnwendung | null; polygon?: PolygonDeform | null }[];
       terrain?: { deltas?: { x: number; z: number; delta: number }[] };
       wege?: { id: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
       neueObjekte?: { id: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; collider?: EditorColliderSpec[] }[];
       colliderAenderungen?: ColliderChange[];
+      texturen?: EditorTextur[];
+      bodenPatches?: { id: string; x: number; z: number; anwendung: TexturAnwendung }[];
+      eigenBauplaene?: EigenBauplan[];
     };
     try {
       data = JSON.parse(text);
@@ -21123,6 +21487,14 @@ export class Engine {
       if (rec && !preColliderSnaps.some((snap) => snap.id === rec.id))
         preColliderSnaps.push(this.colliderSnapOf(rec));
     }
+    // Editor v1.4: Texturen/Boden/Eigen-Baupläne zuerst laden
+    for (const t of data.texturen ?? []) if (t?.id && t.dataUrl) this.editorTexturen.set(t.id, t);
+    if (data.eigenBauplaene) this.editorEigenBauplaene = data.eigenBauplaene;
+    if (data.bodenPatches) {
+      for (const bp of [...this.editorBodenPatches]) if (bp.mesh) this.scene.remove(bp.mesh);
+      this.editorBodenPatches = data.bodenPatches.map((bp) => ({ ...bp, mesh: null }));
+      for (const bp of this.editorBodenPatches) this.buildBodenPatch(bp);
+    }
     let applied = 0;
     const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0, colliderSpecs?: EditorColliderSpec[]) => {
       const group = this.buildEditorPaletteObject(typ);
@@ -21139,6 +21511,9 @@ export class Engine {
       // Stufe 40: exportierte Collider exakt übernehmen, sonst
       // Palette-Standardmaß (Alt-Exporte ohne Collider-Daten).
       this.ensureNewObjectColliders(eo, colliderSpecs);
+      const ch = (data.aenderungen ?? []).find((c) => c.id === id);
+      if (ch?.textur) this.applyEditorTextur(eo, ch.textur);
+      if (ch?.polygon) this.applyEditorPolygon(eo, ch.polygon);
       return eo;
     };
     for (const change of data.aenderungen) {
@@ -21169,6 +21544,8 @@ export class Engine {
           rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1,
         });
       }
+      if (change.textur !== undefined) this.applyEditorTextur(eo, change.textur);
+      if (change.polygon !== undefined) this.applyEditorPolygon(eo, change.polygon);
       if (change.aktion === "geloescht") {
         eo.deleted = true;
         this.applyEditorObject(eo);

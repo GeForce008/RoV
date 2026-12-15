@@ -24,6 +24,10 @@ export type WeltExport = {
   /** Stufe 41: Collider neu/geändert/gelöscht inkl. eigenständiger und
    *  verwaister Collider (siehe colliderEditor.ts). */
   colliderAenderungen?: unknown[];
+  /** Editor v1.4: eigene Texturen (Bilddaten), Boden-Patches, Eigen-Baupläne. */
+  texturen?: unknown[];
+  bodenPatches?: unknown[];
+  eigenBauplaene?: unknown[];
 };
 
 /** Aus dem Editor-Export die schlanke Override-Datei für alle Spieler
@@ -37,7 +41,7 @@ export function buildWeltOverrides(data: WeltExport, jetzt = new Date()) {
     // und verwaiste). aenderungen/neueObjekte enthalten weiter
     // collider[] je Objekt (Stufe 40). Ältere Dateien (Version <= 3,
     // ohne colliderAenderungen) werden weiter gelesen.
-    version: 4,
+    version: 5, // Editor v1.4: + texturen/bodenPatches/eigenBauplaene, textur/polygon je Änderung
     editorVersion: data.editorVersion ?? null,
     spielVersion: data.spielVersion ?? null,
     quelle: "spiel-editor-veroeffentlichung",
@@ -53,13 +57,16 @@ export function buildWeltOverrides(data: WeltExport, jetzt = new Date()) {
     wege,
     neueObjekte: data.neueObjekte ?? [],
     colliderAenderungen: data.colliderAenderungen ?? [],
+    texturen: data.texturen ?? [],
+    bodenPatches: data.bodenPatches ?? [],
+    eigenBauplaene: data.eigenBauplaene ?? [],
   };
 }
 
 export function weltOverridesLeer(data: unknown): boolean {
   if (!data || typeof data !== "object") return true;
   const d = data as WeltExport;
-  return !(d.aenderungen?.length || d.terrain?.deltas?.length || d.wege?.length || d.neueObjekte?.length || d.colliderAenderungen?.length);
+  return !(d.aenderungen?.length || d.terrain?.deltas?.length || d.wege?.length || d.neueObjekte?.length || d.colliderAenderungen?.length || d.bodenPatches?.length);
 }
 
 /** UTF-8-sicher Base64 (GitHub Contents-API verlangt Base64). */

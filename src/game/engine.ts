@@ -21944,6 +21944,11 @@ export class Engine {
       return;
     }
     if (this.menuMode || this.uiOpen) return;
+    // Stufe 45 (aus Stufe 44): Reiten erst ab Level 20.
+    if (!this.mounted && (this.state.level ?? 1) < 20) {
+      this.hooks.toast("🐎 Reiten geht erst ab Level 20.", "#ffe082");
+      return;
+    }
     const def = mountDef(this.state.mountId);
     if (!def) {
       this.hooks.toast("Du hast noch kein Reittier. Kaufe eines im Stall von Grauwacht, Salzhafen oder Yumara (Menü → Reittiere).", "#ffe082");

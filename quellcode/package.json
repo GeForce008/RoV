@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v3.8 – Stufe 38 (Ladezeit-Fix & Editor-App): Open-World-MMORPG im Browser (WebGL/TypeScript). Produktion von Boses.",
+  "description": "Auralis v3.9 – Stufe 39 (Editor repariert & Live-Daten): Open-World-MMORPG im Browser (WebGL/TypeScript). Produktion von Boses.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -25,8 +25,9 @@
     "build": "bun ./build.mjs",
     "build:einzeldatei": "bun ./build.mjs --einzeldatei",
     "dev": "bun ./build.mjs && bun ./scripts/serve.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:editor-boot": "bun ./scripts/test-editor-boot.ts"
   },
   "type": "module",
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

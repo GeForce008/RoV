@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.8 – Stufe 38 (Ladezeit-Fix & Editor-App)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
+**Auralis v3.9 – Stufe 39 (Editor repariert & Live-Daten)** · Open-World-MMORPG im Browser (WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -62,7 +62,8 @@ bun install
 bun run typecheck          # TypeScript-Prüfung (nur Client, src/)
 bun run dev                # bauen + lokal spielen: http://localhost:4173
 bun run build              # dist/index.html + main.js + main.css
-bun run build:einzeldatei  # dist/auralis-einzeldatei.html (eine Datei, ~3 MB)
+bun run build:einzeldatei  # dist/auralis-einzeldatei.html + dist/editor.html (Editor-App mit Marker)
+bun run test:editor-boot   # Editor-Erkennung/Live-Daten-Logik (Stufe 39)
 ```
 
 ## Neue Stufe veröffentlichen (aus den Modulen)

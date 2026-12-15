@@ -65,7 +65,7 @@ onFirebaseStatusChange,
 import { FIELDS } from "./fields";
 import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
-import { hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
+import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
@@ -912,12 +912,18 @@ export function App() {
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", canUndo: false, canRedo: false, terrainCells: 0,
     roadDraftPoints: 0, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
+    colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
+    selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
+    colliderSelectionCount: 0, orphanColliderCount: 0,
   });
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
+  // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
+  const [editorOrphanOpen, setEditorOrphanOpen] = useState(false);
+  const [editorOrphanQuery, setEditorOrphanQuery] = useState("");
   // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishToken, setPublishToken] = useState("");
@@ -932,6 +938,13 @@ export function App() {
     return eng.editorListObjects(editorListQuery, editorListTyp, 120);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorActive, editorListOpen, editorListQuery, editorListTyp, editorInfo.changeCount]);
+  const editorOrphanResult = useMemo(() => {
+    const eng = engineRef.current;
+    if (!editorActive || !editorOrphanOpen || !eng)
+      return { total: 0, rows: [] as ReturnType<Engine["editorListOrphanColliders"]>["rows"] };
+    return eng.editorListOrphanColliders(editorOrphanQuery, 120);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorActive, editorOrphanOpen, editorOrphanQuery, editorInfo.changeCount, editorInfo.colliderSelectionCount, editorInfo.orphanColliderCount]);
   // Stufe 25: F7 löst die Maus bewusst – das darf kein ESC-Menü auslösen.
   const escMenuSuppressRef = useRef(0);
   // Stufe 26 Bugfix Spiegel/Barbier: Die Vorschau-Bühne steht weit außerhalb
@@ -1564,7 +1577,7 @@ export function App() {
         ? LIVE_EDITOR_URL
         : new URL("editor.html", window.location.href).href;
       window.open(url, "_blank");
-      addToast("🛠️ Editor-Anwendung geöffnet (neuer Tab). Dort bauen, dann Speichern & Veröffentlichen.", "#ffe082");
+      addToast(`🛠️ Welt-Editor ${EDITOR_VERSION} geöffnet (neuer Tab, unabhängig vom Spiel). Dort bauen, dann Speichern & Veröffentlichen.`, "#ffe082");
       return false;
     }
     const eng = engineRef.current;
@@ -2953,13 +2966,13 @@ export function App() {
       {IS_EDITOR_APP && !editorActive && (
         <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="status" aria-label="Editor startet">
           <div className="plate w-[min(94vw,560px)] rounded-2xl p-5 text-center">
-            <div className="game-font mb-2 text-2xl font-black text-[#ffe082]">🛠️ Auralis Welt-Editor Stufe 39</div>
+            <div className="game-font mb-2 text-2xl font-black text-[#ffe082]">🛠️ Auralis Welt-Editor v{EDITOR_VERSION_NUMMER} ({EDITOR_VERSION})</div>
             <div className="mb-1 text-sm text-[#e8dcc0]">{editorBoot.text}</div>
             {editorBoot.phase === "laden" && (
               <>
                 <div className="mb-2 text-sm text-[#9db8a4]">{worldLoad.label} · {worldLoad.percent}%</div>
                 <div className="h-3 overflow-hidden rounded bg-black/50"><div className="h-full bg-[#c9a24b] transition-all" style={{ width: `${worldLoad.percent}%` }} /></div>
-                <div className="mt-2 text-xs text-[#9db8a4]">Kein Login, kein Menü – danach direkt im Editor. Live-Daten kommen frisch von GitHub Pages.</div>
+                <div className="mt-2 text-xs text-[#9db8a4]">Eigene Editor-Version, unabhängig vom Spiel ({GAME_VERSION}). Kein Login, keine Cloud, kein HUD – nur Live-Weltdaten von GitHub Pages, Veröffentlichen schreibt nur welt-overrides.json zurück.</div>
               </>
             )}
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -3370,9 +3383,12 @@ export function App() {
           {editorActive && (
             <>
               <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
-                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor</span>
+                <span className="game-font text-base font-bold text-[#ffe082]" title={`Eigene Editor-Version: ${EDITOR_VERSION}`}>🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
+                <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-[11px] font-bold text-[#9db3a8]" title="Editor- und Spiel-Version sind getrennt. Der Editor lädt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json.">
+                  Spiel: {GAME_VERSION}
+                </span>
                 <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
-                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen
+                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.colliderChangeCount > 0 ? ` (davon ${editorInfo.colliderChangeCount} Kollision)` : ""}
                   {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
                 </span>
                 {editorInfo.selectedName && (
@@ -3423,7 +3439,7 @@ export function App() {
                       void file.text().then((text) => {
                         const res = engine.importEditorExport(text);
                         if (res.ok) {
-                          addToast(`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain-Zellen, ${res.wege} Wege${res.fehler.length ? `, ${res.fehler.length} unbekannte IDs übersprungen` : ""}.`, "#a5d6a7");
+                          addToast(`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain-Zellen, ${res.wege} Wege, ${res.kollision} Collider-Änderungen${res.fehler.length ? `, ${res.fehler.length} unbekannte IDs übersprungen` : ""}.`, "#a5d6a7");
                         } else {
                           addToast(`⚠️ Import fehlgeschlagen: ${res.fehler[0] ?? "unbekannter Fehler"}`, "#ef9a9a");
                         }
@@ -3461,7 +3477,10 @@ export function App() {
                     <ul className="space-y-2 text-sm leading-relaxed">
                       <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Tempo ({editorInfo.speed} m/s)</li>
                       <li><b>Objekte:</b> anklicken, linke Maustaste gedrückt halten und schieben. R drehen, +/− Größe, Entf löschen, Strg+D duplizieren.</li>
-                      <li><b>Kollision:</b> 🧱-Knopf oben zeigt rote Kollisions-Boxen. Sie gehören zum Objekt und wandern beim Schieben mit.</li>
+                      <li><b>Kollision ({EDITOR_VERSION}):</b> 🧱-Knopf oben zeigt Kollisions-Boxen/Zylinder (rot = gehört zu Objekt, orange = Auswahl, gelb = aktiv, hellorange = verwaist). Werkzeug <b>🧱 Kollision (7)</b> wählen, dann Collider anklicken und ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Entf löschen, Strg+D duplizieren. Maße auch links im Kollision-Panel per Regler.</li>
+                      <li><b>Verankerung:</b> Haus-/Mauer-/Tor-Collider wandern beim Schieben/Drehen/Skalieren des Objekts mit. Feinjustierung bleibt relativ zum Objekt, „Kollision ans Objekt zurücksetzen“ stellt den Standard wieder her.</li>
+                      <li><b>Verwaiste Kollision:</b> rechts Liste öffnen, anspringen, per Häkchen mehrere auswählen und löschen. Neue Box-/Zylinder-Collider über die Palette setzen.</li>
+                      <li><b>Versionen:</b> Editor {EDITOR_VERSION} ist unabhängig vom Spiel ({GAME_VERSION}). Der Editor holt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json zurück – kein Login, keine Cloud.</li>
                       <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> Palette wählen, auf Boden klicken.</li>
                       <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
                     </ul>
@@ -3471,12 +3490,13 @@ export function App() {
               )}
               {/* Links: Werkzeuge, Pinsel, Palette */}
               <div className={`absolute bottom-3 left-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[240px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
-                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–6)</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–7)</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
                     ["auswahl", "🖱️ Auswahl"], ["verschieben", "✋ Schieben"],
                     ["drehen", "🔄 Drehen"], ["skalieren", "↔️ Größe"],
                     ["terrain", "⛰️ Terrain"], ["setzen", "➕ Setzen"],
+                    ["kollision", "🧱 Kollision"],
                   ] as const).map(([tool, label]) => (
                     <button
                       key={tool}
@@ -3547,6 +3567,7 @@ export function App() {
                     ["weg", "🛣️ Weg"], ["npc", "🧑 NPC"], ["gegner", "👹 Gegner"],
                     ["station", "🔨 Station"], ["schrein", "✨ Schrein"], ["deko", "📦 Deko"],
                     ["berg", "🏔 Berg"], ["teich", "💧 Teich"],
+                    ["kollider-box", "🧱 Box-Collider"], ["kollider-zylinder", "🧱 Zylinder-Collider"],
                   ] as const).map(([typ, label]) => (
                     <button
                       key={typ}
@@ -3568,7 +3589,136 @@ export function App() {
                 )}
                 <p className="text-[11px] leading-snug text-[#9db3a8]">
                   Palette wählen und in die Welt klicken. Weg: mehrere Punkte klicken, dann „Weg fertig“ oder Enter.
+                  Box-/Zylinder-Collider sind eigenständige Kollision ohne Objekt.
                 </p>
+
+                {/* Stufe 41: Kollision-Panel (Maße, Besitzer, Aktionen) */}
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">
+                  🧱 Kollision{editorInfo.selectedCollider ? ` · ${editorInfo.selectedCollider.kind === "box" ? "Box" : "Zylinder"}` : ""}
+                </div>
+                {editorInfo.selectedCollider ? (
+                  <div className="rounded-lg border border-[#c9a24b]/50 bg-black/50 p-2 text-[11px] leading-relaxed">
+                    <div className="font-black text-[#ffe082]">
+                      {editorInfo.selectedCollider.kind === "box" ? "Box-Collider" : "Zylinder-Collider"}
+                      {editorInfo.selectedCollider.verwaist ? " · verwaist (kein Besitzer)" : ""}
+                      {editorInfo.selectedCollider.neu ? " · neu gesetzt" : ""}
+                      {editorInfo.selectedCollider.auto ? " · automatisch ergänzt" : ""}
+                      {editorInfo.selectedCollider.geaendert ? " · geändert ●" : ""}
+                    </div>
+                    <div className="text-[#9db3a8]">
+                      {editorInfo.selectedCollider.besitzerName
+                        ? `Besitzer: ${editorInfo.selectedCollider.besitzerName} – wandert mit dem Objekt, Feinjustierung bleibt relativ.`
+                        : "Eigenständig/verwaist – steht für sich, Export nimmt ihn mit."}
+                      <br />{editorInfo.selectedCollider.id}
+                      {editorInfo.selectedColliderActive
+                        ? " · aktiv (Ziehen/R/+/−/Entf wirken auf den Collider)"
+                        : " · „Collider bearbeiten“ aktiviert Ziehen/R/+/−/Entf"}
+                    </div>
+                    {editorInfo.selectedObjectColliders.length > 1 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {editorInfo.selectedObjectColliders.map((col, i) => (
+                          <button
+                            key={col.id}
+                            type="button"
+                            className={`min-h-8 rounded-lg px-2 text-[11px] font-bold ${editorInfo.selectedCollider?.id === col.id ? "btn-gold" : "btn-dark"}`}
+                            onClick={() => engine.editorSelectCollider(col.id, { tool: true })}
+                            title={col.id}
+                          >{i + 1}. {col.kind === "box" ? "Box" : "Zylinder"}{col.geaendert ? " ●" : ""}</button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="mt-1 grid grid-cols-2 gap-1">
+                      {([["x", "X"], ["z", "Z"]] as const).map(([field, label]) => (
+                        <label key={field} className="font-bold">
+                          {label} (m)
+                          <input
+                            type="number" step={0.5}
+                            defaultValue={editorInfo.selectedCollider![field]}
+                            key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
+                            className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
+                            onBlur={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) engine.editorSetSelectedCollider({ [field]: v });
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {editorInfo.selectedCollider.kind === "box" && (
+                      <>
+                        <label className="mt-1 block font-bold">
+                          Breite: {editorInfo.selectedCollider.breite} m
+                          <input type="range" min={0.2} max={30} step={0.1} className="w-full"
+                            value={editorInfo.selectedCollider.breite ?? 1}
+                            onChange={(e) => engine.editorSetSelectedCollider({ breite: Number(e.target.value) })} />
+                        </label>
+                        <label className="block font-bold">
+                          Tiefe: {editorInfo.selectedCollider.tiefe} m
+                          <input type="range" min={0.2} max={30} step={0.1} className="w-full"
+                            value={editorInfo.selectedCollider.tiefe ?? 1}
+                            onChange={(e) => engine.editorSetSelectedCollider({ tiefe: Number(e.target.value) })} />
+                        </label>
+                        <label className="block font-bold">
+                          Rotation: {editorInfo.selectedCollider.rotationDeg}°
+                          <input type="range" min={-180} max={180} step={1} className="w-full"
+                            value={Math.max(-180, Math.min(180, editorInfo.selectedCollider.rotationDeg))}
+                            onChange={(e) => engine.editorSetSelectedCollider({ rotationDeg: Number(e.target.value) })} />
+                        </label>
+                      </>
+                    )}
+                    {editorInfo.selectedCollider.kind === "circle" && (
+                      <label className="mt-1 block font-bold">
+                        Radius: {editorInfo.selectedCollider.radius} m
+                        <input type="range" min={0.1} max={20} step={0.1} className="w-full"
+                          value={editorInfo.selectedCollider.radius ?? 1}
+                          onChange={(e) => engine.editorSetSelectedCollider({ radius: Number(e.target.value) })} />
+                      </label>
+                    )}
+                    <label className="block font-bold">
+                      Höhe: {editorInfo.selectedCollider.hoehe} m
+                      <input type="range" min={0.2} max={20} step={0.1} className="w-full"
+                        value={editorInfo.selectedCollider.hoehe}
+                        onChange={(e) => engine.editorSetSelectedCollider({ hoehe: Number(e.target.value) })} />
+                    </label>
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      <button type="button" className="btn-gold min-h-9 rounded-lg text-[11px] font-black"
+                        onClick={() => editorInfo.selectedCollider && engine.editorSelectCollider(editorInfo.selectedCollider.id, { tool: true })}>
+                        🧱 Collider bearbeiten
+                      </button>
+                      <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                        onClick={() => editorInfo.selectedCollider && engine.editorJumpToCollider(editorInfo.selectedCollider.id)}>
+                        🎯 Anspringen
+                      </button>
+                      <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40"
+                        disabled={!editorInfo.selectedCollider.besitzerId}
+                        onClick={() => engine.editorResetSelectedCollider()}>
+                        ↩ Kollision ans Objekt zurücksetzen
+                      </button>
+                      <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                        onClick={() => engine.editorDuplicateSelectedColliders()}>
+                        ⧉ Collider duplizieren
+                      </button>
+                      <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                        onClick={() => engine.editorRotateSelectedCollider(1)}>
+                        ↻ Drehen (R)
+                      </button>
+                      <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                        onClick={() => engine.editorDeleteSelectedColliders()}>
+                        🗑 Collider löschen (Entf)
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[#9db3a8]">
+                      Ziehen im Kollision-Werkzeug (7), Shift+Klick = mehrere.
+                      Gelöschte Collider bleiben nach Export/Veröffentlichen gelöscht.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-snug text-[#9db3a8]">
+                    Kein Collider ausgewählt. Objekt anklicken (zeigt seine Kollision)
+                    oder Werkzeug <b>🧱 Kollision (7)</b> wählen und eine rote/hellorange
+                    Box bzw. einen Zylinder anklicken. Verwaiste stehen rechts in der Liste.
+                  </p>
+                )}
 
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Auswahl bearbeiten</div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -3691,9 +3841,80 @@ export function App() {
                     </div>
                   </>
                 )}
+                {/* Stufe 41: Verwaiste Kollision */}
+                <button
+                  type="button"
+                  className="btn-dark min-h-9 rounded-lg text-xs font-black"
+                  onClick={() => setEditorOrphanOpen((v) => !v)}
+                >
+                  {editorOrphanOpen ? "▾" : "▸"} 🧱 Verwaiste Kollision ({editorInfo.orphanColliderCount.toLocaleString("de-DE")})
+                </button>
+                {editorOrphanOpen && (
+                  <>
+                    <input
+                      type="search"
+                      placeholder="Filter: ID, box/circle oder X/Z …"
+                      value={editorOrphanQuery}
+                      onChange={(e) => setEditorOrphanQuery(e.target.value)}
+                      className="min-h-10 rounded-lg bg-[#1c2620] px-2 text-sm"
+                    />
+                    <div className="text-[11px] text-[#9db3a8]">
+                      Hellorange, kein Besitzer – potenzielle unsichtbare Wände.
+                      {" "}{editorOrphanResult.total.toLocaleString("de-DE")} Treffer, nächste zuerst
+                      {editorOrphanResult.total > editorOrphanResult.rows.length ? ` (zeige ${editorOrphanResult.rows.length})` : ""}.
+                      Häkchen = Mehrfachauswahl, Zeile klicken = anspringen + bearbeiten.
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        className="btn-dark min-h-9 flex-1 rounded-lg text-[11px] font-bold disabled:opacity-40"
+                        disabled={editorInfo.colliderSelectionCount === 0}
+                        onClick={() => engine.editorDeleteSelectedColliders()}
+                      >🗑 Ausgewählte löschen ({editorInfo.colliderSelectionCount})</button>
+                      <button
+                        type="button"
+                        className="btn-dark min-h-9 rounded-lg px-2 text-[11px] font-bold disabled:opacity-40"
+                        disabled={editorInfo.colliderSelectionCount === 0}
+                        onClick={() => engine.editorClearColliderSelection()}
+                      >Auswahl leeren</button>
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                      {editorOrphanResult.rows.map((row) => (
+                        <div
+                          key={row.id}
+                          className={`mb-1 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[11px] font-bold ${editorInfo.selectedCollider?.id === row.id ? "btn-gold" : "btn-dark"}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={row.ausgewaehlt}
+                            onChange={() => engine.editorToggleColliderSelection(row.id)}
+                            aria-label={`Collider ${row.id} auswählen`}
+                          />
+                          <button
+                            type="button"
+                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                            onClick={() => engine.editorSelectCollider(row.id, { jump: true, tool: true })}
+                            title={`${row.id} · ${row.x}/${row.z} – anspringen und bearbeiten`}
+                          >
+                            <span className="min-w-0 flex-1 truncate">
+                              {row.geaendert ? "● " : ""}{row.kind === "box" ? "Box" : "Zylinder"}
+                              {" "}{row.kind === "box" ? `${row.breite}×${row.tiefe} m` : `r=${row.radius} m`}
+                              {" "}· {row.x}/{row.z}
+                            </span>
+                            <span className="shrink-0 text-[#9db3a8]">{row.dist} m</span>
+                          </button>
+                        </div>
+                      ))}
+                      {editorOrphanResult.rows.length === 0 && (
+                        <p className="p-2 text-xs text-[#9db3a8]">Keine verwaisten Collider gefunden – Filter ändern oder alles zugeordnet. 🎉</p>
+                      )}
+                    </div>
+                  </>
+                )}
                 <div className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-relaxed text-[#9db3a8]">
                   <span className="font-black text-[#ffe082]">So geht's:</span> Werkzeug wählen, Objekt anklicken und ziehen.
                   Mauern, Tore, Wege, Bäume, Felsen, Deko, Orte, SafeZones (grüner Ring = Radius) und Regionen sind alle editierbar.
+                  Kollision: Werkzeug 🧱 Kollision (7), Collider anklicken/ziehen, Maße links, Verwaiste oben in der Liste.
                   Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
               </div>
@@ -3704,7 +3925,10 @@ export function App() {
                     <div className="game-font text-xl font-black text-[#ffe082]">🚀 Welt veröffentlichen</div>
                     <p className="mt-2 text-sm leading-relaxed">
                       Deine Änderungen werden als <b>welt-overrides.json</b> direkt ins GitHub-Repo
-                      <b> GeForce008/RoV</b> hochgeladen und sind dann für <b>alle Spieler</b> sichtbar.
+                      <b> GeForce008/RoV</b> hochgeladen und sind dann für <b>alle Spieler</b> sichtbar –
+                      inklusive aller Collider-Änderungen (neu/geändert/gelöscht, auch verwaiste).
+                      Nur diese eine Datei wird zurückgeschrieben; der Editor ({EDITOR_VERSION}) ist
+                      unabhängig vom Spiel ({GAME_VERSION}), ohne Login/Cloud/HUD.
                       Zusätzlich wird die Exportdatei als Backup auf deinem PC gespeichert.
                     </p>
                     {!tokenGespeichert && (

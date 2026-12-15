@@ -3,6 +3,28 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 38 Ladezeit-Fix & Editor als eigene Anwendung (Ronny + Muse)
+
+- Log-Befund: Weltbau 13,6 s, danach „Shader kompilieren (erster Frame)“
+  38,0 s – Gesamt ~52 s bis Welt. Ursache: Trotz WebGL lief noch der
+  WebGPU-Node-Renderer (forceWebGL), der tausende Materialien einzeln
+  TSL→GLSL kompiliert statt Programme zu teilen.
+- Klassischer THREE.WebGLRenderer zurück: Wasser/Himmel als GLSL-
+  ShaderMaterial, Terrain MeshStandardMaterial + onBeforeCompile
+  (Formeln 1:1), three-webgpu-Alias im Build entfernt. Nur einzigartige
+  Programme kompilieren, erster Frame nur Sichtbares, Rest Warmup im
+  Hintergrund (compileAsync, gechunked, Log-Zeile mit Programm-Anzahl).
+- Shader-Cache: deterministischer Shader-Code, persistentes Launcher-
+  Profil %APPDATA%\Auralis\WebView2 bleibt, pc-v7 mit größerem GPU-
+  Programm-Cache vorbereitet – Kompilierung nur einmal pro Version,
+  danach Cache. Vorkompilieren für Spieler ist im Browser nicht möglich
+  (Cache ist geräte-/treibergebunden), ehrlich so dokumentiert.
+- Editor als eigene Anwendung: editor.html startet direkt im Welt-Editor
+  (ohne Menü/Login), gleiche Funktionen/Export/Veröffentlichen wie
+  Stufe 34/35. Im Spiel öffnet ESC>Editor die Editor-Anwendung.
+  Datei auch als Auralis-Editor.html für Ronny.
+- Keine Auto-Qualität, Schärfe voll, WebGL, Detail-Log bleibt.
+
 ## 2026-12-15 – Wunsch: Karte aufdecken / Erkunden (Rainer + Muse, für die andere KI)
 
 - Rainer wünscht: Die Karte muss erkundet werden. Nicht erkundete

@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v3.6 – Stufe 36 (WebGL statt WebGPU, Freeze-Fix)** (WebGPU entfernt, Renderer fest WebGL; Render-Loop mit Fehler-Recovery, echte Draw-Call-/Dreieck-Zähler in Log/F9. Editor + Direkt-Veröffentlichen wie Stufe 35.)
+Aktuelle Version: **Auralis v3.7 – Stufe 37 (Detail-Debug-Log & Ladezeiten)** (Detailliertes Debug-Log: jede Ladephase mit Dauer, Klicks/Tasten/Interaktionen/Kampf/Loot/Position; Weltbau in Phasen mit echtem Ladebalken statt Freeze, Batching in Ladephase. WebGL fest, Editor wie Stufe 35.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

@@ -3,6 +3,26 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 37 Detail-Debug-Log & Ladezeiten (Ronny + Muse)
+
+- Ronny: Log muss alles aufschreiben, Welt betreten lädt ewig (ganze Map synchron).
+- `debuglog.ts` neu: Zeitstempel + ms seit Start, Kategorien START/LADEN/PERF/
+  KLICK/TASTE/INTERAKTION/KAMPF/LOOT/QUEST/EDITOR/FEHLER/UI/NETZ/CLOUD/
+  POSITION/FPS/LANGER-FRAME, Speicher (heap), Fehler mit Stack. Klicks nur
+  Element-Label, Tasten nie in Eingabefeldern (keine Passwörter), Token/PIN
+  maskiert. Ringpuffer 12.000 Zeilen, Bündelung, Detail-Modus im Launcher
+  immer AN, Browser ?debug=1/F9-Schalter, F9 Log herunterladen + kopieren.
+- Ladezeiten-Profil: jede Weltbau-Phase einzeln gemessen (Gelände/Wasser,
+  Charakter, Stadt/Häuser/Wege, Dörfer, Mauern, Deko, Instanzen/Batching,
+  Overrides, Shader), Gesamt + Prozent-Anteile im Log (`[LADEN]`).
+- Lade-Optimierung: Weltbau nicht mehr synchron im Konstruktor (Freeze ohne
+  Rückmeldung), sondern phasenweise mit echtem Ladebalken + Phasenname,
+  UI bekommt zwischen Phasen Luft. Batching/Instanzen/Culling (perfInit)
+  läuft jetzt in der Ladephase statt beim ersten Frame in der Welt.
+  Fake-Ladebalken beim Welt betreten durch echten Welt-bereit-Status ersetzt.
+- Position/Zone alle 5 s + Zonenwechsel, Interaktion (E), Loot, Gegner-Tod,
+  Frame-Spikes mit Verdacht CPU/GPU. Keine Auto-Qualität, WebGL bleibt.
+
 ## 2026-12-13 – Web-Release + Sprachausgabe (Ronny + Muse)
 
 - Auralis als `index.html` auf `main` veröffentlicht, GitHub Pages live

@@ -1190,6 +1190,21 @@ interface Npc {
   questMarkerState?: QuestMarkerState | null;
 }
 
+// Stufe 33: Welt-Editor im Spiel. Jedes editierbare Objekt ist eine
+// Gruppe mit ID/Typ/Name; Original-Transform wird beim ersten Editor-
+// Start festgehalten (echte Weltkoordinaten nach Stufe-30-Skalierung).
+interface EditorObject {
+  id: string;
+  typ: string;
+  name: string;
+  obj: THREE.Object3D;
+  orig: { x: number; z: number; rot: number; scale: number } | null;
+  yOffset: number;
+  deleted: boolean;
+  /** NPC/Gegner: Spawn-/Home-Position ist das Original. */
+  home?: { x: number; z: number };
+}
+
 interface Limbs {
   armR: THREE.Group; armL: THREE.Group; legR: THREE.Group; legL: THREE.Group;
   foreR: THREE.Group; foreL: THREE.Group; shinR: THREE.Group; shinL: THREE.Group;
@@ -2644,6 +2659,22 @@ export class Engine {
   private lockRetryAt = 0;
   /** Panel offen: Spielfigur steht still, Cursor gehört dem Menü. */
   uiOpen = false;
+  // ── Stufe 33: Welt-Editor im Spiel (ESC → Editor) ──────────────────
+  editorActive = false;
+  private editorObjects: EditorObject[] = [];
+  private editorById = new Map<string, EditorObject>();
+  private editorCounters: Record<string, number> = {};
+  private editorCamPos = new THREE.Vector3();
+  private editorYaw = 0;
+  private editorPitch = -0.35;
+  private editorSpeed = 26;
+  private editorKeys = new Set<string>();
+  private editorSelected: EditorObject | null = null;
+  private editorDrag: { eo: EditorObject; offX: number; offZ: number; moved: boolean } | null = null;
+  private editorLook: { x: number; y: number } | null = null;
+  private editorUndoStack: { id: string; x: number; z: number; rot: number; scale: number; deleted: boolean }[] = [];
+  private editorRing: THREE.Mesh | null = null;
+  private editorRay = new THREE.Raycaster();
   cooldowns: Record<string, number> = {}; // key -> Zeitstempel bereit
   now = 0;
   /** Aktive Statuseffekte auf dem Spieler (fürs HUD). */
@@ -5417,6 +5448,8 @@ export class Engine {
       g.add(spr);
     }
     this.scene.add(g);
+    // Stufe 33: Haus im Welt-Editor greifbar (Meshes je Material gemergt)
+    this.registerEditable(g, "haus", signText ? `Haus: ${signText}` : "Haus", { merge: true });
     return g;
   }
 
@@ -5481,6 +5514,7 @@ export class Engine {
     g.add(crystal);
     this.animated.push(crystal);
     this.scene.add(g);
+    this.registerEditable(g, "schrein", `Schrein: ${label}`, { id: `schrein:${id}` });
     this.interactables.push({
       pos: new THREE.Vector3(x, y, z),
       label: `Schnellreise-Schrein: ${label}`,
@@ -8053,6 +8087,7 @@ export class Engine {
     forge.add(fire);
     this.addBox(forge, 2.2, 0.9, 0.9, -3.4, 0.45, 0.6, 0x6b4a2a);
     this.scene.add(forge);
+    this.registerEditable(forge, "station", "Schmiede & Werkbank", { merge: true });
     const forgeLight = new THREE.PointLight(0xff8f3c, 12, 16, 1.8);
     forgeLight.position.set(18, terrainHeight(18, 64) + 2.4, 64);
     this.scene.add(forgeLight);
@@ -8084,6 +8119,7 @@ export class Engine {
         sign.position.y = 2.6;
         g.add(sign);
         this.scene.add(g);
+        this.registerEditable(g, "station", st.name, { merge: true });
         this.addBoxCollider(st.x, st.z, 2.2, 1.1);
       }
       this.interactables.push({
@@ -15918,6 +15954,7 @@ export class Engine {
   private onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+    if (this.editorKeyDown(e)) return; // Stufe 33
     const k = e.key.toLowerCase();
     if ([" ", "tab"].includes(k)) e.preventDefault();
     if (e.repeat) return;
@@ -15952,6 +15989,7 @@ export class Engine {
   };
   private onKeyUp = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
+    this.editorKeys.delete(k);
     this.keys.delete(k);
     const kb = this.state.settings?.keybinds ?? DEFAULT_KEYBINDS;
     if (k === "f" || k === kb.block) this.blocking = false; // Stufe 22: kein Block auf Taste 5
@@ -15971,7 +16009,7 @@ export class Engine {
    * er nahtlos (Cursor verschwindet, endlose Drehung).
    */
   requestMouseMode() {
-    if (this.menuMode || this.uiOpen) return;
+    if (this.menuMode || this.uiOpen || this.editorActive) return;
     if (!window.matchMedia("(pointer: fine)").matches) return;
     this.mouseLockWanted = true;
     if (this.pointerLocked && !this.expectLockExit) {
@@ -16152,7 +16190,7 @@ export class Engine {
       const wanted = this.mouseLockWanted;
       this.exitMouseMode();
       this.mouseLockWanted = wanted;
-    } else if (wasOpen && !this.menuMode && this.mouseLockWanted) {
+    } else if (wasOpen && !this.menuMode && !this.editorActive && this.mouseLockWanted) {
       // Menü/Karte/Dialog geschlossen: Maus automatisch wieder fixieren
       this.lockRetryAt = 0;
       this.requestMouseMode();
@@ -16163,6 +16201,442 @@ export class Engine {
     this.keys.clear();
     this.blocking = false;
   }
+
+  // ── Stufe 33: Welt-Editor ──────────────────────────────────────────
+  /**
+   * Objekt für den Editor registrieren. Mit merge=true werden opake
+   * Kind-Meshes je Material zu wenigen Meshes verschmolzen (lokal in
+   * der Gruppe), damit Häuser trotz Batching einzeln greifbar bleiben,
+   * ohne tausende Draw Calls zurückzubringen. Registrierte Objekte
+   * sind vom Chunk-Batching (mergeStaticMeshes) ausgenommen.
+   */
+  private registerEditable(
+    obj: THREE.Object3D, typ: string, name: string,
+    opts: { merge?: boolean; id?: string; home?: { x: number; z: number } } = {},
+  ): EditorObject {
+    const existing = obj.userData.editorObject as EditorObject | undefined;
+    if (existing) return existing;
+    if (opts.merge) this.mergeGroupLocal(obj);
+    const n = (this.editorCounters[typ] = (this.editorCounters[typ] ?? 0) + 1);
+    const eo: EditorObject = {
+      id: opts.id ?? `${typ}:${n}`,
+      typ, name, obj, orig: null, yOffset: 0, deleted: false, home: opts.home,
+    };
+    obj.userData.editorObject = eo;
+    obj.traverse((c) => { c.userData.editorId = eo.id; });
+    this.editorObjects.push(eo);
+    this.editorById.set(eo.id, eo);
+    return eo;
+  }
+
+  /** Opaque Meshes einer Gruppe je Material+Flags lokal mergen. */
+  private mergeGroupLocal(group: THREE.Object3D) {
+    group.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+    type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
+    const buckets = new Map<string, Bucket>();
+    const meshes: THREE.Mesh[] = [];
+    group.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) meshes.push(o); });
+    for (const m of meshes) {
+      const mat = m.material as THREE.Material;
+      if (Array.isArray(m.material) || !mat || mat.transparent || mat.opacity < 1) continue;
+      if ((mat as { isNodeMaterial?: boolean }).isNodeMaterial) continue;
+      if ((mat as THREE.ShaderMaterial).isShaderMaterial) continue;
+      const key = `${mat.uuid}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${m.renderOrder}`;
+      let b = buckets.get(key);
+      if (!b) { b = { mat, cast: m.castShadow, receive: m.receiveShadow, order: m.renderOrder, meshes: [] }; buckets.set(key, b); }
+      b.meshes.push(m);
+    }
+    for (const b of buckets.values()) {
+      if (b.meshes.length < 3) continue;
+      const parts: THREE.BufferGeometry[] = [];
+      for (const m of b.meshes) {
+        let g = (m.geometry as THREE.BufferGeometry).clone();
+        if (g.index) g = g.toNonIndexed();
+        const cnt = (g.attributes.position as THREE.BufferAttribute).count;
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(cnt * 2), 2));
+        if (!g.attributes.color) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cnt * 3).fill(1), 3));
+        for (const name of Object.keys(g.attributes))
+          if (!["position", "normal", "uv", "color"].includes(name)) g.deleteAttribute(name);
+        g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+        parts.push(g);
+      }
+      const merged = mergeGeometries(parts, false);
+      for (const g of parts) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, b.mat);
+      mesh.castShadow = b.cast;
+      mesh.receiveShadow = b.receive;
+      mesh.renderOrder = b.order;
+      mesh.name = "editor-merged";
+      for (const m of b.meshes) m.parent?.remove(m);
+      group.add(mesh);
+    }
+  }
+
+  /** NPCs/Gegner/Sammelknoten erst beim Editor-Start registrieren
+   *  (sie spawnen nach dem Weltbau; Home = Originalposition). */
+  private registerDynamicEditorObjects() {
+    for (const npc of this.npcs) {
+      if (npc.group.position.x > INSTANCE_X) continue;
+      this.registerEditable(npc.group, "npc", npc.name, { home: { x: npc.home.x, z: npc.home.z } });
+    }
+    for (const e of this.enemies) {
+      if (e.home.x > INSTANCE_X) continue;
+      this.registerEditable(e.group, "gegner", e.name, { home: { x: e.home.x, z: e.home.z } });
+    }
+    for (const node of this.nodes) {
+      if (node.pos.x > INSTANCE_X) continue;
+      this.registerEditable(node.group, "knoten", node.label, { home: { x: node.pos.x, z: node.pos.z } });
+    }
+  }
+
+  private captureEditorOrigins() {
+    for (const eo of this.editorObjects) {
+      if (eo.orig) continue;
+      const x = eo.home?.x ?? eo.obj.position.x;
+      const z = eo.home?.z ?? eo.obj.position.z;
+      eo.orig = { x, z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
+      eo.yOffset = eo.obj.position.y - terrainHeight(eo.obj.position.x, eo.obj.position.z);
+    }
+  }
+
+  /** Editor starten: Figur/HUD aus, freie Flugkamera an Spielerposition. */
+  startEditor() {
+    if (this.editorActive || this.menuMode) return;
+    this.registerDynamicEditorObjects();
+    this.captureEditorOrigins();
+    // NPCs/Gegner auf ihre Home-Position setzen (sauberer Ausgangspunkt)
+    for (const eo of this.editorObjects) {
+      if (eo.home && !eo.deleted && this.editorChangeOf(eo) === null) {
+        eo.obj.position.x = eo.home.x;
+        eo.obj.position.z = eo.home.z;
+        eo.obj.position.y = terrainHeight(eo.home.x, eo.home.z) + eo.yOffset;
+      }
+    }
+    this.editorActive = true;
+    this.exitMouseMode();
+    this.keys.clear();
+    this.editorKeys.clear();
+    this.blocking = false;
+    this.player.visible = false;
+    if (this.mountGroup) this.mountGroup.visible = false;
+    if (this.companionGroup) this.companionGroup.visible = false;
+    const p = this.player.position;
+    this.editorCamPos.set(p.x, Math.max(p.y + 14, terrainHeight(p.x, p.z) + 14), p.z + 18);
+    this.editorYaw = Math.PI; // Blick nach Norden (-z) auf den Spielerplatz
+    this.editorPitch = -0.42;
+    this.canvas.style.cursor = "grab";
+    debugLog("EDITOR", `Gestartet, ${this.editorObjects.length} Objekte editierbar`);
+    this.hooks.toast("🛠️ Welt-Editor: WASD fliegen, C hoch, Strg runter, rechte Maustaste umsehen, Objekte mit linker Maustaste ziehen.", "#ffe082");
+  }
+
+  stopEditor() {
+    if (!this.editorActive) return;
+    this.editorActive = false;
+    this.editorDrag = null;
+    this.editorLook = null;
+    this.editorKeys.clear();
+    this.selectEditorObject(null);
+    this.player.visible = true;
+    if (this.mountGroup) this.mountGroup.visible = true;
+    if (this.companionGroup) this.companionGroup.visible = true;
+    this.canvas.style.cursor = "";
+    debugLog("EDITOR", `Verlassen, ${this.editorChanges().length} Änderungen offen (Export nicht vergessen)`);
+  }
+
+  private selectEditorObject(eo: EditorObject | null) {
+    this.editorSelected = eo;
+    if (this.editorRing) { this.scene.remove(this.editorRing); this.editorRing = null; }
+    if (!eo) return;
+    const box = new THREE.Box3().setFromObject(eo.obj);
+    const size = box.getSize(new THREE.Vector3());
+    const r = Math.max(1.6, Math.max(size.x, size.z) / 2 + 0.8);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(r - 0.22, r, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 999;
+    ring.position.set(eo.obj.position.x, terrainHeight(eo.obj.position.x, eo.obj.position.z) + 0.35, eo.obj.position.z);
+    this.scene.add(ring);
+    this.editorRing = ring;
+  }
+
+  private editorSnapshot(eo: EditorObject) {
+    this.editorUndoStack.push({
+      id: eo.id, x: eo.obj.position.x, z: eo.obj.position.z,
+      rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1, deleted: eo.deleted,
+    });
+    if (this.editorUndoStack.length > 200) this.editorUndoStack.shift();
+  }
+
+  private editorUndo() {
+    const snap = this.editorUndoStack.pop();
+    if (!snap) return;
+    const eo = this.editorById.get(snap.id);
+    if (!eo) return;
+    eo.deleted = snap.deleted;
+    eo.obj.visible = !snap.deleted;
+    eo.obj.userData.editorDeleted = snap.deleted;
+    this.moveEditorObject(eo, snap.x, snap.z);
+    eo.obj.rotation.y = snap.rot;
+    eo.obj.scale.setScalar(snap.scale);
+    this.selectEditorObject(eo.deleted ? null : eo);
+  }
+
+  private moveEditorObject(eo: EditorObject, x: number, z: number) {
+    eo.obj.position.x = x;
+    eo.obj.position.z = z;
+    eo.obj.position.y = terrainHeight(x, z) + eo.yOffset;
+    if (eo.home) { eo.home.x = x; eo.home.z = z; }
+    // Distanz-Culling-Zentrum mitziehen, sonst verschwindet das Objekt
+    for (const c of this.staticCull) if (c.obj === eo.obj) { c.x = x; c.z = z; }
+    if (this.editorSelected === eo && this.editorRing)
+      this.editorRing.position.set(x, terrainHeight(x, z) + 0.35, z);
+  }
+
+  /** Raycast-Auswahl: nächstes editierbares Objekt unter der Maus. */
+  private editorPick(clientX: number, clientY: number): { eo: EditorObject; point: THREE.Vector3 } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.editorRay.setFromCamera(ndc, this.camera);
+    this.editorRay.far = 900;
+    const roots = this.editorObjects.filter((e) => !e.deleted && e.obj.visible).map((e) => e.obj);
+    const hits = this.editorRay.intersectObjects(roots, true);
+    for (const hit of hits) {
+      if (!(hit.object instanceof THREE.Mesh)) continue;
+      let cur: THREE.Object3D | null = hit.object;
+      while (cur && !cur.userData.editorObject) cur = cur.parent;
+      const eo = cur?.userData.editorObject as EditorObject | undefined;
+      if (eo && !eo.deleted) return { eo, point: hit.point };
+    }
+    return null;
+  }
+
+  /** Maus auf Bodenebene (fürs Ziehen) projizieren. */
+  private editorGroundPoint(clientX: number, clientY: number, planeY: number): THREE.Vector3 | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.editorRay.setFromCamera(ndc, this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+    const out = new THREE.Vector3();
+    return this.editorRay.ray.intersectPlane(plane, out) ? out : null;
+  }
+
+  /** Editor-Maus: links Objekt ziehen, rechts umsehen. true = verbraucht. */
+  private editorPointerDown(e: PointerEvent): boolean {
+    if (!this.editorActive) return false;
+    if (e.button === 2) {
+      this.editorLook = { x: e.clientX, y: e.clientY };
+      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* egal */ }
+      return true;
+    }
+    if (e.button !== 0) return true;
+    const pick = this.editorPick(e.clientX, e.clientY);
+    if (pick) {
+      this.selectEditorObject(pick.eo);
+      this.editorSnapshot(pick.eo);
+      const ground = this.editorGroundPoint(e.clientX, e.clientY, pick.eo.obj.position.y);
+      this.editorDrag = {
+        eo: pick.eo,
+        offX: ground ? pick.eo.obj.position.x - ground.x : 0,
+        offZ: ground ? pick.eo.obj.position.z - ground.z : 0,
+        moved: false,
+      };
+      this.canvas.style.cursor = "grabbing";
+      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* egal */ }
+    } else {
+      this.selectEditorObject(null);
+    }
+    return true;
+  }
+
+  private editorPointerMove(e: PointerEvent): boolean {
+    if (!this.editorActive) return false;
+    if (this.editorLook) {
+      const dx = e.clientX - this.editorLook.x;
+      const dy = e.clientY - this.editorLook.y;
+      this.editorLook = { x: e.clientX, y: e.clientY };
+      this.editorYaw -= dx * 0.0042 * this.sensitivity;
+      this.editorPitch = THREE.MathUtils.clamp(this.editorPitch - dy * 0.0036 * this.sensitivity, -1.45, 1.45);
+      return true;
+    }
+    if (this.editorDrag) {
+      const eo = this.editorDrag.eo;
+      const ground = this.editorGroundPoint(e.clientX, e.clientY, eo.obj.position.y);
+      if (ground) {
+        const nx = THREE.MathUtils.clamp(ground.x + this.editorDrag.offX, -900, 900);
+        const nz = THREE.MathUtils.clamp(ground.z + this.editorDrag.offZ, -900, 900);
+        if (Math.hypot(nx - eo.obj.position.x, nz - eo.obj.position.z) > 0.01) this.editorDrag.moved = true;
+        this.moveEditorObject(eo, nx, nz);
+      }
+      return true;
+    }
+    return true;
+  }
+
+  private editorPointerUp(e: PointerEvent): boolean {
+    if (!this.editorActive) return false;
+    if (e.button === 2) this.editorLook = null;
+    if (e.button === 0 && this.editorDrag) {
+      if (!this.editorDrag.moved) this.editorUndoStack.pop(); // nur angeklickt
+      this.editorDrag = null;
+      this.canvas.style.cursor = "grab";
+    }
+    return true;
+  }
+
+  /** Editor-Tasten: WASD/C/Strg fliegen, R drehen, +/- Größe, Entf, Strg+Z. */
+  private editorKeyDown(e: KeyboardEvent): boolean {
+    if (!this.editorActive) return false;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); this.editorUndo(); return true; }
+    if (k === "control" || k === "shift") { this.editorKeys.add(k); return true; }
+    if (e.ctrlKey || e.metaKey) return true; // Browser-Shortcuts nicht kaputtmachen
+    this.editorKeys.add(k);
+    const eo = this.editorSelected;
+    if (eo && !eo.deleted) {
+      if (k === "r") {
+        this.editorSnapshot(eo);
+        eo.obj.rotation.y += (e.shiftKey ? -1 : 1) * Math.PI / 12;
+      } else if (k === "+" || k === "=" || k === "-") {
+        this.editorSnapshot(eo);
+        const f = k === "-" ? 0.92 : 1.08;
+        eo.obj.scale.setScalar(THREE.MathUtils.clamp((eo.obj.scale.x || 1) * f, 0.3, 3.5));
+        this.selectEditorObject(eo);
+      } else if (k === "delete" || k === "backspace") {
+        this.editorSnapshot(eo);
+        eo.deleted = true;
+        eo.obj.visible = false;
+        eo.obj.userData.editorDeleted = true;
+        this.selectEditorObject(null);
+        this.hooks.toast(`🗑️ ${eo.name} gelöscht (Strg+Z macht es rückgängig).`, "#ef9a9a");
+      }
+    }
+    if (["w", "a", "s", "d", "c", " "].includes(k)) e.preventDefault();
+    return true;
+  }
+
+  private updateEditor(dt: number) {
+    const keys = this.editorKeys;
+    const speed = this.editorSpeed * (keys.has("shift") ? 3.2 : 1);
+    const sin = Math.sin(this.editorYaw);
+    const cos = Math.cos(this.editorYaw);
+    // Blickrichtung (Yaw 0 = Norden/-z), rechts dazu senkrecht
+    const fwd = new THREE.Vector3(-sin * Math.cos(this.editorPitch), Math.sin(this.editorPitch), -cos * Math.cos(this.editorPitch));
+    const right = new THREE.Vector3(cos, 0, -sin);
+    const move = new THREE.Vector3();
+    if (keys.has("w")) move.add(fwd);
+    if (keys.has("s")) move.sub(fwd);
+    if (keys.has("d")) move.add(right);
+    if (keys.has("a")) move.sub(right);
+    if (keys.has("c") || keys.has(" ")) move.y += 1;
+    if (keys.has("control")) move.y -= 1;
+    if (move.lengthSq() > 0) {
+      move.normalize().multiplyScalar(speed * dt);
+      this.editorCamPos.add(move);
+    }
+    this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -950, 950);
+    this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -950, 950);
+    const minY = terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.2;
+    this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, minY, 320);
+    this.camera.position.copy(this.editorCamPos);
+    const look = this.editorCamPos.clone().add(fwd);
+    this.camera.lookAt(look);
+    this.updateSky(dt);
+    // Ausgewähltes Objekt: Ring folgt (z. B. nach Drehen/Skalieren)
+    if (this.editorSelected && this.editorRing) {
+      const o = this.editorSelected.obj.position;
+      this.editorRing.position.set(o.x, terrainHeight(o.x, o.z) + 0.35, o.z);
+    }
+  }
+
+  private editorChangeOf(eo: EditorObject) {
+    if (!eo.orig) return null;
+    const cur = {
+      x: Math.round(eo.obj.position.x * 10) / 10,
+      z: Math.round(eo.obj.position.z * 10) / 10,
+      rot: Math.round(eo.obj.rotation.y * 1000) / 1000,
+      scale: Math.round((eo.obj.scale.x || 1) * 1000) / 1000,
+    };
+    const alt = {
+      x: Math.round(eo.orig.x * 10) / 10,
+      z: Math.round(eo.orig.z * 10) / 10,
+      rot: Math.round(eo.orig.rot * 1000) / 1000,
+      scale: Math.round(eo.orig.scale * 1000) / 1000,
+    };
+    if (eo.deleted) return { id: eo.id, typ: eo.typ, name: eo.name, aktion: "geloescht", alt, neu: cur };
+    const moved = Math.abs(cur.x - alt.x) > 0.05 || Math.abs(cur.z - alt.z) > 0.05;
+    const changed = moved || Math.abs(cur.rot - alt.rot) > 0.001 || Math.abs(cur.scale - alt.scale) > 0.001;
+    if (!changed) return null;
+    return { id: eo.id, typ: eo.typ, name: eo.name, aktion: moved ? "verschoben" : "geaendert", alt, neu: cur };
+  }
+
+  editorChanges() {
+    this.captureEditorOrigins();
+    return this.editorObjects.map((eo) => this.editorChangeOf(eo)).filter(Boolean);
+  }
+
+  /** Info für die Editor-Leiste in App.tsx. */
+  getEditorInfo() {
+    const counts: Record<string, number> = {};
+    for (const eo of this.editorObjects) counts[eo.typ] = (counts[eo.typ] ?? 0) + 1;
+    return {
+      active: this.editorActive,
+      selectedName: this.editorSelected ? `${this.editorSelected.name} (${this.editorSelected.typ})` : "",
+      changeCount: this.editorActive || this.editorObjects.length ? this.editorChanges().length : 0,
+      objectCount: this.editorObjects.length,
+      counts,
+      speed: Math.round(this.editorSpeed),
+    };
+  }
+
+  /** Export-Datei herunterladen + in localStorage sichern. */
+  downloadEditorExport(): number {
+    this.registerDynamicEditorObjects();
+    this.captureEditorOrigins();
+    const aenderungen = this.editorChanges();
+    const alleObjekte = this.editorObjects.map((eo) => ({
+      id: eo.id, typ: eo.typ, name: eo.name,
+      x: Math.round(eo.obj.position.x * 10) / 10,
+      z: Math.round(eo.obj.position.z * 10) / 10,
+      rot: Math.round(eo.obj.rotation.y * 1000) / 1000,
+      scale: Math.round((eo.obj.scale.x || 1) * 1000) / 1000,
+      geloescht: eo.deleted,
+    }));
+    const data = {
+      format: "auralis-welt-export",
+      version: 1,
+      quelle: "spiel-editor-stufe33",
+      erstellt: new Date().toISOString(),
+      hinweis: "Koordinaten = echte Welt (Stufe 30, x1,7). alt = Original, neu = Ronnys Position. Muse baut aenderungen in quellcode ein und veroeffentlicht.",
+      aenderungen,
+      alleObjekte,
+    };
+    const text = JSON.stringify(data, null, 2);
+    try { localStorage.setItem("auralis-welt-export-v1", text); } catch { /* Speicher voll egal */ }
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "auralis-welt-export.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    debugLog("EDITOR", `Export: ${aenderungen.length} Änderungen, ${alleObjekte.length} Objekte`);
+    return aenderungen.length;
+  }
+
+
 
   private bindInput() {
     window.addEventListener("keydown", this.onKeyDown);
@@ -16180,6 +16654,7 @@ export class Engine {
     let pointerId = -1;
     let lockedAtDown = false;
     this.canvas.addEventListener("pointerdown", (e) => {
+      if (this.editorPointerDown(e)) return; // Stufe 33
       this.unlockAudio();
       if (e.button === 2) {
         if (!this.menuMode && !this.uiOpen) {
@@ -16209,6 +16684,7 @@ export class Engine {
       }
     });
     this.canvas.addEventListener("pointermove", (e) => {
+      if (this.editorPointerMove(e)) return; // Stufe 33
       // Im Maus-Modus dreht onMouseMove (Mausbewegung ohne Taste);
       // Ziehen bleibt die Touch-Steuerung.
       if (this.mouseModeActive) return;
@@ -16223,6 +16699,7 @@ export class Engine {
       this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.004 * this.sensitivity, -0.12, 1.15);
     });
     const endPointer = (e: PointerEvent) => {
+      if (this.editorPointerUp(e)) return; // Stufe 33
       if (e.button === 2) {
         this.blocking = false;
         return;
@@ -16246,6 +16723,11 @@ export class Engine {
     this.canvas.addEventListener("pointercancel", endPointer);
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener("wheel", (e) => {
+      if (this.editorActive) {
+        // Stufe 33: Mausrad = Fluggeschwindigkeit
+        this.editorSpeed = THREE.MathUtils.clamp(this.editorSpeed * (e.deltaY < 0 ? 1.25 : 0.8), 4, 160);
+        return;
+      }
       this.camDist = THREE.MathUtils.clamp(this.camDist + Math.sign(e.deltaY) * 1.1, 4.5, 14);
     }, { passive: true });
   }
@@ -21584,7 +22066,11 @@ export class Engine {
     for (const lid of this.chestLids.values()) addRoot(lid);
     const isExcluded = (o: THREE.Object3D): boolean => {
       let cur: THREE.Object3D | null = o;
-      while (cur) { if (excludeRoots.has(cur)) return true; cur = cur.parent; }
+      while (cur) {
+        if (excludeRoots.has(cur)) return true;
+        if (cur.userData.editorObject) return true; // Stufe 33: Editor-Objekte einzeln lassen
+        cur = cur.parent;
+      }
       return false;
     };
     type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
@@ -21789,8 +22275,8 @@ export class Engine {
     const shadowEvery = this.fps < 25 ? 6 : this.fps < 35 ? 4 : this.fps < 50 ? 3 : 2;
     if (this.renderer.shadowMap.enabled && this.perfFrame % shadowEvery === 0)
       this.sun.shadow.needsUpdate = true; // Stufe 31: pro Licht statt Renderer
-    const px = this.player.position.x;
-    const pz = this.player.position.z;
+    const px = this.editorActive ? this.editorCamPos.x : this.player.position.x;
+    const pz = this.editorActive ? this.editorCamPos.z : this.player.position.z;
     if (this.now >= this.lightRescanAt) {
       // Stufe 28.2: Szenen-Traverse nur alle 2 s statt jede Sekunde
       // (tausende Objekte; neue Lichter kommen praktisch nur beim Bauen).
@@ -21843,7 +22329,7 @@ export class Engine {
       this.staticCullAt = this.now + 0.3;
       const thr = Math.min(this.viewFar || 300, 300);
       for (const c of this.staticCull) {
-        if (c.obj.userData.perfWasHidden) continue; // war absichtlich aus
+        if (c.obj.userData.perfWasHidden || c.obj.userData.editorDeleted) continue; // war absichtlich aus / im Editor gelöscht
         const d = Math.hypot(c.x - px, c.z - pz) - c.r;
         // Hysterese gegen Flackern an der Grenze (Stufe 28.2)
         if (!c.culled && d > thr && c.obj.visible) { c.obj.visible = false; c.culled = true; }
@@ -22066,6 +22552,9 @@ export class Engine {
 
   private update(dt: number) {
     this.now += dt;
+    // Stufe 33: Im Editor steht die Spielwelt still (kein Kampf, keine
+    // NPC-Wanderung, kein Spielstand-Einfluss) – nur Flugkamera + Sky.
+    if (this.editorActive) { this.updateEditor(dt); return; }
     for (let i = this.scheduled.length - 1; i >= 0; i--) {
       const item = this.scheduled[i]!;
       if (this.now >= item.at) {
@@ -22362,7 +22851,7 @@ export class Engine {
     const isDay = this.clock > 5.6 && this.clock < 19.4;
     updateHouseWindowFx(this.clock); // Stufe 26: Glas/Innenraum Tag/Nacht
     const dusk = Math.max(0, 1 - Math.abs(sunHeight) * 2.6) * (isDay ? 1 : 0.25);
-    const p = this.player.position;
+    const p = this.editorActive ? this.editorCamPos : this.player.position;
     const snapX = Math.round(p.x / 2) * 2;
     const snapZ = Math.round(p.z / 2) * 2;
     this.sun.position.set(snapX + Math.cos(sunAngle) * 160, Math.max(14, sunHeight * 170), snapZ + 70);

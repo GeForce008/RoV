@@ -37,7 +37,7 @@ export interface SponsorSlot {
 }
 
 export const PRODUCTION_LABEL = "Produktion von Boses";
-export const GAME_VERSION = "Auralis v3.2 – Stufe 32 (Welt-Optik & Dörfer)";
+export const GAME_VERSION = "Auralis v3.3 – Stufe 33 (Welt-Editor im Spiel)";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;

@@ -3,6 +3,23 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Schutz-Check-Klarstellung: kein Stopp, selbst live stellen (Ronny + Muse, nur Doku)
+
+- Ronny: Die andere KI hat wegen der Schutz-Check-Regel aufgehört zu
+  arbeiten – das war nicht gemeint. Sie kann ruhig selbst live
+  stellen, wenn alles richtig ist; der Schutz-Check soll nur
+  verhindern, dass etwas verloren geht.
+- `KI-ANLEITUNG.md` klargestellt: Schutz-Check ist **kein Stopp und
+  kein Warten auf die andere KI**. Ablauf: bauen (neuester `main`,
+  aktueller `quellcode/`) → Schutz-Check laufen lassen → bei Erfolg
+  (Exit 0) **selbst live veröffentlichen** (Backup + Head-Prüfung
+  davor) → bei Fehler (Exit 1) selbst beheben und Check wiederholen,
+  nur wenn nicht behebbar als `stufe-<N>.html` bereitstellen.
+- Nicht aufhören, neue Inhalte weiter bauen. ⛔-Regel (kein
+  Artifact-Bundle/alte Basis live) unverändert, nur „abwarten“ durch
+  „selbst beheben“ ersetzt.
+- Keine Spiel-/Editor-Änderung, alle älteren Einträge erhalten.
+
 ## 2026-12-15 – Schutz-Check + Backup-Regel (Ronny + Muse, nur Tools/Doku)
 
 - Ronny: Verhindern, dass sich beide KIs gegenseitig neue Sachen

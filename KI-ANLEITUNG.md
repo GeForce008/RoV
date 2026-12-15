@@ -28,15 +28,32 @@ blockiert, statt sie zu ermöglichen. Ab jetzt gilt kurz und klar:
 ## Schutz-Check + Backup vor jedem Live-Update (Ronny, 2026-12-15)
 
 Technischer Schutz statt Text-Vertrag – blockiert keine neuen Inhalte,
-nur Rückschritte wie Stufe 44:
+nur Rückschritte wie Stufe 44.
 
-- **Vor jedem Live-Gang** die fertige Datei prüfen:
-  `node tools/schutz-check.mjs index.html`
-  Der Check verlangt u. a. 1326-m-Welt, PBR-Texturen, Biome, Audio
-  499 Zeilen, Cloud genau einmal, Save v1+v2, Editor-Overrides,
-  Batching, Shader-Warmup, Debug-Log, Karte aufdecken – und verbietet
-  Artifact-Tunnel, WebGPU und Auto-Qualität. **Exit 1 = nicht live**,
-  erst auf neuestem `main` aus aktuellem `quellcode/` neu bauen/mergen.
+**Klarstellung (Ronny, 2026-12-15): Der Schutz-Check ist kein Stopp
+und kein Grund, aufzuhören oder auf die andere KI zu warten.** Er ist
+nur die Kontrolle, dass nichts verloren geht. Wer gebaut hat, darf und
+soll selbst live stellen, wenn alles richtig ist. Nicht aufhören,
+neue Inhalte weiter bauen.
+
+**Ablauf bei jedem Update:**
+
+1. **Bauen** – auf neuestem `main` aus aktuellem `quellcode/`, neue
+   Inhalte/Funktionen wie beauftragt.
+2. **Schutz-Check laufen lassen** auf der fertigen Datei:
+   `node tools/schutz-check.mjs index.html`
+   Der Check verlangt u. a. 1326-m-Welt, PBR-Texturen, Biome, Audio
+   499 Zeilen, Cloud genau einmal, Save v1+v2, Editor-Overrides,
+   Batching, Shader-Warmup, Debug-Log, Karte aufdecken – und verbietet
+   Artifact-Tunnel, WebGPU und Auto-Qualität.
+3. **Bei Erfolg (Exit 0): selbst live veröffentlichen** – nicht auf
+   die andere KI warten, keine Freigabe von ihr nötig. Backup (unten)
+   und Schutzregel Head-Prüfung davor, dann hochladen.
+4. **Bei Fehler (Exit 1): Fehler beheben** (auf neuestem `main` aus
+   aktuellem `quellcode/` neu bauen/mergen, Check wiederholen) und
+   dann live stellen. Nur wenn sich der Fehler nicht beheben lässt,
+   die Stufe stattdessen nur als `stufe-<N>.html` bereitstellen und
+   den Grund in `HOTFIXES.md` eintragen.
 - **Backup vor jedem Update:** alten Live-Stand sichern, bevor er
   ersetzt wird (Git-Tag `backup/stufe-<N>` auf den bisherigen Head
   oder Kopie als `backup/stufe-<N>.html`), damit ein kaputtes Update
@@ -87,9 +104,12 @@ PBR-Texturen, keine Editor-Overrides, Cloud/Charaktere kaputt).
   Karte aufdecken (`discoveredCells`), Editor-Overrides v5 werden angewendet
   (`loadWeltOverrides`), Cloud-Overlay genau einmal, Save-Version 1 **und** 2 laden,
   Audio 499 Zeilen nur im Spiel, Editor-Version unverändert.
-- Fehlt davon etwas oder ist die Basis nicht der neueste `main`: **NICHT live bringen.**
-  Die Stufe dann nur als `stufe-<N>.html` bereitstellen und den Merge in `quellcode/`
-  abwarten. Kein „wird schon passen“.
+- Fehlt davon etwas oder ist die Basis nicht der neueste `main`: **so NICHT live
+  bringen**, sondern selbst beheben (auf neuestem `main` aus aktuellem `quellcode/`
+  neu bauen/mergen, Schutz-Check wiederholen) und dann live stellen. Nur wenn sich
+  das nicht beheben lässt, die Stufe nur als `stufe-<N>.html` bereitstellen und den
+  Grund in `HOTFIXES.md` eintragen. Kein „wird schon passen“ – aber auch nicht
+  aufhören oder auf die andere KI warten.
 
 ## Spiel und Editor entkoppelt (Editor v1.2, Ronnys Regel 2026-12-15)
 

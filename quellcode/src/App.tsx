@@ -986,6 +986,17 @@ export function App() {
   // gespeichert in localStorage – siehe EditorDock.tsx).
   const editorLayout = useEditorLayout();
   const [editorMenu, setEditorMenu] = useState<string | null>(null);
+  // Editor v1.6.1: Dropdown-Menüs schließen per Esc / Klick daneben.
+  useEffect(() => {
+    if (!editorMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setEditorMenu(null); };
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-editor-menu]")) setEditorMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown); };
+  }, [editorMenu]);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
@@ -3541,14 +3552,17 @@ export function App() {
               links Werkzeuge/Pinsel/Palette, rechts Liste + Auswahl */}
           {editorActive && (
             <>
-              <div className="absolute inset-x-0 top-0 z-[70] flex h-[52px] items-center gap-1.5 overflow-hidden whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214]/95 px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)] backdrop-blur-md">
+              {/* Editor v1.6.1: KEIN overflow-hidden/backdrop-blur hier –
+                  beides klemmte die Dropdowns ein (fixed wurde relativ zur
+                  Leiste + weggeschnitten, Klick änderte nur die Farbe). */}
+              <div className="absolute inset-x-0 top-0 z-[80] flex h-[52px] items-center gap-1.5 whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214] px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
                 <span className="game-font shrink-0 text-base font-bold text-[#ffe082]">🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
                 {([["datei","Datei"],["ansicht","Ansicht"],["werkzeuge","Werkzeuge"],["layout","Layout"],["hilfe","Hilfe"]] as [string,string][]).map(([id,label]) => (
-                  <div key={id} className="relative shrink-0">
-                    <button type="button" className={`min-h-9 rounded-lg px-3 text-sm font-bold ${editorMenu===id?"btn-gold":"btn-dark"}`}
+                  <div key={id} className="relative shrink-0" data-editor-menu={id}>
+                    <button type="button" aria-haspopup="menu" aria-expanded={editorMenu===id} className={`min-h-9 rounded-lg px-3 text-sm font-bold ${editorMenu===id?"btn-gold":"btn-dark"}`}
                       onClick={() => setEditorMenu(editorMenu===id?null:id)}>{label} ▾</button>
                     {editorMenu===id && (
-                      <div className="fixed top-[56px] z-[95] w-[300px] rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-2 shadow-2xl" role="menu" aria-label={`Editor-Menü ${label}`}>
+                      <div className="absolute left-0 top-[calc(100%+6px)] z-[95] max-h-[calc(100vh-70px)] w-[300px] overflow-y-auto whitespace-normal rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-2 shadow-2xl" role="menu" aria-label={`Editor-Menü ${label}`}>
                         {id==="datei" && (<>
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={liveBusy} onClick={() => { setEditorMenu(null); void reloadLiveData(); }}>{liveBusy?"⏳ Live-Daten laden …":"🔄 Live-Daten neu laden"}</button>
                           <label className="btn-dark mb-1 flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 text-sm font-bold">📂 Import (JSON)

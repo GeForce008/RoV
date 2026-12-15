@@ -3,6 +3,20 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Editor v1.6.1: Dropdown-Menüs öffnen wieder (Ronny + Muse, nur Editor)
+
+- Ronny: Datei/Ansicht/Werkzeuge/Layout/Hilfe anklicken änderte nur die
+  Button-Farbe, nichts klappte auf. Ursache: Kopfleiste hatte
+  `overflow-hidden` + `backdrop-blur` – das `fixed`-Dropdown wurde
+  relativ zur Leiste positioniert und von ihr weggeschnitten.
+- Fix: Kopfleiste ohne overflow-hidden/Blur, Dropdown absolut direkt
+  unter dem Button (max. Fensterhöhe, eigenes Scrollen), Esc und
+  Klick daneben schließen, aria-expanded. Versionsanzeige korrigiert
+  (stand noch v1.5 in der Leiste). Build-Regex erlaubt jetzt x.y.z.
+- Neuer Test `quellcode/scripts/test-editor-menus.ts`. Spiel
+  unverändert (v4.6.2), `index.html`/`welt-overrides.json` nicht
+  angefasst. Basis-Head `9418c0c`.
+
 ## 2026-12-15 – Stufe 46.2 / v4.6.2 + Editor v1.6: Schiffe nur im Editor, Live-Welt ohne Token, kein Editor im Spiel (Ronny + Muse)
 
 - Ronny: komische Schiffe überall/unter der Map – alle 13 Welt-Schiffe

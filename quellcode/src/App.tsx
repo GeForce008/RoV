@@ -917,7 +917,16 @@ export function App() {
     colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
     selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
     colliderSelectionCount: 0, orphanColliderCount: 0,
+    texturen: [], bodenPatches: 0, eigenBauplaene: [], selectedTextur: null,
+    selectedPolygon: { streckX: 1, streckY: 1, streckZ: 1, neigungX: 0, neigungZ: 0, verdrehungGrad: 0, woelbung: 0, ecken: Array.from({ length: 8 }, () => ({ dx: 0, dy: 0, dz: 0 })) },
   });
+  // Editor v1.4: eigene Texturen + Polygon-Editor
+  const [texturAktivId, setTexturAktivId] = useState("");
+  const [texturWiederholung, setTexturWiederholung] = useState(2);
+  const [texturDrehung, setTexturDrehung] = useState(0);
+  const [bodenRadius, setBodenRadius] = useState(8);
+  const [texturStatus, setTexturStatus] = useState("");
+  const [eigenName, setEigenName] = useState("");
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
@@ -3524,6 +3533,9 @@ export function App() {
                       <li><b>Verankerung:</b> Haus-/Mauer-/Tor-Collider wandern beim Schieben/Drehen/Skalieren des Objekts mit. Feinjustierung bleibt relativ zum Objekt, „Kollision ans Objekt zurücksetzen“ stellt den Standard wieder her.</li>
                       <li><b>Verwaiste Kollision:</b> rechts Liste öffnen, anspringen, per Häkchen mehrere auswählen und löschen. Neue Box-/Zylinder-Collider über die Palette setzen.</li>
                       <li><b>🔧 Kollision automatisch reparieren ({EDITOR_VERSION}):</b> oben in der Leiste. Zeigt erst einen Bericht (falsch sitzend / fehlend / verwaist / doppelt), löscht nur mit Häkchen und ist ein einziger Undo-Schritt (Strg+Z).</li>
+                      <li><b>🖼️ Eigene Texturen ({EDITOR_VERSION}):</b> Links Bild importieren (PNG/JPG/WebP, max. 900 KB – wird verkleinert gespeichert), in der Bibliothek wählen, Wiederholung/Drehung einstellen, dann „Auf Auswahl“ (Haus/Mauer/Objekt) oder „Auf Boden“ (runder Bereich um Auswahl/Kamera, Radius einstellbar). Entfernen geht jederzeit, Export/Veröffentlichen nimmt Texturen mit.</li>
+                      <li><b>🔷 Polygon-Editor (Taste 8):</b> Objekt auswählen (Baum/Felsen/Haus), Werkzeug Polygon: türkise Eckpunkte ziehen oder links Regler für Streckung/Neigung/Verdrehung/Wölbung. „Als eigenen Bauplan speichern“ merkt sich Form + Textur.</li>
+                      <li><b>Stufe 44 im Editor:</b> Bauplan-Katalog, Kategorie „Stufe 44“: Basarstand, Auktionshaus, große Gildenhalle, Fährsteg, Kapitän/Wirtin/Basar-Händler, Reitrennen-Ring, Schildtafel, Brunnen mit Wasser.</li>
                       <li><b>Versionen:</b> Editor {EDITOR_VERSION} ist unabhängig vom Spiel ({GAME_VERSION}). Der Editor holt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json zurück – kein Login, keine Cloud.</li>
                       <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> 📐 Bauplan-Katalog öffnen, Haus/Baum/Felsen mit 3D-Vorschau wählen, Ghost folgt der Maus (grün = frei, rot = Kollision/Wasser), R drehen, +/− Größe, Klick setzt, Esc bricht ab.</li>
                       <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
@@ -3534,13 +3546,13 @@ export function App() {
               )}
               {/* Links: Werkzeuge, Pinsel, Palette */}
               <div className={`absolute bottom-3 left-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[240px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
-                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–7)</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–8)</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
                     ["auswahl", "🖱️ Auswahl"], ["verschieben", "✋ Schieben"],
                     ["drehen", "🔄 Drehen"], ["skalieren", "↔️ Größe"],
                     ["terrain", "⛰️ Terrain"], ["setzen", "➕ Setzen"],
-                    ["kollision", "🧱 Kollision"],
+                    ["kollision", "🧱 Kollision"], ["polygon", "🔷 Polygon"],
                   ] as const).map(([tool, label]) => (
                     <button
                       key={tool}
@@ -3683,6 +3695,118 @@ export function App() {
                   Bauplan im Katalog wählen, Ghost in der Welt positionieren und klicken. Weg: mehrere Punkte klicken, dann „Weg fertig“ oder Enter.
                   Box-/Zylinder-Collider sind eigenständige Kollision ohne Objekt.
                 </p>
+
+
+                {/* Editor v1.4: eigene Texturen */}
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🖼️ Eigene Texturen</div>
+                <label className="btn-dark flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold">
+                  📁 Bild importieren …
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]; e.target.value = "";
+                      if (!file) return;
+                      const img = new Image();
+                      const url = URL.createObjectURL(file);
+                      img.onload = () => {
+                        // Verkleinern auf max. 1024 px + JPEG, damit Export klein bleibt
+                        const skala = Math.min(1, 1024 / Math.max(img.width, img.height));
+                        const canvas = document.createElement("canvas");
+                        canvas.width = Math.max(1, Math.round(img.width * skala));
+                        canvas.height = Math.max(1, Math.round(img.height * skala));
+                        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        URL.revokeObjectURL(url);
+                        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+                        const res = engine.editorTexturImport(file.name.replace(/\.[^.]+$/, ""), dataUrl, canvas.width, canvas.height);
+                        setTexturStatus(res.message);
+                        if (res.ok && res.id) setTexturAktivId(res.id);
+                      };
+                      img.onerror = () => setTexturStatus("Bild konnte nicht gelesen werden.");
+                      img.src = url;
+                    }} />
+                </label>
+                {texturStatus && <p className="text-[11px] leading-snug text-[#ffe082]">{texturStatus}</p>}
+                {editorInfo.texturen.length > 0 && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {editorInfo.texturen.map((t) => (
+                      <button key={t.id} type="button" title={`${t.name} (${t.breite}×${t.hoehe})`}
+                        className={`overflow-hidden rounded-lg border ${texturAktivId === t.id ? "border-[#ffd54f]" : "border-[#3a4a42]"}`}
+                        onClick={() => setTexturAktivId(t.id)}>
+                        <img src={t.dataUrl} alt={t.name} className="h-12 w-full object-cover" />
+                        <span className="block truncate px-1 text-[10px] font-bold">{t.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <label className="text-xs font-bold">Wiederholung: {texturWiederholung}×
+                  <input type="range" min={0.5} max={16} step={0.5} value={texturWiederholung} className="w-full"
+                    onChange={(e) => setTexturWiederholung(Number(e.target.value))} />
+                </label>
+                <label className="text-xs font-bold">Drehung: {texturDrehung}°
+                  <input type="range" min={0} max={360} step={15} value={texturDrehung} className="w-full"
+                    onChange={(e) => setTexturDrehung(Number(e.target.value))} />
+                </label>
+                <label className="text-xs font-bold">Boden-Radius: {bodenRadius} m
+                  <input type="range" min={2} max={40} step={1} value={bodenRadius} className="w-full"
+                    onChange={(e) => setBodenRadius(Number(e.target.value))} />
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" className="btn-gold min-h-10 rounded-lg text-xs font-black" disabled={!texturAktivId}
+                    onClick={() => engine.editorTexturAufAuswahl({ texturId: texturAktivId, wiederholung: texturWiederholung, drehungGrad: texturDrehung, ziel: "objekt" })}>
+                    Auf Auswahl</button>
+                  <button type="button" className="btn-gold min-h-10 rounded-lg text-xs font-black" disabled={!texturAktivId}
+                    onClick={() => engine.editorBodenTexturSetzen({ texturId: texturAktivId, wiederholung: texturWiederholung, drehungGrad: texturDrehung, ziel: "boden", radius: bodenRadius })}>
+                    Auf Boden</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                    onClick={() => engine.editorTexturAufAuswahl(null)}>Textur von Auswahl weg</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                    onClick={() => engine.editorBodenTexturenEntfernen()}>Boden-Texturen weg ({editorInfo.bodenPatches})</button>
+                </div>
+                {texturAktivId && (
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                    onClick={() => { engine.editorTexturLoeschen(texturAktivId); setTexturAktivId(""); }}>
+                    🗑️ Gewählte Textur aus Bibliothek löschen</button>
+                )}
+
+                {/* Editor v1.4: Polygon-Editor */}
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🔷 Polygon-Editor (8)</div>
+                <p className="text-[11px] leading-snug text-[#9db3a8]">
+                  Objekt auswählen, Werkzeug 🔷 Polygon: türkise Eckpunkte ziehen. Oder Regler:
+                </p>
+                {([
+                  ["streckX", "Breite strecken", 0.2, 3, 0.05],
+                  ["streckY", "Höhe strecken", 0.2, 3, 0.05],
+                  ["streckZ", "Tiefe strecken", 0.2, 3, 0.05],
+                  ["neigungX", "Neigung seitlich", -1, 1, 0.05],
+                  ["neigungZ", "Neigung vor/zurück", -1, 1, 0.05],
+                  ["verdrehungGrad", "Verdrehung °", -180, 180, 5],
+                  ["woelbung", "Wölbung", -0.9, 2, 0.05],
+                ] as const).map(([feld, label, min, max, step]) => (
+                  <label key={feld} className="text-xs font-bold">
+                    {label}: {Number(editorInfo.selectedPolygon[feld]).toFixed(2)}
+                    <input type="range" min={min} max={max} step={step} className="w-full"
+                      value={editorInfo.selectedPolygon[feld]}
+                      onChange={(e) => engine.editorPolygonSetzen({ [feld]: Number(e.target.value) })} />
+                  </label>
+                ))}
+                <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold"
+                  onClick={() => engine.editorPolygonZuruecksetzen()}>↩ Form zurücksetzen</button>
+                <div className="flex gap-1.5">
+                  <input type="text" value={eigenName} placeholder="Name eigener Bauplan"
+                    className="min-h-10 min-w-0 flex-1 rounded-lg border border-[#3a4a42] bg-black/60 px-2 text-xs"
+                    onChange={(e) => setEigenName(e.target.value)} />
+                  <button type="button" className="btn-gold min-h-10 rounded-lg px-2 text-xs font-black"
+                    onClick={() => { const r = engine.editorEigenBauplanSpeichern(eigenName || "Eigener Bauplan"); setTexturStatus(r.message); }}>
+                    📐 Speichern</button>
+                </div>
+                {editorInfo.eigenBauplaene.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] font-bold text-[#9db3a8]">Eigene Baupläne (Klick = an Kamera setzen):</span>
+                    {editorInfo.eigenBauplaene.map((e) => (
+                      <button key={e.id} type="button" className="btn-dark min-h-9 rounded-lg px-2 text-left text-[11px] font-bold"
+                        onClick={() => engine.editorEigenBauplanSetzen(e.id)}>📐 {e.name}</button>
+                    ))}
+                  </div>
+                )}
 
                 {/* Stufe 41: Kollision-Panel (Maße, Besitzer, Aktionen) */}
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">

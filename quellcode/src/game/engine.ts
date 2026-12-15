@@ -16,7 +16,7 @@ import { WebGPURenderer, MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 
 import * as TSL from "three/tsl";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
-import { debugLog, installDebugLog } from "./debuglog";
+import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
 import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer, WELT_OVERRIDES_DATEI } from "./weltOverrides";
 import {
 CONTRACTS,
@@ -2714,6 +2714,10 @@ export class Engine {
   inHouseInstance = false;
   inGuildHall = false;
   menuMode = true;
+  worldReady = false;
+  private buildPromise: Promise<void> | null = null;
+  private posLogAt = 0;
+  private loadStartedAt = 0;
   previewYaw = 0;
   previewDist = 5.0;
   /** Eigene Vorschau-Bühne (Charaktererstellung/Barbier): Held groß & frei sichtbar. */
@@ -3348,21 +3352,13 @@ export class Engine {
     this.renderer.toneMappingExposure = 1.08;
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
     this.scene.fog = new THREE.Fog(0xa8c4c9, 70, 340);
-    this.buildWorld();
-    this.buildPlayer();
-    this.spawnAll();
-    // Stufe 35: Ronnys veröffentlichter Editor-Stand (welt-overrides.json)
-    // wird asynchron geladen und auf die Welt angewendet – für alle sichtbar.
-    void this.loadWeltOverrides();
-    this.applySettings();
-    this.refreshMountVisual();
-    this.refreshCompanionVisual();
     this.bindInput();
     this.resize();
     this.stamina = maxStamina(state);
-    const p = state.pos;
-    this.player.position.set(p.x, this.groundHeightAt(p.x, p.z) + 0.03, p.z);
-    this.setPreviewMode(true, "right", true);
+    // Stufe 37: Weltbau in Phasen mit Ladebalken statt Synchron-Freeze.
+    // Zwischen Phasen wird ans UI abgegeben (rAF), Fortschritt ist echt.
+    this.buildPromise = this.buildWorldAsync();
+    void this.buildPromise.catch((err) => this.logEngineError("Weltbau", err));
   }
 
   /** Vorschau-Bühne an/aus: Held steht auf freiem Podest, Kamera fest darauf. */
@@ -4819,7 +4815,7 @@ export class Engine {
     }
   }
 
-  private buildWorld() {
+  private buildTerrainWater() {
     const s = this.scene;
     s.background = new THREE.Color(0x9fc6d8);
     this.sun.castShadow = !this.lowPower;
@@ -5060,34 +5056,55 @@ export class Engine {
     this.lake = this.water; // Kompatibilität (Sichtbarkeits-Listen)
     this.buildWaterExtras();
 
-    this.buildTown();
-    this.buildCraftQuarter();
-    this.buildTownDecor();
-    this.buildHarborCity();
-    this.buildVillages();
-    this.buildStables();
-    this.buildWildlife();
-    this.buildRegionLife();
-    this.buildHouseInstance();
-    this.buildGuildHall();
-    this.buildPreviewStage();
-    this.buildFortress();
-    this.buildRuins();
-    this.buildRegions();
-    this.buildNewRegions();
-    this.buildPirateIsland();
-    this.buildJungle();
-    // Stufe 19: Vegetation zuletzt – alle Gebäude-Grundrisse sind bekannt,
-    // kein Baum/Busch/Gras mehr in Häusern oder durch Wände/Dächer.
-    this.buildExtraVegetation();
-    this.buildNature();
-    this.buildCollectibles();
-    this.buildDungeons();
-    this.buildRaids();
-    this.scaleWorldPositions(); // Stufe 30: Welt 1,7x auseinanderziehen
-    this.buildStage32(); // Stufe 32: Mauern/Orts-Deko in echten Koordinaten
-    this.buildDecorPack(); // Stufe 32: nach Skalierung, Cluster bleiben zusammen
-    this.buildSky();
+  }
+
+  /** Stufe 37: Weltbau phasenweise, jede Phase gemessen + Ladebalken. */
+  private async buildWorldAsync(): Promise<void> {
+    this.loadStartedAt = performance.now();
+    const yieldUi = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const phases: [string, number, () => void][] = [
+      ["Gelände & Wasser", 4, () => this.buildTerrainWater()],
+      ["Charakter", 10, () => this.buildPlayer()],
+      ["Stadt Grauwacht (Häuser & Wege)", 16, () => this.buildTown()],
+      ["Handwerksviertel", 22, () => this.buildCraftQuarter()],
+      ["Stadt-Deko", 26, () => this.buildTownDecor()],
+      ["Hafenstadt Salzhafen", 31, () => this.buildHarborCity()],
+      ["Dörfer", 37, () => this.buildVillages()],
+      ["Ställe & Reittiere", 41, () => this.buildStables()],
+      ["Tiere & Leben", 45, () => { this.buildWildlife(); this.buildRegionLife(); }],
+      ["Spielerhaus & Gildenhalle", 50, () => { this.buildHouseInstance(); this.buildGuildHall(); this.buildPreviewStage(); }],
+      ["Festung & Ruinen", 55, () => { this.buildFortress(); this.buildRuins(); }],
+      ["Regionen", 61, () => this.buildRegions()],
+      ["Neue Regionen (Wüste/Frost/Asche)", 67, () => this.buildNewRegions()],
+      ["Pirateninsel", 71, () => this.buildPirateIsland()],
+      ["Dschungelinsel", 75, () => this.buildJungle()],
+      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); }],
+      ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
+      ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
+      ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
+      ["Mauern, Palisaden & Orts-Stil", 93, () => this.buildStage32()],
+      ["Deko-Paket", 95, () => this.buildDecorPack()],
+      ["Himmel", 96, () => this.buildSky()],
+      ["NPCs & Gegner spawnen", 97, () => this.spawnAll()],
+      ["Optimierung (Batching/Instanzen/Culling)", 98, () => this.perfInit()],
+    ];
+    for (const [name, pct, fn] of phases) {
+      await yieldUi();
+      await loadPhase(name, pct, fn);
+      debugLog("LADEN", `Szenen-Objekte bisher: ${this.scene.children.length} Top-Level${memInfo()}`);
+    }
+    await loadPhase("Editor-Stand laden (welt-overrides.json)", 99, async () => { await this.loadWeltOverrides(); });
+    this.applySettings();
+    this.refreshMountVisual();
+    this.refreshCompanionVisual();
+    const p = this.state.pos;
+    this.player.position.set(p.x, this.groundHeightAt(p.x, p.z) + 0.03, p.z);
+    this.setPreviewMode(true, "right", true);
+    this.worldReady = true;
+    const total = Math.round(performance.now() - this.loadStartedAt);
+    loadProgress(100, "Fertig");
+    debugLog("LADEN", `✔ Welt komplett geladen in ${total}ms. Phasen: ${loadSummary()}${memInfo()}`);
+    try { window.dispatchEvent(new CustomEvent("auralis-world-ready")); } catch { /* egal */ }
   }
 
   /**
@@ -19918,6 +19935,7 @@ export class Engine {
 
   private pickupLootDrop(drop: (typeof this.lootDrops)[number]) {
     if (!this.lootDrops.includes(drop)) return;
+    debugLog("LOOT", `Aufgesammelt: ${drop.name} bei ${Math.round(drop.x)},${Math.round(drop.z)}`);
     const msg = drop.apply();
     this.burst(new THREE.Vector3(drop.x, drop.baseY + 0.9, drop.z), drop.color, 18, 2.8);
     this.sound(drop.soundKind);
@@ -20712,6 +20730,7 @@ export class Engine {
   }
 
   private killEnemy(e: Enemy) {
+    debugLog("KAMPF", `Gegner getötet: ${e.name} (Typ=${e.type}, Lv=${e.level}) bei ${Math.round(e.group.position.x)},${Math.round(e.group.position.z)} Zone=${this.zoneName} Spieler-HP=${Math.round(this.state.hp)}`);
     const s = this.state;
     e.state = "dead";
     e.hp = 0;
@@ -21210,6 +21229,7 @@ export class Engine {
       return;
     }
     const it = this.nearestInteractable();
+    debugLog("INTERAKTION", it ? `E gedrückt: ${it.label} bei ${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} Zone=${this.zoneName}` : `E gedrückt: nichts in Reichweite bei ${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} Zone=${this.zoneName}`);
     if (it) it.action();
   }
 
@@ -24435,9 +24455,16 @@ export class Engine {
     // Stufe 31: Backend asynchron initialisieren (WebGPU-Adapter/Device
     // bzw. WebGL2-Kontext). Bis dahin kein Render – die Schleife startet
     // erst danach, damit keine Frames vor init() verloren gehen.
-    void this.initRenderer().then(() => {
+    void (async () => {
+      const t = performance.now();
+      if (this.buildPromise) await this.buildPromise;
+      debugLog("LADEN", `Weltbau-Wartezeit in start(): ${Math.round(performance.now() - t)}ms`);
+      await this.initRenderer();
+      await loadPhase("Shader kompilieren (erster Frame)", 100, async () => {
+        try { this.renderer.render(this.scene, this.camera); } catch { /* Loop meldet */ }
+      });
       if (!this.disposed) this.runLoop();
-    });
+    })();
   }
 
   /** Stufe 31: Backend starten, echtes Backend + GPU ins Log/F9. */
@@ -24509,7 +24536,7 @@ export class Engine {
           if (frameMs > 50 && !this.menuMode) {
             if (this.now >= this.longFrameLogAt) {
               const info = this.renderer.info.render;
-              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.drawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
+              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms Verdacht=${this.updateMsEma > this.renderMsEma ? "CPU/Update" : "GPU/Render/Shader"}  pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.drawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
               this.longFramesSuppressed = 0;
               this.longFrameLogAt = this.now + 2;
             } else this.longFramesSuppressed++;
@@ -24538,6 +24565,10 @@ export class Engine {
               }
             }
           }
+        }
+        if (!this.menuMode && this.now >= this.posLogAt) {
+          this.posLogAt = this.now + 5;
+          debugLog("POSITION", `pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} hp=${Math.round(this.state.hp)} gold=${this.state.gold} level=${this.state.level} fps=${this.fps} calls=${this.lastDrawCalls} objekte=${this.perfStats.sceneObjects}${memInfo()}`);
         }
         const t0 = performance.now();
         try { this.update(dt); } catch (err) { this.logEngineError("Update", err); }
@@ -24945,6 +24976,7 @@ export class Engine {
     }
     this.inSafeZone = !this.inDungeon && !this.inRaid && !!safeZoneAt(p.x, p.z);
     if (zone !== this.zoneName) {
+      debugLog("POSITION", `Zonenwechsel ${this.zoneName} → ${zone} bei ${Math.round(p.x)},${Math.round(p.z)}${this.inSafeZone ? " (sichere Zone)" : ""}`);
       this.zoneName = zone;
       if (!this.visitedZones.has(zone)) {
         this.visitedZones.add(zone);

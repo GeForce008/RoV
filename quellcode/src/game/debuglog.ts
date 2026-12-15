@@ -1,208 +1,187 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// Hotfix 28.3 (v2.8.3): Debug-Log-Fix nach Ronnys erstem Log.
-//
-// Befund: In Ronnys auralis-debug.log standen nur Launcher-Zeilen, keine
-// einzige Spiel-Zeile. Der Download war 3,8 MB statt 3.948.683 Bytes –
-// GitHub Pages hatte die neue index.html noch nicht ausgeliefert, es
-// lief also noch v2.8.1 (ohne debuglog). Damit so etwas nie wieder
-// unsichtbar bleibt:
-//   - Versions-Heartbeat: START/GPU/FEHLER/WEBGL/CLOUD werden SOFORT
-//     gesendet, nicht erst nach 5 s Bündelung.
-//   - Fetch-Fehler schalten das Senden NICHT mehr dauerhaft ab:
-//     Batch wird wieder eingereiht, Retry mit Backoff (2/5/10/20/30 s).
-//   - visibilitychange (hidden) / pagehide / beforeunload: Rest per
-//     navigator.sendBeacon an den Launcher (Alt+F4 verliert nichts).
-// - Läuft das Spiel in der PC-App (Origin 127.0.0.1/localhost), gehen
-//   die Zeilen an den lokalen Launcher: POST /__auralis/log
-//   (text/plain, gebündelt alle 5 s oder ab 50 Zeilen, Wichtiges sofort).
-// - Im normalen Browser wird NICHTS gesendet. Dort gibt es in der
-//   F9-Diagnose einen Download-Button (auralis-debug.log).
-// - Keine Passwörter, keine Spielerdaten: nur Technik-Werte
-//   (Version, GPU, FPS, Draw Calls, Position/Biom, Fehler ohne Query).
-// - Fehler im Loggen dürfen das Spiel nie crashen: alles in try/catch.
-// ─────────────────────────────────────────────────────────────────────────────
-
-const MAX_LINES = 2000;
-const MAX_PENDING = 1000;
-const FLUSH_MS = 5000;
-const FLUSH_LINES = 50;
+// Stufe 37: Detailliertes Debug-Log + Ladezeiten-Profil (Ronny).
+// Jeder Schritt wird aufgeschrieben: Laden mit Dauer je Phase, Klicks,
+// Tasten (nie Passwörter/Eingabefelder), Interaktionen, Kampf/Loot,
+// Position/Zone, FPS-Spikes, Fehler mit Stack, Speicher.
+// - PC-App (127.0.0.1): gebündelt an Launcher POST /__auralis/log,
+//   Wichtiges sofort, Retry mit Backoff, sendBeacon beim Schließen.
+// - Browser: Detailliert-Modus bei ?debug=1, sonst nur Wichtiges;
+//   Download/Kopieren über F9. Im Launcher immer detailliert AN.
+// - Ringpuffer + Bündelung, damit Loggen keine FPS kostet.
+const MAX_LINES = 12000;
+const MAX_PENDING = 4000;
+const FLUSH_MS = 3000;
+const FLUSH_LINES = 80;
 const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000];
-// Diese Kategorien gehen sofort raus (Heartbeat, GPU, Fehler).
-const IMMEDIATE = new Set(["START", "GPU", "FEHLER", "WEBGL", "CLOUD"]);
-
+const IMMEDIATE = new Set(["START", "GPU", "FEHLER", "WEBGL", "CLOUD", "LADEN"]);
+const DETAIL_CATS = new Set(["KLICK", "TASTE", "INTERAKTION", "KAMPF", "LOOT", "QUEST", "UI", "POSITION", "NETZ", "EDITOR", "PERF", "FPS", "LANGER-FRAME"]);
+const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
 const lines: string[] = [];
 let pending: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let sendFailures = 0;
 let sending = false;
 let installed = false;
+let detailedOverride: boolean | null = null;
+export const loadPhases: { name: string; ms: number }[] = [];
 
 function isLocalLauncher(): boolean {
-  try {
-    const h = window.location.hostname;
-    return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1";
-  } catch {
-    return false;
-  }
+  try { const h = window.location.hostname; return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1"; } catch { return false; }
 }
-
-/** Query-Strings/Anker aus Texten entfernen (könnten Tokens enthalten). */
+export function debugDetailed(): boolean {
+  if (detailedOverride !== null) return detailedOverride;
+  try {
+    if (isLocalLauncher()) return true;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("debug") === "1") return true;
+    return window.localStorage.getItem("auralis-debug-detail") === "1";
+  } catch { return false; }
+}
+export function setDebugDetailed(on: boolean): void {
+  detailedOverride = on;
+  try { window.localStorage.setItem("auralis-debug-detail", on ? "1" : "0"); } catch { /* egal */ }
+  debugLog("START", `Detail-Log ${on ? "AN" : "AUS"} (F9-Schalter)`);
+}
 function sanitize(text: string): string {
   return text
-    .replace(/https?:\/\/[^\s"')]+/g, (url) => url.split(/[?#]/)[0] ?? url)
-    .replace(/\s+/g, " ")
-    .slice(0, 600);
+    .replace(/https?:\/\/[^\s"')]+/g, (u) => u.split(/[?#]/)[0] ?? u)
+    .replace(/(token|passwort|password|pin)[=:]\s*\S+/gi, "$1=***")
+    .replace(/\s+/g, " ").slice(0, 1200);
 }
-
+export function memInfo(): string {
+  try {
+    const m = (performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+    return m ? ` heap=${Math.round(m.usedJSHeapSize / 1048576)}/${Math.round(m.jsHeapSizeLimit / 1048576)}MB` : "";
+  } catch { return ""; }
+}
 function scheduleFlush(delayMs: number = FLUSH_MS): void {
   if (flushTimer !== null || !isLocalLauncher()) return;
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
-    void flush();
-  }, delayMs);
+  flushTimer = setTimeout(() => { flushTimer = null; void flush(); }, delayMs);
 }
-
 async function flush(): Promise<void> {
   if (sending || pending.length === 0 || !isLocalLauncher()) return;
   sending = true;
-  const batch = pending;
-  pending = [];
+  const batch = pending; pending = [];
   try {
-    const res = await fetch("/__auralis/log", {
-      method: "POST",
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-      body: batch.join("\n") + "\n",
-      keepalive: true,
-    });
+    const res = await fetch("/__auralis/log", { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: batch.join("\n") + "\n", keepalive: true });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     sendFailures = 0;
   } catch {
-    // NICHT dauerhaft abschalten (Hotfix 28.3): Batch wieder vorne
-    // einreihen und mit Backoff erneut versuchen. Deckel gegen
-    // unbegrenztes Wachsen, älteste Zeilen fallen dann raus.
     sendFailures++;
     pending = batch.concat(pending).slice(-MAX_PENDING);
-    const delay =
-      RETRY_DELAYS_MS[Math.min(sendFailures - 1, RETRY_DELAYS_MS.length - 1)] ?? 30000;
-    scheduleFlush(delay);
+    scheduleFlush(RETRY_DELAYS_MS[Math.min(sendFailures - 1, RETRY_DELAYS_MS.length - 1)] ?? 30000);
   } finally {
     sending = false;
-    // Während des Sendens kam Neues dazu (und kein Retry-Timer läuft):
     if (pending.length > 0 && sendFailures === 0) scheduleFlush(0);
   }
 }
-
-/** Rest per sendBeacon rausschieben (Tab zu / Alt+F4 / versteckt). */
 function flushBeacon(): void {
   try {
     if (pending.length === 0 || !isLocalLauncher()) return;
-    const body = pending.join("\n") + "\n";
-    const ok = navigator.sendBeacon(
-      "/__auralis/log",
-      new Blob([body], { type: "text/plain; charset=utf-8" }),
-    );
-    if (ok) pending = [];
-    // Nicht eingereiht: pending bleibt, nächster Flush/Retry holt es.
-  } catch {
-    /* nie crashen */
-  }
+    if (navigator.sendBeacon("/__auralis/log", new Blob([pending.join("\n") + "\n"], { type: "text/plain; charset=utf-8" }))) pending = [];
+  } catch { /* nie crashen */ }
 }
-
-/** Eine Debug-Zeile schreiben. Wirft nie. */
 export function debugLog(category: string, message: string): void {
   try {
-    const line = `[${new Date().toISOString()}] [${category}] ${sanitize(message)}`;
+    if (DETAIL_CATS.has(category) && !debugDetailed()) return;
+    const rel = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
+    const line = `[${new Date().toISOString()}] [+${rel}ms] [${category}] ${sanitize(message)}`;
     lines.push(line);
     if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
     if (isLocalLauncher()) {
       pending.push(line);
       if (pending.length > MAX_PENDING) pending = pending.slice(-MAX_PENDING);
-      if (IMMEDIATE.has(category) || pending.length >= FLUSH_LINES) void flush();
-      else scheduleFlush();
+      if (IMMEDIATE.has(category) || pending.length >= FLUSH_LINES) void flush(); else scheduleFlush();
     }
-  } catch {
-    /* Loggen darf nie crashen */
+  } catch { /* nie crashen */ }
+}
+/** Ladephase messen + Fortschritt melden (Ladebalken in App). */
+export function loadProgress(percent: number, label: string): void {
+  try { window.dispatchEvent(new CustomEvent("auralis-load-progress", { detail: { percent: Math.round(percent), label } })); } catch { /* egal */ }
+}
+export async function loadPhase<T>(name: string, percent: number, fn: () => T | Promise<T>): Promise<T> {
+  const start = performance.now();
+  loadProgress(percent, name);
+  debugLog("LADEN", `▶ ${name} … (${Math.round(percent)}%)${memInfo()}`);
+  try {
+    const r = await fn();
+    const ms = Math.round(performance.now() - start);
+    loadPhases.push({ name, ms });
+    debugLog("LADEN", `✔ ${name} fertig in ${ms}ms${memInfo()}`);
+    return r;
+  } catch (err) {
+    debugLog("FEHLER", `Ladephase ${name} fehlgeschlagen nach ${Math.round(performance.now() - start)}ms: ${err instanceof Error ? err.message + " " + (err.stack ?? "") : String(err)}`);
+    throw err;
   }
 }
-
-/** JS-Fehler + unbehandelte Promise-Fehler + console.error mitschreiben. */
+export function loadSummary(): string {
+  const total = loadPhases.reduce((a, p) => a + p.ms, 0);
+  const sorted = [...loadPhases].sort((a, b) => b.ms - a.ms);
+  return `Gesamt ${total}ms | ` + sorted.map((p) => `${p.name}=${p.ms}ms (${total ? Math.round((p.ms / total) * 100) : 0}%)`).join(", ");
+}
+function elLabel(el: Element | null): string {
+  if (!el) return "?";
+  const t = (el as HTMLElement).innerText?.trim().replace(/\s+/g, " ").slice(0, 60);
+  return `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${t ? ` „${t}“` : ""}`;
+}
 export function installDebugLog(): void {
-  if (installed) return;
-  installed = true;
+  if (installed) return; installed = true;
   try {
     window.addEventListener("error", (ev) => {
-      const where = ev.filename ? ` (${ev.filename.split("/").pop()}:${ev.lineno})` : "";
-      debugLog("FEHLER", `${ev.message || "Unbekannter JS-Fehler"}${where}`);
+      const where = ev.filename ? ` (${ev.filename.split("/").pop()}:${ev.lineno}:${ev.colno})` : "";
+      debugLog("FEHLER", `${ev.message || "Unbekannter JS-Fehler"}${where}${ev.error?.stack ? " | " + String(ev.error.stack).slice(0, 500) : ""}`);
     });
     window.addEventListener("unhandledrejection", (ev) => {
-      const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason ?? "unbekannt");
-      debugLog("FEHLER", `Unbehandelte Promise-Ablehnung: ${reason}`);
+      const r = ev.reason;
+      debugLog("FEHLER", `Unbehandelte Promise-Ablehnung: ${r instanceof Error ? r.message + " | " + (r.stack ?? "").slice(0, 500) : String(r ?? "unbekannt")}`);
     });
-    // Cloud-Overlay (tools/cloud-overlay.js) meldet Fehler über console.error –
-    // mitschreiben, Originalausgabe bleibt unverändert.
     const origError = console.error.bind(console);
     let inLog = false;
     console.error = (...args: unknown[]) => {
-      origError(...args);
-      if (inLog) return;
-      try {
-        inLog = true;
-        const text = args
-          .map((a) => (a instanceof Error ? a.message : typeof a === "string" ? a : ""))
-          .filter(Boolean)
-          .join(" ");
+      origError(...args); if (inLog) return;
+      try { inLog = true; const text = args.map((a) => a instanceof Error ? a.message : typeof a === "string" ? a : "").filter(Boolean).join(" ");
         if (text) debugLog(/cloud|firestore|firebase/i.test(text) ? "CLOUD" : "FEHLER", text);
-      } catch {
-        /* nie crashen */
-      } finally {
-        inLog = false;
-      }
+      } catch { /* egal */ } finally { inLog = false; }
     };
-    // Hook fürs Cloud-Overlay / spätere Erweiterungen.
-    (window as unknown as { __auralisDebugLog?: { log: typeof debugLog } }).__auralisDebugLog = {
-      log: debugLog,
-    };
-    // Hotfix 28.3: beim Verstecken/Schließen Rest per sendBeacon –
-    // fetch mit keepalive allein kam bei Alt+F4 nicht immer durch.
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") flushBeacon();
-    });
+    // Klicks: nur Element-Label, nie Eingabewerte
+    document.addEventListener("pointerdown", (ev) => {
+      if (!debugDetailed()) return;
+      const el = (ev.target as Element)?.closest?.("button,a,[role=button],canvas,input,select") as Element | null;
+      debugLog("KLICK", `${ev.button === 2 ? "Rechts" : ev.button === 1 ? "Mitte" : "Links"} auf ${elLabel(el ?? (ev.target as Element))} bei ${Math.round(ev.clientX)},${Math.round(ev.clientY)}`);
+    }, true);
+    // Tasten gedrosselt, nie in Eingabefeldern (Passwörter!)
+    let lastKey = ""; let lastKeyAt = 0; let keyRepeat = 0;
+    document.addEventListener("keydown", (ev) => {
+      if (!debugDetailed()) return;
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const now = performance.now();
+      if (ev.key === lastKey && now - lastKeyAt < 800) { keyRepeat++; return; }
+      if (keyRepeat > 0) debugLog("TASTE", `${lastKey} ×${keyRepeat + 1} (gehalten/wiederholt)`);
+      keyRepeat = 0; lastKey = ev.key; lastKeyAt = now;
+      debugLog("TASTE", `${ev.ctrlKey ? "Strg+" : ""}${ev.shiftKey ? "Shift+" : ""}${ev.altKey ? "Alt+" : ""}${ev.key}`);
+    }, true);
+    document.addEventListener("visibilitychange", () => { debugLog("UI", `Sichtbarkeit: ${document.visibilityState}`); if (document.visibilityState === "hidden") flushBeacon(); });
     window.addEventListener("pagehide", flushBeacon);
     window.addEventListener("beforeunload", flushBeacon);
-    debugLog(
-      "START",
-      `Debug-Log aktiv, Ziel: ${isLocalLauncher() ? "lokaler Launcher (POST /__auralis/log, Sofort-Heartbeat + Retry)" : "nur Download-Button (Browser, kein Senden)"}`,
-    );
-  } catch {
-    /* nie crashen */
-  }
+    window.addEventListener("resize", () => debugLog("UI", `Fenster ${window.innerWidth}×${window.innerHeight}, DPR=${window.devicePixelRatio}`));
+    (window as unknown as { __auralisDebugLog?: unknown }).__auralisDebugLog = { log: debugLog, detailed: debugDetailed };
+    debugLog("START", `Detail-Debug-Log aktiv (Stufe 37), Modus=${debugDetailed() ? "DETAILLIERT" : "normal (?debug=1 oder F9)"}, Ziel=${isLocalLauncher() ? "Launcher auralis-debug.log" : "Browser Download/Kopieren"}, Bildschirm=${window.innerWidth}×${window.innerHeight} DPR=${window.devicePixelRatio} UA=${navigator.userAgent.slice(0, 110)}${memInfo()}`);
+  } catch { /* nie crashen */ }
 }
-
-/** Ob Zeilen an den lokalen Launcher gehen (für die F9-Anzeige). */
 export function debugLogTarget(): string {
-  if (!isLocalLauncher()) return "Browser: kein Senden, nur Download";
-  return sendFailures > 0
-    ? `PC-App: Launcher antwortet gerade nicht, Retry läuft (${sendFailures} Fehlversuche, ${pending.length} Zeilen warten)`
-    : "PC-App: sendet an lokalen Launcher";
+  if (!isLocalLauncher()) return `Browser: ${debugDetailed() ? "detailliert" : "normal"}, Download/Kopieren`;
+  return sendFailures > 0 ? `PC-App: Launcher antwortet nicht, Retry (${sendFailures} Fehler, ${pending.length} warten)` : "PC-App: detailliert an Launcher";
 }
-
-/** Gesamtes Log als Datei herunterladen (auralis-debug.log). */
 export function downloadDebugLog(): void {
   try {
     const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "auralis-debug.log";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = "auralis-debug.log"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-  } catch {
-    /* nie crashen */
-  }
+    debugLog("UI", `Log heruntergeladen (${lines.length} Zeilen)`);
+  } catch { /* nie crashen */ }
 }
-
-export function debugLogLineCount(): number {
-  return lines.length;
+export async function copyDebugLog(): Promise<boolean> {
+  try { await navigator.clipboard.writeText(lines.join("\n")); debugLog("UI", `Log kopiert (${lines.length} Zeilen)`); return true; } catch { return false; }
 }
+export function debugLogLineCount(): number { return lines.length; }

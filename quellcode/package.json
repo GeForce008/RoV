@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.6.2 – Stufe 46.2 Schiffe von Map entfernt, nur Editor-Bauplan (Editor v1.6); Audio 499 extern voice-audio-1..8.js",
+  "description": "Auralis v4.6.2 – Stufe 46.2 Schiffe von Map entfernt, nur Editor-Bauplan (Editor v1.7 Objekt-Merge); Audio 499 extern voice-audio-1..8.js",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -31,7 +31,8 @@
     "test:stufe41": "bun ./scripts/test-stufe41.ts",
     "test:editor-layout": "bun ./scripts/test-editor-layout.ts",
     "test:welt-overrides-merge": "bun ./scripts/test-welt-overrides-merge.ts",
-    "test:loeschungen": "bun ./scripts/test-loeschungen.ts"
+    "test:loeschungen": "bun ./scripts/test-loeschungen.ts",
+    "test:objekt-merge": "bun ./scripts/test-objekt-merge.ts"
   },
   "type": "module",
   "version": "4.6.2"

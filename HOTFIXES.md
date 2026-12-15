@@ -13,6 +13,50 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 > Basis nicht der neueste `main`: Stopp, nur `stufe-<N>.html`, Merge abwarten.
 > Details + Pflicht-Checkliste: `KI-ANLEITUNG.md`, Abschnitt Changelog-Vertrag.
 
+## 2026-12-15 – Stufe 46 / Spiel v4.6 vorbereitet (Rainer + Muse, NICHT live, Build/Merge nötig)
+
+- Rainer: „Update wieder einbauen, aber zuerst Anleitung/Changelog wie
+  Vertrag lesen, langsam und richtig, nichts kaputt machen.“
+  Gelesen: `KI-ANLEITUNG.md` + `HOTFIXES.md` komplett (alle Einträge
+  seit Stufe 44 inkl. Stufe 45, Kollision neu, Changelog-Vertrag).
+  Basis-Head bei Arbeitsbeginn: `26de06853b21ec2019d50a1caab2a7db20c8f5bc`
+  (Stufe 45/v4.5 + Kollision + Changelog-Vertrag, Ronny + Muse).
+  **Kein Artifact-Bundle als `index.html`** (⛔-Regel), `index.html`,
+  `editor.html` (Editor v1.4) und `welt-overrides.json` **nicht
+  angefasst** – Voice 499 Zeilen und Cloud-Overlay in der Live-Datei
+  bleiben unverändert erhalten.
+- **Offene Punkte von Rainer umgesetzt (Quellcode `quellcode/src/App.tsx`
+  + `sponsors.ts` GAME_VERSION v4.6/Stufe 46):**
+  1. **NPC-Kauf nur beim NPC, Menü-Kauf weg:** Händler-Standorte fest
+     hinterlegt (Bero, 8 Basarstände einzeln, Samira, Runa, Nia,
+     Finnbart, Tavo; Rohkoordinaten × `WORLD_SCALE`). Kauf/Verkauf/
+     Waffen/Schnellverkauf/Inventar-Verkauf prüfen die Nähe erneut
+     (14 m roh) und sind fern vom Händler gesperrt; im Markt-Menü
+     erscheinen fern vom NPC keine Kauf-/Verkauf-Knöpfe mehr, nur der
+     Hinweis „E am Stand“. Spielermarkt/Statistik/Lager bleiben.
+     Im Muse-Artifact zusätzlich als eigener Shop je NPC gebaut
+     (Dialog öffnet genau diesen Stand).
+  2. **Hauslager nur im Haus:** Lagertruhe/Hauslager draußen gesperrt
+     (Schloss-Hinweis, keine Listen/Knöpfe), drinnen wie gehabt.
+     Nur das Lager – übriges Haus-Menü (Markieren/Teleport/Ausbau)
+     geht weiter von draußen.
+  3. **Charakter & Attribute repariert:** Handy = Figur oben,
+     Ausrüstungsplätze breit darunter; kein schmaler 3-Spalten-Grid
+     mit senkrechtem Text mehr (Screenshot Rainer).
+- **Warum NICHT live:** Live-Build aus `quellcode/` + Voice-Overlay
+  (Pipeline `~/workspace/auralis-voice`, 499 Zeilen) + Cloud-Overlay
+  + Pflicht-Checkliste (1326 m, PBR, Overrides v5, Save v1+v2,
+  Batching/Shader, Tests Typecheck/Cloud/Voice/Collider/Editor)
+  kann diese KI hier nicht vollständig fahren (Voice-Pipeline liegt
+  bei Ronnys KI, Live-`index.html` ~25 MB nur per Weboberfläche).
+  Nach Changelog-Vertrag Regel 5 deshalb **Stopp vor Live**: Stufe 46
+  liegt im Quellcode bereit, **Merge/Build durch die andere KI**,
+  dann erst als `index.html` live. Live bleibt bis dahin v4.5.
+- Tests hier: Artifact-Build/Typecheck grün, Nähe-Logik geprüft
+  (fern = kein Handel, am Stand = Händler, 20 m weg = gesperrt),
+  Quellcode-Patch Syntax-Parse ok. Ehrlich offen: Sicht-/Hörprüfung
+  Rainer/Ronny, Live-Build + Checkliste + neue NPCs/Quests vertonen.
+
 ## 2026-12-15 – Changelog-Vertrag beider KIs (Ronny + Muse, nur Doku)
 
 - Ronny: Die andere KI soll alles bisher Eingefügte nutzen (Texturen, Audio

@@ -842,6 +842,40 @@ const CHAT_COLORS: Record<string, string> = {
   Fraktion: "#ffab91", Gilde: "#a5d6a7", Gruppe: "#81d4fa", Hilfe: "#ce93d8", System: "#ffb74d",
 };
 
+/**
+ * Stufe 46 (Rainer): NPC-Kaufen/-Verkaufen NUR beim NPC, nicht über
+ * Menü von überall. Standorte in Rohkoordinaten (780-m-Welt), Spieler-
+ * position ist skaliert (WORLD_SCALE) – Vergleich deshalb skaliert.
+ * Der Dialog eines Händlers öffnet dieses Panel; fern vom Händler
+ * sind Kauf/Verkauf/Waffen/Schnellverkauf gesperrt und ausgeblendet.
+ */
+const NPC_MERCHANTS: { name: string; x: number; z: number }[] = [
+  { name: "Händler Bero", x: -6, z: 66 },
+  { name: "Trankhändlerin Mila", x: -56, z: 105.1 },
+  { name: "Holzhändler Tam", x: -51, z: 105.1 },
+  { name: "Erzhändlerin Sella", x: -46, z: 105.1 },
+  { name: "Kräuterfrau Juna", x: -42, z: 105.1 },
+  { name: "Fischhändler Oren", x: -34, z: 105.1 },
+  { name: "Lederhändlerin Rika", x: -30, z: 105.1 },
+  { name: "Vorratshändlerin Bea", x: -25, z: 105.1 },
+  { name: "Möbelhändler Kolm", x: -20, z: 105.1 },
+  { name: "Karawanenhändlerin Samira", x: 231, z: -45 },
+  { name: "Hafenmeisterin Runa", x: -162, z: 78 },
+  { name: "Fischhändlerin Nia", x: -158, z: 94 },
+  { name: "Pirat Finnbart", x: -288, z: 226 },
+  { name: "Händler Tavo", x: 226, z: 218 },
+];
+function nearbyNpcMerchant(pos: { x: number; z: number }): string | undefined {
+  const radius = 14 * WORLD_SCALE;
+  let best: string | undefined;
+  let bestDist = radius;
+  for (const m of NPC_MERCHANTS) {
+    const dist = Math.hypot(pos.x - m.x * WORLD_SCALE, pos.z - m.z * WORLD_SCALE);
+    if (dist <= bestDist) { best = m.name; bestDist = dist; }
+  }
+  return best;
+}
+
 const ATTR_NAMES: Record<AttrId, string> = {
   str: "Stärke",
   dex: "Geschicklichkeit",
@@ -2908,6 +2942,7 @@ export function App() {
 
   function buyItem(item: string, qty = 1) {
     if (!s || !engine) return;
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Kaufen geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
     const unit = buyUnitPrice(item);
     const total = unit * qty;
     if (s.gold < total) {
@@ -2928,6 +2963,7 @@ export function App() {
 
   function sellItem(item: string, qty = 1) {
     if (!s || !engine) return;
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Verkaufen geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
     const have = s.inventory[item] ?? 0;
     const n = Math.min(qty, have);
     if (n <= 0) return;
@@ -2947,6 +2983,7 @@ export function App() {
 
   function buyWeapon(id: WeaponId) {
     if (!s || !engine) return;
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Waffen-Kauf geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
     const def = WEAPONS[id];
     if (s.ownedWeapons.includes(id)) {
       addToast(`${def.name} besitzt du bereits.`, "#ef9a9a");
@@ -7483,12 +7520,13 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
     <div className="mt-3 rounded-xl border border-[#c9a24b]/40 bg-black/25 p-3">
       <div className="game-font font-bold text-[#c9a24b]">Charakteransicht · Ausrüstung (AW {gearScore(s)})</div>
       <div className="mt-1 text-[11px] text-[#9db3a8]">Klick auf ein Teil in der Tasche legt es sofort an – Darüberfahren vergleicht mit dem angelegten Teil, Ziehen auf einen Platz geht auch. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
-      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 xl:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
-        <div className="flex min-w-0 flex-col gap-2">
+      {/* Stufe 46 (Rainer): Handy = Figur oben, Plätze breit darunter statt schmalem 3-Spalten-Grid mit senkrechtem Text. */}
+      <div className="mt-3 flex flex-col gap-3 min-[640px]:grid min-[640px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[640px]:items-start xl:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
+        <div className="order-2 flex min-w-0 flex-col gap-2 min-[640px]:order-1">
           {slotBox("kopf")}{slotBox("brust")}{slotBox("haende")}{slotBox("ring")}
         </div>
-        <div className="menu-hero-stage flex flex-col items-center rounded-2xl px-2 py-3">
-          <svg viewBox="0 0 120 240" className="h-[min(52dvh,440px)] w-auto max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
+        <div className="menu-hero-stage order-1 flex flex-col items-center rounded-2xl px-2 py-3 min-[640px]:order-2">
+          <svg viewBox="0 0 120 240" className="h-52 w-auto max-w-[60vw] min-[640px]:h-[min(52dvh,440px)] min-[640px]:max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
             <ellipse cx="60" cy="228" rx="34" ry="7" fill="#000" opacity="0.45" />
             {/* Beine & Stiefel */}
             <path d="M46 128 L56 128 L54 200 L44 200 Z" fill={worn("beine", "#4a4238")} stroke="#141a17" />
@@ -7519,12 +7557,12 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           <div className="game-font text-center text-sm font-bold text-[#e8dcc0]">{s.name}</div>
           <div className="text-center text-[11px] text-[#9db3a8]">Level {s.level} · {FACTIONS[s.faction].name}</div>
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="order-3 flex min-w-0 flex-col gap-2">
           {slotBox("amulett")}{slotBox("beine")}{slotBox("fuesse")}
           {weaponBox("active")}{weaponBox("secondary")}
         </div>
         {/* Tasche daneben: Klick rüstet aus, Hover/Fokus vergleicht */}
-        <div className="col-span-3 min-w-0 rounded-xl border border-[#3a4a42] bg-black/25 p-3 xl:col-span-1">
+        <div className="order-4 col-span-3 min-w-0 rounded-xl border border-[#3a4a42] bg-black/25 p-3 xl:col-span-1">
           <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length})</div>
           <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil</div>
       {bagGear.length === 0 && <div className="mt-1 text-sm text-[#9db3a8]">Keine weiteren Teile. Beute von Gegnern oder selbst geschmiedete Teile erscheinen hier mit eigenem Icon.</div>}
@@ -7814,6 +7852,7 @@ function InventoryPanel({ s, engine, addToast, refresh, sellItem }: PanelProps) 
     refresh();
   };
   const sellGear = (gear: GearItem) => {
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Verkaufen geht nur beim Händler-NPC – geh an einen Stand und sprich ihn mit E an.", "#ffb74d"); return; }
     if (s.equipped[gear.slot] === gear.id) { addToast("Angelegte Ausrüstung erst ablegen, dann verkaufen.", "#ef9a9a"); return; }
     const price = Math.round(gear.score * 0.22);
     s.gold += price;
@@ -9528,6 +9567,8 @@ function ServerMarketSection(props: PanelProps) {
 
 function MarketPanel(props: PanelProps) {
   const { s, marketPrice, buyItem, sellItem, buyWeapon, addToast, saveNow, refresh, engine } = props;
+  // Stufe 46 (Rainer): NPC-Handel nur beim Händler – fern vom NPC keine Kauf-/Verkauf-Knöpfe.
+  const nearMerchant = nearbyNpcMerchant(s.pos);
   const [search, setSearch] = useState("");
   const [watchPick, setWatchPick] = useState("erz");
   const [alertDrafts, setAlertDrafts] = useState<Record<string, string>>({});
@@ -9628,6 +9669,9 @@ function MarketPanel(props: PanelProps) {
   return (
     <div>
       <div className="text-sm leading-relaxed text-[#cfe0d4]">
+        {nearMerchant
+          ? `🛒 Du stehst bei ${nearMerchant} – hier kannst du kaufen und verkaufen. `
+          : "🛒 NPC-Kaufen geht hier nicht: Geh zu einem Händler oder Basarstand und sprich ihn mit E an – nur dort kannst du kaufen und verkaufen. "}
         Handelsstation: Kurse schwanken durch simulierte Angebot/Nachfrage und unterscheiden
         sich je Region – Steuern und Preise stehen unten beim regionalen Markt. Mit Aufträgen verkaufst/kaufst du
         automatisch zum Wunschpreis – bei Kursen und Aufträgen ist die Gegenpartei{" "}
@@ -10051,6 +10095,7 @@ function MarketPanel(props: PanelProps) {
                     type="button"
                     className="btn-gold min-h-11 flex-1 rounded-md text-sm font-bold"
                     onClick={() => {
+                      if (!nearMerchant) { addToast("🛒 Kein Händler in der Nähe – Schnellverkauf geht nur direkt beim NPC (E am Stand).", "#ffb74d"); return; }
                       let earned = 0;
                       let units = 0;
                       for (const [id, n] of candidates) {
@@ -10075,7 +10120,7 @@ function MarketPanel(props: PanelProps) {
                   </button>
                 </div>
               ) : (
-                <button type="button" className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold" onClick={() => setConfirmQuickSell(true)}>
+                <button type="button" disabled={!nearMerchant} className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-35" onClick={() => setConfirmQuickSell(true)}>
                   ⚡ Kleinkram verkaufen (ca. {proceeds} Gold)
                 </button>
               )}
@@ -10232,23 +10277,27 @@ function MarketPanel(props: PanelProps) {
                   <polyline points={points} fill="none" stroke={price >= item.value ? "#81c784" : "#ef9a9a"} strokeWidth="1.6" />
                 </svg>
               </div>
+              {nearMerchant ? (
               <div className="mt-1.5 flex gap-1.5">
-                <button type="button" aria-label={`${item.name} kaufen`} className="btn-dark min-h-9 flex-1 rounded-md px-2 text-xs" onClick={() => buyItem(id, 1)}>
+                <button type="button" aria-label={`${item.name} bei ${nearMerchant} kaufen`} className="btn-dark min-h-9 flex-1 rounded-md px-2 text-xs" onClick={() => buyItem(id, 1)}>
                   Kaufen ×1
                 </button>
-                <button type="button" aria-label={`${item.name} zehnmal kaufen`} className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => buyItem(id, 10)}>
+                <button type="button" aria-label={`${item.name} zehnmal bei ${nearMerchant} kaufen`} className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => buyItem(id, 10)}>
                   ×10
                 </button>
-                <button type="button" aria-label={`${item.name} verkaufen`} disabled={have <= 0} className="btn-gold min-h-9 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35" onClick={() => sellItem(id, 1)}>
+                <button type="button" aria-label={`${item.name} an ${nearMerchant} verkaufen`} disabled={have <= 0} className="btn-gold min-h-9 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35" onClick={() => sellItem(id, 1)}>
                   Verkaufen ×1
                 </button>
-                <button type="button" aria-label={`${item.name} zehnmal verkaufen`} disabled={have < 10} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, 10)}>
+                <button type="button" aria-label={`${item.name} zehnmal an ${nearMerchant} verkaufen`} disabled={have < 10} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, 10)}>
                   ×10
                 </button>
-                <button type="button" aria-label={`Alle ${item.name} verkaufen`} disabled={have <= 0} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, have)}>
+                <button type="button" aria-label={`Alle ${item.name} an ${nearMerchant} verkaufen`} disabled={have <= 0} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, have)}>
                   Alle
                 </button>
               </div>
+              ) : (
+                <div className="mt-1.5 rounded-md border border-[#ffb74d]/40 px-2 py-1.5 text-[11px] text-[#ffcc80]">🛒 Kauf/Verkauf nur beim Händler-NPC (E am Stand)</div>
+              )}
             </div>
           );
         })}
@@ -10340,15 +10389,19 @@ function MarketPanel(props: PanelProps) {
                   {has ? " · im Besitz" : ""}
                 </div>
               </div>
+              {nearMerchant ? (
               <button
                 type="button"
-                aria-label={`${def.name} kaufen für ${def.price} Gold`}
+                aria-label={`${def.name} bei ${nearMerchant} kaufen für ${def.price} Gold`}
                 disabled={has}
                 className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
                 onClick={() => buyWeapon(wid)}
               >
                 {has ? "Im Besitz" : `Kaufen ${def.price}`}
               </button>
+              ) : (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2 py-2 text-[11px] text-[#ffcc80]">{has ? "Im Besitz" : "🛒 nur beim Händler"}</span>
+              )}
             </div>
           );
         })}
@@ -15023,7 +15076,16 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
           )}
 
-          <div className="game-font mt-3 font-bold text-[#c9a24b]">Lagertruhe im Haus ({chestUsed}/{active.chestCapacity})</div>
+          <div className="game-font mt-3 font-bold text-[#c9a24b]">Lagertruhe im Haus ({chestUsed}/{active.chestCapacity}){inside ? "" : " · 🔒 nur im Haus"}</div>
+          {/* Stufe 46 (Rainer): Lager nur im Haus – draußen gesperrt, keine Listen/Knöpfe. Nur das Lager, nicht das Haus-Menü. */}
+          {!inside ? (
+            <div className="rounded-lg border border-[#ffb74d]/60 bg-black/30 p-3 text-sm leading-relaxed text-[#ffcc80]" role="status" aria-label="Hauslager gesperrt, nur im Haus">
+              🔒 <b>Dein Hauslager ist gesperrt, solange du nicht in deinem Haus bist.</b>
+              <br />
+              Geh zu deinem Haus, öffne die Tür mit <b>E</b> und geh hinein – erst drinnen
+              kannst du einlagern und herausnehmen. Das übrige Haus-Menü geht auch von draußen.
+            </div>
+          ) : (
           <div className="flex flex-col gap-1.5">
             {Object.entries(s.inventory).filter(([, n]) => n > 0).map(([id, n]) => (
               <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
@@ -15068,6 +15130,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             ))}
             {chestUsed === 0 && <div className="text-xs text-[#9db3a8]">Truhe leer – lagere Rohstoffe und Möbel sicher zu Hause ein.</div>}
           </div>
+          )}
         </div>
       )}
     </div>

@@ -3,6 +3,42 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 46 / v4.6 LIVE (Rainer + Muse, Spiel-Update, kein Editor-Update)
+
+- Rainer ausdruecklich: „Ja, trotzdem geklonten Quellcode ausfuehren“ –
+  danach nach KI-ANLEITUNG gebaut: Basis-Head `8b273232753839c5e6b88e1f4c0a39f66872e79f`
+  (Stufe-46-Quellcode `7d996ba` + Schutz-Check-Doku), vor Upload Head
+  erneut geprueft. Backup des alten Live-Stands (v4.5/Stufe 45):
+  Branch `backup/stufe-45` auf Basis-Head + Git-Historie (25-MB-Kopie
+  per API nicht hochladbar, Tag per Connector nicht anlegbar).
+- Gebaut aus aktuellem `quellcode/` (`bun ./build.mjs --einzeldatei`),
+  kein Artifact-Bundle/alte Basis. Grosses Update komplett drin:
+  langsamer leveln, 47 Haupt-/118 Side-Quests, neue Kreaturen,
+  Haus & Hauslager 4 Stufen (Taste Z, Lager nur im Haus), Basar,
+  Gasthaus-Respawn, Reitrennen-Instanz, Haus-/Gasthaus-Teleport,
+  Faehrstege, Brunnen, Pferd springen, NPC-Kauf nur direkt beim
+  Haendler, Charakter & Attribute repariert (Details Eintrag
+  „Stufe 46 ERWEITERT“ unten).
+- Erhalten: 1326-m-Welt, PBR-Texturen, Biome, Editor-Overrides v5,
+  Batching, Shader-Warmup, Debug-Log, Karte aufdecken, Save v1+v2,
+  Cloud-Overlay genau einmal (`tools/cloud-overlay.js` unveraendert),
+  Audio 499 Zeilen nur im Spiel. Audio-Daten wie Stufe 44 extern in
+  `voice-audio-1.js` bis `voice-audio-8.js` (unveraendert im Repo,
+  Runtime aus Live v4.5 uebernommen, lädt per absoluter Pages-URL
+  `?v=46`), weil die 25-MB-Einzeldatei per API nicht hochladbar ist;
+  neue NPCs/Quests noch unvertont, kein Browser-TTS-Ersatz.
+  Perf-Patches sind seit Stufe 25 im Quellcode, nicht erneut angewendet.
+- `editor.html` (Editor v1.4) und `welt-overrides.json` unveraendert.
+- Tests gruen: Typecheck, `test:editor-boot`, `test:stufe41`,
+  `node --check` Bundle + Cloud-Overlay, Voice extern 499 Zeilen
+  (spielt, Aus-Schalter stoppt), Schutz-Check
+  `node tools/schutz-check.mjs index.html` alle 14 Punkte bestanden.
+  `tools/test-cloud.mjs`/jsdom-Smoke hier nicht fahrbar (jsdom fehlt
+  in dieser Umgebung), Cloud-Overlay byte-identisch zur Live v4.5.
+- Ehrlich offen: Sicht-/Hoerpruefung Rainer/Ronny, neue NPCs/Quests
+  vertonen, Mitspieler simuliert, Echtzeit/Dedicated Server + UE5
+  spaetere Stufen.
+
 ## 2026-12-15 – Schutz-Check-Klarstellung: kein Stopp, selbst live stellen (Ronny + Muse, nur Doku)
 
 - Ronny: Die andere KI hat wegen der Schutz-Check-Regel aufgehört zu

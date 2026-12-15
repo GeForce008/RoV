@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v3.7 – Stufe 37 (Detail-Debug-Log & Ladezeiten): Open-World-MMORPG im Browser (WebGL/TypeScript). Produktion von Boses.",
+  "description": "Auralis v3.8 – Stufe 38 (Ladezeit-Fix & Editor-App): Open-World-MMORPG im Browser (WebGL/TypeScript). Produktion von Boses.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -28,5 +28,5 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "type": "module",
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

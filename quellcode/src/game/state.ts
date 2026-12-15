@@ -4,6 +4,15 @@
 // Skilltrees, drei aktiven Fähigkeiten und eigenem Statuseffekt (Stufe 2).
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Stufe 30: Welt 1,7x linear vergrößert (Fläche ~2,9x). Alle Orts-/
+ *  Zielkoordinaten in den Datensätzen unten sind in der alten Welt
+ *  (780 m) notiert und werden zentral skaliert exportiert; die Engine
+ *  baut in alten Koordinaten und skaliert danach die Szene (s. engine.ts).
+ *  Instanz-Koordinaten (Dungeon/Haus/Vorschau, x~1500) nie skalieren. */
+export const WORLD_SCALE = 1.7;
+export const scaleXZ = <T extends { x: number; z: number }>(list: T[]): T[] =>
+  list.map((e) => ({ ...e, x: e.x * WORLD_SCALE, z: e.z * WORLD_SCALE }));
+
 export type FactionId = "sonnenbund" | "nachtwacht" | "sturmklinge";
 export type WeaponId =
   | "schwert"
@@ -100,7 +109,7 @@ export interface ObjectiveProgress {
 }
 
 export interface GameState {
-  version: 1;
+  version: 2; // Stufe 30: Welt 1,7x – alte Saves (v1) werden in normalizeState migriert
   id: string;
   name: string;
   gender: "m" | "w";
@@ -604,7 +613,7 @@ export interface MountRaceDef {
   xp: number;
   points: { x: number; z: number; label: string }[];
 }
-export const MOUNT_RACES: MountRaceDef[] = [
+const MOUNT_RACES_RAW: MountRaceDef[] = [
   {
     id: "grauwacht_runde", name: "Große Grauwacht-Runde",
     desc: "Vom Südtor über Grünau und den Grünwald zurück nach Grauwacht. Galopp mit Shift!",
@@ -633,6 +642,13 @@ export const MOUNT_RACES: MountRaceDef[] = [
     ],
   },
 ];
+
+/** Stufe 30: Rennpunkte + Zielzeiten mit der Welt skaliert. */
+export const MOUNT_RACES: MountRaceDef[] = MOUNT_RACES_RAW.map((r) => ({
+  ...r,
+  targetSeconds: Math.round(r.targetSeconds * WORLD_SCALE),
+  points: scaleXZ(r.points),
+}));
 
 /** Pflege-Bonus aufs Reittempo: gut gepflegt schneller, vernachlässigt langsamer. */
 export function mountCareFactor(care: number): number {
@@ -1278,7 +1294,7 @@ export interface FishingSpot {
   tier: 1 | 2 | 3 | 4 | 5;
   loot: string;
 }
-export const FISHING_SPOTS: FishingSpot[] = [
+export const FISHING_SPOTS_RAW: FishingSpot[] = [
   { id: "stillsee-steg", name: "Stillsee-Steg", region: "see", x: -19, z: -38, reqLevel: 1, tier: 1, loot: "Barsch, Silberfisch, Karpfen" },
   { id: "silberfluss", name: "Silberfluss-Ufer", region: "fluss", x: -28.5, z: 28, reqLevel: 10, tier: 2, loot: "Forelle, Karpfen, Aal" },
   { id: "suedmeer-kueste", name: "Südmeer-Küste", region: "meer", x: 48, z: 104, reqLevel: 15, tier: 2, loot: "Makrele, Silberfisch, Seebarsch" },
@@ -1290,6 +1306,7 @@ export const FISHING_SPOTS: FishingSpot[] = [
   { id: "stillsee-tiefe", name: "Stillsee-Tiefenstelle (Westufer)", region: "see", x: -59.5, z: -42, reqLevel: 140, tier: 5, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" },
   { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 104, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" },
 ];
+export const FISHING_SPOTS: FishingSpot[] = scaleXZ(FISHING_SPOTS_RAW);
 export const FISHING_MAX_LEVEL = 200;
 export function fishingSpotById(id: string | undefined): FishingSpot | undefined {
   return FISHING_SPOTS.find((sp) => sp.id === id);
@@ -1533,7 +1550,7 @@ export interface HouseDef {
   gardenSlots: number;
 }
 
-export const HOUSES: HouseDef[] = [
+const HOUSES_RAW: HouseDef[] = [
   { id: "westtor", name: "Haus am Westtor", desc: "Klein von außen, riesig von innen: Wohnraum mit Kamin, Küche, Schlafraum, Lager und Arbeitszimmer.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, x: -24.4, z: 70, city: "Grauwacht", gardenSlots: 2 },
   { id: "markt", name: "Nordhaus von Grauwacht", desc: "Ruhiges Haus am Nordring nahe Rathaus und Nordtor – kurze Wege zum Marktplatz, mehr Platz für Möbel und Trophäen. (Stufe 22: mit Abstand zu den Nachbarhäusern)", price: 1400, taxPerWeek: 60, comfort: 22, furnitureSlots: 22, trophySlots: 5, chestCapacity: 400, x: -17.5, z: 32.7, city: "Grauwacht", gardenSlots: 3 },
   { id: "rathaus", name: "Rathausviertel-Haus", desc: "Vornehmes Haus nahe dem Rathaus mit großem Komfort und geräumiger Lagertruhe.", price: 3000, taxPerWeek: 120, comfort: 38, furnitureSlots: 32, trophySlots: 7, chestCapacity: 700, x: 19.2, z: 24.9, city: "Grauwacht", gardenSlots: 4 },
@@ -1545,6 +1562,8 @@ export const HOUSES: HouseDef[] = [
   { id: "tempelhaus", name: "Tempelhaus von Yumara", desc: "Exotisches Haus nahe der Tempelstadt auf der Dschungelinsel Yumara, umgeben von Orchideen und Palmen.", price: 7800, taxPerWeek: 290, comfort: 66, furnitureSlots: 52, trophySlots: 11, chestCapacity: 1400, x: 242, z: 214, city: "Yumara (Dschungelinsel)", gardenSlots: 8 },
   { id: "anwesen", name: "Anwesen Sturmhöhe mit Grundstück", desc: "Das größte Grundstück von Grauwacht: Herrenhaus mit Trophäensaal, riesigem Garten und Platz für alles.", price: 12000, taxPerWeek: 450, comfort: 85, furnitureSlots: 64, trophySlots: 14, chestCapacity: 2000, x: 102, z: 118, city: "Grauwacht", gardenSlots: 10 },
 ];
+
+export const HOUSES: HouseDef[] = scaleXZ(HOUSES_RAW);
 
 export function houseDef(id: string): HouseDef {
   return HOUSES.find((h) => h.id === id) ?? HOUSES[0]!;
@@ -1585,7 +1604,7 @@ export const FURNITURE: Record<string, { name: string; icon: string; comfort: nu
 
 /** Handwerksstationen: an der passenden Station gibt es Bonus-XP & Qualität. */
 export interface StationDef { name: string; place: string; x: number; z: number; bonus: number }
-export const STATIONS: StationDef[] = [
+export const STATIONS_RAW: StationDef[] = [
   { name: "Schmiede", place: "Grauwacht", x: 18, z: 64, bonus: 0.35 },
   { name: "Schmelzofen", place: "Grauwacht", x: 21, z: 62, bonus: 0.35 },
   { name: "Werkbank", place: "Grauwacht", x: 15.5, z: 65.5, bonus: 0.35 },
@@ -1612,6 +1631,8 @@ export const STATIONS: StationDef[] = [
   { name: "Außenposten-Werkbank", place: "Sturmhafen", x: -285, z: 222, bonus: 0.2 },
   { name: "Außenposten-Werkbank", place: "Yumara (Dschungelinsel)", x: 235, z: 222, bonus: 0.25 },
 ];
+
+export const STATIONS: StationDef[] = scaleXZ(STATIONS_RAW);
 
 /** Nächste Station (Name + Distanz) für eine Position; Außenposten zählen für alle Rezepte. */
 export function stationBonusAt(x: number, z: number, stationName: string): { bonus: number; label: string } {
@@ -2019,7 +2040,7 @@ export interface RegionDef {
   bonus: string;
 }
 
-export const REGIONS: RegionDef[] = [
+const REGIONS_RAW: RegionDef[] = [
   { id: "grauwacht", name: "Grauwacht", x: 0, z: 72, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, 10 % Rabatt im Fraktionsladen" },
   { id: "sturmwacht", name: "Festung Sturmwacht", x: 88, z: 14, initialHolder: "sonnenbund", bonus: "+10 % XP, Tribut und Ruhm für die Halter-Fraktion" },
   { id: "frostmark", name: "Frostmark", x: -150, z: -185, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut" },
@@ -2032,6 +2053,8 @@ export const REGIONS: RegionDef[] = [
   { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute" },
   { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen" },
 ];
+
+export const REGIONS: RegionDef[] = scaleXZ(REGIONS_RAW);
 
 export function defaultRegionInfluence(): Record<string, Record<FactionId, number>> {
   const out: Record<string, Record<FactionId, number>> = {};
@@ -2463,7 +2486,7 @@ export interface CraftPlotDef {
   id: string; name: string; city: string; x: number; z: number;
   price: number; taxPerWeek: number; desc: string;
 }
-export const CRAFT_PLOTS: CraftPlotDef[] = [
+export const CRAFT_PLOTS_RAW: CraftPlotDef[] = [
   { id: "grauwacht_viertel", name: "Grundstück im Handwerksviertel", city: "Grauwacht", x: 76, z: 118, price: 2500, taxPerWeek: 90, desc: "Im großen Handwerksviertel von Grauwacht, südlich des Viertelplatzes mit viel Abstand zu den Berufsgebäuden. Laufkundschaft inklusive." },
   { id: "grauwacht_west", name: "Grundstück am Nordweg", city: "Grauwacht", x: -14, z: 20, price: 2100, taxPerWeek: 75, desc: "Am Nordweg von Grauwacht – Reisende und Händler kommen hier vorbei. (Stufe 19: freier Platz statt Überlappung)" },
   { id: "grauwacht_ost", name: "Grundstück vor der Ostmauer", city: "Grauwacht", x: 114, z: 72, price: 1900, taxPerWeek: 70, desc: "Ruhiges Grundstück östlich des Handwerksviertels, nahe der Stadtmauer." },
@@ -2477,6 +2500,8 @@ export const CRAFT_PLOTS: CraftPlotDef[] = [
   { id: "blattheim_dorf", name: "Dorfgrundstück Blattheim", city: "Blattheim", x: 264, z: 180, price: 2400, taxPerWeek: 85, desc: "Im ruhigen Dorf Blattheim auf Yumara, zwischen Palmen und Gärten." },
   { id: "sturmhafen_kai", name: "Kaigrundstück Sturmhafen", city: "Sturmhafen", x: -270, z: 254, price: 3400, taxPerWeek: 125, desc: "Auf der Pirateninsel: Rum, Perlen und Korallen gehen hier immer weg." },
 ];
+
+export const CRAFT_PLOTS: CraftPlotDef[] = scaleXZ(CRAFT_PLOTS_RAW);
 
 export interface CraftHouseProfessionDef {
   id: string; label: string; icon: string;
@@ -3021,7 +3046,7 @@ export interface StoryQuestDef extends ObjectiveDef {
  * Hauptgeschichte in 8 Kapiteln / 28 Hauptquests (Kapitel 8 = Stufe-15-Finale).
  * Antagonist: Malachar, der Leerenkönig, der durch die Verderbnis spricht.
  */
-export const STORY_QUESTS: StoryQuestDef[] = [
+const STORY_QUESTS_RAW: StoryQuestDef[] = [
   {
     id: "story1", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 3,
     title: "Eine Stimme im Traum", desc: "Sprich mit Hauptmannin Mara in Grauwacht. Seit Tagen träumen die Wachen von einer Stimme, die ihren Namen kennt.",
@@ -3197,6 +3222,7 @@ export const STORY_QUESTS: StoryQuestDef[] = [
 ];
 
 /** Tages- und Wochenaufträge (wiederholbar). */
+export const STORY_QUESTS: StoryQuestDef[] = scaleXZ(STORY_QUESTS_RAW);
 export const CONTRACTS: (ObjectiveDef & { period: "daily" | "weekly" })[] = [
   { id: "daily_hunt", period: "daily", title: "Tagesjagd", desc: "Besiege heute 12 Gegner.", kind: "kill", target: "any", count: 12, xp: 300, gold: 110, tokens: 25 },
   { id: "daily_gather", period: "daily", title: "Tägliche Ernte", desc: "Sammle heute 14 Rohstoffe.", kind: "gather", target: "any", count: 14, xp: 260, gold: 95 },
@@ -3492,7 +3518,7 @@ export interface SideQuestDef extends ObjectiveDef {
 }
 
 /** Nebenquest-Reihen je Region (Stufe 8). Reihenfolge = Kettenreihenfolge. */
-export const SIDE_QUESTS: SideQuestDef[] = [
+const SIDE_QUESTS_RAW: SideQuestDef[] = [
   // Rebenhain – Hügelland mit Weinbergen (ab Lv. 7)
   { id: "sq_reben1", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Willkommen in Rebenhain", desc: "Reise ins Hügelland westlich von Salzhafen und sieh dir das Winzerdorf Rebenhain an. Der Weg führt von Salzhafen nach Westen.", kind: "visit", target: "rebenhain", count: 1, xp: 260, gold: 120, x: -258, z: 52, recommendedLevel: 7 },
   { id: "sq_reben2", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Traubenlese", desc: "Die Weinlese steht an! Ernte 6× Rebenhain-Trauben an den Weinbergen rund ums Dorf (Taste E).", kind: "gather", target: "trauben", count: 6, xp: 340, gold: 170, item: "wein", itemCount: 1, x: -272, z: 34, recommendedLevel: 7 },
@@ -3552,6 +3578,8 @@ export const SIDE_QUESTS: SideQuestDef[] = [
 // Nur die jeweils aktuelle Quest einer Kette zählt (Story, Nebenquest-Kette,
 // Regions-Reihen parallel, legendäre Quest) – nichts wird vorgespammt.
 // ─────────────────────────────────────────────────────────────────────────────
+export const SIDE_QUESTS: SideQuestDef[] = scaleXZ(SIDE_QUESTS_RAW);
+
 export type QuestMarkerState = "available" | "ready" | "active";
 export interface QuestMarker {
   giver: string;
@@ -3667,7 +3695,7 @@ export interface TreasureMapDef {
  * Schatzkarten (Stufe 8): fallen von Elitegegnern und Bossen. Die Karte
  * verrät nur Region + Rätsel – die Truhe musst du selbst finden (E).
  */
-export const TREASURE_MAPS: TreasureMapDef[] = [
+export const TREASURE_MAPS_RAW: TreasureMapDef[] = [
   { id: "schatz_gruenwald", title: "Karte des Grünwalds", region: "Grünwald", hint: "„Wo die Wölfe heulen und das Moos die Steine küsst, westlich der Stadt, ruht mein Gold unter Wurzeln.“", hintX: -72, hintZ: 6, x: -88, z: 22, gold: 450, gearQuality: 0.3, item: "edelstein", itemCount: 2 },
   { id: "schatz_stillsee", title: "Karte des Stillsees", region: "Stillsee", hint: "„Am stillen Wasser, wo der Silberfisch springt, liegt die Truhe am westlichen Ufer im Schilf.“", hintX: -34, hintZ: -42, x: -52, z: -30, gold: 550, gearQuality: 0.35, item: "goldkarpfen", itemCount: 1 },
   { id: "schatz_karath", title: "Karte von Karath", region: "Ruinen von Karath", hint: "„Zwischen toten Säulen, südlich der Ruinen, bewachen die Verdorbenen, was ich vergrub.“", hintX: -84, hintZ: -84, x: -70, z: -102, gold: 800, gearQuality: 0.45, item: "karathrelikt", itemCount: 1 },
@@ -3678,6 +3706,11 @@ export const TREASURE_MAPS: TreasureMapDef[] = [
   { id: "schatz_dschungel", title: "Karte des Sonnentempels", region: "Yumara (Dschungelinsel)", hint: "„Wo die Orchideen blühen und der Jaguar schläft, östlich der Tempelruinen, ruht das Gold der Sonne.“", hintX: 235, hintZ: 240, x: 258, z: 272, gold: 2400, gearQuality: 0.85, item: "jade", itemCount: 3 },
 ];
 
+export const TREASURE_MAPS: TreasureMapDef[] = TREASURE_MAPS_RAW.map((m) => ({
+  ...m, x: m.x * WORLD_SCALE, z: m.z * WORLD_SCALE,
+  hintX: m.hintX * WORLD_SCALE, hintZ: m.hintZ * WORLD_SCALE,
+}));
+
 export interface ViewpointDef {
   id: string;
   name: string;
@@ -3687,7 +3720,7 @@ export interface ViewpointDef {
 }
 
 /** Aussichtspunkte (Stufe 8): entdecken mit E, +XP und Erfolg. */
-export const VIEWPOINTS: ViewpointDef[] = [
+export const VIEWPOINTS_RAW: ViewpointDef[] = [
   { id: "aussicht_stillsee", name: "Stillsee-Ufer", desc: "Der See glitzert, Grauwacht raucht in der Ferne.", x: -20, z: -58 },
   { id: "aussicht_eisenzaehne", name: "Eisenzähne", desc: "Von den Bergen siehst du bis zur Festung Sturmwacht.", x: 84, z: -76 },
   { id: "aussicht_frostmark", name: "Frostmark-Höhe", desc: "Schnee, so weit das Auge reicht – und das Lagerfeuer unten.", x: -160, z: -170 },
@@ -3700,8 +3733,10 @@ export const VIEWPOINTS: ViewpointDef[] = [
   { id: "aussicht_dschungel", name: "Tempelhöhe von Yumara", desc: "Dschungel, Tempelstadt und das glitzernde Südostmeer – Yumara liegt dir zu Füßen.", x: 210, z: 206 },
 ];
 
+export const VIEWPOINTS: ViewpointDef[] = scaleXZ(VIEWPOINTS_RAW);
+
 /** Sternensteine (Stufe 8): 12 verborgene Sammelobjekte in der Welt. */
-export const STARSTONES: { id: string; x: number; z: number; hint: string }[] = [
+export const STARSTONES_RAW: { id: string; x: number; z: number; hint: string }[] = [
   { id: "stern1", x: -72, z: -20, hint: "Grünwald, nördlich der Wölfe" },
   { id: "stern2", x: 46, z: -60, hint: "Weg zu den Eisenzähnen" },
   { id: "stern3", x: -110, z: -110, hint: "Westlich der Ruinen von Karath" },
@@ -3719,6 +3754,8 @@ export const STARSTONES: { id: string; x: number; z: number; hint: string }[] = 
   { id: "stern15", x: 262, z: 200, hint: "Dorf Blattheim auf der Dschungelinsel" },
   { id: "stern16", x: 206, z: 268, hint: "Südlich der Tempelruinen von Yumara" },
 ];
+
+export const STARSTONES = scaleXZ(STARSTONES_RAW);
 
 /** Jahreszeiten (Stufe 8) – folgen dem echten Kalender wie die Saison-Events. */
 export type SeasonId = "fruehling" | "sommer" | "herbst" | "winter";
@@ -3818,7 +3855,7 @@ export function createCharacter(init: {
   startGear.slot = "brust";
   startGear.name = "Reisender Brustpanzer";
   const s: GameState = {
-    version: 1,
+    version: 2,
     id: `c${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
     name: init.name,
     gender: init.gender,
@@ -3853,7 +3890,7 @@ export function createCharacter(init: {
     equipped: { brust: startGear.id },
     professions,
     quests,
-    pos: { x: 0, z: 79 },
+    pos: { x: 0, z: 79 * WORLD_SCALE },
     shrines: ["stadt"],
     house: false,
     houseOpen: false,
@@ -4056,7 +4093,17 @@ export function createCharacter(init: {
 export function normalizeState(raw: unknown): GameState | null {
   if (!raw || typeof raw !== "object") return null;
   const s = raw as GameState;
-  if (s.version !== 1 || typeof s.name !== "string") return null;
+  const saveVersion = s.version as number;
+  if ((saveVersion !== 1 && saveVersion !== 2) || typeof s.name !== "string") return null;
+  // Stufe 30: Welt-Migration v1 -> v2. Alte Weltposition skalieren,
+  // Instanz-/Bühnenpositionen (x~1500) nie skalieren (Spawn-Reset unten).
+  if (saveVersion === 1) {
+    if (s.pos && Number.isFinite(s.pos.x) && Number.isFinite(s.pos.z)
+      && s.pos.x <= 340 && s.pos.x >= -380 && s.pos.z >= -340 && s.pos.z <= 335) {
+      s.pos = { x: s.pos.x * WORLD_SCALE, z: s.pos.z * WORLD_SCALE };
+    }
+    s.version = 2;
+  }
   for (const id of WEAPON_IDS) {
     s.weapons[id] ??= { xp: 0, level: 1 };
     s.weaponSkills[id] ??= [];
@@ -4466,8 +4513,10 @@ export function normalizeState(raw: unknown): GameState | null {
     ? [...new Set(s.expertiseMilestonesClaimed.filter((n) => typeof n === "number" && EXPERTISE_MILESTONES.some((m) => m.expertise === n)))]
     : [];
   // Instanz-Koordinaten nie als Weltposition laden (sonst Einsinken/Clamp).
-  if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z) || s.pos.x > 340 || s.pos.x < -380 || s.pos.z < -340 || s.pos.z > 335) {
-    s.pos = { x: 0, z: 79 };
+  if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z)
+    || s.pos.x > 340 * WORLD_SCALE || s.pos.x < -380 * WORLD_SCALE
+    || s.pos.z < -340 * WORLD_SCALE || s.pos.z > 335 * WORLD_SCALE) {
+    s.pos = { x: 0, z: 79 * WORLD_SCALE };
   }
   s.faceShape = Math.max(0, Math.min(3, s.faceShape ?? 0));
   s.eyeColor = Math.max(0, Math.min(5, s.eyeColor ?? 0));

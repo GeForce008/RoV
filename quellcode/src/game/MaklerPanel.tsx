@@ -159,7 +159,7 @@ export function MaklerPanel(props: MaklerProps) {
   };
 
   // Kleine Übersichtskarte: alle Angebote + Spieler + Maklerhaus.
-  const mapBounds = { minX: -330, maxX: 330, minZ: -300, maxZ: 300 };
+  const mapBounds = { minX: -330 * 1.7, maxX: 330 * 1.7, minZ: -300 * 1.7, maxZ: 300 * 1.7 }; // Stufe 30: Welt 1,7x
   const toPct = (x: number, z: number) => ({
     left: `${(((x - mapBounds.minX) / (mapBounds.maxX - mapBounds.minX)) * 100).toFixed(1)}%`,
     top: `${(((z - mapBounds.minZ) / (mapBounds.maxZ - mapBounds.minZ)) * 100).toFixed(1)}%`,
@@ -216,7 +216,7 @@ export function MaklerPanel(props: MaklerProps) {
         })}
         <span
           className="absolute -translate-x-1/2 -translate-y-1/2 text-sm"
-          style={{ ...toPct(-11, 90), zIndex: 2 }}
+          style={{ ...toPct(-11 * 1.7, 90 * 1.7), zIndex: 2 }}
           title="Maklerhaus, Marktplatz Grauwacht"
         >
           🔑

@@ -40,7 +40,7 @@ activeTrophies,
 armorWeight,
 effectiveAttrs,
 houseComfort,
-STATIONS,
+
 gearScore,
 maxHp,
 maxMana,
@@ -73,11 +73,32 @@ type StatusId,
 type WeaponId,
 BALANCE,
 DEFAULT_KEYBINDS,
-CRAFT_PLOTS,
-CRAFT_HOUSE_PROFESSIONS
+
+CRAFT_PLOTS_RAW,
+CRAFT_HOUSE_PROFESSIONS,
+WORLD_SCALE,
+STATIONS_RAW,
+FISHING_SPOTS_RAW,
+TREASURE_MAPS_RAW,
+VIEWPOINTS_RAW,
+STARSTONES_RAW
 } from "./state";
 
-export const POIS = [
+/** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
+ *  Bau-Regime: Alle build*-Funktionen arbeiten weiter in den alten
+ *  Koordinaten (Literale/Daten unverändert). Am Ende von buildWorld()
+ *  skaliert scaleWorldPositions() die fertige Szene + Kollisions-/
+ *  Boden-/Interaktionsdaten um den Ursprung: Orte, Häuser und Objekte
+ *  rücken auseinander, ihre Größen bleiben gleich. Danach gilt das
+ *  Laufzeit-Regime: Spieler/NPCs/Gegner/Quests/Karten in neuen
+ *  Koordinaten, terrainHeight() rechnet intern auf alte zurück.
+ *  Instanz-Koordinaten (x~1500: Dungeons/Raids/Haus/Gildenhalle/
+ *  Vorschau) werden nie skaliert; Instanz-Schwelle ist x > 900. */
+export const W = (v: number) => v * WORLD_SCALE;
+const INSTANCE_X = 900;
+let worldScaled = false;
+
+const POIS_RAW = [
   { id: "stadt", name: "Grauwacht (Stadt)", x: 0, z: 72, icon: "🏰" },
   { id: "wald", name: "Grünwald", x: -72, z: 6, icon: "🌲" },
   { id: "see", name: "Stillsee", x: -34, z: -42, icon: "🎣" },
@@ -113,8 +134,10 @@ export const POIS = [
   { id: "sonnenarena", name: "Arena des Sonnenjaguars", x: 278, z: 262, icon: "🐆" },
 ] as const;
 
+export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
+
 /** Schnellreise-Schreine mit Position (für Respawn am nächsten Schrein). */
-export const SHRINE_POINTS = [
+const SHRINE_POINTS_RAW = [
   { id: "stadt", name: "Grauwacht", x: 10, z: 62 },
   { id: "salzhafen", name: "Salzhafen", x: -156, z: 82 },
   { id: "gruenau", name: "Dorf Grünau", x: -92, z: 42 },
@@ -133,12 +156,17 @@ export const SHRINE_POINTS = [
   { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 226, z: 210 },
 ] as const;
 
+export const SHRINE_POINTS = SHRINE_POINTS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
+
 /** Lavafluss-Segmente der Aschenlande (Visual + Schadenszone). */
-export const LAVA_SEGMENTS: [number, number, number, number][] = [
+const LAVA_SEGMENTS_RAW: [number, number, number, number][] = [
   [260, -240, 244, -218],
   [244, -218, 228, -197],
   [228, -197, 219, -175],
 ];
+
+export const LAVA_SEGMENTS: [number, number, number, number][] =
+  LAVA_SEGMENTS_RAW.map(([x1, z1, x2, z2]) => [W(x1), W(z1), W(x2), W(z2)]);
 
 // ── Stufe 3: Dungeons / Expeditionen ────────────────────────────────────────
 // Jeder Dungeon ist eine eigene Instanz-Dimension weit außerhalb der Welt
@@ -161,7 +189,7 @@ export interface DungeonDef {
   accent: string;
   setId?: string;
 }
-export const DUNGEONS: DungeonDef[] = [
+const DUNGEONS_RAW: DungeonDef[] = [
   {
     id: "karath", name: "Grab von Karath", region: "Ruinen von Karath", recommendedLevel: 8,
     entrance: { x: -84, z: -72, label: "Ruinen von Karath" }, center: { x: 1500, z: 420 },
@@ -205,7 +233,10 @@ export const DUNGEONS: DungeonDef[] = [
     lootItem: "tempelrelikt", accent: "#66bb6a", setId: "tempelwacht",
   },
 ];
-export const WORLD_BOSSES = [
+export const DUNGEONS: DungeonDef[] = DUNGEONS_RAW.map((d) => ({
+  ...d, entrance: { ...d.entrance, x: W(d.entrance.x), z: W(d.entrance.z) },
+}));
+export const WORLD_BOSSES_RAW = [
   { id: "gorath", name: "Gorath, der Weltenbrecher", region: "Norden von Grauwacht", x: 34, z: -118 },
   { id: "skarn-welt", name: "Hrimnir, der Frostkoloss", region: "Frostmark", x: -196, z: -226 },
   { id: "vess-welt", name: "Morghul, Schrecken des Moores", region: "Nebelmoor", x: 206, z: 104 },
@@ -214,6 +245,8 @@ export const WORLD_BOSSES = [
   { id: "kraken", name: "Krakenkapitän von Sturmhafen", region: "Pirateninsel Sturmhafen", x: -238, z: 248 },
   { id: "sonnenjaguar", name: "Sonnenjaguar von Yumara", region: "Dschungelinsel Yumara", x: 278, z: 262 },
 ] as const;
+
+export const WORLD_BOSSES = WORLD_BOSSES_RAW.map((b) => ({ ...b, x: W(b.x), z: W(b.z) }));
 
 /**
  * Stufe 7: Erster Raid „Thron der Leere“ – große Instanz für 10 Spieler
@@ -238,7 +271,7 @@ export interface RaidDef {
   guardLabel: string;
   colors: { floor: number; path: number; wall: number; trim: number; glow: number; banner: string };
 }
-export const RAIDS: RaidDef[] = [
+const RAIDS_RAW: RaidDef[] = [
   {
     id: "thron",
     name: "Thron der Leere",
@@ -283,6 +316,9 @@ export const RAIDS: RaidDef[] = [
     colors: { floor: 0x333a42, path: 0x4a4230, wall: 0x55606a, trim: 0xc9a24b, glow: 0xffd54f, banner: "#c9a24b" },
   },
 ];
+export const RAIDS: RaidDef[] = RAIDS_RAW.map((r) => ({
+  ...r, entrance: { ...r.entrance, x: W(r.entrance.x), z: W(r.entrance.z) },
+}));
 export const RAID = RAIDS[0]!;
 
 /**
@@ -1017,7 +1053,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
 
 
 /** Spielerhaus am Westtor: Zentrum, Tür in der Ostwand (zur Stadt). */
-export const PLAYER_HOUSE = { x: -30, z: 70, doorX: -27, doorZ: 70 } as const;
+export const PLAYER_HOUSE = { x: -30 * WORLD_SCALE, z: 70 * WORLD_SCALE, doorX: -27 * WORLD_SCALE, doorZ: 70 * WORLD_SCALE } as const;
 
 /**
  * Innenraum-Instanz des eigenen Hauses („andere Dimension“, wie später
@@ -1027,7 +1063,7 @@ export const PLAYER_HOUSE = { x: -30, z: 70, doorX: -27, doorZ: 70 } as const;
 export const HOUSE_INSTANCE = { x: 1500, z: -420, w: 34, d: 26 } as const;
 /** Stufe 9: Gildenhalle als eigene begehbare Instanz + Eingang in Grauwacht. */
 export const PREVIEW_STAGE = { x: 1500, z: 1260 };
-const GUILD_HALL = { x: 1500, z: -980, w: 46, d: 34, entranceX: -38, entranceZ: 68 } as const;
+const GUILD_HALL = { x: 1500, z: -980, w: 46, d: 34, entranceX: -38 * WORLD_SCALE, entranceZ: 68 * WORLD_SCALE } as const;
 
 /**
  * 2D-Kollision (Kreis gegen Box/Kreis) für Häuser, Mauern, Bäume, Felsen.
@@ -1205,11 +1241,12 @@ const OUTFIT_COLORS = [0x3d4a42, 0x5a2e2e, 0x2e3a5a, 0x4a3a1a, 0x2e4a3a, 0x3a2a4
 /** Silberfluss: Verlauf vom Stillsee zur Küste. */
 // Stufe 22: Fluss weiter westlich um die größere Stadt herum, damit die
 // weiter auseinander stehenden Häuser nicht im Ufer stehen.
-export const RIVER_PATH: [number, number][] = [[-30, -24], [-24, -2], [-34, 20], [-48, 44], [-54, 70], [-56, 96], [-36, 116], [-12, 126]];
+const RIVER_PATH_RAW: [number, number][] = [[-30, -24], [-24, -2], [-34, 20], [-48, 44], [-54, 70], [-56, 96], [-36, 116], [-12, 126]];
+export const RIVER_PATH: [number, number][] = RIVER_PATH_RAW.map(([x, z]) => [W(x), W(z)]);
 
 /** Stufe 17: Sichere Zonen – Städte/Dörfer. Hier spawnen keine Gegner,
  *  eingedrungene Gegner kehren um und Wachen greifen sie an. */
-export const SAFE_ZONES: { name: string; x: number; z: number; r: number }[] = [
+const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Grauwacht", x: 0, z: 72, r: 58 }, // Stufe 22: noch größere Stadt, Häuser weiter auseinander
   { name: "Grünau", x: -98, z: 48, r: 32 },
   { name: "Salzhafen", x: -165, z: 92, r: 36 },
@@ -1224,6 +1261,9 @@ export const SAFE_ZONES: { name: string; x: number; z: number; r: number }[] = [
   { name: "Handwerksviertel Grauwacht", x: 76, z: 77, r: 46 }, // Stufe 22
 ];
 
+/** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
+export const SAFE_ZONES = SAFE_ZONES_RAW.map((zn) => ({ ...zn, x: W(zn.x), z: W(zn.z), r: zn.r * WORLD_SCALE }));
+
 export function safeZoneAt(x: number, z: number): { name: string; x: number; z: number; r: number } | null {
   for (const zn of SAFE_ZONES) {
     if (Math.hypot(x - zn.x, z - zn.z) < zn.r) return zn;
@@ -1231,11 +1271,19 @@ export function safeZoneAt(x: number, z: number): { name: string; x: number; z: 
   return null;
 }
 
+/** Abstand zum Silberfluss in Laufzeit-Koordinaten (neue Welt). */
 export function distToRiver(x: number, z: number): number {
+  return distToRiverPath(x, z, RIVER_PATH);
+}
+/** Abstand in Bau-Koordinaten (alte Welt, für Bau-Funktionen/Terrain-Formel). */
+function distToRiverOld(x: number, z: number): number {
+  return distToRiverPath(x, z, RIVER_PATH_RAW);
+}
+function distToRiverPath(x: number, z: number, path: [number, number][]): number {
   let best = Infinity;
-  for (let i = 0; i < RIVER_PATH.length - 1; i++) {
-    const [x1, z1] = RIVER_PATH[i]!;
-    const [x2, z2] = RIVER_PATH[i + 1]!;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [x1, z1] = path[i]!;
+    const [x2, z2] = path[i + 1]!;
     const dx = x2 - x1; const dz = z2 - z1;
     const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
     best = Math.min(best, Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)));
@@ -1259,7 +1307,10 @@ export function riverWaterHeight(z: number): number {
 const terrainMemo = new Map<number, number>();
 /** Stufe 25 (Perf-Runde 1 in die Quelle portiert): Höhen-Memo auf 0,25-m-Raster. */
 export function terrainHeight(x: number, z: number): number {
-  if (x > 340) return 0;
+  if (x > INSTANCE_X) return 0;
+  // Stufe 30: Nach dem Skalierungs-Pass kommen Laufzeit-Koordinaten,
+  // die Formel selbst bleibt in der alten Welt definiert.
+  if (worldScaled) { x /= WORLD_SCALE; z /= WORLD_SCALE; }
   const qx = Math.round(x * 4);
   const qz = Math.round(z * 4);
   const key = (qx + 4000) * 10000 + (qz + 4000);
@@ -1271,7 +1322,7 @@ export function terrainHeight(x: number, z: number): number {
   return h;
 }
 function terrainHeightRaw(x: number, z: number): number {
-  if (x > 340) return 0; // Dungeon-Arena
+  if (x > INSTANCE_X) return 0; // Dungeon-Arena
   let h =
     Math.sin(x * 0.021) * 2.2 +
     Math.cos(z * 0.017) * 2.6 +
@@ -1517,7 +1568,7 @@ function terrainHeightRaw(x: number, z: number): number {
   // 1) Silberfluss bekommt ein echtes Flussbett: Das Gelände senkt sich zum
   //    Fluss hin ab, das Wasser liegt dadurch UNTER den Ufern statt wie ein
   //    blauer Teppich über Wiesen, Straßen und Häusern.
-  const riverD = distToRiver(x, z);
+  const riverD = distToRiverOld(x, z);
   if (riverD < 5.5 && islD > 70 && junD > 80) {
     const t = 1 - riverD / 5.5;
     h -= t * t * 1.15;
@@ -2663,9 +2714,9 @@ export class Engine {
     const data = new Uint8Array(N * N);
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
-        const x = -450 + (i / (N - 1)) * 900;
-        const z = -450 + (j / (N - 1)) * 900;
-        const h = terrainHeight(x, z);
+        const x = (-450 + (i / (N - 1)) * 900) * WORLD_SCALE;
+        const z = (-450 + (j / (N - 1)) * 900) * WORLD_SCALE;
+        const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE);
         data[j * N + i] = Math.max(0, Math.min(255, Math.round(((h + 12) / 72) * 255)));
       }
     }
@@ -2735,7 +2786,9 @@ export class Engine {
   }[] = [];
   private colliders: Collider[] = [];
   /** Begehbare Bodenflächen über dem Gelände (Gebäudeböden, Kais, Teppiche). */
-  private floors: { x: number; z: number; hw: number; hd: number; rot: number; y: number }[] = [];
+  private floors: { x: number; z: number; hw: number; hd: number; rot: number; y: number; scaled?: boolean }[] = [];
+  /** Stufe 30: Straßen/Plätze registrieren Böden schon in neuen Koordinaten. */
+  private floorPreScaled = false;
   /** Stufe 19: Gebäude-Grundrisse – Vegetation darf nie in Häusern wachsen. */
   private buildingFootprints: { x: number; z: number; hw: number; hd: number; rot: number }[] = [];
   /** Stufe 22: Ebenen-Zähler für Straßen/Plätze (Polygon-Offset), damit
@@ -2751,9 +2804,9 @@ export class Engine {
   private terrainMeshHeight(x: number, z: number): number {
     if (!this.terrainGrid) return terrainHeight(x, z);
     const seg = this.terrainSeg;
-    const cell = 780 / seg;
-    const gx = Math.max(0, Math.min(seg - 0.001, (x + 390) / cell));
-    const gz = Math.max(0, Math.min(seg - 0.001, (z + 390) / cell));
+    const cell = (780 * WORLD_SCALE) / seg;
+    const gx = Math.max(0, Math.min(seg - 0.001, (x + 390 * WORLD_SCALE) / cell));
+    const gz = Math.max(0, Math.min(seg - 0.001, (z + 390 * WORLD_SCALE) / cell));
     const i = Math.floor(gx); const j = Math.floor(gz);
     const fx = gx - i; const fz = gz - j;
     const g = this.terrainGrid;
@@ -2786,14 +2839,14 @@ export class Engine {
       const h = terrainHeight(wx, wz);
       minH = Math.min(minH, h);
       maxH = Math.max(maxH, h);
-      if (distToRiver(wx, wz) < 5.2) return false; // Flussbett + Böschung frei
+      if (distToRiverOld(wx, wz) < 5.2) return false; // Flussbett + Böschung frei
     }
     if (minH < -0.12) return false; // Wasser unter einer Ecke
     if (maxH - minH > 3.0) return false; // zu steiler Hang (Haus versinkt/schwebt)
     const rects: { x: number; z: number; hw: number; hd: number; rot: number }[] = [
       ...this.buildingFootprints,
       // Berufshaus-Häuser (max. Stufe) auch vor deren Registrierung meiden
-      ...CRAFT_PLOTS.map((pl) => ({ x: pl.x, z: pl.z + 1.5, hw: 7.6, hd: 6.5, rot: 0 })),
+      ...CRAFT_PLOTS_RAW.map((pl) => ({ x: pl.x, z: pl.z + 1.5, hw: 7.6, hd: 6.5, rot: 0 })),
     ];
     const cand = { x, z, hw: w / 2 + margin, hd: d / 2 + margin, rot };
     const cornersOf = (r: typeof cand): [number, number][] => {
@@ -2856,7 +2909,7 @@ export class Engine {
   }
   /** Stufe 20: Reine Geländehöhe (sichtbares Mesh) unter den Füßen. */
   terrainGroundY(x: number, z: number): number {
-    if (x > 340) return 0;
+    if (x > INSTANCE_X) return 0;
     return Math.max(
       this.terrainMeshHeight(x, z),
       this.terrainMeshHeight(x + 0.38, z), this.terrainMeshHeight(x - 0.38, z),
@@ -2864,7 +2917,7 @@ export class Engine {
     );
   }
   private addFloor(x: number, z: number, w: number, d: number, rot: number, y: number) {
-    this.floors.push({ x, z, hw: w / 2, hd: d / 2, rot, y });
+    this.floors.push({ x, z, hw: w / 2, hd: d / 2, rot, y, scaled: this.floorPreScaled || undefined });
   }
   /**
    * Echte Bodenhöhe an einer Position: Gelände bzw. höchste begehbare
@@ -3249,7 +3302,7 @@ export class Engine {
     // Stufe 16: Oberkante für Sichtlinien (Schüsse/Zauber durch Wände).
     // Ohne Angabe geschätzt: lange dünne Box = Wand, große Box = Gebäude,
     // kleine Box = Tisch/Fass (darüber kann man schießen).
-    const base = x > 340 ? 0 : terrainHeight(x, z);
+    const base = x > INSTANCE_X ? 0 : terrainHeight(x, z);
     const est = height ?? (Math.min(w, d) <= 0.65 && Math.max(w, d) >= 2 ? 4.2
       : w * d >= 9 ? 5.5
       : w * d >= 3.5 ? 2.6
@@ -3258,7 +3311,7 @@ export class Engine {
   }
 
   private addCircleCollider(x: number, z: number, r: number, active?: () => boolean, height?: number) {
-    const base = x > 340 ? 0 : terrainHeight(x, z);
+    const base = x > INSTANCE_X ? 0 : terrainHeight(x, z);
     const est = height ?? (r >= 0.75 ? 5.5 : r >= 0.4 ? 2.4 : 1.2);
     this.colliders.push({ kind: "circle", x, z, r, active, top: base + est });
   }
@@ -3834,7 +3887,7 @@ export class Engine {
           c.quadraticCurveTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 4, x + (Math.random() - 0.5) * 5, y - 5 - Math.random() * 6);
           c.stroke();
         }
-        for (let i = 0; i < 46; i++) {
+        for (let i = 0; i < 74; i++) {
           c.fillStyle = "rgba(110,92,62,0.14)";
           c.beginPath();
           c.arc(Math.random() * s, Math.random() * s, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
@@ -3989,9 +4042,9 @@ export class Engine {
         uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uOpacity;
         uniform float uFoamMode; uniform vec2 uCenter; uniform float uRadius; uniform vec2 uFlow;
         uniform sampler2D uHeightMap;
-        // Echte Geländehöhe aus der Höhenkarte (Welt -450..450 m)
+        // Echte Geländehöhe aus der Höhenkarte (Welt -765..765 m)
         float terrainH(vec2 xz) {
-          vec2 uv = (xz + 450.0) / 900.0;
+          vec2 uv = (xz + 765.0) / 1530.0; // Stufe 30: Höhenkarte -765..765 m
           if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return -12.0;
           return texture2D(uHeightMap, uv).r * 72.0 - 12.0;
         }
@@ -4146,9 +4199,9 @@ export class Engine {
    * erhöht und behalten eigene Stände.
    */
   waterLevelAt(x: number, z: number): number | null {
-    if (x > 340) return null;
-    if (Math.hypot(x - 214, z + 40) < 8.2) return 1.0; // Oase (Becken-Wasserlinie)
-    if (Math.hypot(x - 182, z - 84) < 7.5) return terrainHeight(182, 84) + 0.12; // Moor-Teich
+    if (x > INSTANCE_X) return null;
+    if (Math.hypot(x - W(214), z + W(40)) < 8.2 * WORLD_SCALE) return 1.0; // Oase (Becken-Wasserlinie)
+    if (Math.hypot(x - W(182), z - W(84)) < 7.5 * WORLD_SCALE) return terrainHeight(W(182), W(84)) + 0.12; // Moor-Teich
     if (terrainHeight(x, z) < -0.62) return -0.55;
     return null;
   }
@@ -4245,7 +4298,7 @@ export class Engine {
     // Stufe 26: Kein Fluss-Wasserband mehr – die eine Wasser-Ebene
     // (-0,55) füllt das eingeschnittene Kanalbett (Sohle -0,92…-1,55)
     // von selbst, Uferlinie = echte Schnittlinie mit dem Gelände.
-    const rawPath = RIVER_PATH;
+    const rawPath = RIVER_PATH_RAW; // Bau-Koordinaten, Pass skaliert das Band
     const path: [number, number][] = [];
     for (let i = 0; i < rawPath.length - 1; i++) {
       const [x1, z1] = rawPath[i]!;
@@ -4366,6 +4419,7 @@ export class Engine {
       const bridge = new THREE.Group();
       bridge.position.set(bx, by, bz);
       bridge.rotation.y = 0.35;
+      bridge.scale.x = WORLD_SCALE; // Stufe 30: Flussbett 1,7x breiter
       for (let i = 0; i < 9; i++)
         this.boxMat(bridge, 1.15, 0.22, 4.6, -4.6 + i * 1.15, 0.1 + Math.sin((i / 8) * Math.PI) * 0.35, 0, this.materials().woodPlanks!);
       for (const side of [-2.1, 2.1]) {
@@ -4380,7 +4434,9 @@ export class Engine {
         bridge.add(post);
       }
       s.add(bridge);
-      this.addFloor(bx, bz, 11.4, 4.6, 0.35, by + 0.32);
+      this.floorPreScaled = true;
+      this.addFloor(W(bx), W(bz), 11.4 * WORLD_SCALE, 4.6, 0.35, by + 0.32);
+      this.floorPreScaled = false;
       const sign = nameSprite("🌉 Silberfluss-Brücke", "#a8e6ff", 0.95);
       sign.position.set(bx, by + 3.6, bz);
       s.add(sign);
@@ -4546,7 +4602,7 @@ export class Engine {
    * Wasser. Gesperrte Stellen erkennt man am Schloss im Schild.
    */
   private buildFishingSpotMarkers() {
-    for (const spot of FISHING_SPOTS) {
+    for (const spot of FISHING_SPOTS_RAW) {
       const gy = Math.max(terrainHeight(spot.x, spot.z), -0.55);
       const g = new THREE.Group();
       g.position.set(spot.x, gy, spot.z);
@@ -4575,7 +4631,7 @@ export class Engine {
         }),
       );
       ringMesh.rotation.x = -Math.PI / 2;
-      const wl = this.waterLevelAt(spot.x, spot.z);
+      const wl = this.waterLevelAt(W(spot.x), W(spot.z)); // Laufzeit-Koordinaten (Stufe 30)
       ringMesh.position.y = (wl !== null ? wl + 0.07 : gy + 0.07) - gy;
       g.add(ringMesh);
       this.scene.add(g);
@@ -4595,8 +4651,8 @@ export class Engine {
     s.add(this.sun, this.sun.target, this.hemi);
 
     // Gelände mit Vertex-Farben (Gras, Sand, Fels, Schnee)
-    const size = 780;
-    const seg = this.lowPower ? 156 : 312; // Stufe 19: feineres Gelände (Flussbett/Ufer/Hänge ohne Löcher)
+    const size = 780 * WORLD_SCALE; // Stufe 30: 1326 m Welt
+    const seg = this.lowPower ? 234 : 468; // Vertex-Abstand ~2,8 m wie vorher
     this.terrainSeg = seg;
     this.terrainGrid = new Float32Array((seg + 1) * (seg + 1));
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
@@ -4621,25 +4677,27 @@ export class Engine {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const h = terrainHeight(x, z);
+      const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE);
       pos.setY(i, h);
       // Stufe 20: Vertex-Höhen für die Physik (exakte Mesh-Oberfläche).
       // Vertex-Reihenfolge der PlaneGeometry = Zeilen (z) × Spalten (x).
       if (this.terrainGrid) this.terrainGrid[i] = h;
-      const n = Math.sin(x * 0.35) * Math.cos(z * 0.31) * 0.5 + 0.5;
-      const n2 = Math.sin(x * 0.045 + 2.1) * Math.cos(z * 0.052 - 1.3) * 0.5 + 0.5;
+      // Farb-Logik in alten Koordinaten (Biome/Ufer/Straßen wie bisher)
+      const ox = x / WORLD_SCALE; const oz = z / WORLD_SCALE;
+      const n = Math.sin(ox * 0.35) * Math.cos(oz * 0.31) * 0.5 + 0.5;
+      const n2 = Math.sin(ox * 0.045 + 2.1) * Math.cos(oz * 0.052 - 1.3) * 0.5 + 0.5;
       tmp.copy(cGrass).lerp(cGrass2, n * 0.55 + n2 * 0.45);
       // Stufe 17: Sand nur an echten Ufern (See, Oase, Fluss, Küste, Inseln),
       // Seegrund dunkel-sandig für Tiefe – keine Sandflächen im Inland.
-      const lakeColD = Math.hypot(x + 34, z + 42);
-      const oasisColD = Math.hypot(x - 214, z + 40);
-      const pondColD = Math.hypot(x - 182, z - 84);
+      const lakeColD = Math.hypot(ox + 34, oz + 42);
+      const oasisColD = Math.hypot(ox - 214, oz + 40);
+      const pondColD = Math.hypot(ox - 182, oz - 84);
       const shoreD = Math.min(
         Math.abs(lakeColD - 24.5), Math.abs(oasisColD - 9.2), Math.abs(pondColD - 8.2),
-        distToRiver(x, z) - 2.4,
-        z > 88 ? Math.abs(z - 101) : 999,
-        Math.abs(Math.hypot(x + 285, z - 235) - 54),
-        Math.abs(Math.hypot(x - 235, z - 238) - 66),
+        distToRiverOld(ox, oz) - 2.4,
+        oz > 88 ? Math.abs(oz - 101) : 999,
+        Math.abs(Math.hypot(ox + 285, oz - 235) - 54),
+        Math.abs(Math.hypot(ox - 235, oz - 238) - 66),
       );
       // Stufe 25: weicher Ufer-Übergang Gras→Erde→Sand→nass, per Rauschen
       // aufgebrochen (keine harten Farbbänder); Textur-Blend im Shader unten.
@@ -4656,65 +4714,65 @@ export class Engine {
       else if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
       else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
       void cSand;
-      const td = Math.hypot(x, z - 72);
+      const td = Math.hypot(ox, oz - 72);
       if (td < 30) tmp.lerp(cDirt, 0.45);
       // Biome der neuen Regionen
-      const frostD = Math.hypot(x + 160, z + 205);
+      const frostD = Math.hypot(ox + 160, oz + 205);
       if (frostD < 95) tmp.lerp(cSnow, Math.min(1, (95 - frostD) / 45) * 0.92);
-      const desertD = Math.hypot(x - 235, z + 58);
+      const desertD = Math.hypot(ox - 235, oz + 58);
       if (desertD < 88) tmp.lerp(new THREE.Color(0xdcc08a), Math.min(1, (88 - desertD) / 40));
-      const moorD = Math.hypot(x - 175, z - 70);
+      const moorD = Math.hypot(ox - 175, oz - 70);
       if (moorD < 62) tmp.lerp(new THREE.Color(0x3d4a2e), Math.min(1, (62 - moorD) / 30) * 0.85);
-      const highD = Math.hypot(x + 198, z + 32);
+      const highD = Math.hypot(ox + 198, oz + 32);
       if (highD < 64) tmp.lerp(new THREE.Color(0x8a8a5e), Math.min(1, (64 - highD) / 34) * 0.7);
       // Weg von der Stadt nach Norden
-      if (Math.abs(x) < 3.2 && z < 72 && z > -120) tmp.lerp(cDirt, 0.55);
+      if (Math.abs(ox) < 3.2 && oz < 72 && oz > -120) tmp.lerp(cDirt, 0.55);
       // Stufe 6: Küstenstraße Grauwacht ↔ Grünau ↔ Salzhafen + Hafenplatz
-      const roadZ = 72 + Math.max(0, (-x - 20)) * 0.1;
-      if (x < -18 && x > -168 && Math.abs(z - Math.min(roadZ, 88)) < 3.0) tmp.lerp(cDirt, 0.6);
-      const harborD = Math.hypot(x + 165, z - 88);
+      const roadZ = 72 + Math.max(0, (-ox - 20)) * 0.1;
+      if (ox < -18 && ox > -168 && Math.abs(oz - Math.min(roadZ, 88)) < 3.0) tmp.lerp(cDirt, 0.6);
+      const harborD = Math.hypot(ox + 165, oz - 88);
       if (harborD < 34) tmp.lerp(new THREE.Color(0x9a8a6e), 0.55);
-      if (harborD < 55 && z > 104) tmp.lerp(cSand, 0.7);
+      if (harborD < 55 && oz > 104) tmp.lerp(cSand, 0.7);
       // Stufe 8: Aschenlande (dunkle Asche, Lava-Glühen) & Rebenhain (saftiges Grün)
-      const ashD = Math.hypot(x - 238, z + 218);
+      const ashD = Math.hypot(ox - 238, oz + 218);
       if (ashD < 112) tmp.lerp(new THREE.Color(0x453a33), Math.min(1, (112 - ashD) / 42) * 0.94);
       if (ashD < 60) tmp.lerp(new THREE.Color(0x2e2622), Math.min(1, (60 - ashD) / 30) * 0.7);
-      for (const [lx1, lz1, lx2, lz2] of LAVA_SEGMENTS) {
-        if (distSeg(x, z, lx1, lz1, lx2, lz2) < 2.6) tmp.lerp(new THREE.Color(0xd84315), 0.85);
+      for (const [lx1, lz1, lx2, lz2] of LAVA_SEGMENTS_RAW) {
+        if (distSeg(ox, oz, lx1, lz1, lx2, lz2) < 2.6) tmp.lerp(new THREE.Color(0xd84315), 0.85);
       }
       // Stufe 10: Pirateninsel – tropisches Grün, Sandstrand, Stadtplatz
-      const islColD = Math.hypot(x + 285, z - 235);
+      const islColD = Math.hypot(ox + 285, oz - 235);
       if (islColD < 78) {
         if (h < 0.9) tmp.lerp(new THREE.Color(0xe6d29a), 0.9);
         else tmp.lerp(new THREE.Color(0x4e8a3e), Math.min(1, (78 - islColD) / 30) * 0.85);
-        const islTownD = Math.hypot(x + 285, z - 222);
+        const islTownD = Math.hypot(ox + 285, oz - 222);
         if (islTownD < 24) tmp.lerp(new THREE.Color(0xa08a66), 0.55);
-        if (Math.abs(x + 285) < 3.0 && z > 182 && z < 252) tmp.lerp(cDirt, 0.6);
-        if (Math.abs(z - 228) < 3.0 && x > -332 && x < -240) tmp.lerp(cDirt, 0.55);
+        if (Math.abs(ox + 285) < 3.0 && oz > 182 && oz < 252) tmp.lerp(cDirt, 0.6);
+        if (Math.abs(oz - 228) < 3.0 && ox > -332 && ox < -240) tmp.lerp(cDirt, 0.55);
       }
       // Stufe 11: Dschungelinsel – tiefes Grün, Sandstrand, Stadtplatz, Wege
-      const junColD = Math.hypot(x - 235, z - 238);
+      const junColD = Math.hypot(ox - 235, oz - 238);
       if (junColD < 88) {
         if (h < 0.9) tmp.lerp(new THREE.Color(0xe6d29a), 0.9);
         else tmp.lerp(new THREE.Color(0x2e6b34), Math.min(1, (88 - junColD) / 34) * 0.88);
-        const junTownD = Math.hypot(x - 235, z - 222);
+        const junTownD = Math.hypot(ox - 235, oz - 222);
         if (junTownD < 25) tmp.lerp(new THREE.Color(0xa8946e), 0.55);
-        if (Math.abs(x - 235) < 3.0 && z > 180 && z < 262) tmp.lerp(cDirt, 0.6);
-        if (Math.abs(z - 230) < 3.0 && x > 192 && x < 282) tmp.lerp(cDirt, 0.55);
-        if (distSeg(x, z, 235, 222, 200, 246) < 2.8) tmp.lerp(cDirt, 0.55);
-        if (distSeg(x, z, 235, 222, 264, 202) < 2.8) tmp.lerp(cDirt, 0.55);
+        if (Math.abs(ox - 235) < 3.0 && oz > 180 && oz < 262) tmp.lerp(cDirt, 0.6);
+        if (Math.abs(oz - 230) < 3.0 && ox > 192 && ox < 282) tmp.lerp(cDirt, 0.55);
+        if (distSeg(ox, oz, 235, 222, 200, 246) < 2.8) tmp.lerp(cDirt, 0.55);
+        if (distSeg(ox, oz, 235, 222, 264, 202) < 2.8) tmp.lerp(cDirt, 0.55);
       }
-      const hillsD = Math.hypot(x + 258, z - 52);
+      const hillsD = Math.hypot(ox + 258, oz - 52);
       if (hillsD < 98) tmp.lerp(new THREE.Color(0x5f9142), Math.min(1, (98 - hillsD) / 40) * 0.75);
       // Weinberg-Reihen bei Rebenhain
-      const vineD = Math.min(Math.hypot(x + 272, z - 34), Math.hypot(x + 240, z - 72));
+      const vineD = Math.min(Math.hypot(ox + 272, oz - 34), Math.hypot(ox + 240, oz - 72));
       if (vineD < 19) {
-        const stripe = Math.sin(x * 1.15) > 0 ? new THREE.Color(0x4a7a34) : new THREE.Color(0x6b4a5e);
+        const stripe = Math.sin(ox * 1.15) > 0 ? new THREE.Color(0x4a7a34) : new THREE.Color(0x6b4a5e);
         tmp.lerp(stripe, 0.55);
       }
       // Straßen in die neuen Regionen (sicher laufen)
-      if (distSeg(x, z, 228, -48, 208, -188) < 3.0) tmp.lerp(cDirt, 0.6);
-      if (distSeg(x, z, -165, 92, -258, 52) < 3.0) tmp.lerp(cDirt, 0.6);
+      if (distSeg(ox, oz, 228, -48, 208, -188) < 3.0) tmp.lerp(cDirt, 0.6);
+      if (distSeg(ox, oz, -165, 92, -258, 52) < 3.0) tmp.lerp(cDirt, 0.6);
       // Stufe 8: Jahreszeiten-Färbung der Landschaft (echter Kalender)
       const inGreen = frostD >= 95 && desertD >= 88 && ashD >= 112 && moorD >= 62 && islColD >= 78 && junColD >= 88 && h >= 0.42 && h < 13;
       if (inGreen && season === "winter") tmp.lerp(cSnow, 0.5);
@@ -4767,11 +4825,11 @@ export class Engine {
     // oder Scheiben über Land mehr. Nur die erhöhte Oase (+1,0) und der
     // Moor-Teich behalten eigene kleine Flächen.
     this.water = new THREE.Mesh(
-      new THREE.PlaneGeometry(1900, 1900, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
+      new THREE.PlaneGeometry(1900 * WORLD_SCALE, 1900 * WORLD_SCALE, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
       this.makeWaterMaterial({ foamMode: 4, opacity: 0.84, waveAmp: 0.035 }),
     );
     this.water.rotation.x = -Math.PI / 2;
-    this.water.position.set(0, -0.55, -40);
+    this.water.position.set(0, -0.55, -40 * WORLD_SCALE);
     this.water.renderOrder = 2;
     s.add(this.water);
     this.lake = this.water; // Kompatibilität (Sichtbarkeits-Listen)
@@ -4802,6 +4860,7 @@ export class Engine {
     this.buildCollectibles();
     this.buildDungeons();
     this.buildRaids();
+    this.scaleWorldPositions(); // Stufe 30: Welt 1,7x auseinanderziehen
     this.buildSky();
   }
 
@@ -5351,7 +5410,7 @@ export class Engine {
         }
         this.state.hp = Math.min(maxHp(this.state), this.state.hp + maxHp(this.state) * 0.35);
         this.state.mana = maxMana(this.state);
-        this.burst(new THREE.Vector3(x, y + 2, z), "#7fe7d2", 26);
+        this.burst(new THREE.Vector3(W(x), y + 2, W(z)), "#7fe7d2", 26);
         this.sound("chime");
       },
     });
@@ -6089,8 +6148,8 @@ export class Engine {
       },
     );
     // Eingang in Grauwacht: Steinbogen, Banner, Schild
-    const ex = GUILD_HALL.entranceX;
-    const ez = GUILD_HALL.entranceZ;
+    const ex = GUILD_HALL.entranceX / WORLD_SCALE; // Bau-Koordinaten (Stufe 30)
+    const ez = GUILD_HALL.entranceZ / WORLD_SCALE;
     const ey = terrainHeight(ex, ez);
     for (const side of [-3.4, 3.4]) {
       this.addCircleCollider(ex + side, ez, 1.05);
@@ -6128,7 +6187,9 @@ export class Engine {
    * offenes Haus besichtigen dürfen und ein geschlossenes nicht.
    */
   private buildPlayerHouse() {
-    const { x: cx, z: cz } = PLAYER_HOUSE;
+    // Bau in alten Koordinaten; Laufzeit-Konstante ist skaliert (Stufe 30)
+    const cx = PLAYER_HOUSE.x / WORLD_SCALE;
+    const cz = PLAYER_HOUSE.z / WORLD_SCALE;
     const y = terrainHeight(cx, cz);
     const wallC = 0xe0d0ae;
     const timber = 0x4a3520;
@@ -6267,7 +6328,7 @@ export class Engine {
     this.addBoxCollider(cx + 3, cz, 0.34, 1.84, 0, () => !this.state.houseOpen);
     // Interaktion an der Tür (von innen und außen erreichbar)
     this.interactables.push({
-      pos: new THREE.Vector3(PLAYER_HOUSE.doorX, 0, PLAYER_HOUSE.doorZ),
+      pos: new THREE.Vector3(PLAYER_HOUSE.doorX / WORLD_SCALE, 0, PLAYER_HOUSE.doorZ / WORLD_SCALE),
       radius: 2.7,
       label: () => {
         if (!this.state.house) return "Haus am Westtor ansehen (Wohnen)";
@@ -7403,7 +7464,10 @@ export class Engine {
    *  Geländehöhe gelegt – sie schwebt nirgends, endet nicht abrupt an
    *  einer Grasböschung und schließt bündig an Straßen an. Ein breiter,
    *  flacher Schotterring außen herum ist der sanfte Übergang ins Gras. */
-  private groundDisc(x: number, z: number, r: number, material: THREE.Material, lift = 0.09, apron = true) {
+  private groundDisc(x: number, z: number, r: number, material: THREE.Material, lift = 0.09, apron = true, preScaled = false) {
+    // Stufe 30: Scheibe direkt in neuen Koordinaten bauen (Radius bleibt),
+    // damit sie dem gestreckten Gelände folgt statt als Block zu wandern.
+    if (!preScaled) { x *= WORLD_SCALE; z *= WORLD_SCALE; }
     const layer = ++this.streetLayer;
     const makeDisc = (radius: number, matDisc: THREE.Material, liftDisc: number, layerDisc: number) => {
       const rings = Math.max(2, Math.round(radius / 2.2));
@@ -7442,6 +7506,7 @@ export class Engine {
       m.polygonOffsetUnits = off;
       const mesh = new THREE.Mesh(geo, m);
       mesh.receiveShadow = true;
+      mesh.userData.noWorldScale = true;
       this.scene.add(mesh);
     };
     if (apron) {
@@ -7459,8 +7524,10 @@ export class Engine {
     // Hotfix 24.1 (Ronny): Kein Goldring mehr am Platzrand – die gelben
     // Kreise auf dem Boden muessen weg. Platz endet jetzt mit der
     // Schotter-Schulter der groundDisc ins Gras.
-    const y = this.terrainMeshHeight(x, z);
-    this.addFloor(x, z, r * 1.7, r * 1.7, 0, y + 0.11);
+    const y = this.terrainMeshHeight(W(x), W(z));
+    this.floorPreScaled = true;
+    this.addFloor(W(x), W(z), r * 1.7, r * 1.7, 0, y + 0.11);
+    this.floorPreScaled = false;
   }
   /** Stufe 22: Straße zwischen zwei Punkten ohne Überlappungs-Fehler.
    *  - Jede Straße bekommt eine eigene Tiefen-Ebene (Polygon-Offset):
@@ -7474,10 +7541,13 @@ export class Engine {
    *  - Oberfläche und begehbarer Boden folgen fein dem Gelände (Rampe),
    *    Höhenunterschiede werden als Steigung gebaut, nicht als Stufe. */
   private streetStrip(x1: number, z1: number, x2: number, z2: number, width = 5, paved = true) {
+    // Stufe 30: Endpunkte skalieren (Straße wird länger, Breite bleibt),
+    // Geometrie folgt dem neuen Gelände; Pass lässt sie in Ruhe.
+    x1 *= WORLD_SCALE; z1 *= WORLD_SCALE; x2 *= WORLD_SCALE; z2 *= WORLD_SCALE;
     const len = Math.hypot(x2 - x1, z2 - z1);
     const mx = (x1 + x2) / 2; const mz = (z1 + z2) / 2;
     const angle = Math.atan2(x2 - x1, z2 - z1);
-    const y = terrainHeight(mx, mz);
+    const y = this.terrainMeshHeight(mx, mz);
     const layer = ++this.streetLayer;
     const layered = (material: THREE.Material, extra: number) => {
       const m = (material as THREE.MeshStandardMaterial).clone();
@@ -7518,6 +7588,7 @@ export class Engine {
       strip.geometry.computeVertexNormals();
       strip.position.set(mx, y, mz);
       strip.receiveShadow = true;
+      strip.userData.noWorldScale = true;
       this.scene.add(strip);
     };
     // Schotter-Schulter zuerst (breiter, tiefer, erdfarben)
@@ -7532,9 +7603,10 @@ export class Engine {
     }
     // Kreuzungs-/Endscheiben: decken Nähte ab, runder Anschluss an
     // Plätze, Vorplätze und andere Straßen statt eckigem Abbruch.
-    this.groundDisc(x1, z1, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false);
-    this.groundDisc(x2, z2, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false);
+    this.groundDisc(x1, z1, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false, true);
+    this.groundDisc(x2, z2, width / 2 + 0.25, paved ? this.materials().cobble! : this.materials().dirt!, 0.08, false, true);
     // Boden segmentweise (alle ~3 m) auf lokaler Höhe = begehbare Rampe.
+    this.floorPreScaled = true;
     const segs = Math.max(1, Math.round(len / 3));
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs; const t1 = (i + 1) / segs;
@@ -7547,13 +7619,16 @@ export class Engine {
       );
       this.addFloor(sx, sz, width, len / segs + 0.8, angle, segY + 0.1);
     }
+    this.floorPreScaled = false;
   }
   /** Stufe 22: Gepflasterter Vorplatz vor einer Haustür, geländefolgend
    *  mit Schotter-Übergang ins Gras (keine schwebende Scheibe mehr). */
   private doorForecourt(x: number, z: number) {
     this.groundDisc(x, z, 3.1, this.materials().cobble!, 0.08);
-    const y = this.terrainMeshHeight(x, z);
-    this.addFloor(x, z, 5.4, 5.4, 0, y + 0.11);
+    const y = this.terrainMeshHeight(W(x), W(z));
+    this.floorPreScaled = true;
+    this.addFloor(W(x), W(z), 5.4, 5.4, 0, y + 0.11);
+    this.floorPreScaled = false;
   }
   /** Stufe 20: Mauer-/Eckturm mit Abstandsprüfung – ein Turm wird nur
    *  gebaut, wenn er frei von allen Gebäude-Grundrissen (inkl. Türseite)
@@ -7909,7 +7984,7 @@ export class Engine {
       action: () => this.hooks.openPanel("markt"),
     });
     // ── Stufe 4: Handwerksstationen in Grauwacht & Außenposten ──────────
-    for (const st of STATIONS) {
+    for (const st of STATIONS_RAW) {
       if (st.place.includes("Grauwacht") || st.place.includes("Gasthaus") || st.place.includes("Markthalle")) {
         const g = new THREE.Group();
         g.position.set(st.x, terrainHeight(st.x, st.z), st.z);
@@ -7966,7 +8041,7 @@ export class Engine {
       const z = 72 + Math.cos(a) * 64;
       if (z < 20 && Math.abs(x) < 6.5) continue; // Nordtor
       if (x > 36 && z > 58 && z < 90) continue; // Durchgang Handwerksviertel
-      if (distToRiver(x, z) < 3.5) continue; // Stufe 22: keine Pfähle im Fluss
+      if (distToRiverOld(x, z) < 3.5) continue; // Stufe 22: keine Pfähle im Fluss
       if (z > 128) continue; // Hafen offen
       palisadePts.push([x, z]);
       this.addCircleCollider(x, z, 0.42);
@@ -8608,7 +8683,7 @@ export class Engine {
     this.scene.add(plazaLight);
     // Stufe 18: alle Grundstücke/Berufshäuser der Welt aufbauen
     this.refreshCraftHouse();
-    for (const plot of CRAFT_PLOTS) {
+    for (const plot of CRAFT_PLOTS_RAW) {
       this.interactables.push({
         pos: new THREE.Vector3(plot.x, 0, plot.z - 6),
         label: `Grundstück / Berufshaus: ${plot.name} (Maklerhaus)`,
@@ -8641,7 +8716,7 @@ export class Engine {
     const generation = this.craftPlotsGeneration;
     const root = new THREE.Group();
     const own = this.state.craftHouse;
-    for (const plot of CRAFT_PLOTS) {
+    for (const plot of CRAFT_PLOTS_RAW) {
       const mine = !!own && own.plotId === plot.id;
       const server = this.serverPlots.find((p) => p.plotId === plot.id);
       const stage = mine ? own.stage : server ? server.stage : -1;
@@ -9253,7 +9328,7 @@ export class Engine {
     this.mounted = false;
     this.blocking = false;
     if (toIsland) {
-      this.transitionTeleport("⛵ Überfahrt nach Sturmhafen (Pirateninsel) …", -285, 194, Math.PI, () => {
+      this.transitionTeleport("⛵ Überfahrt nach Sturmhafen (Pirateninsel) …", W(-285), W(194), Math.PI, () => {
         s.shipTrips++;
         if (!s.pirateIslandDiscovered) {
           s.pirateIslandDiscovered = true;
@@ -9268,7 +9343,7 @@ export class Engine {
         this.sound("levelup");
       });
     } else {
-      this.transitionTeleport("⛵ Überfahrt nach Salzhafen …", -178, 124, 0, () => {
+      this.transitionTeleport("⛵ Überfahrt nach Salzhafen …", W(-178), W(124), 0, () => {
         s.shipTrips++;
         this.hooks.toast("⛵ Ankunft in Salzhafen. Der Hafenmeisterin Runa kannst du von Sturmhafen berichten.", "#a8e6ff");
         this.questEvent("visit", "salzhafen");
@@ -9632,7 +9707,7 @@ export class Engine {
     this.mounted = false;
     this.blocking = false;
     if (toJungle) {
-      this.transitionTeleport("⛵ Überfahrt nach Yumara (Dschungelinsel) …", 235, 192, Math.PI, () => {
+      this.transitionTeleport("⛵ Überfahrt nach Yumara (Dschungelinsel) …", W(235), W(192), Math.PI, () => {
         s.shipTrips++;
         if (!s.jungleDiscovered) {
           s.jungleDiscovered = true;
@@ -9647,7 +9722,7 @@ export class Engine {
         this.sound("levelup");
       });
     } else {
-      this.transitionTeleport("⛵ Überfahrt nach Salzhafen …", -190, 120, 0, () => {
+      this.transitionTeleport("⛵ Überfahrt nach Salzhafen …", W(-190), W(120), 0, () => {
         s.shipTrips++;
         this.hooks.toast("⛵ Ankunft in Salzhafen. Hafenmeisterin Runa freut sich über Neuigkeiten aus Yumara.", "#a8e6ff");
         this.questEvent("visit", "salzhafen");
@@ -10412,7 +10487,7 @@ export class Engine {
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     // Stufe 17: Gras als echte Halmbüschel (gebogene Halme mit Farbverlauf)
     // statt dunkler Kegel, die wie Mini-Tannen aussahen.
-    const grassCount = this.lowPower ? 700 : 3400;
+    const grassCount = this.lowPower ? 1120 : 5440; // Stufe 30: Dichte gegen 1,7x Abstände
     const grass = new THREE.InstancedMesh(
       grassTuftGeometry(8, 0.52, 0.26),
       new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: THREE.DoubleSide }),
@@ -10429,7 +10504,7 @@ export class Engine {
       const z = c[1] + (rnd() - 0.5) * c[2] * 2;
       const h = terrainHeight(x, z);
       if (h < 0.4 || h > 9) continue;
-      if (Math.hypot(x + 34, z + 42) < 29 || distToRiver(x, z) < 4.2 || z > 92) continue; // kein Gras im Wasser
+      if (Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.2 || z > 92) continue; // kein Gras im Wasser
       if ((Math.hypot(x, z - 72) < 34 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 165, z - 88) < 30) continue;
       if (!this.isClearOfBuildings(x, z, 0.4)) continue; // Stufe 19: kein Gras in Häusern
       dummy.position.set(x, h - 0.02, z);
@@ -10445,7 +10520,7 @@ export class Engine {
     group.add(grass);
     // Stufe 17: Blumen mit dünnem Stiel und kleiner, abgeflachter Blüte,
     // in natürlichen Flecken statt schwebender bunter Kugeln.
-    const flowerCount = this.lowPower ? 160 : 700;
+    const flowerCount = this.lowPower ? 256 : 1120;
     const stems = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.012, 0.02, 0.34, 5),
       new THREE.MeshStandardMaterial({ color: 0x3f6b34, roughness: 1 }),
@@ -10470,7 +10545,7 @@ export class Engine {
       const x = patch[0] + Math.sin(a) * r;
       const z = patch[1] + Math.cos(a) * r;
       const h = terrainHeight(x, z);
-      if (h < 0.45 || h > 8 || Math.hypot(x + 34, z + 42) < 27 || distToRiver(x, z) < 4 || z > 92) continue;
+      if (h < 0.45 || h > 8 || Math.hypot(x + 34, z + 42) < 27 || distToRiverOld(x, z) < 4 || z > 92) continue;
       if (!this.isClearOfBuildings(x, z, 0.4)) continue;
       const fh = 0.24 + rnd() * 0.16;
       dummy.position.set(x, h + fh / 2, z);
@@ -10884,7 +10959,7 @@ export class Engine {
         crystals.visible = true;
         crystals.scale.setScalar(0.3);
         this.growingNodes.push({ group: crystals as unknown as THREE.Group, t: 0 });
-        this.burst(new THREE.Vector3(x, y + 1.5, z), "#ffd54f", 12, 2.4);
+        this.burst(new THREE.Vector3(W(x), y + 1.5, W(z)), "#ffd54f", 12, 2.4);
       },
     });
   }
@@ -10897,10 +10972,10 @@ export class Engine {
     const clearSpot = (x: number, z: number, margin = 1.6) => {
       const h = terrainHeight(x, z);
       return h > 0.45 && h < 13 && this.isClearOfBuildings(x, z, margin)
-        && Math.hypot(x + 34, z + 42) > 27 && distToRiver(x, z) > 4.5;
+        && Math.hypot(x + 34, z + 42) > 27 && distToRiverOld(x, z) > 4.5;
     };
     // Anker: Orte + Dörfer (SAFE_ZONES ohne Gildenhalle)
-    const anchors = SAFE_ZONES.filter((zn) => zn.r >= 30);
+    const anchors = SAFE_ZONES_RAW.filter((zn) => zn.r >= 30);
     const nearAnchor = (): [number, number] => {
       const zn = anchors[Math.floor(rng() * anchors.length)]!;
       const a = rng() * Math.PI * 2;
@@ -10908,9 +10983,9 @@ export class Engine {
       return [zn.x + Math.sin(a) * r, zn.z + Math.cos(a) * r];
     };
     // Fässer + Kisten in Clustern
-    const barrelCount = Math.floor(130 * scale);
+    const barrelCount = Math.floor(208 * scale);
     const barrels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.44, 0.38, 0.98, 10), mats.woodPlanks!, barrelCount);
-    const crateCount = Math.floor(110 * scale);
+    const crateCount = Math.floor(176 * scale);
     const crates = new THREE.InstancedMesh(boxGeometry(0.9, 0.9, 0.9), mats.woodPlanks!, crateCount);
     let placedB = 0;
     let placedC = 0;
@@ -10946,7 +11021,7 @@ export class Engine {
     crates.computeBoundingSphere();
     this.scene.add(barrels, crates);
     // Pilze an Waldrändern/Moor (Stiel + Kappe instanziiert)
-    const mushCount = Math.floor(220 * scale);
+    const mushCount = Math.floor(352 * scale);
     const stems = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.05, 0.08, 0.34, 6),
       new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.9 }), mushCount);
@@ -10959,7 +11034,7 @@ export class Engine {
       const x = forest ? -120 + rng() * 150 : 140 + rng() * 80;
       const z = forest ? -70 + rng() * 140 : 35 + rng() * 75;
       if (!clearSpot(x, z, 0.6)) continue;
-      if (SAFE_ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 6)) continue;
+      if (SAFE_ZONES_RAW.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 6)) continue;
       const sc = 0.7 + rng() * 1.5;
       const y = terrainHeight(x, z);
       dummy.position.set(x, y + 0.17 * sc, z);
@@ -11178,15 +11253,15 @@ export class Engine {
     };
     // Dekorative Bäume instanziiert (Stämme, Äste, Blattwerk-Kugeln)
     const decorTrees: { x: number; z: number; y: number; scale: number; leaf: number; rot: number }[] = [];
-    for (let i = 0; i < 340; i++) {
+    for (let i = 0; i < 560; i++) { // Stufe 30: mehr Bäume für größere Welt
       const x = (rnd() - 0.5) * 430;
       const z = (rnd() - 0.5) * 430;
       const h = terrainHeight(x, z);
       if (h < 0.4 || h > 12) continue;
-      if (SAFE_ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 4)) continue; // Stufe 19: keine Bäume in Städten/Dörfern
+      if (SAFE_ZONES_RAW.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 4)) continue; // Stufe 19: keine Bäume in Städten/Dörfern
       if (!this.isClearOfBuildings(x, z, 3.4)) continue; // Stufe 19: kein Baum im Haus
       if (Math.hypot(x - 88, z - 14) < 30) continue;
-      if (Math.hypot(x + 34, z + 42) < 29 || distToRiver(x, z) < 5 || z > 90) continue;
+      if (Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 5 || z > 90) continue;
       if (Math.abs(x) < 5 && z < 72 && z > -120) continue;
       if (Math.hypot(x + 160, z + 205) < 100) continue; // Frostmark: Tannen statt Laubbäume
       if (Math.hypot(x - 235, z + 58) < 90) continue; // Sandmeer
@@ -11257,18 +11332,18 @@ export class Engine {
         this.scene.add(blobs);
       }
       // Büsche für dichtere Vegetation
-      const bushCount = this.lowPower ? 90 : 240;
+      const bushCount = this.lowPower ? 144 : 384;
       const bushes = new THREE.InstancedMesh(
         new THREE.IcosahedronGeometry(0.75, 1),
         new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
         bushCount,
       );
       let placedBush = 0;
-      for (let i = 0; i < 1400 && placedBush < bushCount; i++) {
+      for (let i = 0; i < 2200 && placedBush < bushCount; i++) {
         const x = (rnd() - 0.5) * 400;
         const z = (rnd() - 0.5) * 400;
         const h = terrainHeight(x, z);
-        if (h < 0.4 || h > 11 || (Math.hypot(x, z - 72) < 33 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 34, z + 42) < 29 || distToRiver(x, z) < 4.5 || z > 92) continue;
+        if (h < 0.4 || h > 11 || (Math.hypot(x, z - 72) < 33 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.5 || z > 92) continue;
         if (!this.isClearOfBuildings(x, z, 1.8)) continue;
         const s = 0.6 + rnd() * 1.1;
         dummy.position.set(x, h + 0.4 * s, z);
@@ -11297,11 +11372,11 @@ export class Engine {
         available: true, respawnAt: 0, label,
         harvestFx: () => {
           // Vom Spieler weg umkippen
-          const dx = x - this.player.position.x;
-          const dz = z - this.player.position.z;
+          const dx = W(x) - this.player.position.x;
+          const dz = W(z) - this.player.position.z;
           pivot.rotation.y = Math.atan2(dx, dz) - g.rotation.y;
           pivot.rotation.x = 0.02;
-          this.fallingTrees.push({ pivot, t: 0, stump, pos: new THREE.Vector3(x, terrainHeight(x, z), z) });
+          this.fallingTrees.push({ pivot, t: 0, stump, pos: new THREE.Vector3(W(x), terrainHeight(W(x), W(z)), W(z)) });
           this.scheduled.push({ at: this.now + 1.7, fn: () => { stumpTop.visible = true; } });
           this.sound("hit");
         },
@@ -11311,7 +11386,7 @@ export class Engine {
           stumpTop.visible = false;
           g.scale.setScalar(0.25);
           this.growingNodes.push({ group: g, t: 0 });
-          this.burst(new THREE.Vector3(x, terrainHeight(x, z) + 1.4, z), "#a5d6a7", 14, 2.6);
+          this.burst(new THREE.Vector3(W(x), terrainHeight(W(x), W(z)) + 1.4, W(z)), "#a5d6a7", 14, 2.6);
         },
       });
     };
@@ -11414,7 +11489,7 @@ export class Engine {
     // Felsen mit Stein-Textur, dichtes Gras und Blumen (instanziiert)
     {
       const rockPts: { x: number; y: number; z: number; s: number; r: number }[] = [];
-      for (let i = 0; i < 150; i++) {
+      for (let i = 0; i < 240; i++) {
         const x = (rnd() - 0.5) * 420;
         const z = (rnd() - 0.5) * 420;
         const h = terrainHeight(x, z);
@@ -11441,19 +11516,19 @@ export class Engine {
     }
     const dummy = new THREE.Object3D();
     // Stufe 17: Grasbüschel aus gebogenen Halmen statt Kegel
-    const grassCount = this.lowPower ? 800 : 2400;
+    const grassCount = this.lowPower ? 1280 : 3840;
     const grass = new THREE.InstancedMesh(
       grassTuftGeometry(8, 0.5, 0.25),
       new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: THREE.DoubleSide }),
       grassCount,
     );
     let placed = 0;
-    for (let i = 0; i < 6000 && placed < grassCount; i++) {
+    for (let i = 0; i < 9600 && placed < grassCount; i++) {
       const x = (rnd() - 0.5) * 400;
       const z = (rnd() - 0.5) * 400;
       const h = terrainHeight(x, z);
       if (h < 0.5 || h > 10 || (Math.hypot(x, z - 72) < 29 || Math.hypot(x - 74, z - 72) < 37)) continue;
-      if (Math.hypot(x + 34, z + 42) < 29 || distToRiver(x, z) < 4.2 || z > 92) continue; // kein Gras im Wasser
+      if (Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.2 || z > 92) continue; // kein Gras im Wasser
       if (Math.hypot(x + 160, z + 205) < 100 || Math.hypot(x - 235, z + 58) < 90) continue;
       dummy.position.set(x, h - 0.02, z);
       dummy.rotation.set((rnd() - 0.5) * 0.16, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.16);
@@ -11467,7 +11542,7 @@ export class Engine {
     grass.count = placed;
     this.scene.add(grass);
     // Stufe 17: Blumen mit Stiel + kleiner Blüte, in Flecken
-    const flowerCount = this.lowPower ? 140 : 420;
+    const flowerCount = this.lowPower ? 224 : 672;
     const stems = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.012, 0.02, 0.34, 5),
       new THREE.MeshStandardMaterial({ color: 0x3f6b34, roughness: 1 }),
@@ -11479,16 +11554,16 @@ export class Engine {
       flowerCount,
     );
     const patches: [number, number][] = [];
-    for (let i = 0; i < 34; i++) patches.push([(rnd() - 0.5) * 360, (rnd() - 0.5) * 360]);
+    for (let i = 0; i < 54; i++) patches.push([(rnd() - 0.5) * 360, (rnd() - 0.5) * 360]);
     let placedF = 0;
-    for (let i = 0; i < 3600 && placedF < flowerCount; i++) {
+    for (let i = 0; i < 5760 && placedF < flowerCount; i++) {
       const patch = patches[Math.floor(rnd() * patches.length)]!;
       const a = rnd() * Math.PI * 2;
       const r = Math.sqrt(rnd()) * 3.4;
       const x = patch[0] + Math.sin(a) * r;
       const z = patch[1] + Math.cos(a) * r;
       const h = terrainHeight(x, z);
-      if (h < 0.5 || h > 9 || (Math.hypot(x, z - 72) < 30 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 34, z + 42) < 27 || distToRiver(x, z) < 4 || z > 92) continue;
+      if (h < 0.5 || h > 9 || (Math.hypot(x, z - 72) < 30 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 34, z + 42) < 27 || distToRiverOld(x, z) < 4 || z > 92) continue;
       if (Math.hypot(x + 160, z + 205) < 95 || Math.hypot(x - 235, z + 58) < 85) continue;
       const fh = 0.24 + rnd() * 0.16;
       dummy.position.set(x, h + fh / 2, z);
@@ -11988,7 +12063,7 @@ export class Engine {
       color: 0xd84315, emissive: 0xff5722, emissiveIntensity: 1.9, roughness: 0.55,
     });
     this.lavaMats.push(lavaMat);
-    for (const [x1, z1, x2, z2] of LAVA_SEGMENTS) {
+    for (const [x1, z1, x2, z2] of LAVA_SEGMENTS_RAW) {
       const steps = 26;
       for (let i = 0; i <= steps; i++) {
         const tt = i / steps;
@@ -12138,7 +12213,7 @@ export class Engine {
   // ── Stufe 8: Aussichtspunkte, Sternensteine, Schatztruhen ────────────────
   private buildCollectibles() {
     const s = this.state;
-    for (const vp of VIEWPOINTS) {
+    for (const vp of VIEWPOINTS_RAW) {
       const y = terrainHeight(vp.x, vp.z);
       const g = new THREE.Group();
       g.position.set(vp.x, y, vp.z);
@@ -12165,12 +12240,12 @@ export class Engine {
           s.viewpointsFound.push(vp.id);
           this.gainXp(60);
           this.hooks.toast(`🔭 Aussichtspunkt entdeckt: ${vp.name} (${s.viewpointsFound.length}/${VIEWPOINTS.length})! ${vp.desc} +60 XP`, "#a8e6ff");
-          this.burst(new THREE.Vector3(vp.x, y + 2.4, vp.z), "#a8e6ff", 30, 3.4);
+          this.burst(new THREE.Vector3(W(vp.x), y + 2.4, W(vp.z)), "#a8e6ff", 30, 3.4);
           this.sound("chime");
         },
       });
     }
-    for (const stone of STARSTONES) {
+    for (const stone of STARSTONES_RAW) {
       if (s.starstonesFound.includes(stone.id)) continue;
       const y = terrainHeight(stone.x, stone.z);
       const gem = new THREE.Mesh(
@@ -12199,12 +12274,12 @@ export class Engine {
           s.gold += 40;
           this.gainXp(45);
           this.hooks.toast(`✨ Sternenstein gefunden (${s.starstonesFound.length}/${STARSTONES.length})! +40 Gold, +45 XP`, "#ffe082");
-          this.burst(new THREE.Vector3(stone.x, y + 1.4, stone.z), "#ffe082", 34, 3.6);
+          this.burst(new THREE.Vector3(W(stone.x), y + 1.4, W(stone.z)), "#ffe082", 34, 3.6);
           this.sound("levelup");
         },
       });
     }
-    for (const map of TREASURE_MAPS) {
+    for (const map of TREASURE_MAPS_RAW) {
       const y = terrainHeight(map.x, map.z);
       const g = new THREE.Group();
       g.position.set(map.x, y, map.z);
@@ -12248,7 +12323,7 @@ export class Engine {
             ...(skinText ? [{ icon: "✨", name: "Waffen-Skin „Goldglanz“", detail: "Freigeschaltet", color: "#ffe082", count: 1 }] : []),
           ]);
           this.hooks.chat("System", `${s.name} hat einen Schatz in ${map.region} gehoben!`, "System");
-          this.burst(new THREE.Vector3(map.x, y + 1.5, map.z), "#ffe082", 46, 4.4);
+          this.burst(new THREE.Vector3(W(map.x), y + 1.5, W(map.z)), "#ffe082", 46, 4.4);
           this.sound("levelup");
         },
       });
@@ -13203,8 +13278,8 @@ export class Engine {
       action: () => this.leaveRaid(),
     });
     // Portal in der offenen Welt
-    const ex = def.entrance.x;
-    const ez = def.entrance.z;
+    const ex = def.entrance.x / WORLD_SCALE; // Bau-Koordinaten (Stufe 30)
+    const ez = def.entrance.z / WORLD_SCALE;
     const ey = terrainHeight(ex, ez);
     for (const side of [-3.6, 3.6]) {
       this.addCircleCollider(ex + side, ez, 1.1);
@@ -13289,6 +13364,98 @@ export class Engine {
         action: () => this.enterDungeon(def.id, "normal"),
       });
     }
+  }
+
+
+  /**
+   * Stufe 30: Skalierungs-Pass am Ende des Weltbaus. Alle build*-
+   * Funktionen haben in den alten Koordinaten gebaut (780-m-Welt);
+   * hier rückt die fertige Szene um den Ursprung auf 1,7x auseinander:
+   * - Gruppen/Objekte mit Weltposition: Position x/z x1,7, Inhalt
+   *   (Haus, Stall, Tier, Steg …) bleibt gleich groß.
+   * - Gruppen am Ursprung (Sammlungen): Kinder einzeln behandeln.
+   * - InstancedMesh: Instanz-Positionen x/z x1,7 (Abstände wachsen).
+   * - Meshes am Ursprung mit Welt-Geometrie (Flussbett-Band, Zäune,
+   *   Lava): große Spannweite -> Vertices x/z x1,7 (folgt dem Fluss/
+   *   der Linie), kleine -> als Block an den skalierten Schwerpunkt.
+   * - Straßen/Plätze sind schon neu gebaut (noWorldScale), Gelände/
+   *   Wasser/Sonne bleiben, Instanzen (x~1500) werden nie angefasst.
+   * Danach gilt: terrainHeight() nimmt neue Koordinaten, Y-Werte der
+   * Objekte bleiben gültig, weil h(x*1,7, z*1,7) = h_alt(x, z).
+   */
+  private scaleWorldPositions() {
+    const S = WORLD_SCALE;
+    const inWorld = (x: number) => x <= 700; // alte Welt max. ~378, Instanzen 1500
+    const tmpM = new THREE.Matrix4();
+    const process = (obj: THREE.Object3D) => {
+      if (obj.userData.noWorldScale) return;
+      if (obj === this.terrainMesh || obj === this.water || obj === this.sun || obj === this.hemi) return;
+      if (obj instanceof THREE.Points || obj instanceof THREE.Line) return; // Blätter/Pollen folgen dem Spieler
+      const pos = obj.position;
+      if (!inWorld(pos.x)) return; // Instanz-Inhalt
+      if (obj instanceof THREE.InstancedMesh) {
+        if (Math.abs(pos.x) > 0.01 || Math.abs(pos.z) > 0.01) {
+          pos.x *= S; pos.z *= S;
+          return;
+        }
+        for (let i = 0; i < obj.count; i++) {
+          obj.getMatrixAt(i, tmpM);
+          const e = tmpM.elements;
+          if (inWorld(e[12]!)) { e[12] = e[12]! * S; e[14] = e[14]! * S; obj.setMatrixAt(i, tmpM); }
+        }
+        obj.instanceMatrix.needsUpdate = true;
+        obj.computeBoundingSphere();
+        return;
+      }
+      if (Math.abs(pos.x) > 0.01 || Math.abs(pos.z) > 0.01) {
+        pos.x *= S; pos.z *= S;
+        return; // Inhalt bleibt lokal (Größen unverändert)
+      }
+      if (obj.children.length > 0) {
+        for (const child of [...obj.children]) process(child);
+        return;
+      }
+      if (obj instanceof THREE.Mesh) {
+        // Mesh am Ursprung: Geometrie trägt Weltkoordinaten
+        const geo = obj.geometry as THREE.BufferGeometry;
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        if (!bb) return;
+        const cx = (bb.min.x + bb.max.x) / 2;
+        const cz = (bb.min.z + bb.max.z) / 2;
+        if (!inWorld(cx)) return;
+        const span = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+        if (span > 60) {
+          const g2 = geo.clone();
+          const pa = g2.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < pa.count; i++) pa.setXYZ(i, pa.getX(i) * S, pa.getY(i), pa.getZ(i) * S);
+          pa.needsUpdate = true;
+          g2.computeVertexNormals();
+          g2.computeBoundingBox();
+          g2.computeBoundingSphere();
+          obj.geometry = g2;
+        } else if (Math.abs(cx) > 0.01 || Math.abs(cz) > 0.01) {
+          pos.x += (S - 1) * cx;
+          pos.z += (S - 1) * cz;
+        }
+      }
+    };
+    for (const child of [...this.scene.children]) process(child);
+
+    // Daten-Arrays in neue Koordinaten (Instanzen x~1500 ausgenommen)
+    for (const c of this.colliders) if (inWorld(c.x)) { c.x *= S; c.z *= S; }
+    for (const f of this.floors) if (!f.scaled && inWorld(f.x)) { f.x *= S; f.z *= S; }
+    for (const b of this.buildingFootprints) if (inWorld(b.x)) { b.x *= S; b.z *= S; }
+    for (const it of this.interactables) if (inWorld(it.pos.x)) { it.pos.x *= S; it.pos.z *= S; }
+    for (const n of this.nodes) if (inWorld(n.pos.x)) { n.pos.x *= S; n.pos.z *= S; }
+    for (const h of this.enterableHouses) { h.x *= S; h.z *= S; }
+    for (const a of this.wildlife) {
+      a.home.x *= S; a.home.z *= S;
+      a.target.x *= S; a.target.z *= S;
+    }
+    for (const b of this.birds) { b.cx *= S; b.cz *= S; b.r *= 1.2; }
+    for (const f of this.fishSchools) { f.cx *= S; f.cz *= S; }
+    worldScaled = true;
   }
 
   private buildSky() {
@@ -14363,7 +14530,7 @@ export class Engine {
       hand.add(w);
       group.userData.parts = parts;
     }
-    const y = x > 340 ? 0 : terrainHeight(x, z);
+    const y = x > INSTANCE_X ? 0 : terrainHeight(x, z);
     group.position.set(x, y, z);
     const name = opts.name ?? d.name;
     const isBoss = type === "boss" || type === "grabwaechter" || type === "elite" || !!opts.worldBossId || opts.role === "midboss" || opts.role === "endboss" || !!opts.raidBoss;
@@ -14430,102 +14597,107 @@ export class Engine {
     return enemy;
   }
 
+  /** Stufe 30: Gegner-Spawn mit alter Weltkoordinate (Literale in spawnAll). */
+  private spawnOld(type: EnemyType, x: number, z: number, opts: Parameters<Engine["makeEnemy"]>[3] = {}): Enemy {
+    return this.makeEnemy(type, x * WORLD_SCALE, z * WORLD_SCALE, opts);
+  }
+
   private spawnAll() {
     // Wölfe & Eber (Wald/Wiesen)
     for (const [x, z] of [[-66, 2], [-76, 18], [-48, -8]] as [number, number][])
-      this.makeEnemy("wolf", x, z);
+      this.spawnOld("wolf", x, z);
     for (const [x, z] of [[22, 12], [30, -18]] as [number, number][])
-      this.makeEnemy("eber", x, z);
+      this.spawnOld("eber", x, z);
     // Banditen an der Küste + Wegelagerer
     for (const [x, z] of [[46, 92], [54, 96], [16, -34]] as [number, number][])
-      this.makeEnemy("bandit", x, z);
+      this.spawnOld("bandit", x, z);
     // Verdorbene in den Ruinen + Elite
     for (const [x, z] of [[-76, -76], [-92, -78], [-84, -96], [-72, -90], [-96, -92]] as [number, number][])
-      this.makeEnemy("verdorben", x, z);
-    this.makeEnemy("elite", -84, -70);
+      this.spawnOld("verdorben", x, z);
+    this.spawnOld("elite", -84, -70);
     // Bergwölfe stärker
     for (const [x, z] of [[62, -66], [76, -84], [54, -48]] as [number, number][])
-      this.makeEnemy("wolf", x, z, { name: "Bergwolf", level: 9, hpMult: 2.1 });
+      this.spawnOld("wolf", x, z, { name: "Bergwolf", level: 9, hpMult: 2.1 });
     // Giftspinnen im südlichen Grünwald
     for (const [x, z] of [[-70, 38], [-78, 52]] as [number, number][])
-      this.makeEnemy("spinne", x, z);
+      this.spawnOld("spinne", x, z);
     // Skelette & Schamane in den Ruinen
     for (const [x, z] of [[-80, -70], [-92, -88], [-74, -98], [-98, -76]] as [number, number][])
-      this.makeEnemy("skelett", x, z);
-    this.makeEnemy("schamane", -88, -102);
-    this.makeEnemy("schamane", 22, -104, { name: "Schamane des Weltenbrechers" });
+      this.spawnOld("skelett", x, z);
+    this.spawnOld("schamane", -88, -102);
+    this.spawnOld("schamane", 22, -104, { name: "Schamane des Weltenbrechers" });
     // Elite-Wächter: Berge & Festung (Elitegebiete)
-    this.makeEnemy("elite", 84, -76, { name: "Eisenzahn-Wächter", level: 13 });
-    this.makeEnemy("elite", 96, 24, { name: "Festungswächter", level: 12 });
+    this.spawnOld("elite", 84, -76, { name: "Eisenzahn-Wächter", level: 13 });
+    this.spawnOld("elite", 96, 24, { name: "Festungswächter", level: 12 });
     // Frostmark: Frostwölfe, Frostskelette, Elite-Wächter
     for (const [x, z] of [[-162, -196], [-172, -168], [-146, -214]] as [number, number][])
-      this.makeEnemy("wolf", x, z, { name: "Frostwolf", level: 13, hpMult: 2.6, questTag: "frostwolf" });
+      this.spawnOld("wolf", x, z, { name: "Frostwolf", level: 13, hpMult: 2.6, questTag: "frostwolf" });
     for (const [x, z] of [[-158, -222], [-136, -228], [-146, -214]] as [number, number][])
-      this.makeEnemy("skelett", x, z, { name: "Frostskelett", level: 14, hpMult: 1.5, questTag: "frostskelett" });
-    this.makeEnemy("elite", -182, -208, { name: "Wächter der Frostmark", level: 16, hpMult: 1.3 });
+      this.spawnOld("skelett", x, z, { name: "Frostskelett", level: 14, hpMult: 1.5, questTag: "frostskelett" });
+    this.spawnOld("elite", -182, -208, { name: "Wächter der Frostmark", level: 16, hpMult: 1.3 });
     // Nebelmoor: Moorspinnen & Schamanen
     for (const [x, z] of [[186, 82], [194, 56], [156, 78]] as [number, number][])
-      this.makeEnemy("spinne", x, z, { name: "Moorspinne", level: 10, hpMult: 1.9, questTag: "moorspinne" });
-    this.makeEnemy("schamane", 188, 96, { name: "Moorschamane", level: 12 });
+      this.spawnOld("spinne", x, z, { name: "Moorspinne", level: 10, hpMult: 1.9, questTag: "moorspinne" });
+    this.spawnOld("schamane", 188, 96, { name: "Moorschamane", level: 12 });
     // Sandmeer: Wüstenräuber & Skelette
     for (const [x, z] of [[246, -44], [262, -56]] as [number, number][])
-      this.makeEnemy("bandit", x, z, { name: "Wüstenräuber", level: 11, hpMult: 1.8 });
+      this.spawnOld("bandit", x, z, { name: "Wüstenräuber", level: 11, hpMult: 1.8 });
     for (const [x, z] of [[240, -84], [258, -30]] as [number, number][])
-      this.makeEnemy("skelett", x, z, { name: "Wüstenskelett", level: 12, hpMult: 1.4 });
-    this.makeEnemy("elite", 268, -66, { name: "Sandmeer-Wächter", level: 15, hpMult: 1.2 });
+      this.spawnOld("skelett", x, z, { name: "Wüstenskelett", level: 12, hpMult: 1.4 });
+    this.spawnOld("elite", 268, -66, { name: "Sandmeer-Wächter", level: 15, hpMult: 1.2 });
     // Windhöhe: Hochland-Tiere & Wächter
     for (const [x, z] of [[-186, -18], [-210, -46], [-192, -52]] as [number, number][])
-      this.makeEnemy("wolf", x, z, { name: "Hochlandwolf", level: 10, hpMult: 2.0 });
+      this.spawnOld("wolf", x, z, { name: "Hochlandwolf", level: 10, hpMult: 2.0 });
     for (const [x, z] of [[-176, -40], [-216, -24]] as [number, number][])
-      this.makeEnemy("eber", x, z, { name: "Hochlandeber", level: 10, hpMult: 2.0 });
-    this.makeEnemy("elite", -204, -58, { name: "Wächter der Windhöhe", level: 14, hpMult: 1.15 });
+      this.spawnOld("eber", x, z, { name: "Hochlandeber", level: 10, hpMult: 2.0 });
+    this.spawnOld("elite", -204, -58, { name: "Wächter der Windhöhe", level: 14, hpMult: 1.15 });
     // Elitegebiete (Stufe 3): Elitegegner mit Wachen, bessere Beute
-    this.makeEnemy("elite", -96, -104, { name: "Karath-Hüter", level: 14 });
-    this.makeEnemy("verdorben", -90, -100, { name: "Karath-Akolyth", level: 12, hpMult: 1.5 });
-    this.makeEnemy("elite", 196, 108, { name: "Moorwächter", level: 14 });
-    this.makeEnemy("spinne", 190, 102, { name: "Moorbrutmutter", level: 12, hpMult: 2.2 });
-    this.makeEnemy("elite", -216, -196, { name: "Frostmark-Hüter", level: 17 });
-    this.makeEnemy("elite", 244, -96, { name: "Sandmeer-Hüter", level: 16 });
+    this.spawnOld("elite", -96, -104, { name: "Karath-Hüter", level: 14 });
+    this.spawnOld("verdorben", -90, -100, { name: "Karath-Akolyth", level: 12, hpMult: 1.5 });
+    this.spawnOld("elite", 196, 108, { name: "Moorwächter", level: 14 });
+    this.spawnOld("spinne", 190, 102, { name: "Moorbrutmutter", level: 12, hpMult: 2.2 });
+    this.spawnOld("elite", -216, -196, { name: "Frostmark-Hüter", level: 17 });
+    this.spawnOld("elite", 244, -96, { name: "Sandmeer-Hüter", level: 16 });
     // Weltbosse in mehreren Regionen (Stufe 3) mit Mechaniken & Respawn
-    this.makeEnemy("boss", 34, -118, { worldBossId: "gorath" });
-    this.makeEnemy("boss", -196, -226, { name: "Hrimnir, der Frostkoloss", level: 18, hpMult: 1.25, dmgMult: 1.15, xpMult: 1.4, worldBossId: "skarn-welt" });
-    this.makeEnemy("boss", 206, 104, { name: "Morghul, Schrecken des Moores", level: 16, hpMult: 1.05, dmgMult: 1.05, xpMult: 1.25, worldBossId: "vess-welt" });
-    this.makeEnemy("boss", 262, -86, { name: "Kharun, Sandmeer-Tyrann", level: 17, hpMult: 1.15, dmgMult: 1.1, xpMult: 1.35, worldBossId: "kharun" });
+    this.spawnOld("boss", 34, -118, { worldBossId: "gorath" });
+    this.spawnOld("boss", -196, -226, { name: "Hrimnir, der Frostkoloss", level: 18, hpMult: 1.25, dmgMult: 1.15, xpMult: 1.4, worldBossId: "skarn-welt" });
+    this.spawnOld("boss", 206, 104, { name: "Morghul, Schrecken des Moores", level: 16, hpMult: 1.05, dmgMult: 1.05, xpMult: 1.25, worldBossId: "vess-welt" });
+    this.spawnOld("boss", 262, -86, { name: "Kharun, Sandmeer-Tyrann", level: 17, hpMult: 1.15, dmgMult: 1.1, xpMult: 1.35, worldBossId: "kharun" });
     // ── Stufe 8: Rebenhain (Hügelland, Lv. 7–10, Wege bleiben sicher) ──────
     for (const [x, z] of [[-238, 28], [-282, 66]] as [number, number][])
-      this.makeEnemy("wolf", x, z, { name: "Hügelwolf", level: 8, hpMult: 1.7, questTag: "huegelwolf" });
+      this.spawnOld("wolf", x, z, { name: "Hügelwolf", level: 8, hpMult: 1.7, questTag: "huegelwolf" });
     for (const [x, z] of [[-246, 20], [-288, 52], [-252, 14]] as [number, number][])
-      this.makeEnemy("bandit", x, z, { name: "Rebenräuber", level: 8, hpMult: 1.5, questTag: "rebenraeuber" });
-    this.makeEnemy("eber", -232, 58, { name: "Hügeleber", level: 7, hpMult: 1.6 });
-    this.makeEnemy("elite", -296, 40, { name: "Räuberhauptmann von Rebenhain", level: 11, hpMult: 1.05 });
+      this.spawnOld("bandit", x, z, { name: "Rebenräuber", level: 8, hpMult: 1.5, questTag: "rebenraeuber" });
+    this.spawnOld("eber", -232, 58, { name: "Hügeleber", level: 7, hpMult: 1.6 });
+    this.spawnOld("elite", -296, 40, { name: "Räuberhauptmann von Rebenhain", level: 11, hpMult: 1.05 });
     // ── Stufe 8: Aschenlande (Vulkanland, Lv. 15–20) ───────────────────────
     for (const [x, z] of [[196, -216], [228, -228], [186, -198]] as [number, number][])
-      this.makeEnemy("wolf", x, z, { name: "Glutwolf", level: 16, hpMult: 3.4, dmgMult: 1.5, xpMult: 2.2, questTag: "glutwolf" });
+      this.spawnOld("wolf", x, z, { name: "Glutwolf", level: 16, hpMult: 3.4, dmgMult: 1.5, xpMult: 2.2, questTag: "glutwolf" });
     for (const [x, z] of [[236, -206], [252, -196]] as [number, number][])
-      this.makeEnemy("skelett", x, z, { name: "Aschenskelett", level: 16, hpMult: 2.0, dmgMult: 1.4, xpMult: 2.0, questTag: "aschenskelett" });
+      this.spawnOld("skelett", x, z, { name: "Aschenskelett", level: 16, hpMult: 2.0, dmgMult: 1.4, xpMult: 2.0, questTag: "aschenskelett" });
     for (const [x, z] of [[218, -232], [246, -236], [200, -230]] as [number, number][])
-      this.makeEnemy("verdorben", x, z, { name: "Glutkultist", level: 17, hpMult: 2.2, dmgMult: 1.45, xpMult: 2.3, questTag: "glutkultist" });
-    this.makeEnemy("elite", 224, -200, { name: "Aschenwächter", level: 18, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.6 });
-    this.makeEnemy("boss", 242, -220, { name: "Pyrothar, Herz des Vulkans", level: 20, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.7, worldBossId: "pyrothar" });
+      this.spawnOld("verdorben", x, z, { name: "Glutkultist", level: 17, hpMult: 2.2, dmgMult: 1.45, xpMult: 2.3, questTag: "glutkultist" });
+    this.spawnOld("elite", 224, -200, { name: "Aschenwächter", level: 18, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.6 });
+    this.spawnOld("boss", 242, -220, { name: "Pyrothar, Herz des Vulkans", level: 20, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.7, worldBossId: "pyrothar" });
     // ── Stufe 10: Pirateninsel Sturmhafen (Lv. 16–22, Stadt bleibt sicher) ──
     for (const [x, z] of [[-330, 210], [-326, 220], [-336, 222], [-322, 214], [-334, 204]] as [number, number][])
-      this.makeEnemy("bandit", x, z, { name: "Meuterer-Pirat", level: 17, hpMult: 2.6, dmgMult: 1.5, xpMult: 2.4, questTag: "pirat" });
+      this.spawnOld("bandit", x, z, { name: "Meuterer-Pirat", level: 17, hpMult: 2.6, dmgMult: 1.5, xpMult: 2.4, questTag: "pirat" });
     for (const [x, z] of [[-256, 268], [-314, 272]] as [number, number][])
-      this.makeEnemy("bandit", x, z, { name: "Strandpirat", level: 16, hpMult: 2.3, dmgMult: 1.4, xpMult: 2.1, questTag: "pirat" });
-    this.makeEnemy("elite", -330, 228, { name: "Piratenhauptmann der Meuterer", level: 19, hpMult: 1.35, dmgMult: 1.3, xpMult: 1.7, questTag: "pirat" });
+      this.spawnOld("bandit", x, z, { name: "Strandpirat", level: 16, hpMult: 2.3, dmgMult: 1.4, xpMult: 2.1, questTag: "pirat" });
+    this.spawnOld("elite", -330, 228, { name: "Piratenhauptmann der Meuterer", level: 19, hpMult: 1.35, dmgMult: 1.3, xpMult: 1.7, questTag: "pirat" });
     for (const [x, z] of [[-306, 266], [-264, 240]] as [number, number][])
-      this.makeEnemy("spinne", x, z, { name: "Inselspinne", level: 16, hpMult: 2.4, dmgMult: 1.35, xpMult: 2.0, questTag: "inselspinne" });
-    this.makeEnemy("eber", -300, 244, { name: "Inseleber", level: 15, hpMult: 2.4, xpMult: 1.8 });
-    this.makeEnemy("boss", -238, 248, { name: "Krakenkapitän von Sturmhafen", level: 22, hpMult: 1.65, dmgMult: 1.4, xpMult: 2.0, worldBossId: "kraken", questTag: "krakenkapitaen" });
+      this.spawnOld("spinne", x, z, { name: "Inselspinne", level: 16, hpMult: 2.4, dmgMult: 1.35, xpMult: 2.0, questTag: "inselspinne" });
+    this.spawnOld("eber", -300, 244, { name: "Inseleber", level: 15, hpMult: 2.4, xpMult: 1.8 });
+    this.spawnOld("boss", -238, 248, { name: "Krakenkapitän von Sturmhafen", level: 22, hpMult: 1.65, dmgMult: 1.4, xpMult: 2.0, worldBossId: "kraken", questTag: "krakenkapitaen" });
     // ── Stufe 11: Dschungelinsel Yumara (Lv. 23–27, Stadt/Dorf bleiben sicher) ──
     for (const [x, z] of [[252, 248], [262, 240], [244, 258], [270, 252]] as [number, number][])
-      this.makeEnemy("wolf", x, z, { name: "Dschungeljaguar", level: 24, hpMult: 3.6, dmgMult: 1.75, xpMult: 3.0, questTag: "jaguar" });
+      this.spawnOld("wolf", x, z, { name: "Dschungeljaguar", level: 24, hpMult: 3.6, dmgMult: 1.75, xpMult: 3.0, questTag: "jaguar" });
     for (const [x, z] of [[208, 240], [202, 234], [214, 246], [196, 240]] as [number, number][])
-      this.makeEnemy("bandit", x, z, { name: "Tempelwächter", level: 24, hpMult: 3.4, dmgMult: 1.7, xpMult: 3.0, questTag: "tempelwaechter" });
-    this.makeEnemy("elite", 206, 252, { name: "Hauptmann der Tempelwächter", level: 26, hpMult: 1.7, dmgMult: 1.5, xpMult: 2.2, questTag: "tempelwaechter" });
+      this.spawnOld("bandit", x, z, { name: "Tempelwächter", level: 24, hpMult: 3.4, dmgMult: 1.7, xpMult: 3.0, questTag: "tempelwaechter" });
+    this.spawnOld("elite", 206, 252, { name: "Hauptmann der Tempelwächter", level: 26, hpMult: 1.7, dmgMult: 1.5, xpMult: 2.2, questTag: "tempelwaechter" });
     for (const [x, z] of [[232, 282], [256, 278]] as [number, number][])
-      this.makeEnemy("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
-    this.makeEnemy("wolf", 278, 262, { name: "Sonnenjaguar von Yumara", level: 27, hpMult: 6.5, dmgMult: 2.1, xpMult: 3.2, worldBossId: "sonnenjaguar", questTag: "jaguar" });
+      this.spawnOld("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
+    this.spawnOld("wolf", 278, 262, { name: "Sonnenjaguar von Yumara", level: 27, hpMult: 6.5, dmgMult: 2.1, xpMult: 3.2, worldBossId: "sonnenjaguar", questTag: "jaguar" });
     this.spawnNpcs();
   }
 
@@ -14754,6 +14926,9 @@ export class Engine {
       dialogKey = "sim", greetings: string[] = [],
       patrol?: { x: number; z: number }[],
     ) => {
+      // Stufe 30: NPC-Literale sind alte Koordinaten
+      x *= WORLD_SCALE; z *= WORLD_SCALE;
+      if (patrol) patrol = patrol.map((wp) => ({ x: wp.x * WORLD_SCALE, z: wp.z * WORLD_SCALE }));
       // Stufe 22: kein NPC steht im Wasser oder in einer Hauswand;
       // Patrouillen-Wegpunkte werden ebenfalls auf freie Plätze gelegt.
       [x, z] = this.freeSpotNear(x, z);
@@ -15068,14 +15243,14 @@ export class Engine {
       { x: -10, z: 62 }, { x: -5, z: 74 }, { x: -2, z: 80 }, { x: 5, z: 84 },
       { x: 10, z: 78 }, { x: 12, z: 70 }, { x: 10, z: 62 }, { x: 16, z: 52 },
       { x: 14, z: 40 }, { x: 8, z: 32 },
-    ].map((wp) => { const [wx, wz] = this.freeSpotNear(wp.x, wp.z); return { x: wx, z: wz }; });
+    ].map((wp) => { const [wx, wz] = this.freeSpotNear(wp.x * WORLD_SCALE, wp.z * WORLD_SCALE); return { x: wx, z: wz }; });
     const odo = this.npcs.find((n) => n.name === "Wache Odo");
     if (odo) odo.patrol = [
       { x: -4, z: 31 }, { x: 6, z: 33 }, { x: 15, z: 42 }, { x: 17, z: 56 },
       { x: 11, z: 66 }, { x: 13, z: 76 }, { x: 10, z: 84 }, { x: 4, z: 88 },
       { x: -3, z: 84 }, { x: -8, z: 80 }, { x: -10, z: 72 }, { x: -11, z: 60 },
       { x: -16, z: 50 }, { x: -14, z: 36 },
-    ].map((wp) => { const [wx, wz] = this.freeSpotNear(wp.x, wp.z); return { x: wx, z: wz }; });
+    ].map((wp) => { const [wx, wz] = this.freeSpotNear(wp.x * WORLD_SCALE, wp.z * WORLD_SCALE); return { x: wx, z: wz }; });
     // Simulierte Mitspieler (ehrlich gekennzeichnet im Info-Bereich)
     const simPlayers: [string, string, number, number, number][] = [
       ["Kaelith", "Sonnenbund", -18, 30, 0xc9a24b],
@@ -15086,7 +15261,7 @@ export class Engine {
       ["Mirabel", "Nachtwacht", 6, 70, 0x7a5fd0],
     ];
     for (const [name, faction, x0, z0, trim] of simPlayers) {
-      const [x, z] = this.freeSpotNear(x0, z0); // Stufe 22: nicht in Wänden
+      const [x, z] = this.freeSpotNear(x0 * WORLD_SCALE, z0 * WORLD_SCALE); // Stufe 22/30
       const hash = name.split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 13);
       const female = ["Nyxara", "Elowen", "Mirabel"].includes(name);
       const parts = this.humanoid({
@@ -16537,7 +16712,7 @@ export class Engine {
     const dist = 0.5 + Math.random() * 0.9;
     const x = pos.x + Math.sin(angle) * dist;
     const z = pos.z + Math.cos(angle) * dist;
-    const baseY = x > 340 ? 0 : this.groundHeightAt(x, z, this.player.position.y + 0.4);
+    const baseY = x > INSTANCE_X ? 0 : this.groundHeightAt(x, z, this.player.position.y + 0.4);
     const group = new THREE.Group();
     group.position.set(x, baseY, z);
     const beam = new THREE.Mesh(
@@ -16893,14 +17068,14 @@ export class Engine {
     }
     if (this.enemies.some((e) => e.storyBoss && e.state !== "dead")) {
       this.hooks.toast("Malachar wartet bereits in den Ruinen von Karath!");
-      this.teleportTo(-84, -66, "Ruinen von Karath");
+      this.teleportTo(W(-84), W(-66), "Ruinen von Karath");
       return;
     }
     // Alte, besiegte Finale-Bosse entfernen
     for (const e of this.enemies.filter((en) => en.storyBoss)) this.scene.remove(e.group);
     this.enemies = this.enemies.filter((en) => !en.storyBoss);
     const level = Math.max(18, this.state.level + 2);
-    const boss = this.makeEnemy("grabwaechter", -84, -92, {
+    const boss = this.makeEnemy("grabwaechter", W(-84), W(-92), {
       name: "Malachar, der Leerenkönig",
       level,
       hpMult: 1.55 + this.state.level * 0.04,
@@ -16911,7 +17086,7 @@ export class Engine {
       scale: 2.05,
     });
     boss.state = "chase";
-    this.teleportTo(-84, -66, "Ruinen von Karath – Finale");
+    this.teleportTo(W(-84), W(-66), "Ruinen von Karath – Finale");
     this.hooks.toast("📖 Finale: Malachar, der Leerenkönig, erhebt sich in Karath! Warnzonen ausweichen, Zauber unterbrechen!", "#ba68c8");
     this.hooks.chat("Malachar", "Komm, kleine Seele. Ich kenne deinen Namen schon lange.", "NPC");
     this.hooks.chat("Seherin Ylva", "Antworte ihm nicht. Kämpfe!", "NPC");
@@ -17421,7 +17596,7 @@ export class Engine {
     e.castUntil = 0;
     e.barBg.visible = e.barFg.visible = false;
     e.group.rotation.z = Math.PI / 2.15;
-    e.group.position.y = (e.group.position.x > 340 ? 0 : terrainHeight(e.group.position.x, e.group.position.z)) + 0.35;
+    e.group.position.y = (e.group.position.x > INSTANCE_X ? 0 : terrainHeight(e.group.position.x, e.group.position.z)) + 0.35;
     s.kills++;
     if (s.weaponSkills[s.activeWeapon].includes("b9")) {
       s.hp = Math.min(maxHp(s), s.hp + maxHp(s) * 0.02);
@@ -17795,7 +17970,7 @@ export class Engine {
       const shrine = SHRINE_POINTS
         .filter((sp) => s.shrines.includes(sp.id))
         .sort((a, b) => Math.hypot(a.x - deathX, a.z - deathZ) - Math.hypot(b.x - deathX, b.z - deathZ))[0]
-        ?? SHRINE_POINTS[0];
+        ?? SHRINE_POINTS[0]!;
       if (s.pvp || this.outpost || this.warActive) {
         s.pvpDeaths++;
         this.addGuildWarScore(0, 6);
@@ -18413,7 +18588,7 @@ export class Engine {
       new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.38, depthWrite: false }),
     );
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(p.x, (p.x > 340 ? 0 : terrainHeight(p.x, p.z)) + 0.12, p.z);
+    mesh.position.set(p.x, (p.x > INSTANCE_X ? 0 : terrainHeight(p.x, p.z)) + 0.12, p.z);
     this.scene.add(mesh);
     this.telegraphs.push({ mesh, x: p.x, z: p.z, r: radius, at: this.now + 1.7, dmg: e.dmg * dmgMult, color, name });
     this.hooks.toast(`⚠ ${name}! Verlasse die Warnzone!`, color);
@@ -18626,7 +18801,7 @@ export class Engine {
       label.position.y = 2.8;
       label.visible = true;
       parts.group.add(label);
-      parts.group.position.set(rp.x, rp.x > 340 ? 0 : terrainHeight(rp.x, rp.z), rp.z);
+      parts.group.position.set(rp.x, rp.x > INSTANCE_X ? 0 : terrainHeight(rp.x, rp.z), rp.z);
       parts.group.rotation.y = rp.yaw;
       this.scene.add(parts.group);
       this.remotePlayers.set(rp.accountId, {
@@ -18673,7 +18848,7 @@ export class Engine {
         while (diff < -Math.PI) diff += Math.PI * 2;
         rp.group.rotation.y += diff * Math.min(1, dt * 6);
       }
-      pos.y = pos.x > 340 ? 0 : this.groundHeightAt(pos.x, pos.z, pos.y + 1);
+      pos.y = pos.x > INSTANCE_X ? 0 : this.groundHeightAt(pos.x, pos.z, pos.y + 1);
       rp.gaitPhase += dt * (speed > 0.2 ? 4 + speed * 1.5 : 0);
       this.animateGait(rp.limbs, rp.gaitPhase, speed > 0.2 ? 0.9 : 0.08, speed > 5.5 ? 0.8 : 0.2);
       rp.group.visible = !this.menuMode && !this.previewMode;
@@ -18766,7 +18941,7 @@ export class Engine {
       // Grundriss nur als Hindernis, wenn er nicht der Zielraum ist:
       // Türen sind in den Wand-Kollisionen offen, der Grundriss würde
       // sie schließen – deshalb nur außerhalb von Instanzen anwenden.
-      if (from.x <= 340) rasterBox(b.x, b.z, b.hw, b.hd, b.rot);
+      if (from.x <= INSTANCE_X) rasterBox(b.x, b.z, b.hw, b.hd, b.rot);
     }
     const toCell = (x: number, z: number): [number, number] => [
       Math.max(0, Math.min(W - 1, Math.floor((x - minX) / cell))),
@@ -19109,7 +19284,7 @@ export class Engine {
         const d = faceTarget.clone().sub(pos).setY(0);
         if (d.lengthSq() > 0.01) m.group.rotation.y = Math.atan2(d.x, d.z);
       }
-      pos.y = pos.x > 340 ? 0 : this.groundHeightAt(pos.x, pos.z, pos.y + 1);
+      pos.y = pos.x > INSTANCE_X ? 0 : this.groundHeightAt(pos.x, pos.z, pos.y + 1);
       this.resolveCollisions(pos, 0.42);
       // Stufe 22: Feststeck-Erkennung – will laufen, kommt aber nicht
       // voran (Wand/Ecke/geschlossene Tür) → nach 1,2 s zum Spieler
@@ -19128,7 +19303,7 @@ export class Engine {
             const tz = p.z + Math.cos(this.yaw + spread) * 3.2;
             const [fx, fz] = this.freeSpotNear(tx, tz);
             pos.set(fx, pos.y, fz);
-            pos.y = pos.x > 340 ? 0 : this.groundHeightAt(pos.x, pos.z, pos.y + 1);
+            pos.y = pos.x > INSTANCE_X ? 0 : this.groundHeightAt(pos.x, pos.z, pos.y + 1);
             this.resolveCollisions(pos, 0.42);
             m.navPath = undefined;
             m.navGoalX = undefined;
@@ -19280,8 +19455,8 @@ export class Engine {
     const dmgScale = (mutated ? (mutation?.dmgMult ?? 1.45) : hard ? 1.45 : 1)
       * (mutated ? (1 + (mutTier - 1) * 0.2 + (affixIds.includes("wut") ? 0.25 : 0)) : 1);
     // Alte Dungeon-Gegner aller Instanzen entfernen
-    for (const e of this.enemies.filter((en) => en.group.position.x > 340)) this.scene.remove(e.group);
-    this.enemies = this.enemies.filter((en) => en.group.position.x <= 340);
+    for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
+    this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
     for (const rune of this.dungeonRunes) {
       rune.lit = false;
       (rune.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.12;
@@ -19595,15 +19770,15 @@ export class Engine {
       return;
     }
     const from = dungeon?.def.name ?? raid?.def.name ?? "der Expedition";
-    this.transitionTeleport("Durchs Portal nach Grauwacht …", 0, 79, Math.PI, () => {
+    this.transitionTeleport("Durchs Portal nach Grauwacht …", 0, W(79), Math.PI, () => {
       this.inDungeon = false;
       this.inRaid = false;
       this.dungeonRun = null;
       this.raidRun = null;
       this.dungeonHud = null;
       this.clearParty();
-      for (const e of this.enemies.filter((en) => en.group.position.x > 340)) this.scene.remove(e.group);
-      this.enemies = this.enemies.filter((en) => en.group.position.x <= 340);
+      for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
+      this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
       this.hooks.toast(`🌀 Willkommen zurück in Grauwacht! Deine Gruppe (simuliert) ist aus ${from} mitgekommen.`, "#7fe7d2");
       this.hooks.chat("Brann (Tank, simuliert)", "Gut gekämpft! Wir sehen uns in der Taverne.", "Gruppe");
     });
@@ -19617,7 +19792,7 @@ export class Engine {
     const run = this.dungeonRun;
     if (!run) {
       this.inDungeon = false;
-      this.teleportTo(-84, -72, "Ruinen von Karath");
+      this.teleportTo(W(-84), W(-72), "Ruinen von Karath");
       return;
     }
     const def = run.def;
@@ -19626,8 +19801,8 @@ export class Engine {
       this.dungeonRun = null;
       this.dungeonHud = null;
       this.clearParty();
-      for (const e of this.enemies.filter((en) => en.group.position.x > 340)) this.scene.remove(e.group);
-      this.enemies = this.enemies.filter((en) => en.group.position.x <= 340);
+      for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
+      this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
       this.hooks.toast(`Expedition verlassen. Du stehst wieder in ${def.entrance.label}.`, "#7fe7d2");
     });
   }
@@ -19709,8 +19884,8 @@ export class Engine {
     // Skalierung: kein Sanft-Modus mehr – der Raid ist für sein Level gebaut,
     // darüber wächst er mit.
     const scale = 1.05 + Math.max(0, lvl - def.recommendedLevel) * 0.05;
-    for (const e of this.enemies.filter((en) => en.group.position.x > 340)) this.scene.remove(e.group);
-    this.enemies = this.enemies.filter((en) => en.group.position.x <= 340);
+    for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
+    this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
     for (const rune of this.raidRunes.filter((r) => r.raidId === def.id)) {
       rune.lit = false;
       (rune.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15;
@@ -19884,8 +20059,8 @@ export class Engine {
       this.raidRun = null;
       this.dungeonHud = null;
       this.clearParty();
-      for (const e of this.enemies.filter((en) => en.group.position.x > 340)) this.scene.remove(e.group);
-      this.enemies = this.enemies.filter((en) => en.group.position.x <= 340);
+      for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
+      this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
       this.hooks.toast(`Raid verlassen. Du stehst wieder in ${def.entrance.label}.`, "#7fe7d2");
     });
   }
@@ -20069,7 +20244,7 @@ export class Engine {
     const existing = this.enemies.filter((e) => e.pvpMode === "open" && e.state !== "dead").length;
     if (existing >= 3) return;
     const names = ["Kaelith", "Nyxara", "Sturmbart", "Elowen", "Dornfels", "Mirabel"];
-    const spots: [number, number][] = [[-30, 30], [40, 20], [-60, -40], [60, -30], [0, -20], [-90, 40]];
+    const spots: [number, number][] = [[-30, 30], [40, 20], [-60, -40], [60, -30], [0, -20], [-90, 40]].map(([x, z]) => [x! * WORLD_SCALE, z! * WORLD_SCALE] as [number, number]);
     for (let i = existing; i < 3; i++) {
       const faction = this.rivalFaction();
       const [x, z] = spots[Math.floor(Math.random() * spots.length)] ?? [0, 0];
@@ -20105,7 +20280,7 @@ export class Engine {
     this.schedule(1.6, () => {
       if (this.disposed || this.duelState) return;
       this.hooks.chat(rivalName, "Herausforderung angenommen! Arena von Grauwacht, jetzt!", "NPC");
-      const e = this.makeEnemy("rivale", 12, 84, {
+      const e = this.makeEnemy("rivale", W(12), W(84), {
         name: `${rivalName} [${faction.name}]`,
         level: Math.max(4, this.state.level),
         hpMult: 1.15 + this.state.level * 0.07,
@@ -20114,7 +20289,7 @@ export class Engine {
       e.ranged = true;
       e.state = "idle";
       this.duelState = { enemy: e, startsAt: this.now + 3 };
-      this.teleportTo(4, 84, "Arena von Grauwacht");
+      this.teleportTo(W(4), W(84), "Arena von Grauwacht");
       this.hooks.toast("Duell beginnt in 3 Sekunden! Bring deinen Rivalen unter 20 % Leben – aber Vorsicht, umgekehrt gilt dasselbe.", "#ffb74d");
     });
   }
@@ -20254,7 +20429,7 @@ export class Engine {
     const round = tournament ? Math.max(1, Math.min(3, s.tournamentRound || 1)) : 0;
     const enemies: Enemy[] = [];
     for (let i = 0; i < mode.teamSize; i++) {
-      const e = this.makeEnemy("rivale", 12 + (i - (mode.teamSize - 1) / 2) * 4, 92 + (i % 2) * 3, {
+      const e = this.makeEnemy("rivale", W(12) + (i - (mode.teamSize - 1) / 2) * 4, W(92) + (i % 2) * 3, {
         name: `${names[(i + round) % names.length]} [${faction.name}]`,
         level: Math.max(4, s.level + round),
         hpMult: (1.05 + s.level * 0.06) * (tournament ? 1 + round * 0.22 : 1) * (mode.teamSize > 1 ? 0.82 : 1),
@@ -20266,7 +20441,7 @@ export class Engine {
       enemies.push(e);
     }
     this.arenaState = { modeId: mode.id, teamSize: mode.teamSize, enemies, startsAt: this.now + 3, tournament };
-    this.teleportTo(4, 84, tournament ? `Duell-Turnier · Runde ${round}` : `Arena von Grauwacht · ${mode.id}`);
+    this.teleportTo(W(4), W(84), tournament ? `Duell-Turnier · Runde ${round}` : `Arena von Grauwacht · ${mode.id}`);
     if (mode.teamSize > 1) this.spawnArenaParty(mode.teamSize - 1);
     const label = tournament ? `🏆 Duell-Turnier, Runde ${round}/3` : `⚔ Arena ${mode.id}`;
     this.arenaHud = `${label} beginnt in 3 …`;
@@ -20425,7 +20600,7 @@ export class Engine {
       const label = nameSprite("🪨 Katapult", "#ffe082", 0.85);
       label.position.y = 5.4;
       k.add(label);
-      place(k, 66, 4, Math.PI / 2);
+      place(k, W(66), W(4), Math.PI / 2);
     }
     if (owned("rammbock")) {
       const r = new THREE.Group();
@@ -20451,7 +20626,7 @@ export class Engine {
       const label = nameSprite("🐏 Rammbock", "#ffe082", 0.85);
       label.position.y = 4.4;
       r.add(label);
-      place(r, 68, 14, Math.PI / 2);
+      place(r, W(68), W(14), Math.PI / 2);
     }
     if (owned("balliste")) {
       const b = new THREE.Group();
@@ -20470,7 +20645,7 @@ export class Engine {
       const label = nameSprite("🏹 Balliste", "#ffe082", 0.85);
       label.position.y = 3.6;
       b.add(label);
-      place(b, 66, 24, Math.PI / 2);
+      place(b, W(66), W(24), Math.PI / 2);
     }
     if (owned("palisade")) {
       const pal = new THREE.Group();
@@ -20489,7 +20664,7 @@ export class Engine {
       const label = nameSprite("🛡️ Palisade", "#a5d6a7", 0.85);
       label.position.y = 4.6;
       pal.add(label);
-      place(pal, 70, 14, 0);
+      place(pal, W(70), W(14), 0);
     }
     this.scene.add(g);
     this.siegeGroup = g;
@@ -20515,11 +20690,11 @@ export class Engine {
     }
     const faction = this.rivalFaction();
     const pointDefs = [
-      { name: "Westtor", x: 72, z: 14 },
-      { name: "Bergfried", x: 88, z: 14 },
-      { name: "Ostturm", x: 104, z: 14 },
+      { name: "Westtor", x: W(72), z: W(14) },
+      { name: "Bergfried", x: W(88), z: W(14) },
+      { name: "Ostturm", x: W(104), z: W(14) },
       // Stufe 13: Versorgungslager – Extra-Punkte und Heilung beim Halten
-      { name: "Versorgungslager", x: 88, z: 32 },
+      { name: "Versorgungslager", x: W(88), z: W(32) },
     ];
     this.outpost = {
       score: 0, enemyScore: 0, wave: 0,
@@ -20534,7 +20709,7 @@ export class Engine {
         return { ...pd, owner: "neutral" as const, progress: 0, mesh };
       }),
     };
-    this.teleportTo(62, 14, "Außenposten-Rush: Festung Sturmwacht");
+    this.teleportTo(W(62), W(14), "Außenposten-Rush: Festung Sturmwacht");
     this.spawnParty(); // Stufe 17: Gruppe kämpft im Außenposten-Rush mit
     this.spawnOutpostWave(faction.name);
     this.hooks.toast("⚔ Außenposten-Rush! Nimm Westtor, Bergfried, Ostturm und das Versorgungslager ein (im Kreis stehen), sammle 100 Punkte vor dem Gegner! Das Lager gibt Extra-Punkte und Heilung.", "#ffb74d");
@@ -20546,7 +20721,7 @@ export class Engine {
     this.outpost.wave++;
     const count = 2 + this.outpost.wave;
     for (let i = 0; i < count; i++) {
-      const e = this.makeEnemy("rivale", 84 + (i % 3) * 8, 4 + i * 4, {
+      const e = this.makeEnemy("rivale", W(84) + (i % 3) * 8, W(4) + i * 4, {
         name: `Sturmwacht-Kämpfer [${factionName}]`,
         level: Math.max(6, this.state.level),
         hpMult: 0.95, pvpMode: "outpost", factionName,
@@ -20648,10 +20823,10 @@ export class Engine {
     this.warProgress = 0;
     this.siegeShotAt = this.now + 5;
     this.buildSiegeProps();
-    this.teleportTo(62, 14, "Festung Sturmwacht");
+    this.teleportTo(W(62), W(14), "Festung Sturmwacht");
     const faction = this.rivalFaction();
     for (let i = 0; i < 5; i++) {
-      const e = this.makeEnemy("rivale", 84 + (i % 3) * 6, 6 + i * 4, {
+      const e = this.makeEnemy("rivale", W(84) + (i % 3) * 6, W(6) + i * 4, {
         name: `Verteidiger [${faction.name}]`,
         level: Math.max(6, this.state.level),
         hpMult: 1.15,
@@ -20660,7 +20835,7 @@ export class Engine {
       e.state = "chase";
       e.ranged = i % 2 === 0;
     }
-    const captain = this.makeEnemy("elite", 94, 14, {
+    const captain = this.makeEnemy("elite", W(94), W(14), {
       name: `Festungshauptmann [${faction.name}]`,
       level: Math.max(9, this.state.level + 2),
       war: true, pvpMode: "war", factionName: faction.name,
@@ -20985,7 +21160,7 @@ export class Engine {
       }
     });
     this.perfStats.sceneObjects = objects;
-    debugLog("PERF", `Gemerged=${this.perfStats.mergedMeshes}Meshes->${this.perfStats.mergedChunks}Chunks DreieckeGemerged=${this.perfStats.mergedTriangles} InstancedMeshes=${this.perfStats.instancedMeshes} Chunks=${this.perfStats.instancedChunks} InstanzenGechunked=${this.perfStats.chunkedInstances} StatischCullbar=${this.perfStats.staticCullObjects} SzenenObjekte=${objects}`);
+    debugLog("PERF", `Welt=1326m(x${WORLD_SCALE}) Gemerged=${this.perfStats.mergedMeshes}Meshes->${this.perfStats.mergedChunks}Chunks DreieckeGemerged=${this.perfStats.mergedTriangles} InstancedMeshes=${this.perfStats.instancedMeshes} Chunks=${this.perfStats.instancedChunks} InstanzenGechunked=${this.perfStats.chunkedInstances} StatischCullbar=${this.perfStats.staticCullObjects} SzenenObjekte=${objects}`);
   }
 
   private perfTick(dt: number) {
@@ -21220,7 +21395,7 @@ export class Engine {
       inDungeon: this.inDungeon,
       dungeonCenter: this.dungeonRun ? this.dungeonRun.def.center : null,
       dungeonEnemies: this.enemies
-        .filter((e) => e.state !== "dead" && e.group.position.x > 340)
+        .filter((e) => e.state !== "dead" && e.group.position.x > INSTANCE_X)
         .map((e) => ({ x: e.group.position.x, z: e.group.position.z, boss: this.isBossLike(e) })),
     };
   }
@@ -21405,7 +21580,7 @@ export class Engine {
     // Krieg-Fortschritt
     if (this.warActive) {
       const defenders = this.enemies.filter((e) => e.war && e.state !== "dead");
-      const inFort = Math.hypot(this.player.position.x - 88, this.player.position.z - 14) < 24;
+      const inFort = Math.hypot(this.player.position.x - W(88), this.player.position.z - W(14)) < 24 * WORLD_SCALE;
       if (defenders.length === 0 && inFort) {
         // Stufe 13: Rammbock beschleunigt die Eroberung um 60 %
         this.warProgress += (dt / 12) * ((s.siegeEngines.rammbock ?? 0) > 0 ? 1.6 : 1);
@@ -21444,6 +21619,30 @@ export class Engine {
     if (!this.previewMode) s.pos = { x: Math.round(this.player.position.x * 10) / 10, z: Math.round(this.player.position.z * 10) / 10 };
   }
 
+  /**
+   * Stufe 30: Biom-Gewichte 0..1 mit weichem Übergangsstreifen
+   * (~38 m alte Welt = ~65 m neue Welt um jede Biom-Grenze), damit
+   * Licht/Nebel/Partikel sanft überblenden statt hart zu wechseln.
+   * Zentren/Radien wie Terrain-Färbung (alte Koordinaten).
+   */
+  private biomeWeights(x: number, z: number) {
+    const ox = x / WORLD_SCALE;
+    const oz = z / WORLD_SCALE;
+    const w = (cx: number, cz: number, r: number) => {
+      const d = Math.hypot(ox - cx, oz - cz);
+      return smooth01((r + 38 - d) / 76);
+    };
+    return {
+      frost: w(-160, -205, 95),
+      desert: w(235, -58, 88),
+      moor: w(175, 70, 62),
+      ash: w(238, -218, 105),
+      green: Math.max(w(-70, 10, 70), w(-98, 48, 34)),
+      hills: w(-258, 52, 95),
+      harbor: w(-165, 88, 40),
+    };
+  }
+
   private updateZone() {
     if (this.previewMode) return;
     const p = this.player.position;
@@ -21453,7 +21652,7 @@ export class Engine {
     else if (this.inGuildHall) zone = this.state.guild ? `Gildenhalle von ${this.state.guild}` : "Gildenhalle";
     else if (this.inHouseInstance) zone = "Dein Haus (Innenraum)";
     else {
-      let best = 62;
+      let best = 62 * WORLD_SCALE;
       for (const poi of POIS) {
         const d = Math.hypot(p.x - poi.x, p.z - poi.z);
         if (d < best) {
@@ -21462,9 +21661,9 @@ export class Engine {
         }
       }
       if (
-        p.z > 108 &&
-        Math.hypot(p.x + 285, p.z - 235) > 82 &&
-        Math.hypot(p.x - 235, p.z - 238) > 82
+        p.z > 108 * WORLD_SCALE &&
+        Math.hypot(p.x + W(285), p.z - W(235)) > 82 * WORLD_SCALE &&
+        Math.hypot(p.x - W(235), p.z - W(238)) > 82 * WORLD_SCALE
       ) zone = "Südmeer";
     }
     this.inSafeZone = !this.inDungeon && !this.inRaid && !!safeZoneAt(p.x, p.z);
@@ -21541,24 +21740,26 @@ export class Engine {
     if (isDay && seasonNow === "herbst") sky.lerp(this.skyTmp2.set(0xe8b878), 0.22);
     else if (isDay && seasonNow === "winter") sky.lerp(this.skyTmp2.set(0xc4dcee), 0.25);
     else if (isDay && seasonNow === "fruehling") sky.lerp(this.skyTmp2.set(0xb8e0c8), 0.18);
-    // Stufe 6: Lichtstimmung je Region
-    if (isDay) {
-      if (this.zoneName.includes("Salzhafen")) sky.lerp(this.skyTmp2.set(0x8fd0dd), 0.35);
-      else if (this.zoneName.includes("Frostmark")) {
-        // Stufe 27: Kristall-Galaxy – Eisblau + deutlicher Lila-Schimmer
-        sky.lerp(this.skyTmp2.set(0xc4dcee), 0.34);
-        sky.lerp(this.skyTmp2.set(0x9a7fd4), 0.34);
+    // Stufe 6/30: Lichtstimmung je Biom, weich überblendet
+    // (Übergangsstreifen statt hartem Wechsel an der Zonengrenze)
+    const bw = indoors ? null : this.biomeWeights(p.x, p.z);
+    if (bw) {
+      if (isDay) {
+        if (bw.harbor > 0) sky.lerp(this.skyTmp2.set(0x8fd0dd), 0.35 * bw.harbor);
+        if (bw.frost > 0) {
+          sky.lerp(this.skyTmp2.set(0xc4dcee), 0.34 * bw.frost);
+          sky.lerp(this.skyTmp2.set(0x9a7fd4), 0.34 * bw.frost); // Kristall-Galaxy
+        }
+        if (bw.desert > 0) sky.lerp(this.skyTmp2.set(0xf0d9a8), (this.weather === "Sandsturm" ? 0.62 : 0.45) * bw.desert);
+        if (bw.moor > 0) sky.lerp(this.skyTmp2.set(0x6f8f62), 0.55 * bw.moor);
+        if (bw.green > 0) sky.lerp(this.skyTmp2.set(0xa8cfa0), 0.25 * bw.green);
+        if (bw.ash > 0) sky.lerp(this.skyTmp2.set(0xc47a52), 0.48 * bw.ash);
+        if (bw.hills > 0) sky.lerp(this.skyTmp2.set(0xa8d898), 0.3 * bw.hills);
+      } else {
+        if (bw.frost > 0) sky.lerp(this.skyTmp2.set(0x6a54a8), 0.38 * bw.frost);
+        if (bw.moor > 0) sky.lerp(this.skyTmp2.set(0x2e4a34), 0.4 * bw.moor);
+        if (bw.ash > 0) sky.lerp(this.skyTmp2.set(0x7a3a22), 0.34 * bw.ash);
       }
-      else if (this.zoneName.includes("Sandmeer")) sky.lerp(this.skyTmp2.set(0xf0d9a8), this.weather === "Sandsturm" ? 0.62 : 0.45);
-      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(this.skyTmp2.set(0x6f8f62), 0.55); // grünlich-dichter
-      else if (this.zoneName.includes("Grünwald") || this.zoneName.includes("Grünau")) sky.lerp(this.skyTmp2.set(0xa8cfa0), 0.25);
-      else if (this.zoneName.includes("Aschen")) sky.lerp(this.skyTmp2.set(0xc47a52), 0.48);
-      else if (this.zoneName.includes("Rebenhain")) sky.lerp(this.skyTmp2.set(0xa8d898), 0.3);
-    } else {
-      // Stufe 27: Biom-Schimmer auch nachts (Kristall-Lila, Moor-Grün, Glut)
-      if (this.zoneName.includes("Frostmark")) sky.lerp(this.skyTmp2.set(0x6a54a8), 0.38);
-      else if (this.zoneName.includes("Nebelmoor")) sky.lerp(this.skyTmp2.set(0x2e4a34), 0.4);
-      else if (this.zoneName.includes("Aschen")) sky.lerp(this.skyTmp2.set(0x7a3a22), 0.34);
     }
     (this.scene.background as THREE.Color).copy(sky);
     (this.scene.fog as THREE.Fog).color.copy(sky);
@@ -21600,26 +21801,22 @@ export class Engine {
       this.pollen.position.set(p.x, p.y, p.z);
       this.pollen.rotation.y = this.now * 0.016;
       const pollenMat = this.pollen.material as THREE.PointsMaterial;
-      // Stufe 27: schwebende Partikel je Biom (bestehendes System)
-      if (this.zoneName.includes("Frostmark")) {
-        pollenMat.color.set(0xc39aff); // Kristall-Galaxy: lila Schimmer
-        pollenMat.opacity = 0.85;
-      } else if (this.zoneName.includes("Aschen") || this.zoneName.includes("Vulkan")) {
-        pollenMat.color.set(0xff8a4a); // Glut-Partikel
-        pollenMat.opacity = 0.9;
-      } else if (this.zoneName.includes("Nebelmoor")) {
-        pollenMat.color.set(0xa5d6a7); // Sporen im Moor
-        pollenMat.opacity = 0.55;
-      } else if (this.zoneName.includes("Grünwald") || this.zoneName.includes("Grünau")) {
-        pollenMat.color.set(0xffe9b0); // Pollen im Wald
-        pollenMat.opacity = isDay ? 0.8 : 0.3;
-      } else if (this.zoneName.includes("Sandmeer")) {
-        pollenMat.opacity = 0.08; // Wüste: fast keine Pollen (Sand macht rain)
-      } else {
-        pollenMat.opacity = isDay && this.weather === "Klar" ? 0.6 : 0.12;
-        pollenMat.color.set(
-          seasonNow === "fruehling" ? 0xf2a7c3 : seasonNow === "herbst" ? 0xd88a4a : 0xffe9b0,
-        );
+      // Stufe 27/30: schwebende Partikel je Biom, weich überblendet
+      pollenMat.opacity = isDay && this.weather === "Klar" ? 0.6 : 0.12;
+      pollenMat.color.set(
+        seasonNow === "fruehling" ? 0xf2a7c3 : seasonNow === "herbst" ? 0xd88a4a : 0xffe9b0,
+      );
+      if (bw) {
+        const mixP = (color: number, opacity: number, weight: number) => {
+          if (weight <= 0) return;
+          pollenMat.color.lerp(this.skyTmp2.set(color), weight);
+          pollenMat.opacity += (opacity - pollenMat.opacity) * weight;
+        };
+        mixP(0xffe9b0, isDay ? 0.8 : 0.3, bw.green);
+        mixP(0xa5d6a7, 0.55, bw.moor); // Sporen im Moor
+        mixP(0xc39aff, 0.85, bw.frost); // Kristall-Galaxy: lila Schimmer
+        mixP(0xff8a4a, 0.9, bw.ash); // Glut-Partikel
+        if (bw.desert > 0) pollenMat.opacity += (0.08 - pollenMat.opacity) * bw.desert;
       }
     }
     if (this.waterTex) {
@@ -21646,7 +21843,7 @@ export class Engine {
     }
     for (const cloud of this.clouds) {
       cloud.position.x += dt * (this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" || this.weather === "Sandsturm" ? 7 : 2.2);
-      if (cloud.position.x > 320) cloud.position.x = -320;
+      if (cloud.position.x > 320 * WORLD_SCALE) cloud.position.x = -320 * WORLD_SCALE;
     }
     for (const m of this.cloudMats) {
       m.opacity = this.weather === "Klar" ? 0.42 : 0.8;
@@ -21873,17 +22070,15 @@ export class Engine {
     // Stufe 27: Biom-Nebel-Tönung (weich über Sky-Farbe, kein Sprung)
     if (!this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.diving) {
       const fog = this.scene.fog as THREE.Fog;
-      if (this.zoneName.includes("Nebelmoor")) {
-        fog.color.lerp(new THREE.Color(0x5f7a52), 0.55);
-        fog.near = Math.min(fog.near, 10);
-        fog.far = Math.min(fog.far, 74); // grünlich-dichter als normaler Nebel
-      } else if (this.zoneName.includes("Frostmark")) {
-        fog.color.lerp(new THREE.Color(0x8a6fc9), 0.36); // Kristall-Lila
-      } else if (this.weather === "Sandsturm") {
-        fog.color.lerp(new THREE.Color(0xd9a86a), 0.6);
-      } else if (this.zoneName.includes("Aschen")) {
-        fog.color.lerp(new THREE.Color(0x9a5a3a), 0.35);
+      const bwFog = this.biomeWeights(this.player.position.x, this.player.position.z);
+      if (bwFog.moor > 0) {
+        fog.color.lerp(new THREE.Color(0x5f7a52), 0.55 * bwFog.moor);
+        fog.near = Math.min(fog.near, 10 + (1 - bwFog.moor) * 60);
+        fog.far = Math.min(fog.far, 74 + (1 - bwFog.moor) * (this.viewFar - 74));
       }
+      if (bwFog.frost > 0) fog.color.lerp(new THREE.Color(0x8a6fc9), 0.36 * bwFog.frost);
+      if (this.weather === "Sandsturm") fog.color.lerp(new THREE.Color(0xd9a86a), 0.6);
+      else if (bwFog.ash > 0) fog.color.lerp(new THREE.Color(0x9a5a3a), 0.35 * bwFog.ash);
     }
     // Lava pulsiert, Blätter/Blüten je Jahreszeit
     for (const m of this.lavaMats) {
@@ -22075,8 +22270,8 @@ export class Engine {
         HOUSE_INSTANCE.z + HOUSE_INSTANCE.d / 2 - 0.6,
       );
     } else {
-      this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -378, 335);
-      this.player.position.z = THREE.MathUtils.clamp(this.player.position.z, -335, 330);
+      this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -378 * WORLD_SCALE, 335 * WORLD_SCALE);
+      this.player.position.z = THREE.MathUtils.clamp(this.player.position.z, -335 * WORLD_SCALE, 330 * WORLD_SCALE);
     }
     // Widerstand: Häuser, Mauern, Bäume & Felsen sind fest (Admin-NoClip ausgenommen)
     if (!this.adminNoClip && !this.adminFly) {
@@ -22794,13 +22989,13 @@ export class Engine {
             e.group.children.forEach((child, i) => {
               if (child.name === "beastLeg") child.rotation.x = cycle * 0.55 * (i % 2 === 0 ? 1 : -1);
             });
-            pos.y = (pos.x > 340 ? 0 : terrainHeight(pos.x, pos.z)) + Math.abs(Math.sin(this.now * 8 + pos.x)) * 0.08;
+            pos.y = (pos.x > INSTANCE_X ? 0 : terrainHeight(pos.x, pos.z)) + Math.abs(Math.sin(this.now * 8 + pos.x)) * 0.08;
           }
         }
       }
       if (e.group.userData.parts || e.type !== "wolf") {
         if (!(e.type === "wolf" || e.type === "eber")) {
-          pos.y = pos.x > 340 ? 0 : terrainHeight(pos.x, pos.z);
+          pos.y = pos.x > INSTANCE_X ? 0 : terrainHeight(pos.x, pos.z);
         }
       }
       // Auch Gegner laufen nicht durch Wände (Boss ist größer)
@@ -22881,7 +23076,7 @@ export class Engine {
       for (let k = 0; k < 6; k++) {
         const npc = this.npcs[(this.frame * 6 + k) % this.npcs.length]!;
         const pos = npc.group.position;
-        if (pos.x > 340) continue; // Instanzen ausnehmen
+        if (pos.x > INSTANCE_X) continue; // Instanzen ausnehmen
         if (this.pointBlocked(pos.x, pos.z, 0.3)) {
           const [fx, fz] = this.freeSpotNear(pos.x, pos.z);
           pos.x = fx;
@@ -23204,7 +23399,7 @@ export class Engine {
           dead = true;
         }
       }
-      if (pos.y < (pos.x > 340 ? 0 : terrainHeight(pos.x, pos.z)) + 0.1) dead = true;
+      if (pos.y < (pos.x > INSTANCE_X ? 0 : terrainHeight(pos.x, pos.z)) + 0.1) dead = true;
       if (pr.fromPlayer) {
         for (const e of this.enemies) {
           if (e.state === "dead") continue;
@@ -23406,6 +23601,13 @@ export class Engine {
       const pool = [...combat, escort, invasion, fishing, crafting, seasonal, seasonal];
       def = pool[Math.floor(Math.random() * pool.length)]!;
     }
+    // Stufe 30: Event-Definitionen sind alte Koordinaten; Eskorten-Routen
+    // werden länger, also auch mehr Zeit (Wagen-Tempo bleibt).
+    def = {
+      ...def, x: def.x * WORLD_SCALE, z: def.z * WORLD_SCALE,
+      seconds: def.kind === "escort" ? Math.round(def.seconds * WORLD_SCALE) : def.seconds,
+      route: def.route.map((r) => ({ x: r.x * WORLD_SCALE, z: r.z * WORLD_SCALE })),
+    };
     const enemies = def.count > 0
       ? this.spawnEventEnemies(def.type, def.name, def.x, def.z, def.count, lvl, def.elite)
       : [];
@@ -23784,7 +23986,7 @@ export class Engine {
     if (this.ambientGain && this.ambientFilter && this.audio) {
       const set = this.state.settings;
       const p = this.player.position;
-      const nearWater = p.z > 92 || Math.hypot(p.x + 34, p.z + 42) < 34 || this.zoneName.includes("Salzhafen");
+      const nearWater = p.z > 92 * WORLD_SCALE || Math.hypot(p.x + W(34), p.z + W(42)) < 34 * WORLD_SCALE || this.zoneName.includes("Salzhafen");
       const inCity = this.zoneName.includes("Grauwacht") || this.zoneName.includes("Salzhafen") || this.zoneName.includes("Grünau");
       const storm = this.weather === "Sturm" || this.weather === "Regen" || this.weather === "Gewitter" || this.weather === "Schneesturm";
       let target = 0.012;

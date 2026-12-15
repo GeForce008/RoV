@@ -40,7 +40,7 @@ export const PRODUCTION_LABEL = "Produktion von Boses";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts, aktuell Editor v1.1 – der Editor aktualisiert sich
 // unabhängig über die live geladene editor.html).
-export const GAME_VERSION = "Auralis v4.2 – Stufe 42 (Kollision bearbeiten + Gildenhalle/Karte)";
+export const GAME_VERSION = "Auralis v4.3 – Stufe 43 (Sprachausgabe wieder im Spiel)";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;

@@ -28,6 +28,9 @@ import {
   type ColliderSpec, type LocalCollider,
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
+// Stufe 43: Sprachausgabe nur im Spiel (Audio-Overlay in index.html,
+// nicht im Editor) – Brücke ist ohne Runtime ein No-Op.
+import { applyVoiceSettings, speakGreeting, speakStoryDialogue, speakThanks } from "./speech";
 import {
 CONTRACTS,
 FACTIONS,
@@ -403,6 +406,10 @@ export interface DialogState {
   npcName: string;
   role: string;
   text: string;
+  /** Stufe 43: roher Dialogtext (mit {player}/{name}), wie vertont. */
+  voiceText?: string;
+  /** Stufe 43: Dialogstimme einmal auslassen (Story-Dialog läuft schon). */
+  voiceSkip?: boolean;
   options: { id: string; label: string }[];
 }
 interface DialogOption {
@@ -16199,9 +16206,13 @@ export class Engine {
         : qm.state === "ready"
           ? [{ id: "__quest_claim", label: `❓ Belohnung abholen: „${qm.title}“` }]
           : [];
+    const voiceSkip = this.suppressDialogVoiceOnce;
+    this.suppressDialogVoiceOnce = false;
     this.hooks.onDialog?.({
       npcName: cur.npc.name,
       role: cur.npc.role,
+      voiceText: node.text,
+      voiceSkip,
       text: questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
       options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: o.label }))],
     });
@@ -16209,6 +16220,8 @@ export class Engine {
   }
 
   /** Stufe 17: Quest beim NPC annehmen (Wegpunkt + Questlog-Verfolgung). */
+  private suppressDialogVoiceOnce = false;
+
   private acceptQuestAtNpc(qm: QuestMarker) {
     const s = this.state;
     const record = qm.kind === "story" ? s.storyProgress
@@ -16218,6 +16231,11 @@ export class Engine {
     const prev = record[qm.id];
     record[qm.id] = { progress: prev?.progress ?? 0, claimed: false, periodKey: "accepted" };
     s.trackedQuest = qm.id;
+    // Stufe 43: Story-Quest annehmen -> Story-Dialog mit Sprecher-Stimmen.
+    if (qm.kind === "story") {
+      this.suppressDialogVoiceOnce = true;
+      speakStoryDialogue(STORY_QUESTS.find((q) => q.id === qm.id)?.dialogue);
+    }
     this.sound("chime");
     this.hooks.toast(`❗ Quest angenommen: „${qm.title}“ – Wegpunkt auf Minimap & Karte (M), Fortschritt im Questlog (J, nur Übersicht).`, "#ffe082");
     this.hooks.chat(this.currentDialog?.npc.name ?? qm.giver, `Viel Erfolg bei „${qm.title}“! Komm zu mir zurück, wenn du fertig bist.`, "NPC");
@@ -16285,6 +16303,8 @@ export class Engine {
     ]);
     this.hooks.chat(qm.giver, `Gut gemacht! Die Belohnung für „${qm.title}“ gehört dir.`, "NPC");
     this.closeDialog();
+    // Stufe 43: Dankeszeile des Questgebers (nach Schließen, sonst Stopp).
+    speakThanks(qm.giver);
   }
 
   /** Antwortmöglichkeit im Dialog wählen (aus der UI). */
@@ -20969,6 +20989,7 @@ export class Engine {
   applySettings() {
     const set = this.state.settings;
     if (!set) return;
+    applyVoiceSettings(set); // Stufe 43: An/Aus + Sprach-Lautstärke + Stumm
     if (!this.gpuChecked && this.gpuRendererName) {
       // Stufe 31: GPU-Name kommt je nach Backend aus WebGL-Probe (sofort)
       // oder WebGPU-Adapter (nach init) – Prüfung erst, wenn er da ist.
@@ -28916,6 +28937,8 @@ export class Engine {
           npc.group.add(npc.bubble);
           npc.bubbleUntil = this.now + 4.2;
           this.hooks.chat(npc.name, text, "NPC");
+          // Stufe 43: Begrüßung vertont (Entfernung = Lautstärke).
+          if (!this.currentDialog) speakGreeting(npc.name, text, npc.group.position.distanceTo(this.player.position));
         }
       }
       for (const npc of this.npcs) {

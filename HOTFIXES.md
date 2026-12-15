@@ -3,6 +3,32 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Hotfix 44.1 / Spiel v4.4.1: Cloud/Charaktere repariert (Ronny + Muse)
+
+- Ronny: „keine Cloud-Verbindung mehr, Charaktere werden nicht geladen.“
+- **Ursache:** Stufe-44-`index.html` war ein Muse-Artifact-Bundle mit
+  Tunnel-Prelude (`data-hatch-cvm-bundle`/`installTunnel`). Sie ersetzte
+  `fetch`/`XMLHttpRequest`/`WebSocket`/`EventSource`/`URL` und wartete bei
+  relativen Anfragen auf einen Artifact-Eltern-Port, den es auf GitHub
+  Pages/im Launcher nicht gibt. Dadurch hingen Server-Actions-Check
+  (`./actions`), Charakterliste, Login-Fallback und `welt-overrides.json`
+  endlos; Firestore-Transport lief über die unvollständige Tunnel-XHR/WS.
+  Cloud-Overlay selbst war vorhanden/genau einmal und unverändert.
+- **Fix nur Spiel:** `__tunnel` nutzt native fetch/XHR/WebSocket/EventSource,
+  keine globalen Tunnel-Overrides/Announce/Download-Links mehr,
+  `createObjectURL` abgesichert. Actions-Check bekommt auf Pages/Launcher
+  schnell 404 und fällt wie vorgesehen auf lokalen Login + lokale
+  Charaktere zurück; Cloud-Overlay/Firebase nutzen wieder native Transporte.
+  Audio erhalten (499 Zeilen, `voice-audio-1..8.js`), Editor v1.3 und
+  `welt-overrides.json` nicht angefasst.
+- Tests: Inline-Scripts `node --check` ok, jsdom-Smoke Hotfix-Datei:
+  `__auralisCloud` aktiv, Cloud-Button da, Voice 499 Zeilen (WebGL in
+  jsdom nicht verfügbar), `tools/test-cloud.mjs` ALL CLOUD TESTS PASSED.
+- Ehrlich: Echte Sicht-/Login-Prüfung auf Ronnys PC steht aus. Quellcode
+  in `quellcode/` entspricht weiter nicht dem Artifact-Bundle Stufe 44
+  (Merge steht aus, siehe Stufe-44-Eintrag) – Hotfix deshalb minimal
+  nur in `index.html` + Doku.
+
 ## 2026-12-15 – Stufe 44 / Spiel v4.4 LIVE: Rainers Stufe + Sprachausgabe gemergt (Rainer + Muse)
 
 - Rainer: „dann lad das hoch“ (nach Bereitstellung als `stufe-44.html`).

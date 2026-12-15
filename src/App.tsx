@@ -904,9 +904,11 @@ export function App() {
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", canUndo: false, canRedo: false, terrainCells: 0,
-    roadDraftPoints: 0, selected: null,
+    roadDraftPoints: 0, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
   });
   const [editorListOpen, setEditorListOpen] = useState(false);
+  const [editorHelpOpen, setEditorHelpOpen] = useState(false);
+  const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
@@ -3407,7 +3409,7 @@ export function App() {
           {editorActive && (
             <>
               <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
-                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor Stufe 39</span>
+                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor</span>
                 <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
                   {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen
                   {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
@@ -3427,12 +3429,14 @@ export function App() {
                   onClick={() => void reloadLiveData()}
                   title="welt-overrides.json frisch von GitHub Pages laden (Cache-Bust) und erneut anwenden – Änderungen anderer werden sichtbar"
                 >{liveBusy ? "⏳ Live-Daten laden …" : "🔄 Live-Daten neu laden"}</button>
-                <span className="hidden min-w-0 flex-1 text-[11px] leading-snug text-[#9db3a8] xl:block">
-                  WASD fliegen · C hoch · Strg runter · Shift schnell · rechte Maustaste umsehen ·
-                  Mausrad Tempo ({editorInfo.speed} m/s) · Tasten 1–6 Werkzeuge · Shift+Klick/Rahmen Mehrfach ·
-                  R drehen · +/− Größe · Entf löschen · Strg+D duplizieren · Strg+Z/Y · F anspringen
-                </span>
-                <span className="flex-1 xl:hidden" />
+                <span className="flex-1" />
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => engine.editorToggleColliders?.()} title="Kollisions-Boxen anzeigen/verstecken">
+                  🧱 Kollision {(editorInfo as any).showColliders === false ? "aus" : "an"}
+                </button>
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>
+                  {editorPanelsOpen ? "◀ Panels" : "▶ Panels"}
+                </button>
+                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorHelpOpen(true)}>❓ Hilfe</button>
                 <button
                   type="button"
                   className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
@@ -3489,8 +3493,23 @@ export function App() {
                 </button>
               </div>
 
+              {editorHelpOpen && (
+                <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" onClick={() => setEditorHelpOpen(false)}>
+                  <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#c9a24b]/50 bg-[#101812] p-5 text-[#e8dcc0]" onClick={(e)=>e.stopPropagation()}>
+                    <div className="mb-3 text-xl font-black text-[#ffe082]">❓ Editor-Hilfe</div>
+                    <ul className="space-y-2 text-sm leading-relaxed">
+                      <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Tempo ({editorInfo.speed} m/s)</li>
+                      <li><b>Objekte:</b> anklicken, linke Maustaste gedrückt halten und schieben. R drehen, +/− Größe, Entf löschen, Strg+D duplizieren.</li>
+                      <li><b>Kollision:</b> 🧱-Knopf oben zeigt rote Kollisions-Boxen. Sie gehören zum Objekt und wandern beim Schieben mit.</li>
+                      <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> Palette wählen, auf Boden klicken.</li>
+                      <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
+                    </ul>
+                    <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
+                  </div>
+                </div>
+              )}
               {/* Links: Werkzeuge, Pinsel, Palette */}
-              <div className="absolute bottom-3 left-3 top-[76px] z-[70] flex w-[228px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm">
+              <div className={`absolute bottom-3 left-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[240px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
                 <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–6)</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
@@ -3657,7 +3676,7 @@ export function App() {
               </div>
 
               {/* Rechts: Objektliste mit Suche/Filter/Ansprung */}
-              <div className="absolute bottom-3 right-3 top-[76px] z-[70] flex w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm">
+              <div className={`absolute bottom-3 right-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
                 <button
                   type="button"
                   className="btn-dark min-h-9 rounded-lg text-xs font-black"

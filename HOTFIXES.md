@@ -67,6 +67,10 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Dungeons auch: Erst wenn man einen Dungeon entdeckt, erscheint er auf
   beiden Karten (Minimap und große Karte). Gleiches für Städte/Orte/
   Sehenswürdigkeiten. Entdecken darf XP geben.
+- Ergänzung (Rainer, 2026-12-15): Quest-Zeichen ! und ? müssen auf der
+  Karte trotzdem angezeigt werden, auch wenn das Gebiet noch nicht
+  aufgedeckt ist.
+
 - Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
 
 ## 2026-12-15 – Offene Fehler: Minimap-Wasser falsch, Spieler-Pfeil (Rainer + Muse, für die andere KI)

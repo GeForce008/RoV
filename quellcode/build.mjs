@@ -30,6 +30,18 @@ const result = await Bun.build({
   minify: true,
   define: { "process.env.NODE_ENV": '"production"' },
   plugins: [tailwind, {
+    // Stufe 31 (WebGPU): "three" auf den WebGPU-Build umleiten, damit
+    // nicht WebGLRenderer UND WebGPURenderer im Bundle landen (~150 KB
+    // Ersparnis). three/webgpu exportiert alles aus three außer den
+    // reinen WebGL-Teilen (WebGLRenderer/ShaderChunk/...), die Auralis
+    // nicht mehr nutzt; Kernklassen sind identisch (three.core.js).
+    name: "three-webgpu-alias",
+    setup(build) {
+      build.onResolve({ filter: /^three$/ }, () => ({
+        path: join(root, "node_modules/three/build/three.webgpu.js"),
+      }));
+    },
+  }, {
     // Stufe 24: JPG-Texturen als Data-URI einbetten (Bun-dataurl-Loader
     // liefert hier leere Strings, deshalb eigenes Plugin).
     name: "jpg-dataurl",

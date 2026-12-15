@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v3.0 – Stufe 30 (Große Welt, 1,7x): Open-World-MMORPG im Browser (WebGL/TypeScript). Produktion von Boses.",
+  "description": "Auralis v3.1 – Stufe 31 (WebGPU mit WebGL-Fallback): Open-World-MMORPG im Browser (WebGPU/WebGL/TypeScript). Produktion von Boses.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -28,5 +28,5 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "type": "module",
-  "version": "3.0.0"
+  "version": "3.1.0"
 }

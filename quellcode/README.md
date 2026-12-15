@@ -1,6 +1,6 @@
 # Auralis – Quellcode als Module
 
-**Auralis v3.0 – Stufe 30 (Große Welt)** · Open-World-MMORPG im Browser (WebGL/TypeScript) ·
+**Auralis v3.1 – Stufe 31 (WebGPU)** · Open-World-MMORPG im Browser (WebGPU/WebGL, TypeScript) ·
 Produktion von Boses
 
 Ab jetzt liegt der vollständige Quellcode als einzelne Module im Repo –
@@ -145,6 +145,15 @@ lesbaren Stand haben und niemand ein Bundle rückwärts zerlegen muss.
   Bounding-Box, Welt-Meshes in Instanzen aus, F9-Diagnose
   (GPU/Draw Calls/Dreiecke/PixelRatio) + Debug-Log
   (`src/game/debuglog.ts`, POST /__auralis/log nur lokal).
+- Stufe 31 (v3.1): WebGPU-Renderer (three 0.180, `three/webgpu`)
+  mit WebGL2-Backend-Fallback; Einstellung Renderer
+  Automatisch/WebGPU/WebGL (localStorage `auralis-renderer-v1`,
+  wirksam beim nächsten Start), Backend/GPU in Log + F9.
+  Wasser/Himmel/Terrain-Ufer-Blend von GLSL-ShaderMaterial/
+  onBeforeCompile auf TSL/NodeMaterial portiert (läuft sonst
+  unter WebGPU nicht); klassische Materialien bleiben klassisch.
+  Build-Alias `three` → `three.webgpu.js` in build.mjs.
+  Schatten-Taktung pro Licht (`sun.shadow.needsUpdate`).
 - Stufe 30 (v3.0): Welt 1,7x linear (780 m → 1326 m, Fläche ~2,9x).
   Bau-Regime: build-Funktionen + Daten-Literale bleiben in alten
   Koordinaten, `scaleWorldPositions()` in engine.ts zieht Szene/

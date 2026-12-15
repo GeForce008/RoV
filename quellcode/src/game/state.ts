@@ -436,6 +436,8 @@ export interface GameState {
 export interface GameSettings {
   /** Grafikqualität: niedrig / mittel / hoch / ultra. */
   quality: "niedrig" | "mittel" | "hoch" | "ultra";
+  /** Stufe 31: Renderer-Wahl. auto = WebGPU wenn verfügbar, sonst WebGL. */
+  renderer: "auto" | "webgpu" | "webgl";
   musicVolume: number; // 0..1
   soundVolume: number; // 0..1
   muted: boolean;
@@ -562,7 +564,7 @@ export const BALANCE = {
 
 export function defaultSettings(): GameSettings {
   return {
-    quality: "hoch", musicVolume: 0.7, soundVolume: 0.85, muted: false,
+    quality: "hoch", renderer: "auto", musicVolume: 0.7, soundVolume: 0.85, muted: false,
     sensitivity: 1, dayLengthMin: 75,
     voiceEnabled: true, voiceVolume: 0.9, voiceRate: 1, voiceName: "",
     uiScale: 1.1, highContrast: false, reduceMotion: false,
@@ -4242,6 +4244,7 @@ export function normalizeState(raw: unknown): GameState | null {
   const defSet = defaultSettings();
   if (!s.settings || typeof s.settings !== "object") s.settings = defSet;
   if (!["niedrig", "mittel", "hoch", "ultra"].includes(s.settings.quality)) s.settings.quality = defSet.quality;
+  if (!["auto", "webgpu", "webgl"].includes(s.settings.renderer)) s.settings.renderer = defSet.renderer;
   s.settings.musicVolume = Math.max(0, Math.min(1, s.settings.musicVolume ?? defSet.musicVolume));
   s.settings.soundVolume = Math.max(0, Math.min(1, s.settings.soundVolume ?? defSet.soundVolume));
   s.settings.muted = !!s.settings.muted;

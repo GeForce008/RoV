@@ -871,11 +871,24 @@ export function App() {
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
-  // Stufe 33: Welt-Editor im Spiel (ESC → Editor)
+  // Stufe 34: Voll-Editor im Spiel (ESC → Editor)
   const [editorActive, setEditorActive] = useState(false);
-  const [editorInfo, setEditorInfo] = useState<{ selectedName: string; changeCount: number; objectCount: number; speed: number }>(
-    { selectedName: "", changeCount: 0, objectCount: 0, speed: 26 },
-  );
+  const [editorInfo, setEditorInfo] = useState<ReturnType<Engine["getEditorInfo"]>>({
+    selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
+    objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
+    brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
+    placeTyp: "baum", canUndo: false, canRedo: false, terrainCells: 0,
+    roadDraftPoints: 0, selected: null,
+  });
+  const [editorListOpen, setEditorListOpen] = useState(false);
+  const [editorListQuery, setEditorListQuery] = useState("");
+  const [editorListTyp, setEditorListTyp] = useState("alle");
+  const editorListResult = useMemo(() => {
+    const eng = engineRef.current;
+    if (!editorActive || !editorListOpen || !eng) return { total: 0, rows: [] as ReturnType<Engine["editorListObjects"]>["rows"] };
+    return eng.editorListObjects(editorListQuery, editorListTyp, 120);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorActive, editorListOpen, editorListQuery, editorListTyp, editorInfo.changeCount]);
   // Stufe 25: F7 löst die Maus bewusst – das darf kein ESC-Menü auslösen.
   const escMenuSuppressRef = useRef(0);
   // Stufe 26 Bugfix Spiegel/Barbier: Die Vorschau-Bühne steht weit außerhalb
@@ -1550,7 +1563,10 @@ export function App() {
       // Stufe 33: Im Editor gehört die Tastatur der Engine (WASD/C/Strg),
       // nur Esc verlässt den Editor zurück ins Spiel.
       if (editorActive) {
-        if (k === "escape") stopEditor();
+        if (k === "escape") {
+          const consumed = (window as unknown as { __auralisEditorEscConsumed?: number }).__auralisEditorEscConsumed ?? 0;
+          if (Date.now() - consumed > 120) stopEditor();
+        }
         return;
       }
       if (k === "f7") {
@@ -3210,42 +3226,305 @@ export function App() {
               }}
             />
           )}
-          {/* Stufe 33: Editor-Leiste oben */}
+          {/* Stufe 34: Voll-Editor – oben Export/Import/Verlassen,
+              links Werkzeuge/Pinsel/Palette, rechts Liste + Auswahl */}
           {editorActive && (
-            <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/80 px-3 py-2 backdrop-blur-sm">
-              <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor</span>
-              <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
-                {editorInfo.objectCount} Objekte · {editorInfo.changeCount} Änderungen
-              </span>
-              {editorInfo.selectedName && (
-                <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-1 text-xs font-bold text-[#ffe082]">
-                  Ausgewählt: {editorInfo.selectedName}
+            <>
+              <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
+                <span className="game-font text-base font-bold text-[#ffe082]">🛠️ Welt-Editor Stufe 34</span>
+                <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
+                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen
+                  {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
                 </span>
-              )}
-              <span className="hidden min-w-0 flex-1 text-[11px] leading-snug text-[#9db3a8] lg:block">
-                WASD fliegen · C hoch · Strg runter · Shift schnell · rechte Maustaste umsehen ·
-                linke Maustaste gedrückt halten = Objekt schieben · R drehen · +/− Größe ·
-                Entf löschen · Strg+Z rückgängig · Mausrad = Tempo ({editorInfo.speed} m/s)
-              </span>
-              <span className="flex-1 lg:hidden" />
-              <button
-                type="button"
-                className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
-                onClick={() => {
-                  const n = engine.downloadEditorExport();
-                  addToast(`💾 Export gespeichert: auralis-welt-export.json (${n} Änderungen). Diese Datei an Muse schicken – er baut sie in die Spielwelt ein und veröffentlicht.`, "#a5d6a7");
-                }}
-              >
-                💾 Speichern / Export
-              </button>
-              <button
-                type="button"
-                className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
-                onClick={stopEditor}
-              >
-                Editor verlassen (Esc)
-              </button>
-            </div>
+                {editorInfo.selectedName && (
+                  <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-1 text-xs font-bold text-[#ffe082]">
+                    {editorInfo.selectedCount > 1 ? `${editorInfo.selectedCount} ausgewählt · ` : ""}{editorInfo.selectedName}
+                  </span>
+                )}
+                <span className="hidden min-w-0 flex-1 text-[11px] leading-snug text-[#9db3a8] xl:block">
+                  WASD fliegen · C hoch · Strg runter · Shift schnell · rechte Maustaste umsehen ·
+                  Mausrad Tempo ({editorInfo.speed} m/s) · Tasten 1–6 Werkzeuge · Shift+Klick/Rahmen Mehrfach ·
+                  R drehen · +/− Größe · Entf löschen · Strg+D duplizieren · Strg+Z/Y · F anspringen
+                </span>
+                <span className="flex-1 xl:hidden" />
+                <button
+                  type="button"
+                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
+                  disabled={!editorInfo.canUndo}
+                  onClick={() => engine.editorUndoAction()}
+                >↩ Rückgängig</button>
+                <button
+                  type="button"
+                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
+                  disabled={!editorInfo.canRedo}
+                  onClick={() => engine.editorRedoAction()}
+                >↪ Wiederholen</button>
+                <label className="btn-dark flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm font-bold">
+                  📂 Import
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      void file.text().then((text) => {
+                        const res = engine.importEditorExport(text);
+                        if (res.ok) {
+                          addToast(`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain-Zellen, ${res.wege} Wege${res.fehler.length ? `, ${res.fehler.length} unbekannte IDs übersprungen` : ""}.`, "#a5d6a7");
+                        } else {
+                          addToast(`⚠️ Import fehlgeschlagen: ${res.fehler[0] ?? "unbekannter Fehler"}`, "#ef9a9a");
+                        }
+                      });
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
+                  onClick={() => engine.downloadEditorExport()}
+                >
+                  💾 Speichern / Export v2
+                </button>
+                <button
+                  type="button"
+                  className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
+                  onClick={stopEditor}
+                >
+                  Editor verlassen (Esc)
+                </button>
+              </div>
+
+              {/* Links: Werkzeuge, Pinsel, Palette */}
+              <div className="absolute bottom-3 left-3 top-[76px] z-[70] flex w-[228px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm">
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–6)</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([
+                    ["auswahl", "🖱️ Auswahl"], ["verschieben", "✋ Schieben"],
+                    ["drehen", "🔄 Drehen"], ["skalieren", "↔️ Größe"],
+                    ["terrain", "⛰️ Terrain"], ["setzen", "➕ Setzen"],
+                  ] as const).map(([tool, label]) => (
+                    <button
+                      key={tool}
+                      type="button"
+                      className={`min-h-10 rounded-lg px-2 text-xs font-bold ${editorInfo.tool === tool ? "btn-gold" : "btn-dark"}`}
+                      onClick={() => engine.setEditorTool(tool)}
+                    >{label}</button>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 text-xs font-bold">
+                  <input
+                    type="checkbox"
+                    checked={editorInfo.snap}
+                    onChange={(e) => engine.setEditorSnap(e.target.checked, editorInfo.snapSize)}
+                  />
+                  Raster fangen (Snap)
+                  <select
+                    className="ml-auto rounded bg-[#1c2620] px-1 py-1 text-xs"
+                    value={editorInfo.snapSize}
+                    onChange={(e) => engine.setEditorSnap(editorInfo.snap, Number(e.target.value))}
+                  >
+                    <option value={0.5}>0,5 m</option>
+                    <option value={1}>1 m</option>
+                    <option value={2}>2 m</option>
+                    <option value={5}>5 m</option>
+                  </select>
+                </label>
+
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Terrain-Pinsel</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    ["heben", "⬆ Heben"], ["senken", "⬇ Senken"], ["glaetten", "〰 Glätten"],
+                    ["abflachen", "▬ Flach"], ["berg", "🏔 Berg"], ["tal", "🕳 Tal"],
+                  ] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`min-h-9 rounded-lg px-1 text-[11px] font-bold ${editorInfo.tool === "terrain" && editorInfo.brushMode === mode ? "btn-gold" : "btn-dark"}`}
+                      onClick={() => { engine.setEditorTool("terrain"); engine.setEditorBrush(mode, editorInfo.brushSize, editorInfo.brushStrength); }}
+                    >{label}</button>
+                  ))}
+                </div>
+                <label className="text-xs font-bold">
+                  Pinselgröße: {editorInfo.brushSize} m
+                  <input
+                    type="range" min={3} max={90} step={1} value={editorInfo.brushSize}
+                    className="w-full"
+                    onChange={(e) => engine.setEditorBrush(editorInfo.brushMode, Number(e.target.value), editorInfo.brushStrength)}
+                  />
+                </label>
+                <label className="text-xs font-bold">
+                  Stärke: {editorInfo.brushStrength.toFixed(1)}
+                  <input
+                    type="range" min={0.2} max={8} step={0.2} value={editorInfo.brushStrength}
+                    className="w-full"
+                    onChange={(e) => engine.setEditorBrush(editorInfo.brushMode, editorInfo.brushSize, Number(e.target.value))}
+                  />
+                </label>
+                <p className="text-[11px] leading-snug text-[#9db3a8]">
+                  Terrain-Werkzeug wählen, dann mit gedrückter linker Maustaste über das Gelände malen. „Flach“ ebnet auf die Höhe des ersten Klicks.
+                </p>
+
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Neu setzen (Palette)</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    ["haus", "🏠 Haus"], ["baum", "🌳 Baum"], ["felsen", "🪨 Felsen"],
+                    ["mauer", "🧱 Mauer"], ["palisade", "🪵 Palisade"], ["tor", "🚪 Tor"],
+                    ["weg", "🛣️ Weg"], ["npc", "🧑 NPC"], ["gegner", "👹 Gegner"],
+                    ["station", "🔨 Station"], ["schrein", "✨ Schrein"], ["deko", "📦 Deko"],
+                    ["berg", "🏔 Berg"], ["teich", "💧 Teich"],
+                  ] as const).map(([typ, label]) => (
+                    <button
+                      key={typ}
+                      type="button"
+                      className={`min-h-9 rounded-lg px-1 text-[11px] font-bold ${editorInfo.tool === "setzen" && editorInfo.placeTyp === typ ? "btn-gold" : "btn-dark"}`}
+                      onClick={() => engine.setEditorPlaceTyp(typ)}
+                    >{label}</button>
+                  ))}
+                </div>
+                {editorInfo.roadDraftPoints > 0 && (
+                  <div className="flex gap-1.5">
+                    <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>
+                      ✓ Weg fertig ({editorInfo.roadDraftPoints} Punkte)
+                    </button>
+                    <button type="button" className="btn-dark min-h-10 rounded-lg px-2 text-xs font-bold" onClick={() => engine.editorCancelDraft()}>
+                      Abbrechen
+                    </button>
+                  </div>
+                )}
+                <p className="text-[11px] leading-snug text-[#9db3a8]">
+                  Palette wählen und in die Welt klicken. Weg: mehrere Punkte klicken, dann „Weg fertig“ oder Enter.
+                </p>
+
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Auswahl bearbeiten</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorRotateSelected(-1)}>↺ Drehen</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorRotateSelected(1)}>↻ Drehen</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorDuplicateSelected()}>⧉ Kopie</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorScaleSelected(1.15)}>＋ Größer</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorScaleSelected(1 / 1.15)}>－ Kleiner</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorDeleteSelected()}>🗑 Löschen</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorHeightSelected(0.5)}>⬆ Höhe</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorHeightSelected(-0.5)}>⬇ Höhe</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={!editorInfo.selectedId} onClick={() => editorInfo.selectedId && engine.editorJumpTo(editorInfo.selectedId)}>🎯 Anspringen</button>
+                </div>
+                {editorInfo.selected && (
+                  <div className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-relaxed">
+                    <div className="font-black text-[#ffe082]">{editorInfo.selected.name}</div>
+                    <div className="text-[#9db3a8]">{editorInfo.selected.typ} · {editorInfo.selected.id}</div>
+                    <div className="mt-1 grid grid-cols-4 gap-1">
+                      {(["x", "z", "rotDeg", "scale"] as const).map((field) => (
+                        <label key={field} className="font-bold">
+                          {field === "rotDeg" ? "Dreh°" : field === "scale" ? "Größe" : field.toUpperCase()}
+                          <input
+                            type="number"
+                            step={field === "scale" ? 0.1 : 1}
+                            defaultValue={editorInfo.selected![field]}
+                            key={`${editorInfo.selected!.id}-${field}-${editorInfo.selected![field]}`}
+                            className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
+                            onBlur={(e) => {
+                              const v = Number(e.target.value);
+                              if (!Number.isFinite(v)) return;
+                              engine.editorSetSelectedTransform({ [field]: v });
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {editorInfo.selected.radius !== null && (
+                      <label className="mt-1 block font-bold">
+                        Radius: {editorInfo.selected.radius} m
+                        <input
+                          type="range" min={2} max={160} step={1} value={editorInfo.selected.radius}
+                          className="w-full"
+                          onChange={(e) => engine.editorSetSelectedRadius(Number(e.target.value))}
+                        />
+                      </label>
+                    )}
+                    {editorInfo.selected.isRoad && (
+                      <div className="mt-1">
+                        <label className="block font-bold">
+                          Wegbreite: {editorInfo.selected.roadWidth} m · {editorInfo.selected.roadPoints} Wegpunkte
+                          <input
+                            type="range" min={1.5} max={16} step={0.5} value={editorInfo.selected.roadWidth ?? 4.5}
+                            className="w-full"
+                            onChange={(e) => engine.editorSetRoadWidth(Number(e.target.value))}
+                          />
+                        </label>
+                        <div className="mt-1 flex gap-1.5">
+                          <button type="button" className="btn-dark min-h-8 flex-1 rounded-lg text-[11px] font-bold" onClick={() => engine.editorAddWaypoint()}>＋ Wegpunkt</button>
+                          <button type="button" className="btn-dark min-h-8 flex-1 rounded-lg text-[11px] font-bold" onClick={() => engine.editorDeleteWaypoint()}>－ Wegpunkt</button>
+                        </div>
+                        <p className="mt-1 text-[#9db3a8]">Gelbe Kugeln = Wegpunkte, einfach ziehen.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Rechts: Objektliste mit Suche/Filter/Ansprung */}
+              <div className="absolute bottom-3 right-3 top-[76px] z-[70] flex w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm">
+                <button
+                  type="button"
+                  className="btn-dark min-h-9 rounded-lg text-xs font-black"
+                  onClick={() => setEditorListOpen((v) => !v)}
+                >
+                  {editorListOpen ? "▾" : "▸"} Objektliste · Suche · Anspringen
+                </button>
+                {editorListOpen && (
+                  <>
+                    <input
+                      type="search"
+                      placeholder="Suchen: Name, Typ oder ID …"
+                      value={editorListQuery}
+                      onChange={(e) => setEditorListQuery(e.target.value)}
+                      className="min-h-10 rounded-lg bg-[#1c2620] px-2 text-sm"
+                    />
+                    <select
+                      value={editorListTyp}
+                      onChange={(e) => setEditorListTyp(e.target.value)}
+                      className="min-h-10 rounded-lg bg-[#1c2620] px-2 text-sm"
+                    >
+                      <option value="alle">Alle Typen</option>
+                      {["haus", "spielerhaus", "mauer", "palisade", "tor", "turm", "weg", "platz", "steg",
+                        "baum", "felsen", "deko", "gras", "blume", "schilf", "npc", "gegner", "knoten",
+                        "station", "schrein", "ort", "region", "safezone", "dungeon-eingang", "raid-eingang",
+                        "angelstelle", "schatz", "grundstueck", "aussichtspunkt", "sternenstein", "berg", "teich",
+                      ].map((typ) => (
+                        <option key={typ} value={typ}>{typ}</option>
+                      ))}
+                    </select>
+                    <div className="text-[11px] text-[#9db3a8]">
+                      {editorListResult.total.toLocaleString("de-DE")} Treffer, nächste zuerst
+                      {editorListResult.total > editorListResult.rows.length ? ` (zeige ${editorListResult.rows.length})` : ""}
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                      {editorListResult.rows.map((row) => (
+                        <button
+                          key={row.id}
+                          type="button"
+                          className={`mb-1 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[11px] font-bold ${editorInfo.selectedId === row.id ? "btn-gold" : "btn-dark"} ${row.deleted ? "opacity-45 line-through" : ""}`}
+                          onClick={() => engine.editorJumpTo(row.id)}
+                          title={`${row.id} · ${row.x}/${row.z}`}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{row.changed ? "● " : ""}{row.name}</span>
+                          <span className="shrink-0 text-[#9db3a8]">{row.typ} · {row.dist} m</span>
+                        </button>
+                      ))}
+                      {editorListResult.rows.length === 0 && (
+                        <p className="p-2 text-xs text-[#9db3a8]">Nichts gefunden – Suche oder Typ ändern.</p>
+                      )}
+                    </div>
+                  </>
+                )}
+                <div className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-relaxed text-[#9db3a8]">
+                  <span className="font-black text-[#ffe082]">So geht's:</span> Werkzeug wählen, Objekt anklicken und ziehen.
+                  Mauern, Tore, Wege, Bäume, Felsen, Deko, Orte, SafeZones (grüner Ring = Radius) und Regionen sind alle editierbar.
+                  Fertig? Oben <b>Export v2</b> speichern und die Datei an Muse schicken – er baut alles fest ein und veröffentlicht.
+                </div>
+              </div>
+            </>
           )}
           {panel && (
             <PanelSheet
@@ -5716,8 +5995,8 @@ function PanelSheet(props: {
           </div>
           <button
             type="button"
-            aria-label="Welt-Editor öffnen: freie Kamera, Objekte verschieben, Export speichern"
-            title="Welt-Editor: frei fliegen, Objekte mit der Maus schieben, Export an Muse schicken"
+            aria-label="Voll-Editor öffnen: Terrain, Mauern, Wege, Palette, Export speichern"
+            title="Voll-Editor Stufe 34: Terrain-Pinsel, Mauern/Tore/Wege, Palette, Objektliste, Export an Muse schicken"
             className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#c9a24b] bg-[#c9a24b]/20 px-3 text-sm font-black text-[#ffe082] hover:bg-[#c9a24b]/35 sm:px-4"
             onClick={props.onStartEditor}
           >

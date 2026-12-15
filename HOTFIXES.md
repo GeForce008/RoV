@@ -676,3 +676,50 @@ keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
   (110 m)/Culling unverändert, Auto-Qualität bleibt draußen,
   Schärfe immer voll. Keine Sprachausgabe (pausiert, erst zum
   Schluss), Cloud-Overlay einmal.
+
+## 2026-12-15 – Stufe 31 WebGPU (Ronny + Muse)
+
+- Ronny: WebGPU wie beim NFSU2-Browser-Remake, keine 0815-Lösung,
+  Auto-Qualität bleibt draußen, Schärfe immer voll. Renderer ist
+  jetzt der `WebGPURenderer` aus three 0.180 (`three/webgpu`):
+  Standard ist das WebGPU-Backend, wenn verfügbar; sonst bzw. bei
+  Adapter/Device-Fehler automatischer Fallback aufs WebGL2-Backend
+  desselben Renderers (gleiche Materialien/Shader). Einstellung
+  „Renderer: Automatisch/WebGPU/WebGL“ unter Grafik (wirksam beim
+  nächsten Start, Wahl geräteweit in localStorage
+  `auralis-renderer-v1` gespiegelt, weil die Engine im Menü mit
+  Vorschau-Charakter startet). Log (`auralis-debug.log`) und F9
+  zeigen Einstellung, echtes Backend und GPU/Adapter; FPS- und
+  LANGER-FRAME-Zeilen enthalten `renderer=WebGPU|WebGL`.
+- Kompatibilität (three 0.180 geprüft): Klassische Materialien
+  (Standard/Physical/Basic/Sprite/Points/Line), InstancedMesh,
+  Schatten (PCF/PCFSoft), Fog, flatShading, polygonOffset werden
+  von der StandardNodeLibrary auf Node-Materialien abgebildet und
+  laufen auf beiden Backends. Eigene GLSL-`ShaderMaterial` und
+  `onBeforeCompile` laufen unter WebGPU NICHT (Fehler + leeres
+  Material bzw. still ignoriert) – deshalb portiert:
+  Wasser (alle foamModes, Höhenkarte, Schaum/Fresnel/Specular),
+  Himmelskuppel und Terrain-Ufer-Blend (aShore) auf TSL/
+  NodeMaterial, Formel 1:1. Kein Postprocessing vorhanden.
+  Schatten-Taktung jetzt pro Licht (`sun.shadow.autoUpdate/
+  needsUpdate`), weil der Node-Renderer kein
+  `renderer.shadowMap.autoUpdate` kennt. Draw Calls im Log/F9 aus
+  `info.render.drawCalls`. Build-Alias in `quellcode/build.mjs`:
+  `three` → `three.webgpu.js`, damit nicht beide Renderer im
+  Bundle landen (Live-Datei ~4,21 MB statt 3,95 MB).
+- Zwei bewusste Korrekturen im Wasser-Port: (1) Zweig-Reihenfolge
+  – `uFoamMode > 3.5` stand vor Modus 5 (Wasserfall) und 6
+  (Pfütze), beide waren toter Code und liefen als Modus 4; jetzt
+  greifen sie wie in Stufe 28 vorgesehen (Optik-Änderung gewollt,
+  Sichtprüfung offen). (2) `center`/`radius` (Modus 1) werden mit
+  WORLD_SCALE multipliziert – seit Stufe 30 wurden Oase/Moor-Teich
+  durch unskalierte Uniforms komplett verworfen.
+- Optik-Risiko ehrlich: Himmel/Wasser liefen als ShaderMaterial
+  an Tone-Mapping/sRGB vorbei; als Node-Materialien laufen sie
+  jetzt durch ACES + sRGB wie der Rest der Szene
+  (`toneMapped=false` wird vom WebGPURenderer ignoriert). Farben
+  können dadurch etwas anders wirken (mutmaßlich stimmiger zum
+  Fog). Sichtprüfung durch Ronny nötig: Wasser/Himmel/Terrain,
+  Schatten, Nameplates, Dungeon-Dunkelheit, FPS.
+- Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
+  Auto-Qualität bleibt entfernt.

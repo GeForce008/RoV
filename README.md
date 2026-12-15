@@ -10,7 +10,7 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v3.0 – Stufe 30** (Welt 1,7x linear vergrößert: 780 m → 1326 m, Fläche ~2,9x; Orte/Biome weiter auseinander mit Wildnis dazwischen, weiche Biom-Übergänge, Quest-Meldungen klein links mittig für 5 s. Alte Spielstände werden automatisch migriert.)
+Aktuelle Version: **Auralis v3.1 – Stufe 31 (WebGPU)** (Renderer jetzt WebGPU mit automatischem WebGL-Fallback; Einstellung „Renderer“ unter Grafik, F9/Debug-Log zeigen das echte Backend. Wasser/Himmel/Terrain als TSL-Shader portiert.)
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

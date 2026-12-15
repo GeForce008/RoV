@@ -2,6 +2,29 @@
 
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
+
+> **📜 Changelog-Vertrag (Ronny, 2026-12-15):** Diese Datei ist der gemeinsame
+> Changelog beider KIs und verbindlicher Vertrag. Vor jeder Ausführung lesen,
+> alles daraus in die neue Version übernehmen (Texturen, Audio, Cloud, Save v2,
+> Editor-Overrides, Batching, Shader, Debug, Karte, Kollision, Baupläne),
+> nur neue Inhalte/Änderungen dazu, nichts überschreiben, nie Versionen
+> zurückspulen. Beide KIs schreiben Einträge (wer/welche KI, was, warum, offen,
+> Tests), Einträge der anderen KI nie löschen. Fehlt ein Feature oder ist die
+> Basis nicht der neueste `main`: Stopp, nur `stufe-<N>.html`, Merge abwarten.
+> Details + Pflicht-Checkliste: `KI-ANLEITUNG.md`, Abschnitt Changelog-Vertrag.
+
+## 2026-12-15 – Changelog-Vertrag beider KIs (Ronny + Muse, nur Doku)
+
+- Ronny: Die andere KI soll alles bisher Eingefügte nutzen (Texturen, Audio
+  usw.); in jedem Update muss alles wieder drin sein. Beide KIs schreiben einen
+  vernünftigen Changelog (wer hat was getan), lesen ihn vor jeder Ausführung,
+  übernehmen alles daraus in die neue Version, überschreiben nichts und spulen
+  nie wieder ~20 Versionen zurück. Abstimmung über das Repo.
+- `KI-ANLEITUNG.md`: neuer Abschnitt „Changelog-Vertrag beider KIs“ mit
+  Pflicht-Checkliste vor jedem Spiel-Update, Merge statt Überschreiben,
+  Basis-Head-Schutzregel, Stopp-Regel (fehlendes Feature = nur `stufe-N.html`).
+- Keine Spiel-/Editor-Änderung, keine Versionsänderung, `index.html`,
+  `editor.html` und `welt-overrides.json` nicht angefasst.
 ## 2026-12-15 – Welt-Kollision KOMPLETT neu aufgebaut (Ronny + Muse, nur welt-overrides.json)
 
 - Ronny (Screenshot Editor Grauwacht): rote Collider überall falsch/übergroß/
@@ -30,6 +53,7 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   kann die echte Tür seitlich sitzen; große Deko ohne bisherige Kollision
   bewusst nicht neu zugemauert; kleine Felsen-Trümmer weiter begehbar.
   Sichtprüfung auf Ronnys PC steht aus.
+
 
 ## 2026-12-15 – Stufe 45 / Spiel v4.5: Welt-Rückschritt Stufe 44 repariert (Ronny + Muse)
 

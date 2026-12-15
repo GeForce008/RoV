@@ -3215,6 +3215,11 @@ export function App() {
               settings={s.settings}
               updateSettings={(patch) => {
                 Object.assign(s.settings, patch);
+                // Stufe 31: Renderer-Wahl geräteweit spiegeln (Engine startet
+                // im Menü vor dem Charakter-Load) – wirksam ab nächstem Start.
+                if (patch.renderer) {
+                  try { window.localStorage.setItem("auralis-renderer-v1", patch.renderer); } catch { /* ignorieren */ }
+                }
                 if (patch.voiceEnabled === false || patch.muted === true) stopSpeaking();
                 engine.applySettings();
                 setSoundOn(!s.settings.muted);
@@ -4841,6 +4846,7 @@ function Hud(props: {
             )}
             {row("FPS", `${d.fps} (Frame ${d.frameMs.toFixed(1)} ms)`)}
             {row("CPU Update / Render", `${d.updateMs.toFixed(1)} ms / ${d.renderMs.toFixed(1)} ms`)}
+            {row("Renderer", `${d.renderer} (Einstellung: ${d.rendererSetting})`)}
             {row("GPU", d.gpu)}
             {row("Draw Calls", String(d.drawCalls))}
             {row("Dreiecke", d.triangles.toLocaleString("de-DE"))}
@@ -15236,7 +15242,26 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           </div>
           <div className="mt-1 text-xs text-[#9db3a8]">
             Niedrig = keine Schatten/Vegetation (schwache Geräte) · Ultra = weiche Schatten, hohe Auflösung,
-            Lichtschächte und dichteste Vegetation. Auf deiner RX 9070 XT läuft Ultra locker.
+            Lichtschächte und dichteste Vegetation.
+          </div>
+          <div className="mt-3 font-bold text-[#e8dcc0]">Renderer</div>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="Renderer wählen">
+            {([["auto", "Automatisch"], ["webgpu", "WebGPU"], ["webgl", "WebGL"]] as const).map(([r, label]) => (
+              <button
+                key={r}
+                type="button"
+                aria-pressed={(props.settings.renderer ?? "auto") === r}
+                className={`${(props.settings.renderer ?? "auto") === r ? "btn-gold" : "btn-dark"} min-h-10 rounded-md px-1 text-xs font-bold`}
+                onClick={() => props.updateSettings({ renderer: r })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 text-xs text-[#9db3a8]">
+            Automatisch = WebGPU, wenn verfügbar, sonst WebGL-Fallback. WebGPU entlastet die CPU bei
+            vielen Objekten. Änderung wird beim nächsten Spielstart wirksam (App neu starten oder
+            🔄-Update-Button). Welches Backend wirklich läuft, zeigt F9 und die Debug-Log-Datei.
           </div>
         </div>
         )}

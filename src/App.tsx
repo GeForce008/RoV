@@ -67,7 +67,7 @@ import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLeve
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
-import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
+import { speakDialog, speakQuest, speakThanks, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
@@ -1411,10 +1411,11 @@ export function App() {
           eng.setUiOpen(d !== null);
           if (d) eng.exitMouseMode();
         }
-        // Stufe 11: NPC-Dialog auf Deutsch vorlesen (nur bei Dialogstart /
-        // neuer Zeile, kein Chat-/Toast-Spam). Schließen stoppt sofort.
-        if (d && eng) speakGerman(d.text, eng.state.settings);
-        else stopSpeaking();
+        // Stufe 43: NPC-Dialog mit vertonter Stimme des NPC (nur bei
+        // Dialogstart / neuer Zeile, kein Chat-/Toast-Spam). Schließen
+        // stoppt sofort. Im Editor gibt es kein Audio.
+        if (d && eng && !d.voiceSkip) speakDialog(d.npcName, d.voiceText ?? d.text, eng.state.settings);
+        else if (!d) stopSpeaking();
       },
       });
     } catch (err) {
@@ -3101,7 +3102,7 @@ export function App() {
                 className="btn-dark flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-bold"
                 onClick={() => {
                   const eng = engineRef.current;
-                  if (eng) speakGerman(dialog.text, { ...eng.state.settings, voiceEnabled: true }, { force: true });
+                  if (eng) speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
                 }}
               >
                 <Volume2 size={14} /> 🔊 Vorlesen
@@ -8646,11 +8647,9 @@ function QuestsPanel(props: PanelProps) {
                         type="button"
                         aria-label={`Story-Dialog „${q.title}“ auf Deutsch vorlesen`}
                         className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold not-italic"
-                        onClick={() =>
-                          speakGerman(q.dialogue.join(" "), { ...s.settings, voiceEnabled: true }, { force: true })
-                        }
+                        onClick={() => speakQuest(q.giver, q.title, q.desc, q.dialogue)}
                       >
-                        <Volume2 size={13} /> 🔊 Dialog vorlesen
+                        <Volume2 size={13} /> 🔊 Quest anhören
                       </button>
                     </div>
                   )}
@@ -8784,6 +8783,11 @@ function QuestsPanel(props: PanelProps) {
                   <div className="shrink-0 text-xs text-[#9db3a8]">{q.giver}</div>
                 </div>
                 <div className="mt-0.5 text-sm leading-snug text-[#cfe0d4]">{locked ? "Schließe zuerst die vorherige Quest ab." : q.desc}</div>
+                {!locked && (
+                  <button type="button" aria-label={`Quest „${q.title}“ anhören`} className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold" onClick={() => speakQuest(q.giver, q.title, q.desc)}>
+                    <Volume2 size={13} /> 🔊 Quest anhören
+                  </button>
+                )}
                 <div className="mt-1.5 flex items-center gap-2">
                   <div className="flex-1">
                     <Bar value={st.progress} max={q.count} color="#c9a24b" label={`${st.progress} / ${q.count}`} height={12} />
@@ -8866,6 +8870,11 @@ function QuestsPanel(props: PanelProps) {
                         <div className="mt-0.5 text-sm leading-snug text-[#cfe0d4]">
                           {locked ? "Schließe zuerst die vorherige Quest dieser Reihe ab." : q.desc}
                         </div>
+                        {!locked && (
+                          <button type="button" aria-label={`Quest „${q.title}“ anhören`} className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold" onClick={() => speakQuest(q.giver, q.title, q.desc)}>
+                            <Volume2 size={13} /> 🔊 Quest anhören
+                          </button>
+                        )}
                         <div className="mt-1.5 flex items-center gap-2">
                           <div className="flex-1">
                             <Bar value={st.progress} max={q.count} color="#c9a24b" label={`${st.progress} / ${q.count}`} height={12} />
@@ -16319,17 +16328,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
     return () => window.removeEventListener("keydown", onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [capturingKey]);
-  // Stufe 11: deutsche Stimmen des Browsers (laden oft erst nachträglich)
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => germanVoices());
-  useEffect(() => {
-    const refresh = () => setVoices(germanVoices());
-    refresh();
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.addEventListener("voiceschanged", refresh);
-      return () => window.speechSynthesis.removeEventListener("voiceschanged", refresh);
-    }
-    return undefined;
-  }, []);
+  // Stufe 43: vertonte NPC-Stimmen, keine Browser-Stimmenwahl mehr.
   const controls: [string, string][] = [
     ["WASD / Joystick", "Bewegen"],
     ["Maus bewegen", "Kamera drehen – Maus-Modus, keine Taste gedrückt halten"],
@@ -16467,54 +16466,17 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
               className="mt-1 w-full accent-[#c9a24b]"
             />
           </label>
-          <label className="mt-1 block">
-            Sprechtempo: {props.settings.voiceRate.toFixed(2)}×
-            <input
-              aria-label="Sprechtempo der Sprachausgabe"
-              type="range"
-              min={0.7}
-              max={1.3}
-              step={0.05}
-              value={props.settings.voiceRate}
-              onChange={(e) => props.updateSettings({ voiceRate: Number(e.target.value) })}
-              className="mt-1 w-full accent-[#c9a24b]"
-            />
-          </label>
-          <label className="mt-1 block">
-            Stimme
-            <select
-              aria-label="Deutsche Stimme wählen"
-              className="mt-1 min-h-11 w-full rounded-md border border-[#3a4a42] bg-[#1a2420] px-2 text-sm text-[#e8dcc0]"
-              value={props.settings.voiceName}
-              onChange={(e) => props.updateSettings({ voiceName: e.target.value })}
-            >
-              <option value="">Automatisch (beste deutsche Stimme)</option>
-              {voices.map((v) => (
-                <option key={`${v.name}-${v.lang}`} value={v.name}>
-                  {v.name} ({v.lang})
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             type="button"
             className="btn-dark mt-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm"
-            onClick={() =>
-              speakGerman(
-                "Willkommen in Auralis, Reisender. Die Wachen von Grauwacht grüßen dich, und in Yumara wartet der Dschungel auf dich.",
-                { ...props.settings, voiceEnabled: true },
-                { force: true },
-              )
-            }
+            onClick={() => speakThanks("Hauptmannin Mara", true)}
           >
             <Volume2 size={16} /> Stimme testen
           </button>
           <div className="mt-1 text-xs text-[#9db3a8]">
-            {!speechSupported()
-              ? "Dieser Browser unterstützt leider keine Sprachausgabe – Dialoge bleiben als Text lesbar."
-              : voices.length === 0
-                ? "Keine deutsche Stimme gefunden – es wird die Standardstimme des Browsers mit deutscher Aussprache versucht. In Chrome/Edge sind deutsche Stimmen meist vorhanden."
-                : "Vorgelesen wird nur bei Dialogstart und auf Wunsch (Button „Vorlesen“), nicht bei Chat oder Meldungen. Schließen stoppt sofort."}
+            {speechSupported()
+              ? "Jeder Questgeber und NPC hat eine eigene deutsche Stimme: Dialoge, Begrüßungen, Questtexte und Dankeszeilen. Schließen oder Ausschalten stoppt sofort."
+              : "Sprachausgabe ist in dieser Datei nicht enthalten (nur in der Spiel-Version, nicht im Editor)."}
           </div>
         </div>
         </>)}

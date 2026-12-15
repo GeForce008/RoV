@@ -3,6 +3,19 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Hotfix 44.2 / Spiel v4.4.2: Charaktere repariert (Save-Version 2)
+
+- Ronny: Charaktere werden angezeigt, Auswahl sagt aber „Spielstand
+  beschädigt“. Ursache: Stufe-44-Bundle prüfte in `normalizeState`
+  nur `version !== 1`, Charaktere seit Stufe 30 (Welt 1,7x) sind
+  aber Save-`version: 2` – sie wurden fälschlich abgelehnt.
+- Fix nur Spiel (`index.html`): v1- und v2-Saves laden, v1-Position
+  x1,7 migrieren und auf v2 setzen, fehlende Container
+  (weapons/weaponSkills/professions/quests/inventory), Position,
+  Level und Gold mit Defaults reparieren statt abzubrechen.
+  Keine Daten gelöscht, Cloud/Audio erhalten, Editor v1.4 und
+  `welt-overrides.json` nicht angefasst.
+
 ## 2026-12-15 – Editor v1.4: eigene Texturen + Polygon-Editor + Stufe-44-Baupläne (Ronny + Muse)
 
 - Basis-Head `9b15261` (Spiel v4.4/Stufe 44 live, Editor v1.3);

@@ -11,7 +11,9 @@ export type WeltExport = {
   format?: string;
   version?: number;
   erstellt?: string;
-  /** Stufe 41: Editor- und Spiel-Version getrennt (Editor v1.1 / Spiel v4.1). */
+  /** Editor- und Spiel-Version getrennt (aktuell Editor v1.2 / Spiel v4.2,
+   *  Stufe 42). Gemeinsame Daten Spiel<->Editor nur diese Datei
+   *  (welt-overrides.json), Regeln in KI-ANLEITUNG.md. */
   editorVersion?: string;
   spielVersion?: string;
   aenderungen?: unknown[];
@@ -30,7 +32,7 @@ export function buildWeltOverrides(data: WeltExport, jetzt = new Date()) {
   const wege = (data.wege ?? []).filter((w) => w.geaendert || w.neu || w.geloescht);
   return {
     format: "auralis-welt-overrides",
-    // Stufe 41 (Editor v1.1): colliderAenderungen enthält ALLE
+    // Stufe 41 (Editor v1.1, Auto-Fix Editor v1.2): colliderAenderungen enthält ALLE
     // Collider-Änderungen (neu/geändert/gelöscht, auch eigenständige
     // und verwaiste). aenderungen/neueObjekte enthalten weiter
     // collider[] je Objekt (Stufe 40). Ältere Dateien (Version <= 3,

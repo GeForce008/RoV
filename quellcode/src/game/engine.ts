@@ -22,9 +22,10 @@ import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInf
 import { buildWeltOverrides, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
-  autoColliderLocals, gateColliderLocals, localFromWorld, matchColliderChange,
-  specOf, specsEqual, worldFromLocal,
-  type ColliderChange, type ColliderSpec, type LocalCollider,
+  analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld,
+  matchColliderChange, planColliderFix, specOf, specsEqual, worldFromLocal,
+  type ColliderChange, type ColliderFixBericht, type ColliderFixOptionen,
+  type ColliderSpec, type LocalCollider,
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
 import {
@@ -2912,6 +2913,9 @@ export class Engine {
   private editorColliderVizCircles: EditorColliderRecord[] = [];
   private editorColliderHighlight: THREE.Mesh | null = null;
   private editorColliderUndoCoalesce = { key: "", at: 0 };
+  /** Editor v1.2: zuletzt analysierter Auto-Fix-Bericht (Vorschau);
+   *  angewendet wird exakt dieser Stand, nicht eine neue Analyse. */
+  private editorColliderFixBericht: ColliderFixBericht | null = null;
   private editorInstRegistered = false;
   private editorDataRegistered = false;
   private editorConverted = false;
@@ -18194,6 +18198,151 @@ export class Engine {
     this.hooks.toast(`↩ Kollision sitzt wieder standardmäßig an ${rec.owner.name}.`, "#a5d6a7");
   }
 
+  // ── Editor v1.2: „🔧 Kollision automatisch reparieren“ ────────────
+  // Analyse (Vorschau-Bericht, verändert nichts) + Anwenden erst nach
+  // Bestätigung im Dialog. Reine Logik in colliderEditor.ts
+  // (analyzeColliderFix/planColliderFix), hier nur Welt-Daten einsammeln
+  // und den Plan ausführen: falsch sitzende Besitzer-Collider ans
+  // Objekt zurück (Standard-Link), fehlende Haus-/Mauer-/Tor-Kollision
+  // ergänzen bzw. gelöschte wiederherstellen, verwaiste/doppelte nur
+  // mit Häkchen löschen. Der ganze Fix ist EIN Undo-Schritt; Export/
+  // Veröffentlichen laufen wie gehabt über colliderAenderungen
+  // (welt-overrides.json), der Änderungs-Zähler oben zählt mit.
+
+  /** Auto-Fix-Analyse für den Vorschau-Dialog (keine Änderung). */
+  editorAnalyzeColliderFix(): ColliderFixBericht {
+    this.ensureColliderRecords();
+    const bericht = analyzeColliderFix(
+      this.editorColliderRecords
+        .filter((rec) => Math.abs(rec.collider.x) <= INSTANCE_X)
+        .map((rec) => ({
+          id: rec.id,
+          spec: specOf(rec.collider),
+          standardSpec: rec.owner && rec.link && rec.origLink
+            ? this.colliderStandardSpec(rec) : null,
+          besitzerId: rec.owner?.id ?? null,
+          besitzerName: rec.owner ? `${rec.owner.name} (${rec.owner.typ})` : null,
+          besitzerTyp: rec.owner?.typ ?? null,
+          besitzerGeloescht: !!rec.owner?.deleted,
+          origSpec: rec.origSpec,
+          auto: !!rec.auto,
+          deleted: rec.deleted,
+        })),
+      this.editorObjects
+        .filter((eo) => !eo.proxyOnly && !eo.road
+          && Math.abs(eo.obj.position.x) <= INSTANCE_X)
+        .map((eo) => ({
+          id: eo.id, name: eo.name, typ: eo.typ,
+          deleted: eo.deleted, isNew: !!eo.isNew,
+          liveCollider: (eo.colliders ?? [])
+            .filter((l) => l.record && !l.record.deleted).length,
+          deletedColliderIds: (eo.colliders ?? [])
+            .filter((l) => l.record?.deleted)
+            .map((l) => l.record!.id),
+        })),
+    );
+    this.editorColliderFixBericht = bericht;
+    debugLog("EDITOR",
+      `Auto-Fix-Analyse (${EDITOR_VERSION}): ${bericht.falschSitzend.length} falsch sitzend, `
+      + `${bericht.fehlend.length} Objekte ohne (genug) Kollision, `
+      + `${bericht.verwaist.length} verwaist, ${bericht.doppelt.length} doppelt, `
+      + `${bericht.eigenstaendig} eigenständig (bleiben), offen gesamt ${bericht.offenGesamt}`);
+    return bericht;
+  }
+
+  /** Auto-Fix anwenden (exakt der zuletzt analysierte Bericht).
+   *  Ein Undo-Schritt für den ganzen Fix. */
+  editorApplyColliderFix(optionen: ColliderFixOptionen) {
+    const bericht = this.editorColliderFixBericht ?? this.editorAnalyzeColliderFix();
+    const plan = planColliderFix(bericht, optionen);
+    const leer = {
+      ok: false, reset: 0, restored: 0, ergaenztObjekte: 0,
+      created: 0, deleted: 0, loeschenVerwaist: 0, loeschenDoppelt: 0,
+      gesamt: 0,
+    };
+    if (plan.gesamt === 0) {
+      this.hooks.toast(
+        "🔧 Nichts zu reparieren – mit dieser Auswahl ist die Kollision in Ordnung. 🎉",
+        "#a5d6a7");
+      return leer;
+    }
+    // Vorstand aller betroffenen Collider für den einen Undo-Schritt.
+    const betroffen = [...new Set([
+      ...plan.resetIds, ...plan.restoreIds, ...plan.deleteIds,
+    ])]
+      .map((id) => this.editorColliderById.get(id))
+      .filter((rec): rec is EditorColliderRecord => !!rec);
+    const vorherSnaps = betroffen.map((rec) => this.colliderSnapOf(rec));
+    const bekannteIds = new Set(this.editorColliderRecords.map((r) => r.id));
+
+    let restored = 0;
+    for (const id of plan.restoreIds) {
+      const rec = this.editorColliderById.get(id);
+      if (!rec || !rec.deleted) continue;
+      if (rec.owner && rec.link && rec.origLink)
+        Object.assign(rec.link, rec.origLink);
+      this.restoreColliderRecord(rec);
+      if (rec.owner) this.syncEditorColliders(rec.owner);
+      restored++;
+    }
+    let reset = 0;
+    for (const id of plan.resetIds) {
+      const rec = this.editorColliderById.get(id);
+      if (!rec || rec.deleted || !rec.owner || !rec.link || !rec.origLink) continue;
+      Object.assign(rec.link, rec.origLink);
+      this.syncEditorColliders(rec.owner);
+      reset++;
+    }
+    let deleted = 0;
+    for (const id of plan.deleteIds) {
+      const rec = this.editorColliderById.get(id);
+      if (!rec || rec.deleted) continue;
+      this.deleteColliderRecord(rec);
+      deleted++;
+    }
+    let ergaenztObjekte = 0;
+    for (const objectId of plan.ergaenzenObjectIds) {
+      const eo = this.editorById.get(objectId);
+      if (!eo || eo.deleted) continue;
+      const vorher = this.editorColliderRecords.length;
+      if (eo.isNew) this.ensureNewObjectColliders(eo);
+      else this.ensureAutoColliders([eo], true);
+      if (this.editorColliderRecords.length > vorher) ergaenztObjekte++;
+    }
+    const createdRecords = this.editorColliderRecords
+      .filter((rec) => !bekannteIds.has(rec.id));
+    const gesamt = reset + restored + ergaenztObjekte + deleted;
+    // Neu erzeugte Collider: Undo-Snapshot „existierte nicht“ (spec null).
+    if (gesamt > 0) this.pushEditorUndoEntry({
+      label: "Kollision automatisch reparieren",
+      objs: [],
+      colliders: [
+        ...vorherSnaps,
+        ...createdRecords.map((rec) => ({ ...this.colliderSnapOf(rec), spec: null })),
+      ],
+    });
+    this.editorColliderFixBericht = null;
+    this.editorColliderVizDirty = true;
+    invalidateColliderGrid();
+    this.refreshColliderHighlight();
+    debugLog("EDITOR",
+      `Auto-Fix angewendet (${EDITOR_VERSION}): ${reset} ans Objekt zurück, `
+      + `${restored} wiederhergestellt, ${ergaenztObjekte} Objekte ergänzt `
+      + `(${createdRecords.length} neue Collider), ${deleted} gelöscht `
+      + `(verwaist ${plan.loeschenVerwaist}, doppelt ${plan.loeschenDoppelt}) – ein Undo-Schritt`);
+    this.hooks.toast(
+      `🔧 Kollision repariert: ${reset} ans Objekt zurück, ${restored} wiederhergestellt, `
+      + `${ergaenztObjekte} Objekte ergänzt, ${deleted} gelöscht. `
+      + `Strg+Z macht den ganzen Fix rückgängig. Export/Veröffentlichen wie gehabt oben.`,
+      "#a5d6a7");
+    return {
+      ok: gesamt > 0, reset, restored, ergaenztObjekte,
+      created: createdRecords.length, deleted,
+      loeschenVerwaist: plan.loeschenVerwaist,
+      loeschenDoppelt: plan.loeschenDoppelt, gesamt,
+    };
+  }
+
   /** Maße/Lage aus dem Kollision-Panel setzen (Regler + Zahlenfelder). */
   editorSetSelectedCollider(patch: {
     x?: number; z?: number; breite?: number; tiefe?: number;
@@ -18700,6 +18849,10 @@ export class Engine {
       }
       rec.origSpec = snap.origSpec;
       if (snap.spec === null) {
+        // Editor v1.2: Link-Stand auch für gelöschte Collider
+        // wiederherstellen (Auto-Fix-Undo: wiederhergestellter Collider
+        // behält seine alte Feinjustierung im gelöschten Zustand).
+        if (rec.link && snap.link) Object.assign(rec.link, snap.link);
         this.deleteColliderRecord(rec);
       } else {
         this.restoreColliderRecord(rec);

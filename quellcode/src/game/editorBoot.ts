@@ -15,13 +15,17 @@ export const LIVE_EDITOR_URL = "https://geforce008.github.io/RoV/editor.html";
 
 /** Stufe 41: Der Editor hat eine EIGENE Versionsnummer, unabhängig vom
  *  Spiel (GAME_VERSION in sponsors.ts, aktuell v4.2 / Stufe 42).
- *  Editor v1.1 = Kollision bearbeiten. Die Desktop-App lädt editor.html
- *  live von GitHub Pages, Editor-Updates kommen also ohne Spiel-Update
- *  und ohne Launcher-Update an. Der Editor holt nur die Live-Weltdaten
- *  (welt-overrides.json) und veröffentlicht Änderungen nur dorthin
- *  zurück – kein Spiel-Login, keine Cloud, kein HUD. */
-export const EDITOR_VERSION = "Editor v1.1";
-export const EDITOR_VERSION_NUMMER = "1.1";
+ *  Editor v1.1 = Kollision bearbeiten, Editor v1.2 = Auto-Kollision-Fix
+ *  („🔧 Kollision automatisch reparieren“) + Entkopplung Spiel/Editor.
+ *  Die Desktop-App lädt editor.html live von GitHub Pages, Editor-Updates
+ *  kommen also ohne Spiel-Update und ohne Launcher-Update an. Der Editor
+ *  holt nur die Live-Weltdaten (welt-overrides.json) und veröffentlicht
+ *  Änderungen nur dorthin zurück – kein Spiel-Login, keine Cloud, kein
+ *  HUD. Regeln zur Entkopplung: KI-ANLEITUNG.md („Spiel und Editor
+ *  entkoppelt“). Spiel-Updates ändern diese Version NICHT, Editor-Updates
+ *  ändern GAME_VERSION/package.json-Spielversion NICHT. */
+export const EDITOR_VERSION = "Editor v1.2";
+export const EDITOR_VERSION_NUMMER = "1.2";
 
 /** Editor-Anwendung? Marker (Build) schlägt alles, sonst Dateiname/?editor. */
 export function isEditorAppLocation(

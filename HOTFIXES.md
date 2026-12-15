@@ -3,6 +3,16 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Offener Fehler: Gildenhalle fehlt (Rainer + Muse, für die andere KI)
+
+- Rainer meldete per Screenshot (Gildenhalle von Grauwacht, Stufe 37):
+  Dort steht nur ein riesiges Tor mit zwei Säulen, die eigentliche
+  Gildenhalle als großes Haus/Halle dahinter fehlt komplett.
+- Bitte in einer nächsten Stufe eine riesige Gildenhalle hinter das Tor
+  setzen (begehbar, passend zum Tor), Kollision/Tür/Quest-Punkte prüfen.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung, Live-index.html
+  unverändert.
+
 ## 2026-12-15 – Stufe 37 Detail-Debug-Log & Ladezeiten (Ronny + Muse)
 
 - Ronny: Log muss alles aufschreiben, Welt betreten lädt ewig (ganze Map synchron).

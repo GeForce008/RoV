@@ -6,14 +6,15 @@
 // für alle 14 Waffenarten der Stufe 2.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from "three";
-// Stufe 31: WebGPURenderer mit WebGL2-Backend-Fallback (three/webgpu).
-// Die Klassen kommen aus derselben three.core wie "three" – kein Doppel-Import
-// von Szenen-Klassen. Klassische Materialien (Standard/Physical/Basic/Sprite/
-// Points) werden von der StandardNodeLibrary auf Node-Materialien abgebildet;
-// eigene GLSL-ShaderMaterialien sind dagegen NICHT kompatibel und wurden auf
-// TSL portiert (Wasser/Himmel/Terrain, siehe unten).
-import { WebGPURenderer, MeshBasicNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
-import * as TSL from "three/tsl";
+// Stufe 38: Klassischer THREE.WebGLRenderer (WebGL2). Der WebGPURenderer
+// mit forceWebGL (Stufe 31–37, Node-Renderer) kompilierte beim ersten Frame
+// tausende Materialien einzeln TSL->GLSL ohne Program-Cache (Log: 38 s
+// "Shader kompilieren"). Der klassische Renderer cached Programme nach
+// Material-Parametern, identische Materialien teilen sich ein Programm.
+// Wasser/Himmel sind wieder GLSL-ShaderMaterial, Terrain
+// MeshStandardMaterial + onBeforeCompile (Formeln wie Stufe 31/32).
+// WICHTIG Build: build.mjs darf "three" NICHT mehr auf three.webgpu.js
+// aliasen (dort fehlt WebGLRenderer) – Alias muss raus (Parent).
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
@@ -2793,7 +2794,7 @@ export class Engine {
   statusText = "";
 
   private canvas: HTMLCanvasElement;
-  private renderer: WebGPURenderer;
+  private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private clockT = new THREE.Clock();
@@ -2856,7 +2857,7 @@ export class Engine {
   private bobber: THREE.Group | null = null;
   private fishingCastPos: THREE.Vector3 | null = null;
   private bobberLine: THREE.Line | null = null;
-  private waterMats: { material: MeshBasicNodeMaterial; uniforms: Record<string, any>; baseWaveAmp?: number }[] = []; // Stufe 31: TSL-Uniform-Handles
+  private waterMats: { material: THREE.ShaderMaterial; uniforms: { uTime: { value: number }; uSky: { value: THREE.Color }; uSunDir: { value: THREE.Vector3 }; uSunColor: { value: THREE.Color }; uWaveAmp: { value: number }; [k: string]: { value: any } }; baseWaveAmp?: number }[] = []; // Stufe 38: GLSL-Uniform-Handles {value}
   /** Stufe 17: Gelände-Höhenkarte für den Wasser-Shader (Wasser nie über Land). */
   private heightTex: THREE.DataTexture | null = null;
   private terrainHeightTexture(): THREE.DataTexture {
@@ -3140,7 +3141,7 @@ export class Engine {
   private fpsTime = 0;
   private gpuRendererName = "";
   private softwareRenderer = false;
-  /** Stufe 31: gewählte Einstellung (auto/webgpu/webgl) + echtes Backend. */
+  /** Stufe 38: nur noch WebGL (Einstellung bleibt für Kompatibilität). */
   private rendererSetting: "webgl" = "webgl";
   rendererBackend: "WebGL" | "…" = "…";
   private lastDrawCalls = 0;
@@ -3306,30 +3307,33 @@ export class Engine {
     this.state = state;
     this.hooks = hooks;
     installDebugLog();
-    // Stufe 31: Renderer-Wahl. Die Engine startet im Hauptmenü mit einem
-    // Vorschau-Charakter (Standard-Einstellungen), deshalb liegt die Wahl
-    // zusätzlich geräteweit in localStorage und wird beim Ändern der
-    // Einstellung dort gespiegelt. Wirksam wird sie beim nächsten Start.
-    // Stufe 36: WebGPU komplett raus (Ronny, Freeze). Immer WebGL-Backend,
-    // alte gespeicherte Wahl auto/webgpu wird auf webgl migriert.
+    // Stufe 36/38: WebGPU komplett raus (Ronny, Freeze + 38-s-Compile).
+    // Immer klassischer WebGLRenderer, alte gespeicherte Wahl
+    // auto/webgpu wird auf webgl migriert. Synchron, kein init().
     try { window.localStorage.setItem("auralis-renderer-v1", "webgl"); } catch { /* ignorieren */ }
     if (state.settings) state.settings.renderer = "webgl";
-    const forceWebGL = true;
-    this.renderer = new WebGPURenderer({
-      canvas, antialias: true, powerPreference: "high-performance", forceWebGL,
-    });
-    debugLog("GPU", "Renderer=WebGL (WebGPU entfernt, Stufe 36)");
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        canvas, antialias: true, powerPreference: "high-performance",
+      });
+    } catch (err) {
+      debugLog("GPU", `WebGLRenderer konnte nicht erstellt werden: ${err instanceof Error ? err.message : String(err)}`);
+      this.hooks.toast("Grafik konnte nicht gestartet werden – bitte Seite neu laden.", "#ef9a9a");
+      throw err;
+    }
+    this.rendererBackend = "WebGL";
+    this.rendererReady = true;
+    debugLog("GPU", "Renderer=WebGL (klassischer WebGLRenderer, Stufe 38)");
     {
       // Software-Renderer (z. B. Testumgebung) erkennen und Qualität senken;
-      // auf einer echten Grafikkarte bleibt alles auf hoch. Probe über einen
-      // Wegwerf-Kontext, weil das echte Backend erst in init() startet.
+      // auf einer echten Grafikkarte bleibt alles auf hoch. Direkt aus dem
+      // echten Kontext (kein Wegwerf-Kontext mehr nötig).
       try {
-        const probe = document.createElement("canvas").getContext("webgl2");
-        const ext = probe?.getExtension("WEBGL_debug_renderer_info");
-        this.gpuRendererName = probe && ext ? String(probe.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+        const gl = this.renderer.getContext();
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        this.gpuRendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
         this.softwareRenderer = /swiftshader|software|llvmpipe/i.test(this.gpuRendererName);
         this.lowPower = this.softwareRenderer;
-        probe?.getExtension("WEBGL_lose_context")?.loseContext();
       } catch {
         this.lowPower = false;
       }
@@ -3348,6 +3352,12 @@ export class Engine {
     this.renderer.setPixelRatio(this.lowPower ? 0.4 : Math.min(Math.max(window.devicePixelRatio, 1.25), 1.5));
     this.renderer.shadowMap.enabled = !this.lowPower;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Stufe 38: Schatten nur auf Anforderung (perfTick setzt needsUpdate
+    // im Takt). Klassischer Renderer: renderer.shadowMap.autoUpdate=false
+    // + needsUpdate=true rendert genau einen Schatten-Pass; zusätzlich
+    // sun.shadow.autoUpdate=false/needsUpdate (applySettings/perfTick).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
@@ -3915,7 +3925,7 @@ export class Engine {
   private matCache: Record<string, THREE.MeshStandardMaterial> | null = null;
   private waterTex: THREE.CanvasTexture | null = null;
   private skyDome: THREE.Mesh | null = null;
-  /** Stufe 31: TSL-Uniforms der Himmelskuppel (Ersatz für ShaderMaterial). */
+  /** Stufe 38: GLSL-Uniforms der Himmelskuppel ({value}-Handles). */
   private skyUniforms: { top: { value: THREE.Color }; horizon: { value: THREE.Color } } | null = null;
   private sunSprite: THREE.Sprite | null = null;
   private moonSprite: THREE.Sprite | null = null;
@@ -4176,191 +4186,212 @@ export class Engine {
 
   /**
    * Stufe 7: Echtes Wasser – Wellen, Himmels-Reflexion, Sonnenglanz,
-   * Uferschaum, Transparenz. Stufe 31: als TSL/NodeMaterial portiert
-   * (GLSL-ShaderMaterial läuft unter WebGPU nicht), Formel 1:1 wie bisher.
-   * Zwei bewusste Korrekturen gegenüber dem GLSL-Original:
-   * 1. Zweig-Reihenfolge: ">3.5" stand vor Modus 5 (Wasserfall) und 6
-   *    (Pfütze), beide waren toter Code und liefen als Modus 4. Jetzt
-   *    greifen 5/6 wie in Stufe 28 vorgesehen.
-   * 2. center/radius werden mit WORLD_SCALE multipliziert: Die Wasser-
-   *    Meshes werden in scaleWorldPositions() (Stufe 30) verschoben, die
-   *    Uniforms blieben in alten Koordinaten – Oase/Moor-Teich (Modus 1)
-   *    wurden dadurch komplett verworfen.
-   * Umgekehrte smoothstep-Kanten (GLSL/WGSL formal UB) als 1-smoothstep.
+   * Uferschaum, Transparenz. Stufe 38: wieder klassisches GLSL-
+   * ShaderMaterial (Stufe 31–37 TSL/NodeMaterial, Formel 1:1 übernommen
+   * inkl. der zwei Korrekturen aus Stufe 31: Zweig-Reihenfolge Modus
+   * 5/6 greift, center/radius mit WORLD_SCALE). Umgekehrte smoothstep-
+   * Kanten (GLSL formal UB) als 1-smoothstep (rstep). Uniform-Handles
+   * bleiben {value}-Objekte, Aufrufer (updateSky/applySettings) wie
+   * bisher. Alle Wasserflächen teilen sich EIN Shader-Programm
+   * (gleicher GLSL-Code, nur Uniform-Werte unterscheiden sich).
+   * tonemapping/colorspace-Chunks am Ende = gleiche Ausgabe wie
+   * MeshBasicMaterial/NodeMaterial (ACES + sRGB).
    */
   private makeWaterMaterial(opts: {
     deep?: number; shallow?: number; opacity?: number; foamMode?: number;
     center?: [number, number]; radius?: number; flow?: [number, number]; waveAmp?: number;
-  } = {}): MeshBasicNodeMaterial {
+  } = {}): THREE.ShaderMaterial {
     const u = {
-      uTime: TSL.uniform(0),
-      uDeep: TSL.uniform(new THREE.Color(opts.deep ?? 0x0d4a63)),
-      uShallow: TSL.uniform(new THREE.Color(opts.shallow ?? 0x3fa8bf)),
-      uSky: TSL.uniform(new THREE.Color(0x9fc6d8)),
-      uSunDir: TSL.uniform(new THREE.Vector3(0.4, 0.8, 0.3)),
-      uSunColor: TSL.uniform(new THREE.Color(0xfff2d8)),
-      uOpacity: TSL.uniform(opts.opacity ?? 0.82),
-      uFoamMode: TSL.uniform(opts.foamMode ?? 0),
-      uCenter: TSL.uniform(new THREE.Vector2((opts.center?.[0] ?? 0) * WORLD_SCALE, (opts.center?.[1] ?? 0) * WORLD_SCALE)),
-      uRadius: TSL.uniform((opts.radius ?? 10) * WORLD_SCALE),
-      uFlow: TSL.uniform(new THREE.Vector2(opts.flow?.[0] ?? 0, opts.flow?.[1] ?? 0)),
-      uWaveAmp: TSL.uniform(opts.waveAmp ?? 0.09),
+      uTime: { value: 0 },
+      uDeep: { value: new THREE.Color(opts.deep ?? 0x0d4a63) },
+      uShallow: { value: new THREE.Color(opts.shallow ?? 0x3fa8bf) },
+      uSky: { value: new THREE.Color(0x9fc6d8) },
+      uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) },
+      uSunColor: { value: new THREE.Color(0xfff2d8) },
+      uOpacity: { value: opts.opacity ?? 0.82 },
+      uFoamMode: { value: opts.foamMode ?? 0 },
+      uCenter: { value: new THREE.Vector2((opts.center?.[0] ?? 0) * WORLD_SCALE, (opts.center?.[1] ?? 0) * WORLD_SCALE) },
+      uRadius: { value: (opts.radius ?? 10) * WORLD_SCALE },
+      uFlow: { value: new THREE.Vector2(opts.flow?.[0] ?? 0, opts.flow?.[1] ?? 0) },
+      uWaveAmp: { value: opts.waveAmp ?? 0.09 },
+      uHeightMap: { value: this.terrainHeightTexture() },
     };
-    const heightMap = this.terrainHeightTexture();
-    // .level(0): kein implizites Mip-Derivativ, Sampling nach discard ist
-    // in WGSL (Uniformity) und GLSL sicher; Höhenkarte hat keine Mips.
-    const terrainH = TSL.Fn(([xz]: [any]) => {
-      const huv = xz.add(765).div(1530).toVar();
-      const out = huv.x.lessThan(0).or(huv.x.greaterThan(1)).or(huv.y.lessThan(0)).or(huv.y.greaterThan(1));
-      return TSL.select(out, TSL.float(-12), TSL.texture(heightMap, huv).level(TSL.int(0)).r.mul(72).sub(12));
-    });
-    const hash = TSL.Fn(([p]: [any]) => TSL.fract(TSL.sin(p.dot(TSL.vec2(127.1, 311.7))).mul(43758.5453)));
-    const noise = TSL.Fn(([p]: [any]) => {
-      const i = p.floor().toVar();
-      const f = p.fract().toVar();
-      const uu = f.mul(f).mul(TSL.float(3).sub(f.mul(2))).toVar();
-      return TSL.mix(
-        TSL.mix(hash(i), hash(i.add(TSL.vec2(1, 0))), uu.x),
-        TSL.mix(hash(i.add(TSL.vec2(0, 1))), hash(i.add(TSL.vec2(1, 1))), uu.x),
-        uu.y,
-      );
-    });
-    const fbm = TSL.Fn(([p]: [any]) =>
-      noise(p).mul(0.55).add(noise(p.mul(2.13).add(7.3)).mul(0.3)).add(noise(p.mul(4.41).add(13.7)).mul(0.15)));
-    const waveH = TSL.Fn(([p]: [any]) =>
-      fbm(p.mul(0.34).add(TSL.vec2(u.uTime.mul(0.045), u.uTime.mul(0.032)))).mul(1.25)
-        .add(fbm(p.mul(1.05).sub(TSL.vec2(u.uTime.mul(0.065), u.uTime.mul(0.05)))).mul(0.42)));
-    const rstep = (hi: number, lo: number, x: any) => TSL.smoothstep(lo, hi, x).oneMinus();
-
-    const mat = new MeshBasicNodeMaterial({
+    const mat = new THREE.ShaderMaterial({
+      uniforms: u,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uWaveAmp;
+        void main() {
+          vUv = uv;
+          vec4 wp0 = modelMatrix * vec4(position, 1.0);
+          // Wellenhöhe in Welt-Y, zurück in lokalen Raum (Wasserflächen
+          // sind rotiert, Wasserfall steht senkrecht).
+          float dy = (sin(wp0.x * 0.21 + wp0.z * 0.13 + uTime * 1.1)
+            + cos(wp0.z * 0.17 - wp0.x * 0.09 + uTime * 0.8)) * uWaveAmp * 0.6;
+          vec3 displaced = position + (inverse(modelMatrix) * vec4(0.0, dy, 0.0, 0.0)).xyz;
+          vec4 wp = modelMatrix * vec4(displaced, 1.0);
+          vWorld = wp.xyz; // inkl. Vertex-Verschiebung
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorld;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform vec3 uDeep;
+        uniform vec3 uShallow;
+        uniform vec3 uSky;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uOpacity;
+        uniform float uFoamMode;
+        uniform vec2 uCenter;
+        uniform float uRadius;
+        uniform vec2 uFlow;
+        uniform sampler2D uHeightMap;
+        // textureLod(0): kein implizites Mip-Derivativ, Sampling nach
+        // discard ist sicher; Höhenkarte hat keine Mips.
+        float terrainH(vec2 xz) {
+          vec2 huv = (xz + 765.0) / 1530.0;
+          if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) return -12.0;
+          return textureLod(uHeightMap, huv, 0.0).r * 72.0 - 12.0;
+        }
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 uu = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), uu.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), uu.x),
+            uu.y);
+        }
+        float fbm(vec2 p) {
+          return noise(p) * 0.55 + noise(p * 2.13 + 7.3) * 0.3 + noise(p * 4.41 + 13.7) * 0.15;
+        }
+        float waveH(vec2 p) {
+          return fbm(p * 0.34 + vec2(uTime * 0.045, uTime * 0.032)) * 1.25
+            + fbm(p * 1.05 - vec2(uTime * 0.065, uTime * 0.05)) * 0.42;
+        }
+        float rstep(float hi, float lo, float x) { return 1.0 - smoothstep(lo, hi, x); }
+        void main() {
+          float mode = uFoamMode;
+          vec2 p = vWorld.xz + uFlow * uTime;
+          // Stufe 28.2 Perf: billige Verwerf-Prüfung VOR dem Wellenrauschen.
+          if (mode > 3.5 && mode < 4.5) {
+            if (vWorld.y - terrainH(vWorld.xz) < -0.35) discard;
+          } else if (mode > 0.5 && mode < 1.5) {
+            if (length(vWorld.xz - uCenter) > uRadius + 1.6) discard;
+            if (terrainH(vWorld.xz) > vWorld.y + 0.3) discard;
+          } else if (mode > 1.5 && mode < 2.5) {
+            float islD = length(vWorld.xz - vec2(-285.0, 235.0));
+            float junD = length(vWorld.xz - vec2(235.0, 238.0));
+            float edge = max(abs(vWorld.x), abs(vWorld.z + 40.0));
+            bool atSea = vWorld.z > 97.0
+              || (islD > 50.0 && islD < 135.0)
+              || (junD > 62.0 && junD < 145.0)
+              || edge > 314.0;
+            if (!atSea) discard;
+            if (terrainH(vWorld.xz) > vWorld.y + 0.3) discard;
+          }
+
+          float e = 0.55;
+          float h = waveH(p);
+          vec3 n = normalize(vec3(
+            (waveH(p + vec2(e, 0.0)) - h) * 0.34, 1.0,
+            (waveH(p + vec2(0.0, e)) - h) * 0.34));
+          vec3 viewDir = normalize(cameraPosition - vWorld);
+          float fres = pow(1.0 - max(dot(viewDir, n), 0.0), 2.6);
+          float depthMix = 0.45 + (h - 1.0) * 0.18 + fres * 0.35;
+          float shoreFade = 1.0;
+          float foam = 0.0;
+
+          if (mode > 0.5 && mode < 1.5) {
+            float tH = terrainH(vWorld.xz);
+            if (tH > vWorld.y + 0.3) discard;
+            float d = length(vWorld.xz - uCenter);
+            if (d > uRadius + 1.6) discard;
+            float shore = smoothstep(uRadius - 5.5, uRadius + 0.6, d);
+            depthMix = mix(0.92, 0.12, shore);
+            shoreFade = (1.0 - smoothstep(uRadius - 1.8, uRadius + 1.8, d) * 0.94)
+              * smoothstep(-0.32, 0.24, vWorld.y - tH);
+            float lap = noise(vec2(
+              atan(vWorld.z - uCenter.y, vWorld.x - uCenter.x) * 9.0,
+              d * 1.4 - uTime * 0.55));
+            foam = smoothstep(uRadius - 2.4, uRadius - 0.2, d)
+              * smoothstep(0.55, 0.92, lap) * 0.5;
+          } else if (mode > 1.5 && mode < 2.5) {
+            float islD = length(vWorld.xz - vec2(-285.0, 235.0));
+            float junD = length(vWorld.xz - vec2(235.0, 238.0));
+            float edge = max(abs(vWorld.x), abs(vWorld.z + 40.0));
+            bool atSea = vWorld.z > 97.0
+              || (islD > 50.0 && islD < 135.0)
+              || (junD > 62.0 && junD < 145.0)
+              || edge > 314.0;
+            if (!atSea) discard;
+            float tH = terrainH(vWorld.xz);
+            if (tH > vWorld.y + 0.3) discard;
+            float waterDepth = vWorld.y - tH;
+            float shore = max(rstep(132.0, 103.0, vWorld.z), rstep(1.6, 0.25, waterDepth));
+            depthMix = mix(depthMix, 0.22, shore * 0.75);
+            shoreFade = (0.35 + smoothstep(96.5, 104.0, vWorld.z) * 0.65)
+              * smoothstep(-0.3, 0.32, waterDepth);
+            float islBand = rstep(68.0, 57.0, islD) * smoothstep(43.0, 54.0, islD);
+            float junBand = rstep(80.0, 69.0, junD) * smoothstep(55.0, 66.0, junD);
+            float lap = fbm(vWorld.xz * 0.5 + vec2(0.0, uTime * -0.35));
+            foam = max(shore * 0.8, max(islBand, junBand))
+              * smoothstep(0.58, 0.95, lap) * 0.55;
+          } else if (mode < 0.5) {
+            shoreFade *= smoothstep(-0.38, 0.16, vWorld.y - terrainH(vWorld.xz));
+          } else if (mode > 4.5 && mode < 5.5) {
+            // Stufe 28: Wasserfall – Ränder faden, Strömungsstreifen nach unten.
+            float edgeX = smoothstep(0.0, 0.34, vUv.x) * rstep(1.0, 0.66, vUv.x);
+            float edgeY = smoothstep(0.0, 0.16, vUv.y) * rstep(1.0, 0.9, vUv.y);
+            float streak = fbm(vec2(vUv.x * 9.0, vUv.y * 3.0 + uTime * 1.15));
+            float streak2 = fbm(vec2(vUv.x * 22.0 + 7.0, vUv.y * 6.0 + uTime * 1.9));
+            shoreFade = edgeX * edgeY * (0.35 + streak * 0.65);
+            depthMix = 0.18 + streak2 * 0.3;
+            foam = smoothstep(0.62, 0.95, streak2) * 0.55 + rstep(0.22, 0.0, vUv.y) * 0.45;
+          } else if (mode > 5.5) {
+            // Stufe 28: Pfütze – radial weich auslaufender Rand.
+            float rad = length(vUv - 0.5) * 2.0;
+            shoreFade = 1.0 - smoothstep(0.62, 0.98, rad);
+            depthMix = mix(0.75, 0.2, smoothstep(0.0, 1.0, rad));
+          } else if (mode > 3.5) {
+            // Stufe 26: EIN Wasserspiegel für Meer/See/Fluss.
+            float tH = terrainH(vWorld.xz);
+            float depth = vWorld.y - tH;
+            if (depth < -0.35) discard;
+            shoreFade = smoothstep(-0.22, 0.16, depth);
+            depthMix = mix(0.14, 0.94, smoothstep(0.12, 2.4, depth));
+            float lap = fbm(vWorld.xz * 0.85 + vec2(uTime * 0.05, uTime * -0.09));
+            float foamBand = rstep(0.42, 0.1, depth) * smoothstep(-0.05, 0.12, depth);
+            foam = foamBand * smoothstep(0.52, 0.9, lap) * 0.55;
+          } else if (mode > 2.5) {
+            // Fluss: Ränder weich auslaufen lassen, leichte Strömungsflecken
+            float edge = min(vUv.x, 1.0 - vUv.x);
+            shoreFade = smoothstep(0.0, 0.22, edge);
+            foam = rstep(0.16, 0.02, edge)
+              * smoothstep(0.6, 0.95, fbm(vec2(vUv.x * 6.0, vUv.y * 60.0 - uTime * 1.4))) * 0.4;
+            depthMix = 0.35 + (1.0 - edge * 2.0) * 0.25;
+          }
+
+          vec3 col = mix(uShallow, uDeep, clamp(depthMix, 0.0, 1.0));
+          col = mix(col, uSky, clamp(fres * 0.36, 0.0, 0.42));
+          vec3 hv = normalize(viewDir + normalize(uSunDir));
+          float spec = pow(max(dot(n, hv), 0.0), 180.0);
+          col += uSunColor * spec * 0.9;
+          foam += smoothstep(1.72, 2.05, h) * 0.1;
+          col = mix(col, vec3(0.96, 0.99, 1.0), clamp(foam, 0.0, 0.75));
+          float alpha = clamp((uOpacity + fres * 0.18 + foam * 0.4) * shoreFade, 0.0, 0.96);
+          if (alpha < 0.015) discard;
+          gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
     });
-    // Vertex: Wellenhöhe in Welt-Y, zurück in lokalen Raum (positionNode
-    // ist lokal; Wasserflächen sind rotiert, Wasserfall steht senkrecht).
-    const wp0 = TSL.modelWorldMatrix.mul(TSL.vec4(TSL.positionLocal, 1)).xyz.toVar();
-    const dy = TSL.sin(wp0.x.mul(0.21).add(wp0.z.mul(0.13)).add(u.uTime.mul(1.1)))
-      .add(TSL.cos(wp0.z.mul(0.17).sub(wp0.x.mul(0.09)).add(u.uTime.mul(0.8))))
-      .mul(u.uWaveAmp).mul(0.6);
-    mat.positionNode = TSL.positionLocal.add(TSL.modelWorldMatrixInverse.mul(TSL.vec4(0, dy, 0, 0)).xyz);
-
-    const waterFragment = TSL.Fn(() => {
-      const vWorld = TSL.positionWorld; // inkl. Vertex-Verschiebung
-      const vUv = TSL.uv();
-      const mode = u.uFoamMode;
-      const p = vWorld.xz.add(u.uFlow.mul(u.uTime)).toVar();
-      // Stufe 28.2 Perf: billige Verwerf-Prüfung VOR dem Wellenrauschen.
-      TSL.If(mode.greaterThan(3.5).and(mode.lessThan(4.5)), () => {
-        vWorld.y.sub(terrainH(vWorld.xz)).lessThan(-0.35).discard();
-      }).ElseIf(mode.greaterThan(0.5).and(mode.lessThan(1.5)), () => {
-        TSL.length(vWorld.xz.sub(u.uCenter)).greaterThan(u.uRadius.add(1.6)).discard();
-        terrainH(vWorld.xz).greaterThan(vWorld.y.add(0.3)).discard();
-      }).ElseIf(mode.greaterThan(1.5).and(mode.lessThan(2.5)), () => {
-        const islD = TSL.length(vWorld.xz.sub(TSL.vec2(-285, 235)));
-        const junD = TSL.length(vWorld.xz.sub(TSL.vec2(235, 238)));
-        const edge = TSL.max(vWorld.x.abs(), vWorld.z.add(40).abs());
-        const atSea = vWorld.z.greaterThan(97)
-          .or(islD.greaterThan(50).and(islD.lessThan(135)))
-          .or(junD.greaterThan(62).and(junD.lessThan(145)))
-          .or(edge.greaterThan(314));
-        atSea.not().discard();
-        terrainH(vWorld.xz).greaterThan(vWorld.y.add(0.3)).discard();
-      });
-
-      const e = 0.55;
-      const h = waveH(p).toVar();
-      const n = TSL.normalize(TSL.vec3(
-        waveH(p.add(TSL.vec2(e, 0))).sub(h).mul(0.34), 1,
-        waveH(p.add(TSL.vec2(0, e))).sub(h).mul(0.34))).toVar();
-      const viewDir = TSL.normalize(TSL.cameraPosition.sub(vWorld)).toVar();
-      const fres = TSL.pow(TSL.float(1).sub(TSL.max(viewDir.dot(n), 0)), 2.6).toVar();
-      const depthMix = TSL.float(0.45).add(h.sub(1).mul(0.18)).add(fres.mul(0.35)).toVar();
-      const shoreFade = TSL.float(1).toVar();
-      const foam = TSL.float(0).toVar();
-
-      TSL.If(mode.greaterThan(0.5).and(mode.lessThan(1.5)), () => {
-        const tH = terrainH(vWorld.xz).toVar();
-        tH.greaterThan(vWorld.y.add(0.3)).discard();
-        const d = TSL.length(vWorld.xz.sub(u.uCenter)).toVar();
-        d.greaterThan(u.uRadius.add(1.6)).discard();
-        const shore = TSL.smoothstep(u.uRadius.sub(5.5), u.uRadius.add(0.6), d);
-        depthMix.assign(TSL.mix(0.92, 0.12, shore));
-        shoreFade.assign(TSL.float(1).sub(TSL.smoothstep(u.uRadius.sub(1.8), u.uRadius.add(1.8), d).mul(0.94))
-          .mul(TSL.smoothstep(-0.32, 0.24, vWorld.y.sub(tH))));
-        const lap = noise(TSL.vec2(
-          TSL.atan(vWorld.z.sub(u.uCenter.y), vWorld.x.sub(u.uCenter.x)).mul(9),
-          d.mul(1.4).sub(u.uTime.mul(0.55))));
-        foam.assign(TSL.smoothstep(u.uRadius.sub(2.4), u.uRadius.sub(0.2), d)
-          .mul(TSL.smoothstep(0.55, 0.92, lap)).mul(0.5));
-      }).ElseIf(mode.greaterThan(1.5).and(mode.lessThan(2.5)), () => {
-        const islD = TSL.length(vWorld.xz.sub(TSL.vec2(-285, 235))).toVar();
-        const junD = TSL.length(vWorld.xz.sub(TSL.vec2(235, 238))).toVar();
-        const edge = TSL.max(vWorld.x.abs(), vWorld.z.add(40).abs());
-        const atSea = vWorld.z.greaterThan(97)
-          .or(islD.greaterThan(50).and(islD.lessThan(135)))
-          .or(junD.greaterThan(62).and(junD.lessThan(145)))
-          .or(edge.greaterThan(314));
-        atSea.not().discard();
-        const tH = terrainH(vWorld.xz).toVar();
-        tH.greaterThan(vWorld.y.add(0.3)).discard();
-        const waterDepth = vWorld.y.sub(tH).toVar();
-        const shore = TSL.max(rstep(132, 103, vWorld.z), rstep(1.6, 0.25, waterDepth)).toVar();
-        depthMix.assign(TSL.mix(depthMix, 0.22, shore.mul(0.75)));
-        shoreFade.assign(TSL.float(0.35).add(TSL.smoothstep(96.5, 104, vWorld.z).mul(0.65))
-          .mul(TSL.smoothstep(-0.3, 0.32, waterDepth)));
-        const islBand = rstep(68, 57, islD).mul(TSL.smoothstep(43, 54, islD));
-        const junBand = rstep(80, 69, junD).mul(TSL.smoothstep(55, 66, junD));
-        const lap = fbm(vWorld.xz.mul(0.5).add(TSL.vec2(0, u.uTime.mul(-0.35))));
-        foam.assign(TSL.max(shore.mul(0.8), TSL.max(islBand, junBand))
-          .mul(TSL.smoothstep(0.58, 0.95, lap)).mul(0.55));
-      }).ElseIf(mode.lessThan(0.5), () => {
-        shoreFade.mulAssign(TSL.smoothstep(-0.38, 0.16, vWorld.y.sub(terrainH(vWorld.xz))));
-      }).ElseIf(mode.greaterThan(4.5).and(mode.lessThan(5.5)), () => {
-        // Stufe 28: Wasserfall – Ränder faden, Strömungsstreifen nach unten.
-        const edgeX = TSL.smoothstep(0, 0.34, vUv.x).mul(rstep(1, 0.66, vUv.x));
-        const edgeY = TSL.smoothstep(0, 0.16, vUv.y).mul(rstep(1, 0.9, vUv.y));
-        const streak = fbm(TSL.vec2(vUv.x.mul(9), vUv.y.mul(3).add(u.uTime.mul(1.15)))).toVar();
-        const streak2 = fbm(TSL.vec2(vUv.x.mul(22).add(7), vUv.y.mul(6).add(u.uTime.mul(1.9)))).toVar();
-        shoreFade.assign(edgeX.mul(edgeY).mul(TSL.float(0.35).add(streak.mul(0.65))));
-        depthMix.assign(TSL.float(0.18).add(streak2.mul(0.3)));
-        foam.assign(TSL.smoothstep(0.62, 0.95, streak2).mul(0.55).add(rstep(0.22, 0, vUv.y).mul(0.45)));
-      }).ElseIf(mode.greaterThan(5.5), () => {
-        // Stufe 28: Pfütze – radial weich auslaufender Rand.
-        const rad = TSL.length(vUv.sub(0.5)).mul(2).toVar();
-        shoreFade.assign(TSL.float(1).sub(TSL.smoothstep(0.62, 0.98, rad)));
-        depthMix.assign(TSL.mix(0.75, 0.2, TSL.smoothstep(0, 1, rad)));
-      }).ElseIf(mode.greaterThan(3.5), () => {
-        // Stufe 26: EIN Wasserspiegel für Meer/See/Fluss.
-        const tH = terrainH(vWorld.xz).toVar();
-        const depth = vWorld.y.sub(tH).toVar();
-        depth.lessThan(-0.35).discard();
-        shoreFade.assign(TSL.smoothstep(-0.22, 0.16, depth));
-        depthMix.assign(TSL.mix(0.14, 0.94, TSL.smoothstep(0.12, 2.4, depth)));
-        const lap = fbm(vWorld.xz.mul(0.85).add(TSL.vec2(u.uTime.mul(0.05), u.uTime.mul(-0.09))));
-        const foamBand = rstep(0.42, 0.1, depth).mul(TSL.smoothstep(-0.05, 0.12, depth));
-        foam.assign(foamBand.mul(TSL.smoothstep(0.52, 0.9, lap)).mul(0.55));
-      }).ElseIf(mode.greaterThan(2.5), () => {
-        // Fluss: Ränder weich auslaufen lassen, leichte Strömungsflecken
-        const edge = TSL.min(vUv.x, TSL.float(1).sub(vUv.x)).toVar();
-        shoreFade.assign(TSL.smoothstep(0, 0.22, edge));
-        foam.assign(rstep(0.16, 0.02, edge)
-          .mul(TSL.smoothstep(0.6, 0.95, fbm(TSL.vec2(vUv.x.mul(6), vUv.y.mul(60).sub(u.uTime.mul(1.4)))))).mul(0.4));
-        depthMix.assign(TSL.float(0.35).add(TSL.float(1).sub(edge.mul(2)).mul(0.25)));
-      });
-
-      const col = TSL.mix(u.uShallow, u.uDeep, TSL.clamp(depthMix, 0, 1)).toVar();
-      col.assign(TSL.mix(col, u.uSky, TSL.clamp(fres.mul(0.36), 0, 0.42)));
-      const hv = TSL.normalize(viewDir.add(TSL.normalize(u.uSunDir)));
-      const spec = TSL.pow(TSL.max(n.dot(hv), 0), 180);
-      col.addAssign(u.uSunColor.mul(spec).mul(0.9));
-      foam.addAssign(TSL.smoothstep(1.72, 2.05, h).mul(0.1));
-      col.assign(TSL.mix(col, TSL.vec3(0.96, 0.99, 1), TSL.clamp(foam, 0, 0.75)));
-      const alpha = TSL.clamp(u.uOpacity.add(fres.mul(0.18)).add(foam.mul(0.4)).mul(shoreFade), 0, 0.96).toVar();
-      alpha.lessThan(0.015).discard();
-      return TSL.vec4(col, alpha);
-    });
-    const result = waterFragment().toVar();
-    mat.colorNode = result.rgb;
-    mat.opacityNode = result.a;
     this.waterMats.push({ material: mat, uniforms: u });
     return mat;
   }
@@ -4977,16 +5008,22 @@ export class Engine {
     geo.setAttribute("aShore", new THREE.BufferAttribute(shoreArr, 2));
     geo.setAttribute("aGround", new THREE.BufferAttribute(groundArr, 4));
     geo.computeVertexNormals();
-    // Stufe 31 (WebGPU): Terrain als MeshStandardNodeMaterial + TSL statt
-    // onBeforeCompile (GLSL-Patch läuft unter WebGPU nicht). Gleiche Formel
-    // wie Stufe 25: Ufer-Blend Gras→Erde (dirt)→Sand (gravel hell getönt),
-    // nasser Saum dunkler, Vertexfarben multiplizieren wie bisher.
-    // colorNode ersetzt Farbe+Map; Normal-/Roughness-Map bleiben Material-Props.
+    // Stufe 38: Terrain als MeshStandardMaterial + onBeforeCompile
+    // (Stufe 31–37 MeshStandardNodeMaterial/TSL). Gleiche Formel wie
+    // Stufe 25/32: Weltkoordinaten-UVs mit festen Kachelgrößen in
+    // Metern (Gras 4,6 m, Erde 3,2 m, Sand/Kies 2,6 m, Fels 3,4 m),
+    // Biom-Texturen (Wüste/Moor/Asche/Schnee), Steilhang-Fels,
+    // Ufer-Blend Gras→Erde (dirt)→Sand (gravel hell getönt), nasser
+    // Saum dunkler. diffuse = groundTex * material.color (grassBase)
+    // * Vertexfarben – exakt wie colorNode vorher (colorNode ersetzte
+    // Farbe+Map, Vertexfarben multiplizierten danach). Normal-/
+    // Roughness-Map bleiben Standard-Chunks (vUv, Repeat der Textur).
+    // map ist gesetzt (Anisotropie-Pflege in applySettings + Fallback),
+    // der map_fragment-Chunk wird durch die Formel unten ersetzt.
     const grassBase = this.materials().grassDetail!;
-    const groundMat = new MeshStandardNodeMaterial({
+    const groundMat = new THREE.MeshStandardMaterial({
       color: grassBase.color.clone(),
-      // map bewusst NICHT gesetzt: colorNode ersetzt Farbe+Map, Gras wird
-      // im Graphen gesampelt (sonst ungenutzte Bindings).
+      map: grassBase.map,
       normalMap: grassBase.normalMap,
       normalScale: grassBase.normalScale.clone(),
       roughnessMap: grassBase.roughnessMap,
@@ -4994,44 +5031,75 @@ export class Engine {
       metalness: grassBase.metalness,
       vertexColors: true,
     });
+    groundMat.userData.auralisNoMerge = true; // aShore/aGround-Attribute nie wegmergen
     const dirtTex = this.materials().dirt!.map;
     const gravelTex = this.materials().gravel!.map;
     const stoneTex = this.materials().stone!.map;
     if (grassBase.map && dirtTex && gravelTex) {
-      // Stufe 32: Weltkoordinaten-UVs mit festen Kachelgrößen in Metern.
-      // Vorher uv()*170 auf der 1,7x größeren Welt = 7,8-m-Kachel
-      // (gestreckt/verwaschen, Ronnys Kritik). Jetzt: Gras 4,6 m,
-      // Erde 3,2 m, Sand/Kies 2,6 m, Fels 3,4 m – überall gleich scharf.
-      const shore = TSL.attribute("aShore", "vec2");
-      const groundW = TSL.attribute("aGround", "vec4");
-      const wp = TSL.positionWorld.xz;
-      const grassUv = wp.div(4.6);
-      // Zweite, versetzt skalierte Gras-Probe bricht das Kachel-Raster auf
-      const grassTexC = TSL.mix(
-        TSL.texture(grassBase.map, grassUv).rgb,
-        TSL.texture(grassBase.map, wp.div(13.7).add(TSL.vec2(0.37, 0.61))).rgb,
-        0.38,
-      );
-      const dirtTexC = TSL.texture(dirtTex, wp.div(3.2)).rgb.mul(TSL.vec3(1.12, 0.98, 0.78));
-      const sandTexC = TSL.texture(gravelTex, wp.div(2.6)).rgb.mul(TSL.vec3(1.32, 1.18, 0.88));
-      let groundTex: any = grassTexC;
-      // Biome mit eigener Boden-Textur statt Gras in Biomfarbe
-      groundTex = TSL.mix(groundTex, sandTexC.mul(TSL.vec3(1.06, 0.98, 0.82)), TSL.smoothstep(0.05, 0.85, groundW.x)); // Wüste
-      groundTex = TSL.mix(groundTex, dirtTexC.mul(TSL.vec3(0.62, 0.66, 0.5)), TSL.smoothstep(0.05, 0.85, groundW.w)); // Moor/Hochland
-      groundTex = TSL.mix(groundTex, dirtTexC.mul(TSL.vec3(0.42, 0.4, 0.42)), TSL.smoothstep(0.05, 0.9, groundW.z)); // Asche
-      const snowTexC = TSL.texture(gravelTex, wp.div(3.8)).rgb.mul(TSL.vec3(1.5, 1.55, 1.65));
-      groundTex = TSL.mix(groundTex, snowTexC, TSL.smoothstep(0.08, 0.9, groundW.y)); // Schnee
-      // Steilhänge: Fels-Textur nach Geländeneigung (kein Gras an Klippen)
-      if (stoneTex) {
-        const rockTexC = TSL.texture(stoneTex, wp.div(3.4)).rgb.mul(TSL.vec3(1.05, 1.02, 0.98));
-        const slope = TSL.float(1).sub(TSL.smoothstep(0.62, 0.86, TSL.normalLocal.y)); // umgekehrte Kanten sind UB
-        groundTex = TSL.mix(groundTex, rockTexC, slope.mul(TSL.mix(1.0, 0.25, groundW.y)));
-      }
-      // Ufer-Blend wie Stufe 25, jetzt über den Biom-Texturen
-      groundTex = TSL.mix(groundTex, dirtTexC, TSL.smoothstep(0.04, 0.55, shore.x));
-      groundTex = TSL.mix(groundTex, sandTexC, TSL.smoothstep(0.45, 0.96, shore.x));
-      groundTex = groundTex.mul(TSL.mix(1.0, 0.68, shore.y));
-      groundMat.colorNode = TSL.vec4(groundTex.mul(TSL.color(grassBase.color.getHex())), 1);
+      const grassMap = grassBase.map;
+      groundMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uGrassMap = { value: grassMap };
+        shader.uniforms.uDirtMap = { value: dirtTex };
+        shader.uniforms.uGravelMap = { value: gravelTex };
+        shader.uniforms.uStoneMap = { value: stoneTex ?? gravelTex };
+        shader.vertexShader = /* glsl */ `
+          attribute vec2 aShore;
+          attribute vec4 aGround;
+          varying vec2 vShore;
+          varying vec4 vGroundW;
+          varying vec3 vGroundWorldPos;
+          varying float vGroundNormalY;
+        ` + shader.vertexShader.replace(
+          "#include <project_vertex>",
+          /* glsl */ `#include <project_vertex>
+            vShore = aShore;
+            vGroundW = aGround;
+            vGroundWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            vGroundNormalY = normal.y;`,
+        );
+        shader.fragmentShader = /* glsl */ `
+          uniform sampler2D uGrassMap;
+          uniform sampler2D uDirtMap;
+          uniform sampler2D uGravelMap;
+          uniform sampler2D uStoneMap;
+          varying vec2 vShore;
+          varying vec4 vGroundW;
+          varying vec3 vGroundWorldPos;
+          varying float vGroundNormalY;
+        ` + shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          /* glsl */ `
+          {
+            vec2 wp = vGroundWorldPos.xz;
+            // Zweite, versetzt skalierte Gras-Probe bricht das Kachel-Raster auf
+            vec3 grassTexC = mix(
+              texture2D(uGrassMap, wp / 4.6).rgb,
+              texture2D(uGrassMap, wp / 13.7 + vec2(0.37, 0.61)).rgb,
+              0.38);
+            vec3 dirtTexC = texture2D(uDirtMap, wp / 3.2).rgb * vec3(1.12, 0.98, 0.78);
+            vec3 sandTexC = texture2D(uGravelMap, wp / 2.6).rgb * vec3(1.32, 1.18, 0.88);
+            vec3 groundTex = grassTexC;
+            // Biome mit eigener Boden-Textur statt Gras in Biomfarbe
+            groundTex = mix(groundTex, sandTexC * vec3(1.06, 0.98, 0.82), smoothstep(0.05, 0.85, vGroundW.x)); // Wüste
+            groundTex = mix(groundTex, dirtTexC * vec3(0.62, 0.66, 0.5), smoothstep(0.05, 0.85, vGroundW.w)); // Moor/Hochland
+            groundTex = mix(groundTex, dirtTexC * vec3(0.42, 0.4, 0.42), smoothstep(0.05, 0.9, vGroundW.z)); // Asche
+            vec3 snowTexC = texture2D(uGravelMap, wp / 3.8).rgb * vec3(1.5, 1.55, 1.65);
+            groundTex = mix(groundTex, snowTexC, smoothstep(0.08, 0.9, vGroundW.y)); // Schnee
+            // Steilhänge: Fels-Textur nach Geländeneigung (kein Gras an Klippen)
+            vec3 rockTexC = texture2D(uStoneMap, wp / 3.4).rgb * vec3(1.05, 1.02, 0.98);
+            float slope = 1.0 - smoothstep(0.62, 0.86, vGroundNormalY);
+            groundTex = mix(groundTex, rockTexC, slope * mix(1.0, 0.25, vGroundW.y));
+            // Ufer-Blend wie Stufe 25, über den Biom-Texturen
+            groundTex = mix(groundTex, dirtTexC, smoothstep(0.04, 0.55, vShore.x));
+            groundTex = mix(groundTex, sandTexC, smoothstep(0.45, 0.96, vShore.x));
+            groundTex *= mix(1.0, 0.68, vShore.y);
+            diffuseColor.rgb *= groundTex;
+          }`,
+        );
+      };
+      // Eigener Cache-Key: Terrain-Programm nie mit Standard-Materialien
+      // verwechseln (onBeforeCompile-Code steht sonst im Key).
+      groundMat.customProgramCacheKey = () => "auralis-terrain-v38";
     }
     const ground = new THREE.Mesh(geo, groundMat);
     ground.receiveShadow = true;
@@ -14380,17 +14448,32 @@ export class Engine {
 
   private buildSky() {
     // Himmels-Kuppel mit Farbverlauf (Horizont -> Zenit)
-    // Stufe 31: TSL statt GLSL-ShaderMaterial (läuft auf WebGPU + WebGL).
-    const skyTop = TSL.uniform(new THREE.Color(0x5f97c4));
-    const skyHorizon = TSL.uniform(new THREE.Color(0xcfe0e2));
+    // Stufe 38: wieder GLSL-ShaderMaterial (Stufe 31–37 TSL), Formel 1:1.
+    const skyTop = { value: new THREE.Color(0x5f97c4) };
+    const skyHorizon = { value: new THREE.Color(0xcfe0e2) };
     this.skyUniforms = { top: skyTop, horizon: skyHorizon };
-    const skyMat = new MeshBasicNodeMaterial({
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: { uTop: skyTop, uHorizon: skyHorizon },
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
+      vertexShader: /* glsl */ `
+        varying vec3 vLocal;
+        void main() {
+          vLocal = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vLocal;
+        uniform vec3 uTop;
+        uniform vec3 uHorizon;
+        void main() {
+          float h = clamp(normalize(vLocal).y * 1.6 + 0.12, 0.0, 1.0);
+          gl_FragColor = vec4(mix(uHorizon, uTop, pow(h, 0.75)), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
     });
-    const skyH = TSL.clamp(TSL.normalize(TSL.positionLocal).y.mul(1.6).add(0.12), 0.0, 1.0);
-    skyMat.colorNode = TSL.mix(skyHorizon, skyTop, TSL.pow(skyH, 0.75));
     this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(820, 24, 14), skyMat);
     this.scene.add(this.skyDome);
     // Sonne: helle Scheibe mit weichem Strahlenkranz (kein flacher Kreis)
@@ -16549,7 +16632,7 @@ export class Engine {
     for (const m of meshes) {
       const mat = m.material as THREE.Material;
       if (Array.isArray(m.material) || !mat || mat.transparent || mat.opacity < 1) continue;
-      if ((mat as { isNodeMaterial?: boolean }).isNodeMaterial) continue;
+      if (mat.userData.auralisNoMerge) continue; // Stufe 38: Terrain (aShore/aGround)
       if ((mat as THREE.ShaderMaterial).isShaderMaterial) continue;
       const key = `${mat.uuid}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${m.renderOrder}`;
       let b = buckets.get(key);
@@ -18822,8 +18905,12 @@ export class Engine {
     const q = set.quality;
     const shadows = q !== "niedrig" && !this.lowPower;
     this.renderer.shadowMap.enabled = shadows;
-    // Stufe 31: Schatten-Taktung pro Licht (Node-Renderer kennt kein
-    // renderer.shadowMap.autoUpdate) – perfTick setzt needsUpdate.
+    // Stufe 38: Schatten-Taktung – klassischer Renderer rendert den
+    // Schatten-Pass nur bei needsUpdate (autoUpdate=false), perfTick
+    // setzt beide Flags im Takt. Hier einmalig frisch anfordern
+    // (Qualität/Schatten-Größe kann sich geändert haben).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
     this.renderer.shadowMap.type = q === "ultra" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -18878,7 +18965,7 @@ export class Engine {
       this.scene.fog.near = q === "ultra" ? 110 : q === "hoch" ? 85 : 60;
       this.scene.fog.far = this.viewFar + 160;
     }
-    // Stufe 31: WebGPURenderer.getMaxAnisotropy() (vor init() ggf. Default).
+    // Stufe 38: WebGLRenderer.getMaxAnisotropy() (synchron verfügbar).
     let maxAniso = 16;
     try { maxAniso = this.renderer.getMaxAnisotropy() || 16; } catch { /* Default bleibt */ }
     const aniso = q === "ultra" || q === "hoch" ? Math.min(16, maxAniso) : q === "mittel" ? Math.min(8, maxAniso) : 2; // Hotfix 24.1: Boden/Weg schaerfer im flachen Blickwinkel
@@ -18893,7 +18980,7 @@ export class Engine {
       this.scene.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           const m = o.material as THREE.Material;
-          if (m instanceof THREE.MeshStandardMaterial || m instanceof MeshStandardNodeMaterial) { if (m.map) m.map.anisotropy = aniso; if (m.normalMap) m.normalMap.anisotropy = aniso; if (m.roughnessMap) m.roughnessMap.anisotropy = aniso; }
+          if (m instanceof THREE.MeshStandardMaterial) { if (m.map) m.map.anisotropy = aniso; if (m.normalMap) m.normalMap.anisotropy = aniso; if (m.roughnessMap) m.roughnessMap.anisotropy = aniso; }
         }
       });
     }
@@ -24180,13 +24267,31 @@ export class Engine {
       const mat = o.material as THREE.Material;
       if (Array.isArray(o.material) || !mat || mat.transparent || mat.opacity < 1) return;
       if ((mat as THREE.ShaderMaterial).isShaderMaterial) return;
-      if ((mat as { isNodeMaterial?: boolean }).isNodeMaterial) return; // Stufe 31: TSL-Materialien nie mergen (Attribute/Graph)
+      if (mat.userData.auralisNoMerge) return; // Stufe 38: Terrain nie mergen (aShore/aGround-Attribute)
       const geo = o.geometry as THREE.BufferGeometry;
       const pos = geo.attributes.position as THREE.BufferAttribute | undefined;
       if (!pos || pos.count > 30000) return;
       if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) return;
       o.getWorldPosition(center);
-      const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}|${mat.uuid}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
+      // Stufe 38: Identische plain MeshStandardMaterial (mat()-Palette:
+      // keine Maps, kein Emissive) per Signatur in einen Bucket teilen
+      // statt je Instanz (uuid) – weniger Chunk-Meshes/Draw Calls und
+      // weniger Material-Wechsel. Bewusst NICHT global in mat() cachen:
+      // Gegner-Flash mutiert emissive am Material, das würde sonst auf
+      // alle Gleichfarbigen durchschlagen. Hier sind die Originale
+      // statisch und werden entfernt, der Chunk nutzt das erste
+      // Material des Buckets; alle visuellen Props stehen in der
+      // Signatur. Materialien mit Maps/Emissive (Palette, Lava, Lampe)
+      // bleiben uuid-Buckets wie bisher.
+      const std = mat as THREE.MeshStandardMaterial;
+      const plain = !!std.isMeshStandardMaterial && !std.map && !std.normalMap
+        && !std.roughnessMap && !std.metalnessMap && !std.emissiveMap
+        && !std.aoMap && !std.alphaMap && !std.bumpMap && !std.lightMap
+        && !std.envMap && !std.displacementMap && std.emissive.getHex() === 0;
+      const matKey = plain
+        ? `std|${std.color.getHex()}|${std.roughness}|${std.metalness}|${std.vertexColors ? 1 : 0}|${std.flatShading ? 1 : 0}|${std.side}|${std.envMapIntensity}|${std.alphaTest}|${std.depthWrite ? 1 : 0}|${std.depthTest ? 1 : 0}|${std.colorWrite ? 1 : 0}|${std.toneMapped ? 1 : 0}|${std.wireframe ? 1 : 0}|${std.fog ? 1 : 0}|${std.blending}|${std.polygonOffset ? `${std.polygonOffsetFactor}/${std.polygonOffsetUnits}` : 0}|${std.shadowSide ?? ""}|${std.dithering ? 1 : 0}`
+        : mat.uuid;
+      const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}|${matKey}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
       let b = buckets.get(key);
       if (!b) { b = { mat, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, meshes: [] }; buckets.set(key, b); }
       b.meshes.push(o);
@@ -24384,8 +24489,11 @@ export class Engine {
     // Stufe 28.2: Schatten-Pass bei niedrigen FPS seltener (er zeichnet
     // alle Werfer im 60–72-m-Radius erneut – im Dorf der teuerste Pass).
     const shadowEvery = this.fps < 25 ? 6 : this.fps < 35 ? 4 : this.fps < 50 ? 3 : 2;
-    if (this.renderer.shadowMap.enabled && this.perfFrame % shadowEvery === 0)
-      this.sun.shadow.needsUpdate = true; // Stufe 31: pro Licht statt Renderer
+    if (this.renderer.shadowMap.enabled && this.perfFrame % shadowEvery === 0) {
+      // Stufe 38: beide Flags – Renderer (autoUpdate=false) + Licht.
+      this.renderer.shadowMap.needsUpdate = true;
+      this.sun.shadow.needsUpdate = true;
+    }
     const px = this.editorActive ? this.editorCamPos.x : this.player.position.x;
     const pz = this.editorActive ? this.editorCamPos.z : this.player.position.z;
     if (this.now >= this.lightRescanAt) {
@@ -24452,45 +24560,138 @@ export class Engine {
   start() {
     this.clockT.start();
     debugLog("START", `Engine gestartet, Qualität=${this.state.settings?.quality ?? "?"}, Renderer-Einstellung=${this.rendererSetting}`);
-    // Stufe 31: Backend asynchron initialisieren (WebGPU-Adapter/Device
-    // bzw. WebGL2-Kontext). Bis dahin kein Render – die Schleife startet
-    // erst danach, damit keine Frames vor init() verloren gehen.
+    // Stufe 38: Kein blockierendes Voll-Compile der ganzen Szene mehr
+    // (Stufe 37: erster Frame = 38 s Shader-Compile im Node-Renderer).
+    // Loop startet sofort nach dem Weltbau; der erste Frame kompiliert
+    // nur, was wirklich sichtbar ist (klassischer Renderer cached
+    // Programme nach Material-Parametern), der Rest kompiliert beim
+    // Sichtbarwerden. Zusätzlich wärmt compileAsync im Hintergrund
+    // (nach Loop-Start, gechunked) die Programme naher Objekte vor.
     void (async () => {
       const t = performance.now();
       if (this.buildPromise) await this.buildPromise;
       debugLog("LADEN", `Weltbau-Wartezeit in start(): ${Math.round(performance.now() - t)}ms`);
-      await this.initRenderer();
-      await loadPhase("Shader kompilieren (erster Frame)", 100, async () => {
-        try { this.renderer.render(this.scene, this.camera); } catch { /* Loop meldet */ }
-      });
-      if (!this.disposed) this.runLoop();
+      this.initRenderer();
+      if (!this.disposed) {
+        this.runLoop();
+        // Erst nach ein paar Frames (Licht-Pool-Sichtbarkeit steht,
+        // sonst falsche Licht-Anzahl in den Programmen), dann Warmup.
+        window.setTimeout(() => { void this.warmupShadersAsync(); }, 350);
+      }
     })();
   }
 
-  /** Stufe 31: Backend starten, echtes Backend + GPU ins Log/F9. */
-  private async initRenderer(): Promise<void> {
-    try {
-      await this.renderer.init();
-    } catch (err) {
-      debugLog("GPU", `Renderer-Init fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
-      this.hooks.toast("Grafik konnte nicht gestartet werden – bitte Seite neu laden.", "#ef9a9a");
-      return;
-    }
+  /** Stufe 38: Renderer ist synchron bereit (kein init() mehr). */
+  private initRenderer(): void {
     this.rendererBackend = "WebGL";
     this.rendererReady = true;
     if (!this.gpuRendererName) {
       try {
-        const gl = this.renderer.getContext() as unknown as WebGL2RenderingContext;
+        const gl = this.renderer.getContext();
         const ext = gl.getExtension("WEBGL_debug_renderer_info");
         this.gpuRendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
         this.softwareRenderer = /swiftshader|software|llvmpipe/i.test(this.gpuRendererName);
       } catch { /* Name optional */ }
     }
     debugLog("GPU", `Backend aktiv: WebGL, GPU: ${this.gpuRendererName || "unbekannt"}${this.softwareRenderer ? " – WARNUNG: Software-Renderer!" : ""}`);
-    // Anisotropie + starke-GPU-Erkennung jetzt mit echtem Backend/Name.
+    // Anisotropie + starke-GPU-Erkennung mit echtem Backend/Name.
     this.appliedAniso = -1;
     this.applySettings();
     this.resize();
+  }
+
+  /**
+   * Stufe 38: Shader-Warmup im Hintergrund (compileAsync), NICHT Teil
+   * der Ladephase und nicht blockierend für den ersten Frame.
+   * compileAsync(scene) würde synchron über alle ~24.000 Objekte /
+   * tausende Materialien laufen – deshalb nur Repräsentanten naher
+   * Objekte (<= 220 m um den Spieler, plus Himmel/Terrain/Wasser),
+   * grob nach Programm-Signatur dedupliziert (best effort: was die
+   * Signatur zu grob zusammenfasst, kompiliert eben beim
+   * Sichtbarwerden), in kleinen Chunks mit rAF-Pausen dazwischen.
+   * Dummy-Objekte mit echter Geometrie/Material, damit Parameter
+   * (Instancing, Vertexfarben, Textur-Slots) stimmen; targetScene =
+   * echte Szene für Licht-Anzahl/Nebel. KHR_parallel_shader_compile
+   * macht das Initiieren auf den meisten Treibern nicht-blockierend.
+   */
+  private async warmupShadersAsync(): Promise<void> {
+    if (this.disposed || typeof this.renderer.compileAsync !== "function") return;
+    const t0 = performance.now();
+    try {
+      const px = this.player.position.x;
+      const pz = this.player.position.z;
+      type Cand = { obj: THREE.Object3D; mat: THREE.Material; d: number };
+      const cands: Cand[] = [];
+      const always = new Set<THREE.Object3D | null>([this.skyDome, this.terrainMesh, this.water]);
+      const wp = new THREE.Vector3();
+      this.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        const isRenderable = (o as unknown as { isMesh?: boolean; isSprite?: boolean; isPoints?: boolean; isLine?: boolean });
+        if (!(isRenderable.isMesh || isRenderable.isSprite || isRenderable.isPoints || isRenderable.isLine)) return;
+        if (!o.visible && !always.has(o)) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+        if (!mats.length) return;
+        let d = 0;
+        if (!always.has(o)) {
+          o.getWorldPosition(wp);
+          d = Math.hypot(wp.x - px, wp.z - pz);
+          if (d > 220) return;
+        }
+        for (const mat of mats) if (mat) cands.push({ obj: o, mat, d });
+      });
+      cands.sort((a, b) => a.d - b.d);
+      const seen = new Set<string>();
+      const reps: Cand[] = [];
+      for (const c of cands) {
+        const m = c.mat as THREE.MeshStandardMaterial;
+        const sig = [
+          c.mat.type,
+          (c.obj as THREE.InstancedMesh).isInstancedMesh ? "inst" : "",
+          (c.obj as unknown as { isPoints?: boolean }).isPoints ? "pts" : "",
+          (c.obj as unknown as { isSprite?: boolean }).isSprite ? "spr" : "",
+          m.vertexColors ? "vc" : "", m.flatShading ? "flat" : "",
+          m.map ? "map" : "", m.normalMap ? "nrm" : "",
+          m.roughnessMap ? "rgh" : "", m.metalnessMap ? "mtl" : "",
+          m.emissiveMap ? "emi" : "", m.aoMap ? "ao" : "",
+          m.alphaMap ? "alp" : "", m.bumpMap ? "bmp" : "",
+          m.envMap ? "env" : "", c.mat.transparent ? "tr" : "",
+          c.mat.side, m.fog ? "fog" : "",
+          // ShaderMaterial/Terrain: eigenes Programm je Cache-Key
+          (c.mat as THREE.ShaderMaterial).isShaderMaterial || c.mat.userData.auralisNoMerge
+            ? c.mat.uuid : "",
+        ].join("|");
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        reps.push(c);
+        if (reps.length >= 160) break;
+      }
+      const CHUNK = 24;
+      for (let i = 0; i < reps.length; i += CHUNK) {
+        if (this.disposed) return;
+        const warm = new THREE.Group();
+        for (const c of reps.slice(i, i + CHUNK)) {
+          const src = c.obj as THREE.Mesh;
+          let dummy: THREE.Object3D;
+          if ((c.obj as unknown as { isSprite?: boolean }).isSprite)
+            dummy = new THREE.Sprite(c.mat as THREE.SpriteMaterial);
+          else if ((c.obj as THREE.InstancedMesh).isInstancedMesh)
+            dummy = new THREE.InstancedMesh(src.geometry, c.mat, 1);
+          else if ((c.obj as unknown as { isPoints?: boolean }).isPoints)
+            dummy = new THREE.Points(src.geometry, c.mat as THREE.PointsMaterial);
+          else if ((c.obj as unknown as { isLine?: boolean }).isLine)
+            dummy = new THREE.Line(src.geometry, c.mat as THREE.LineBasicMaterial);
+          else
+            dummy = new THREE.Mesh(src.geometry, c.mat);
+          warm.add(dummy);
+        }
+        await this.renderer.compileAsync(warm, this.camera, this.scene);
+        // Zwischen Chunks ans UI/Loop abgeben, kein Dauer-Block.
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      }
+      debugLog("LADEN", `Shader-Warmup (compileAsync, Hintergrund, ${reps.length} Programm-Repräsentanten naher Objekte) fertig in ${Math.round(performance.now() - t0)}ms, Programme gesamt=${this.renderer.info.programs?.length ?? 0}`);
+    } catch (err) {
+      debugLog("LADEN", `Shader-Warmup übersprungen: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   private logEngineError(where: string, err: unknown) {
@@ -24536,7 +24737,7 @@ export class Engine {
           if (frameMs > 50 && !this.menuMode) {
             if (this.now >= this.longFrameLogAt) {
               const info = this.renderer.info.render;
-              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms Verdacht=${this.updateMsEma > this.renderMsEma ? "CPU/Update" : "GPU/Render/Shader"}  pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.drawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
+              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms Verdacht=${this.updateMsEma > this.renderMsEma ? "CPU/Update" : "GPU/Render/Shader"}  pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
               this.longFramesSuppressed = 0;
               this.longFrameLogAt = this.now + 2;
             } else this.longFramesSuppressed++;
@@ -24558,7 +24759,7 @@ export class Engine {
                 this.fpsLogAt = this.now + 10;
                 const info = this.renderer.info.render;
                 const avg = this.fpsWindowN ? Math.round(this.fpsWindowSum / this.fpsWindowN) : this.fps;
-                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.drawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
+                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
                 this.fpsWindowMin = 999;
                 this.fpsWindowSum = 0;
                 this.fpsWindowN = 0;
@@ -24578,13 +24779,13 @@ export class Engine {
           this.renderer.render(this.scene, this.camera);
           this.renderErrorCount = 0;
           const ri = this.renderer.info.render;
-          if (ri.drawCalls > 0) this.lastDrawCalls = ri.drawCalls;
+          if (ri.calls > 0) this.lastDrawCalls = ri.calls;
           if (ri.triangles > 0) this.lastTriangles = Math.round(ri.triangles);
         } catch (err) {
           this.renderErrorCount++;
           this.logEngineError("Render", err);
           // Freeze-Schutz: kaputte Objekte (Material/Geometrie fehlt ->
-          // "Invalid value used as weak map key" im Node-Renderer) ausblenden,
+          // "Invalid value used as weak map key") ausblenden,
           // damit das Bild nicht stehen bleibt. UI/Loop laufen weiter.
           if (this.renderErrorCount >= 2) this.sanitizeSceneForRender();
         }
@@ -24611,12 +24812,12 @@ export class Engine {
       rendererSetting: this.rendererSetting,
       rendererReady: this.rendererReady,
       softwareRenderer: this.softwareRenderer,
-      drawCalls: this.lastDrawCalls || info.render.drawCalls || info.render.calls,
+      drawCalls: this.lastDrawCalls || info.render.calls,
       triangles: this.lastTriangles || Math.round(info.render.triangles),
       points: info.render.points,
       geometries: info.memory.geometries,
       textures: info.memory.textures,
-      programs: (info as unknown as { programs?: unknown[] }).programs?.length ?? 0,
+      programs: info.programs?.length ?? 0,
       pixelRatio: this.renderer.getPixelRatio(),
       canvasWidth: this.renderer.domElement.width,
       canvasHeight: this.renderer.domElement.height,

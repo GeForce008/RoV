@@ -3,6 +3,24 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 40 Editor-Menü, Kollision sichtbar, Shader-Warmup (Ronny + Muse)
+
+- Shader: Alle Material-Programme werden einmalig beim Laden vorbereitet
+  (Warmup mit Fortschritt, „Shader werden einmalig vorbereitet“),
+  deterministischer Code, persistenter WebView2/Chromium-GPU-Programm-
+  Cache in Spiel- und Editor-Desktop-App (Profil nie löschen, großer
+  Cache). Keine neuen Shader-Varianten zur Laufzeit. Ehrlich: Cache ist
+  geräte-/treibergebunden, pro Version einmalig nötig.
+- Editor-Menü übersichtlicher: obere Leiste ohne Überlappung, einklappbare
+  Panels, Hilfe als Overlay, Cloud/Update-Buttons im Editor ausgeblendet.
+- Kamera: Leertaste hoch, Strg runter, C zusätzlich, WASD, rechte
+  Maustaste umsehen.
+- Kollision im Editor sichtbar (rote/orange Boxen/Zylinder, Toggle
+  „🧱 Kollision“, standardmäßig an), Collider gehören zum Objekt und
+  wandern beim Schieben/Drehen/Skalieren mit, Export/Overrides enthalten
+  Collider-Änderungen, Spiel übernimmt sie – keine unsichtbaren Wände
+  an alter Stelle. Neue Palette-Objekte bekommen sichtbaren Collider.
+
 ## 2026-12-15 – Stufe 39 Editor repariert & Live-Daten (Ronny + Muse, Teil A, nicht veröffentlicht)
 
 - Ronny: „Editor funktioniert überhaupt gar nicht.“ Hauptursache gefunden:
@@ -57,6 +75,37 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   Stufe 34/35. Im Spiel öffnet ESC>Editor die Editor-Anwendung.
   Datei auch als Auralis-Editor.html für Ronny.
 - Keine Auto-Qualität, Schärfe voll, WebGL, Detail-Log bleibt.
+
+## 2026-12-15 – Wunsch: Karte aufdecken / Erkunden (Rainer + Muse, für die andere KI)
+
+- Rainer wünscht: Die Karte muss erkundet werden. Nicht erkundete
+  Gebiete sind dunkel/verdeckt, man sieht erst beim Aufdecken, wie groß
+  die Map ist. Beim Laufen werden neue Gebiete aufgedeckt (Minimap und
+  große Karte), Fortschritt pro Charakter speichern.
+- Dungeons auch: Erst wenn man einen Dungeon entdeckt, erscheint er auf
+  beiden Karten (Minimap und große Karte). Gleiches für Städte/Orte/
+  Sehenswürdigkeiten. Entdecken darf XP geben.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
+
+## 2026-12-15 – Offene Fehler: Minimap-Wasser falsch, Spieler-Pfeil (Rainer + Muse, für die andere KI)
+
+- Rainer meldete per Screenshot: Auf der Minimap steht Wasser, obwohl
+  dort in der Welt Erde/Land ist – Minimap stimmt nicht mit der Welt
+  überein, bitte Kartenbild aus echter Welt/Höhenkarte erzeugen.
+- Der Spieler ist auf der Minimap nur ein weißes Dreieck, Blickrichtung
+  kaum erkennbar. Bitte deutlicher Pfeil mit Spitze in Blickrichtung,
+  mit Rand/Schatten.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung.
+
+## 2026-12-15 – Offener Fehler: Gildenhalle fehlt (Rainer + Muse, für die andere KI)
+
+- Rainer meldete per Screenshot (Gildenhalle von Grauwacht, Stufe 37):
+  Dort steht nur ein riesiges Tor mit zwei Säulen, die eigentliche
+  Gildenhalle als großes Haus/Halle dahinter fehlt komplett.
+- Bitte in einer nächsten Stufe eine riesige Gildenhalle hinter das Tor
+  setzen (begehbar, passend zum Tor), Kollision/Tür/Quest-Punkte prüfen.
+- Nur dieser Eintrag wurde ergänzt, keine Spieländerung, Live-index.html
+  unverändert.
 
 ## 2026-12-15 – Wunsch: Questfolge durch die Gebiete mit Levelbereichen (Rainer + Muse, für die andere KI)
 

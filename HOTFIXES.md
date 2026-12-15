@@ -3,6 +3,37 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 46.1 / v4.6.1 Lösch-Fix (Ronny + Muse, Spiel-Update, kein Editor-Update)
+
+- Ronny: Objekte im Editor entfernt, live getestet weg – nach dem
+  Stufe-46-Update waren sie wieder da. Ursache (Diagnose): Editor-IDs
+  waren laufende Zähler in Baureihenfolge; neue Stufe-46-Objekte
+  verschoben sie, Löschungen trafen andere Objekte. Dazu rief
+  Stufe 46 `spawnNpcs()` zweimal auf (alle NPCs doppelt, gelöschte
+  Wache Ilse wieder da) und Distanz-Culling/Respawn ignorierte
+  Editor-Löschungen.
+- Fix im Spielcode: stabile IDs aus Typ+Position+Name
+  (`quellcode/src/game/editorMatch.ts`), Import verifiziert
+  ID-Treffer gegen Alt-Position/Name und sucht sonst per
+  Typ+Name+Alt-Position (jeder Kandidat nur einmal, Wege per
+  Punkten); Doppel-`spawnNpcs` entfernt; Culling/Respawn
+  respektiert `editorDeleted`. Debug-Log zählt angewendete
+  Löschungen/Alt-Matches/verschobene IDs/Unbekannte.
+- Schutz-Check erweitert (`tools/schutz-check.mjs`): Lösch-Marker,
+  Overrides-Löschungen vollständig (565 mit Alt-Position/Name/Typ),
+  `spawnNpcs` genau einmal. Neuer Headless-Test
+  `quellcode/scripts/test-loeschungen.ts` (`bun run test:loeschungen`).
+- Basis-Head `d66b695` (Stufe 46 live). Backup-Hinweis für Parent
+  vor Live: Branch/Tag `backup/stufe-46` auf `d66b695` sichern,
+  Head vor Upload erneut prüfen (Schutzregel).
+- `editor.html` (Editor v1.5, parallel live, nicht angefasst) und
+  `welt-overrides.json` unverändert. Audio 499 Zeilen extern `voice-audio-1..8.js`
+  unverändert, Cloud-Overlay genau einmal.
+- Ehrlich offen: Sichtprüfung Ronny (gelöschte Objekte bleiben weg,
+  Wache Ilse weg, keine Doppel-NPCs). Editor v1.5 ist parallel live
+  (stabile IDs/Publish-Merge Editor-Seite); Spiel-Build enthält
+  App.tsx/EditorDock nicht neu – Editor bleibt eigene Datei.
+
 ## 2026-12-15 – Editor v1.5: modulares Docking-Layout + Änderungen überleben Spiel-Updates (Ronny + Muse, nur Editor)
 
 - Ronny: Editor-Menü komplett übersichtlich/modular (linke Werkzeugliste

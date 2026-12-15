@@ -10,10 +10,10 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.6 – Stufe 46 (großes Update komplett live: langsamer leveln, mehr Quests/Kreaturen, Haus & Hauslager, Basar, Gasthaus-Respawn, Reitrennen, Teleports, Fährstege, Brunnen, Pferd springen; NPC-Kauf nur beim Händler, Hauslager nur im Haus, Charakter repariert)** · **Welt-Editor Editor v1.5** (eigene Versionsnummer, unabhängig vom Spiel).
+Aktuelle Version: **Auralis v4.6.1 – Stufe 46.1 (Lösch-Fix: Editor-Löschungen bleiben gelöscht – stabile Objekt-IDs, Alt-Positions-Match, keine Doppel-NPCs; Stufe 46 komplett erhalten)** · **Welt-Editor Editor v1.5** (eigene Versionsnummer, unabhängig vom Spiel, unverändert).
 
 Davor Stufe 45: **aktuelle Welt/Grafik zurück** (1326 m, PBR-Texturen, Biome, Mauern/Orte, Batching, Shader-Warmup, Debug-Log, Karte aufdecken, Editor-Overrides) mit den Stufe-44-Funktionen (Quests, Levelkurve, Reiten, Basar-/Haus-/Fähr-/Gasthaus-Daten) und **Kollisions-Bereinigung** der ganzen Welt (55 unsichtbare Wände entfernt, 35 Collider fest verankert). Audio 499 Zeilen nur im Spiel, **nicht im Editor**. Davor Stufe 44: **Rainers große Stufe live** (langsamer leveln, viele neue Quests/Kreaturen, Basar/Markt getrennt, Gasthaus-Respawn, Reitrennen-Instanz, Haus markieren/Teleport, Fährstege mit Kapitän, Brunnen-Wasser, Pferd springen, Schilder/Gildenhalle) **mit vertonter deutscher Sprachausgabe** (499 Zeilen aus Stufe 43; Schalter + Sprach-Lautstärke in Hilfe → Einstellungen). Audio nur im Spiel, **nicht im Editor**; MP3-Daten in `voice-audio-1.js` bis `voice-audio-8.js`, die `index.html` lädt (siehe HOTFIXES Stufe 44).
-## 🛠️ Welt-Editor (Editor v1.5, getrennt vom Spiel v4.6)
+## 🛠️ Welt-Editor (Editor v1.5, getrennt vom Spiel v4.6.1)
 
 Der Editor ist eine eigene Anwendung (`editor.html`, im Spiel über ESC → Editor) mit eigener
 Versionsnummer: **Editor v1.5** ≠ Spiel **v4.6 / Stufe 46**. Die Desktop-App lädt `editor.html`

@@ -37,6 +37,32 @@ const audioRefs = [...new Set(html.match(/voice-audio-\d+\.js/g) ?? [])];
 const audioFilesOk = audioRefs.length >= 8 &&
   audioRefs.every((f) => fs.existsSync(path.join(dir, f)));
 
+// Stufe 46.1 Lösch-Fix: Editor-Löschungen müssen angewendet werden
+// (Alt-Positions-Match), NPCs dürfen nicht doppelt spawnen. Geprüft
+// werden Marker in der gebauten Datei + welt-overrides.json daneben
+// (falls vorhanden) + Quellcode daneben (falls vorhanden).
+const overridesPath = process.argv[3] ?? path.join(dir, 'welt-overrides.json');
+let overridesOk = true;
+let overridesInfo = 'keine welt-overrides.json daneben (übersprungen)';
+if (fs.existsSync(overridesPath)) {
+  try {
+    const ov = JSON.parse(fs.readFileSync(overridesPath, 'utf8'));
+    const geloescht = (ov.aenderungen ?? []).filter((c) => c.aktion === 'geloescht');
+    overridesOk = geloescht.length > 0
+      && geloescht.every((c) => c.alt && typeof c.alt.x === 'number' && c.name && c.typ);
+    overridesInfo = `${geloescht.length} Löschungen mit Alt-Position/Name/Typ`;
+  } catch { overridesOk = false; overridesInfo = 'welt-overrides.json nicht lesbar'; }
+}
+const enginePath = path.join(dir, 'quellcode/src/game/engine.ts');
+let spawnOk = true;
+let spawnInfo = 'kein Quellcode daneben (übersprungen)';
+if (fs.existsSync(enginePath)) {
+  const engine = fs.readFileSync(enginePath, 'utf8');
+  const spawns = (engine.match(/this\.spawnNpcs\(\);/g) ?? []).length;
+  spawnOk = spawns === 1;
+  spawnInfo = `spawnNpcs-Aufrufe im Quellcode: ${spawns} (muss 1 sein)`;
+}
+
 const checks = [
   ['1326-m-Welt (scaleWorldPositions)', html.includes('scaleWorldPositions') && html.includes('1326')],
   ['PBR-Texturen eingebettet (>=10 JPEG-Data-URIs)', count(/data:image\/jpeg/g) >= 10],
@@ -60,6 +86,10 @@ const checks = [
     !html.includes('installTunnel') && !html.includes('data-hatch-cvm-bundle')],
   ['KEIN WebGPU-Renderer', !html.includes('WebGPURenderer') && !html.includes('navigator.gpu')],
   ['KEINE Auto-Qualität', !html.includes('autoQuality') && !html.includes('Auto-Qualität')],
+  ['Editor-Löschungen werden angewendet (Alt-Positions-Match, Stufe 46.1)',
+    html.includes('Editor-Löschungen angewendet') && html.includes('editorDeleted')],
+  [`Editor-Löschungen in Overrides vollständig (${overridesInfo})`, overridesOk],
+  [`NPCs spawnen nur einmal (${spawnInfo})`, spawnOk],
 ];
 
 console.log(`Schutz-Check: ${file} (${(html.length / 1048576).toFixed(1)} MB)`);

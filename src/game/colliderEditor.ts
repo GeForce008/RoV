@@ -1,4 +1,5 @@
 // Stufe 41 / Editor v1.1: Kollision bearbeiten – reine Logik (testbar).
+// Editor v1.2: Auto-Kollision-Fix-Analyse/Plan (unten in dieser Datei).
 //
 // Jeder Collider der Welt bekommt eine stabile ID und einen
 // Original-Snapshot (alt). Daraus entstehen die colliderAenderungen
@@ -206,4 +207,334 @@ export function gateColliderLocals(
     { kind: "circle", lx: postA.lx, lz: postA.lz, r, topAbove },
     { kind: "circle", lx: postB.lx, lz: postB.lz, r, topAbove },
   ];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Editor v1.2: „🔧 Kollision automatisch reparieren“ – reine Analyse-Logik.
+//
+// Die Analyse verändert NICHTS. Sie liefert nur einen Bericht (Vorschau)
+// mit vier Kategorien; angewendet wird erst nach Bestätigung im Dialog
+// (Engine: editorApplyColliderFix, ein einziger Undo-Schritt):
+//   1. falschSitzend – Besitzer-Collider, die deutlich von ihrer
+//      Standard-Lage am Objekt abweichen (herumliegend/verbogen).
+//      Feinjustierung unterhalb der Schwellen bleibt unangetastet.
+//      Reparatur: ans Objekt zurücksetzen (Standard-Link).
+//   2. fehlend – Häuser/Spielerhäuser/Mauern/Palisaden/Tore ohne (genug)
+//      Kollision. Reparatur: Auto-Collider ergänzen (autoColliderLocals/
+//      gateColliderLocals über die Engine) bzw. gelöschte Besitzer-
+//      Collider wiederherstellen, wenn es welche gibt (kein Doppel-
+//      Erzeugen neben einer Löschung, die der Export sonst wieder
+//      wegmatchen könnte).
+//   3. verwaist – Collider ohne Besitzer, die aus der Originalwelt
+//      stammen (origSpec gesetzt) oder deren Besitzer gelöscht ist.
+//      Eigenständig neu gesetzte Collider (origSpec = null, Palette)
+//      zählen NICHT als verwaist – die hat Ronny bewusst gesetzt.
+//      Löschen nur mit Häkchen (Standard aus).
+//   4. doppelt – praktisch deckungsgleiche Collider (gleiche Form,
+//      Lage, Maße). Behalten wird der „wertvollste“ (Besitzer vor
+//      verwaist, Original vor neu). Löschen nur mit Häkchen (Standard aus).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Schwellen für „falsch sitzend“: darunter gilt es als Feinjustierung. */
+export const COLLIDER_FIX_MAX_ABSTAND = 0.75; // m, Zentrum vs. Standard
+export const COLLIDER_FIX_MAX_MASS_ABWEICHUNG = 0.3; // 30 % Maß-Abweichung
+export const COLLIDER_FIX_MAX_ROT_DEG = 15;
+
+export type ColliderFixRecord = {
+  id: string;
+  spec: ColliderSpec;
+  /** Standard-Lage am Besitzer (ohne Feinjustierung), null = unbekannt. */
+  standardSpec?: ColliderSpec | null;
+  besitzerId?: string | null;
+  besitzerName?: string | null;
+  besitzerTyp?: string | null;
+  besitzerGeloescht?: boolean;
+  /** Original-Lage; null = eigenständig neu gesetzt (Palette/Duplikat). */
+  origSpec?: ColliderSpec | null;
+  auto?: boolean;
+  deleted?: boolean;
+};
+
+export type ColliderFixObject = {
+  id: string;
+  name: string;
+  typ: string;
+  deleted?: boolean;
+  isNew?: boolean;
+  /** Lebende Besitzer-Collider des Objekts. */
+  liveCollider: number;
+  /** IDs gelöschter Besitzer-Collider (Wiederherstellungs-Kandidaten). */
+  deletedColliderIds?: string[];
+};
+
+/** Objekt-Typen, deren fehlende Kollision der Auto-Fix ergänzt. */
+export const COLLIDER_FIX_OBJEKT_TYPEN = [
+  "haus", "spielerhaus", "mauer", "palisade", "tor",
+] as const;
+
+/** Mindest-Collider je Typ (Tor: 2 Pfosten, Durchgang frei). */
+export function colliderFixMindestAnzahl(typ: string): number {
+  return typ === "tor" ? 2 : 1;
+}
+
+export type ColliderAbweichung = {
+  abstand: number;
+  /** Größte relative Maß-Abweichung (0 = gleich, 0.5 = 50 %). */
+  massAbweichung: number;
+  rotDeg: number;
+  falsch: boolean;
+};
+
+/** Wie weit sitzt ein Collider neben seiner Standard-Lage am Objekt? */
+export function colliderAbweichung(
+  spec: ColliderSpec,
+  standard: ColliderSpec,
+): ColliderAbweichung {
+  const abstand = Math.hypot(spec.x - standard.x, spec.z - standard.z);
+  let massAbweichung = 0;
+  let rotDeg = 0;
+  if (spec.kind === "box" && standard.kind === "box") {
+    // 90°-Drehung mit hw/hd-Tausch ist dieselbe Box (wie specsEqual).
+    const dRot = Math.abs(((spec.rot - standard.rot) % Math.PI + Math.PI) % Math.PI);
+    const rot90 = Math.abs(dRot - Math.PI / 2) < 0.03;
+    const aHw = rot90 ? spec.hd : spec.hw;
+    const aHd = rot90 ? spec.hw : spec.hd;
+    massAbweichung = Math.max(
+      Math.abs(aHw - standard.hw) / Math.max(0.1, standard.hw),
+      Math.abs(aHd - standard.hd) / Math.max(0.1, standard.hd),
+    );
+    rotDeg = Math.min(dRot, Math.PI - dRot) * 180 / Math.PI;
+    if (rot90) rotDeg = 0;
+  } else if (spec.kind === "circle" && standard.kind === "circle") {
+    massAbweichung = Math.abs(spec.r - standard.r) / Math.max(0.1, standard.r);
+  } else {
+    // Formwechsel Box<->Zylinder gibt es im Editor nicht; falls doch,
+    // gilt der Collider als falsch sitzend (Reset stellt Standard her,
+    // soweit die Form es zulässt).
+    massAbweichung = 1;
+  }
+  return {
+    abstand: r2(abstand),
+    massAbweichung: r2(massAbweichung),
+    rotDeg: Math.round(rotDeg),
+    falsch: abstand > COLLIDER_FIX_MAX_ABSTAND
+      || massAbweichung > COLLIDER_FIX_MAX_MASS_ABWEICHUNG
+      || rotDeg > COLLIDER_FIX_MAX_ROT_DEG,
+  };
+}
+
+/** Praktisch deckungsgleich? (Fußabdruck; Höhe nur grob, s. o.) */
+export function colliderDeckungsgleich(a: ColliderSpec, b: ColliderSpec): boolean {
+  if (a.kind !== b.kind) return false;
+  if (Math.hypot(a.x - b.x, a.z - b.z) > 0.3) return false;
+  if (Math.abs((a.top ?? 0) - (b.top ?? 0)) > 2.5) return false;
+  if (a.kind === "box" && b.kind === "box") {
+    const dRot = Math.abs(((a.rot - b.rot) % Math.PI + Math.PI) % Math.PI);
+    const rotNear = dRot < 0.05 || Math.abs(dRot - Math.PI) < 0.05;
+    const rot90 = Math.abs(dRot - Math.PI / 2) < 0.05;
+    if (rotNear) return Math.abs(a.hw - b.hw) <= 0.3 && Math.abs(a.hd - b.hd) <= 0.3;
+    if (rot90) return Math.abs(a.hw - b.hd) <= 0.3 && Math.abs(a.hd - b.hw) <= 0.3;
+    return false;
+  }
+  if (a.kind === "circle" && b.kind === "circle") return Math.abs(a.r - b.r) <= 0.3;
+  return false;
+}
+
+export type ColliderFixBericht = {
+  falschSitzend: {
+    id: string; besitzerId: string | null; besitzerName: string | null;
+    x: number; z: number; abstand: number; massAbweichung: number; rotDeg: number;
+  }[];
+  fehlend: {
+    objectId: string; name: string; typ: string;
+    liveCollider: number; mindestAnzahl: number;
+    /** "ergaenzen" = Auto-Collider neu erzeugen,
+     *  "wiederherstellen" = gelöschte Besitzer-Collider zurückholen. */
+    modus: "ergaenzen" | "wiederherstellen";
+    wiederherstellenIds: string[];
+  }[];
+  verwaist: {
+    id: string; x: number; z: number;
+    grund: "kein-besitzer" | "besitzer-geloescht";
+    besitzerName: string | null;
+  }[];
+  doppelt: {
+    id: string; behaltenId: string; x: number; z: number;
+    besitzerName: string | null;
+  }[];
+  /** Eigenständig neu gesetzte Collider (bewusst, nie Auto-Fix-Ziel). */
+  eigenstaendig: number;
+  /** Objekte mit genug Kollision, aber einzelnen gelöschten Collidern
+   *  (bewusste Löschung, wird nicht angefasst). */
+  bewusstGeloeschtUebersprungen: number;
+  /** Alle offenen Punkte, wenn man alles (inkl. Häkchen) reparieren würde. */
+  offenGesamt: number;
+};
+
+export type ColliderFixOptionen = {
+  verwaisteLoeschen: boolean;
+  doppelteLoeschen: boolean;
+};
+
+/** Sichere Vorauswahl: Löschen ist immer Opt-in. */
+export const COLLIDER_FIX_STANDARD_OPTIONEN: ColliderFixOptionen = {
+  verwaisteLoeschen: false,
+  doppelteLoeschen: false,
+};
+
+export function analyzeColliderFix(
+  records: readonly ColliderFixRecord[],
+  objects: readonly ColliderFixObject[],
+): ColliderFixBericht {
+  const live = records.filter((r) => !r.deleted);
+  const falschSitzend: ColliderFixBericht["falschSitzend"] = [];
+  const verwaist: ColliderFixBericht["verwaist"] = [];
+  let eigenstaendig = 0;
+
+  for (const rec of live) {
+    if (rec.besitzerId && rec.besitzerGeloescht) {
+      verwaist.push({
+        id: rec.id, x: r2(rec.spec.x), z: r2(rec.spec.z),
+        grund: "besitzer-geloescht", besitzerName: rec.besitzerName ?? null,
+      });
+      continue;
+    }
+    if (!rec.besitzerId) {
+      if (rec.origSpec === null) eigenstaendig++;
+      else verwaist.push({
+        id: rec.id, x: r2(rec.spec.x), z: r2(rec.spec.z),
+        grund: "kein-besitzer", besitzerName: null,
+      });
+      continue;
+    }
+    if (rec.standardSpec) {
+      const abw = colliderAbweichung(rec.spec, rec.standardSpec);
+      if (abw.falsch) {
+        falschSitzend.push({
+          id: rec.id, besitzerId: rec.besitzerId,
+          besitzerName: rec.besitzerName ?? null,
+          x: r2(rec.spec.x), z: r2(rec.spec.z),
+          abstand: abw.abstand, massAbweichung: abw.massAbweichung,
+          rotDeg: abw.rotDeg,
+        });
+      }
+    }
+  }
+
+  // Doppelte: räumliches Raster statt O(n²) (Welt hat tausende Collider).
+  // Reihenfolge = Wertigkeit: Besitzer vor verwaist, Original vor neu,
+  // nicht-auto vor auto; der erste einer deckungsgleichen Gruppe bleibt.
+  const wert = (r: ColliderFixRecord) =>
+    (r.besitzerId && !r.besitzerGeloescht ? 0 : 4)
+    + (r.origSpec === null ? 2 : 0)
+    + (r.auto ? 1 : 0);
+  const sortiert = [...live].sort((a, b) =>
+    wert(a) - wert(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const CELL = 1;
+  const grid = new Map<string, ColliderFixRecord[]>();
+  const doppelt: ColliderFixBericht["doppelt"] = [];
+  for (const rec of sortiert) {
+    const cx = Math.floor(rec.spec.x / CELL);
+    const cz = Math.floor(rec.spec.z / CELL);
+    let behalten: ColliderFixRecord | null = null;
+    for (let i = cx - 1; i <= cx + 1 && !behalten; i++) {
+      for (let j = cz - 1; j <= cz + 1 && !behalten; j++) {
+        for (const cand of grid.get(`${i}:${j}`) ?? []) {
+          if (colliderDeckungsgleich(rec.spec, cand.spec)) { behalten = cand; break; }
+        }
+      }
+    }
+    if (behalten) {
+      doppelt.push({
+        id: rec.id, behaltenId: behalten.id,
+        x: r2(rec.spec.x), z: r2(rec.spec.z),
+        besitzerName: rec.besitzerName ?? null,
+      });
+    } else {
+      const key = `${cx}:${cz}`;
+      const arr = grid.get(key);
+      if (arr) arr.push(rec); else grid.set(key, [rec]);
+    }
+  }
+
+  const fehlend: ColliderFixBericht["fehlend"] = [];
+  let bewusstGeloeschtUebersprungen = 0;
+  const typen = new Set<string>(COLLIDER_FIX_OBJEKT_TYPEN);
+  for (const eo of objects) {
+    if (eo.deleted || !typen.has(eo.typ)) continue;
+    const mindest = colliderFixMindestAnzahl(eo.typ);
+    const deletedIds = eo.deletedColliderIds ?? [];
+    if (eo.liveCollider >= mindest) {
+      if (deletedIds.length > 0) bewusstGeloeschtUebersprungen++;
+      continue;
+    }
+    fehlend.push({
+      objectId: eo.id, name: eo.name, typ: eo.typ,
+      liveCollider: eo.liveCollider, mindestAnzahl: mindest,
+      modus: deletedIds.length > 0 ? "wiederherstellen" : "ergaenzen",
+      wiederherstellenIds: deletedIds,
+    });
+  }
+
+  falschSitzend.sort((a, b) => b.abstand - a.abstand);
+  const offenIds = new Set<string>([
+    ...falschSitzend.map((f) => f.id),
+    ...verwaist.map((v) => v.id),
+    ...doppelt.map((d) => d.id),
+  ]);
+  return {
+    falschSitzend, fehlend, verwaist, doppelt,
+    eigenstaendig, bewusstGeloeschtUebersprungen,
+    offenGesamt: offenIds.size + fehlend.length,
+  };
+}
+
+export type ColliderFixPlan = {
+  /** Ans Objekt zurücksetzen (Standard-Link). */
+  resetIds: string[];
+  /** Gelöschte Besitzer-Collider wiederherstellen (+ zurücksetzen). */
+  restoreIds: string[];
+  /** Objekte, die Auto-Collider ergänzt bekommen. */
+  ergaenzenObjectIds: string[];
+  /** Zu löschende Collider (verwaist/doppelt, nur mit Häkchen). */
+  deleteIds: string[];
+  loeschenVerwaist: number;
+  loeschenDoppelt: number;
+  /** Ausgewählte Aktionen gesamt (ohne Doppelzählung). */
+  gesamt: number;
+};
+
+/**
+ * Aus Bericht + Häkchen den ausführbaren Plan bauen. Überschneidungen
+ * werden einmal gezählt: Löschen schlägt Zurücksetzen (ein doppelt
+ * liegender, falsch sitzender Collider wird gelöscht, nicht erst
+ * zurückgesetzt), Wiederherstellen schlägt alles andere.
+ */
+export function planColliderFix(
+  bericht: ColliderFixBericht,
+  optionen: ColliderFixOptionen,
+): ColliderFixPlan {
+  const restoreIds = [...new Set(
+    bericht.fehlend.flatMap((f) => f.wiederherstellenIds))];
+  const restoreSet = new Set(restoreIds);
+  const deleteVerwaist = optionen.verwaisteLoeschen
+    ? bericht.verwaist.map((v) => v.id).filter((id) => !restoreSet.has(id))
+    : [];
+  const deleteDoppelt = optionen.doppelteLoeschen
+    ? bericht.doppelt.map((d) => d.id)
+      .filter((id) => !restoreSet.has(id) && !deleteVerwaist.includes(id))
+    : [];
+  const deleteIds = [...deleteVerwaist, ...deleteDoppelt];
+  const deleteSet = new Set(deleteIds);
+  const resetIds = bericht.falschSitzend.map((f) => f.id)
+    .filter((id) => !deleteSet.has(id) && !restoreSet.has(id));
+  const ergaenzenObjectIds = bericht.fehlend
+    .filter((f) => f.modus === "ergaenzen").map((f) => f.objectId);
+  return {
+    resetIds, restoreIds, ergaenzenObjectIds, deleteIds,
+    loeschenVerwaist: deleteVerwaist.length,
+    loeschenDoppelt: deleteDoppelt.length,
+    gesamt: resetIds.length + restoreIds.length
+      + ergaenzenObjectIds.length + deleteIds.length,
+  };
 }

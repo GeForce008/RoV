@@ -29,5 +29,5 @@
     "test:editor-boot": "bun ./scripts/test-editor-boot.ts"
   },
   "type": "module",
-  "version": "3.9.0"
+  "version": "4.0.0"
 }

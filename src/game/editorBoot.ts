@@ -15,7 +15,7 @@ export const LIVE_EDITOR_URL = "https://geforce008.github.io/RoV/editor.html";
 
 /** Stufe 41: Der Editor hat eine EIGENE Versionsnummer, unabhängig vom
  *  Spiel (GAME_VERSION in sponsors.ts, aktuell v4.2 / Stufe 42).
- *  Editor v1.1 = Kollision bearbeiten, Editor v1.2 = Auto-Kollision-Fix
+ *  Editor v1.1 = Kollision bearbeiten, Editor v1.2 = Auto-Kollision-Fix, v1.3 = Bauplan-Katalog, v1.4 = eigene Texturen + Polygon-Editor + Stufe-44-Baupläne
  *  („🔧 Kollision automatisch reparieren“) + Entkopplung Spiel/Editor.
  *  Die Desktop-App lädt editor.html live von GitHub Pages, Editor-Updates
  *  kommen also ohne Spiel-Update und ohne Launcher-Update an. Der Editor
@@ -24,8 +24,8 @@ export const LIVE_EDITOR_URL = "https://geforce008.github.io/RoV/editor.html";
  *  HUD. Regeln zur Entkopplung: KI-ANLEITUNG.md („Spiel und Editor
  *  entkoppelt“). Spiel-Updates ändern diese Version NICHT, Editor-Updates
  *  ändern GAME_VERSION/package.json-Spielversion NICHT. */
-export const EDITOR_VERSION = "Editor v1.3";
-export const EDITOR_VERSION_NUMMER = "1.3";
+export const EDITOR_VERSION = "Editor v1.4";
+export const EDITOR_VERSION_NUMMER = "1.4";
 
 /** Editor-Anwendung? Marker (Build) schlägt alles, sonst Dateiname/?editor. */
 export function isEditorAppLocation(
@@ -109,6 +109,7 @@ export type WeltOverridesInfo = {
   neueObjekte: number;
   /** Stufe 41: colliderAenderungen in der Datei (0 bei alten Ständen). */
   kollision: number;
+  bodenTexturen: number;
   leer: boolean;
   fehler?: string;
 };
@@ -121,21 +122,22 @@ export function weltOverridesInfo(
   const d = (data && typeof data === "object" ? data : {}) as {
     version?: unknown; erstellt?: unknown;
     aenderungen?: unknown[]; terrain?: { deltas?: unknown[] };
-    wege?: unknown[]; neueObjekte?: unknown[]; colliderAenderungen?: unknown[];
+    wege?: unknown[]; neueObjekte?: unknown[]; colliderAenderungen?: unknown[]; bodenPatches?: unknown[];
   };
   const aenderungen = Array.isArray(d.aenderungen) ? d.aenderungen.length : 0;
   const terrainZellen = Array.isArray(d.terrain?.deltas) ? d.terrain.deltas.length : 0;
   const wege = Array.isArray(d.wege) ? d.wege.length : 0;
   const neueObjekte = Array.isArray(d.neueObjekte) ? d.neueObjekte.length : 0;
   const kollision = Array.isArray(d.colliderAenderungen) ? d.colliderAenderungen.length : 0;
+  const bodenTexturen = Array.isArray(d.bodenPatches) ? d.bodenPatches.length : 0;
   return {
     sourceUrl,
     live: sourceUrl.startsWith(LIVE_WELT_OVERRIDES_URL),
     version: typeof d.version === "number" ? d.version : null,
     erstellt: typeof d.erstellt === "string" && d.erstellt ? d.erstellt : null,
     fetchedAt: fetchedAt.toISOString(),
-    aenderungen, terrainZellen, wege, neueObjekte, kollision,
-    leer: aenderungen + terrainZellen + wege + neueObjekte + kollision === 0,
+    aenderungen, terrainZellen, wege, neueObjekte, kollision, bodenTexturen,
+    leer: aenderungen + terrainZellen + wege + neueObjekte + kollision + bodenTexturen === 0,
   };
 }
 

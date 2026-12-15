@@ -19,7 +19,7 @@ export interface Bauplan {
 
 export const BAUPLAN_KATEGORIEN = [
   "Häuser", "Bäume", "Felsen", "Mauern & Tore", "Deko",
-  "Stationen", "Natur", "Figuren", "Wege & Kollision",
+  "Stationen", "Natur", "Figuren", "Wege & Kollision", "Stufe 44",
 ] as const;
 
 const b = (
@@ -84,6 +84,21 @@ export const BAUPLAENE: Bauplan[] = [
   b("weg", "pfad", "Weg", "Wege & Kollision", 0, 0, 0, "Wegpunkte klicken, Enter = fertig."),
   b("kollider-box", "box", "Box-Collider", "Wege & Kollision", 2, 2, 3, "Eigenständige Kollision (Box)."),
   b("kollider-zylinder", "zylinder", "Zylinder-Collider", "Wege & Kollision", 2, 2, 3, "Eigenständige Kollision (Zylinder)."),
+
+  // Stufe 44 (Rainers große Stufe): neue Gebäude/Objekte/Figuren im Editor.
+  // Im Quellcode-Stand ist Stufe 44 noch nicht vollständig gemergt
+  // (live nur index.html) – diese Baupläne machen die neuen Sachen im
+  // Editor setzbar/editierbar, mit fester Kollision und Vorschau.
+  b("station", "basar", "Basarstand", "Stufe 44", 4.2, 2.6, 3.6, "Bunter Basarstand wie im neuen Basar (8 NPC-Stände)."),
+  b("haus", "auktion", "Auktionshaus", "Stufe 44", 13, 9.5, 10.5, "Großes Auktionshaus mit Schild, Säulen und Laternen."),
+  b("haus", "gildenhalle", "Gildenhalle (groß)", "Stufe 44", 18, 13, 12, "Große Gildenhalle ohne freistehende Tür, Banner und Schild."),
+  b("steg", "faehre", "Fährsteg", "Stufe 44", 3.2, 12, 2.6, "Holzsteg ins Wasser mit Pfosten, Laterne und Schild – Kapitän daneben setzen."),
+  b("npc", "kapitaen", "Kapitän (Fähre)", "Stufe 44", 0.8, 0.8, 2.2, "Kapitän-Figur für Fährstege."),
+  b("npc", "wirtin", "Wirtin (Gasthaus)", "Stufe 44", 0.8, 0.8, 2.2, "Wirtin-Figur für Gasthaus-Respawn."),
+  b("npc", "basarhaendler", "Basar-Händler", "Stufe 44", 0.8, 0.8, 2.2, "Händler-Figur für Basarstände."),
+  b("deko", "reitring", "Reitrennen-Ring", "Stufe 44", 5, 0.6, 5, "Goldener Ring für die Reitrennen-Instanz."),
+  b("deko", "schildtafel", "Schildtafel (gerade)", "Stufe 44", 2.2, 0.4, 2.8, "Gerade Holztafel, vollständig lesbar – neue Schilder Stufe 44."),
+  b("deko", "brunnen-wasser", "Brunnen mit Wasser", "Stufe 44", 3.4, 3.4, 3, "Brunnen mit Deko-Wasserfläche."),
 ];
 
 export function bauplanById(id: string): Bauplan | undefined {

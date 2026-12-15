@@ -10,7 +10,28 @@
 
 **▶ Spielen:** https://geforce008.github.io/RoV/
 
-Aktuelle Version: **Auralis v4.1 – Stufe 41 (Gildenhalle, Karte aufdecken, Gebietsreise)** (Riesige begehbare Gildenhalle in Grauwacht, Minimap mit echtem Gelände + goldener Spieler-Pfeil, Karte aufdecken auf Minimap und Weltkarte, Gebiets-Questfolge mit Levelbereichen. WebGL fest, Editor wie Stufe 35.)
+Aktuelle Version: **Auralis v4.2 – Stufe 42 (Kollision bearbeiten, Gildenhalle, Karte aufdecken, Gebietsreise)** · **Welt-Editor Editor v1.1** (eigene Versionsnummer, unabhängig vom Spiel).
+
+## 🛠️ Welt-Editor (Editor v1.1, getrennt vom Spiel v4.2)
+
+Der Editor ist eine eigene Anwendung (`editor.html`, im Spiel über ESC → Editor) mit eigener
+Versionsnummer: **Editor v1.1** ≠ Spiel **v4.2 / Stufe 42**. Die Desktop-App lädt `editor.html`
+live von GitHub Pages – Editor-Updates kommen deshalb ohne Spiel- und ohne Launcher-Update an.
+Der Editor ist komplett unabhängig: kein Spiel-Login, keine Cloud, kein HUD. Er holt nur die
+Live-Weltdaten (`welt-overrides.json` von GitHub Pages) und schiebt Änderungen beim
+Veröffentlichen nur als `welt-overrides.json` zurück.
+
+Neu in Editor v1.1: Collider sind eigene editierbare Objekte – anklicken, ziehen, R drehen,
++/− Größe, Maße (Breite/Tiefe/Radius/Höhe/Rotation) per Regler im Kollision-Panel, Entf
+löschen, Strg+D duplizieren, neue Box-/Zylinder-Collider per Palette setzen. Besitzer-Collider
+(Haus/Mauer/Tor/Station/Schrein …) wandern beim Schieben/Drehen/Skalieren mit, sind relativ
+feinjustierbar und per „Kollision ans Objekt zurücksetzen“ wieder standardmäßig verankert.
+Verwaiste Collider (hellorange, kein Besitzer) stehen in einer eigenen Liste mit Filter,
+Ansprung und Mehrfachauswahl zum Löschen. Häuser/Mauern/Tore ohne Kollision bekommen
+automatisch passende eigene Collider (Haus-Wände mit Türöffnung, Mauer-Segment, Tor mit
+zwei Pfosten und freiem Durchgang). Export/Overrides (Version 4, `colliderAenderungen`)
+enthalten jede Collider-Änderung neu/geändert/gelöscht inkl. eigenständiger/verwaister
+Collider; gelöschte bleiben gelöscht, alte Override-Dateien bleiben lesbar.
 
 Die spielbare Web-Version ist `index.html` (eine einzige Datei, alles eingebettet).
 Die Originaldatei liegt zusätzlich als `auralis` im Repository.

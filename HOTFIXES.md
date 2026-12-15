@@ -3,6 +3,14 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Stufe 42 Merge: Kollision bearbeiten + Gildenhalle/Karte (Ronny + Muse)
+
+- Zusammenführung: Buddy-Stufe 41 (Head `ad50e31`, Gildenhalle Grauwacht,
+  Minimap, Karte aufdecken, Gebiets-Questfolge) + unsere Stufe 41
+  (Kollision bearbeiten, Editor v1.1 eigene Version). Spiel **v4.2 /
+  Stufe 42**, Editor bleibt **Editor v1.1** unabhängig vom Spiel.
+  `welt-overrides.json` unverändert, keine Voice, WebGL klassisch.
+
 ## 2026-12-15 – Stufe 41 Gildenhalle, Karte aufdecken, Gebietsreise (Rainer + Muse, LOKAL vorbereitet, NICHT veröffentlicht)
 
 - Basis: Stufe 40 / v4.0, Head `1a2edd2c1b441b24d80be5858744c84136c491b4`.
@@ -49,6 +57,45 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   stufe-41.html 0 Fehler (wie Live-Stufe-40), `node --check` Bundle +
   Overlay ok. NICHT bewiesen: Sichtprüfung/FPS im Spiel – Rainer muss
   Halle, Minimap, Fog und Questfolge im Spiel prüfen.
+## 2026-12-15 – Stufe 41 Kollision bearbeiten, Editor v1.1 (Ronny + Muse, nicht veröffentlicht)
+
+- Spiel **v4.1 / Stufe 41**, Editor eigene Version **Editor v1.1**
+  (getrennt: `GAME_VERSION` sponsors.ts/package.json vs.
+  `EDITOR_VERSION` editorBoot.ts; Anzeige Kopfleiste/Boot/Titel/Log,
+  Desktop-App lädt `editor.html` live → Editor-Update unabhängig von
+  Spiel/Launcher). Editor komplett unabhängig: kein Spiel-Login/
+  Cloud/HUD, holt nur Live-Weltdaten (`welt-overrides.json` GitHub
+  Pages) und veröffentlicht nur dorthin zurück.
+- Collider eigene editierbare Objekte: Datensatz je Collider (stabile
+  ID + Original-Snapshot, `colliderEditor.ts`), anklicken per Raycast
+  auf Anzeige-InstancedMeshes (instanceId), Werkzeug 🧱 Kollision (7),
+  ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Pfeile fein, Entf
+  löschen, Strg+D duplizieren, Palette Box-/Zylinder-Collider setzen,
+  Undo/Redo für alle Collider-Änderungen.
+- Verankerung: Haus/Mauer/Tor/Station/Schrein/Turm-Collider gehören
+  fest zum Objekt, wandern bei Schieben/Drehen/Skalieren mit, Auswahl
+  zeigt Objekt+Collider, einzeln relativ feinjustierbar, Button
+  „Kollision ans Objekt zurücksetzen“ (Standard-Link).
+- Verwaiste Collider (hellorange): eigene Liste/Filter „Verwaiste
+  Kollision“ mit Ansprung, Mehrfachauswahl (Häkchen/Shift+Klick) und
+  gemeinsam löschen; einzeln auswähl-/zieh-/löschbar in jedem Werkzeug.
+- Fehlende Kollision automatisch ergänzt (owned, exportierbar, auch
+  im Spiel): Haus = Grundflächen-Wände mit Türöffnung, Mauer/Palisade
+  = Segment, Tor = 2 Pfosten mit freiem Durchgang, Station/Schrein/
+  Turm passend. Zuordnung repariert: Typ-Radien (Footprint/Torpfosten/
+  Segment), Score mit Typ-Priorität, finale Zuordnung nach Batching-
+  Überführung (vorher fehlten BBoxen, Häuser bekamen nur einen Teil).
+- Export v3 / Overrides **Version 4** mit `colliderAenderungen`
+  (neu/geändert/gelöscht inkl. eigenständiger/verwaister Collider,
+  Besitzer + Standard-Lage); Spiel wendet exakt und idempotent an
+  (ID+alt-Match, Index-Verschiebung robust), gelöschte bleiben
+  gelöscht, alte Overrides (≤v3, ohne Feld) weiter lesbar.
+- UI Deutsch: Kollision-Panel mit X/Z/Breite/Tiefe/Radius/Höhe/
+  Rotation, Besitzer-Name, Bearbeiten/Ansprung/Zurücksetzen/
+  Duplizieren/Drehen/Löschen, Collider-Liste des Objekts.
+- Keine Voice, keine Auto-Qualität, kein WebGPU; Cloud-Overlay genau
+  einmal in Spiel- und Editor-Datei, Editor ohne Cloud-UI.
+  `welt-overrides.json` nicht angefasst, nichts veröffentlicht.
 
 ## 2026-12-15 – Stufe 40 Editor-Menü, Kollision sichtbar, Shader-Warmup (Ronny + Muse)
 

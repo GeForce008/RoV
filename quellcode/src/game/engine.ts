@@ -3931,7 +3931,7 @@ export class Engine {
           c.arc(Math.random() * s, Math.random() * s, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
           c.fill();
         }
-      }, 170, 170),
+      }, 289, 289),
       roughness: 1,
     });
     this.waterTex = this.canvasTexture((c, s) => {
@@ -4032,7 +4032,7 @@ export class Engine {
       brick: pbr("brick", 2) ?? stone,
       plaster: pbr("plaster", 2) ?? fachwerk,
       metal: pbr("metal", 1) ?? stone,
-      grassDetail: pbr("grass", 170, 0xd8e4c8) ?? grassDetail,
+      grassDetail: pbr("grass", 289, 0xd8e4c8) ?? grassDetail,
       water,
       leaf,
       bark,
@@ -4699,6 +4699,7 @@ export class Engine {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
     const shoreArr = new Float32Array(pos.count * 2); // Stufe 25: x=Ufer-Blend, y=nass
+    const groundArr = new Float32Array(pos.count * 4); // Stufe 32: x=Wüste y=Schnee z=Asche w=Moor/Trocken
     const cGrass = new THREE.Color(0x55763c);
     const cGrass2 = new THREE.Color(0x6f904c);
     const cSand = new THREE.Color(0xc2a878);
@@ -4817,12 +4818,26 @@ export class Engine {
       if (inGreen && season === "winter") tmp.lerp(cSnow, 0.5);
       else if (inGreen && season === "herbst") tmp.lerp(new THREE.Color(0xa86a32), 0.38);
       else if (inGreen && season === "fruehling") tmp.lerp(new THREE.Color(0x7fae52), 0.3);
+      // Stufe 32: Biom-Boden-Texturgewichte (weiche Übergänge, echte
+      // Sand-/Schnee-/Asche-/Moor-Textur statt Gras-Textur in Biomfarbe)
+      groundArr[i * 4] = Math.max(0, Math.min(1, (88 - desertD) / 40)) * (h < 13 ? 1 : 0);
+      groundArr[i * 4 + 1] = Math.max(
+        Math.max(0, Math.min(1, (95 - frostD) / 45)),
+        h > 15 ? Math.min(1, (h - 15) / 9) : 0,
+        inGreen && season === "winter" ? 0.45 : 0,
+      );
+      groundArr[i * 4 + 2] = Math.max(0, Math.min(1, (112 - ashD) / 42));
+      groundArr[i * 4 + 3] = Math.max(
+        Math.max(0, Math.min(1, (62 - moorD) / 30)) * 0.9,
+        Math.max(0, Math.min(1, (64 - highD) / 34)) * 0.55,
+      );
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;
       colors[i * 3 + 2] = tmp.b;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.setAttribute("aShore", new THREE.BufferAttribute(shoreArr, 2));
+    geo.setAttribute("aGround", new THREE.BufferAttribute(groundArr, 4));
     geo.computeVertexNormals();
     // Stufe 31 (WebGPU): Terrain als MeshStandardNodeMaterial + TSL statt
     // onBeforeCompile (GLSL-Patch läuft unter WebGPU nicht). Gleiche Formel
@@ -4843,14 +4858,39 @@ export class Engine {
     });
     const dirtTex = this.materials().dirt!.map;
     const gravelTex = this.materials().gravel!.map;
+    const stoneTex = this.materials().stone!.map;
     if (grassBase.map && dirtTex && gravelTex) {
-      const repeat = grassBase.map.repeat.x || 170;
+      // Stufe 32: Weltkoordinaten-UVs mit festen Kachelgrößen in Metern.
+      // Vorher uv()*170 auf der 1,7x größeren Welt = 7,8-m-Kachel
+      // (gestreckt/verwaschen, Ronnys Kritik). Jetzt: Gras 4,6 m,
+      // Erde 3,2 m, Sand/Kies 2,6 m, Fels 3,4 m – überall gleich scharf.
       const shore = TSL.attribute("aShore", "vec2");
-      const groundUv = TSL.uv().mul(repeat);
-      const grassTexC = TSL.texture(grassBase.map, groundUv).rgb; // explizite UV: kein Repeat-Automatismus
-      const dirtTexC = TSL.texture(dirtTex, groundUv.mul(1.15)).rgb.mul(TSL.vec3(1.12, 0.98, 0.78));
-      const sandTexC = TSL.texture(gravelTex, groundUv.mul(1.75)).rgb.mul(TSL.vec3(1.32, 1.18, 0.88));
-      let groundTex: any = TSL.mix(grassTexC, dirtTexC, TSL.smoothstep(0.04, 0.55, shore.x));
+      const groundW = TSL.attribute("aGround", "vec4");
+      const wp = TSL.positionWorld.xz;
+      const grassUv = wp.div(4.6);
+      // Zweite, versetzt skalierte Gras-Probe bricht das Kachel-Raster auf
+      const grassTexC = TSL.mix(
+        TSL.texture(grassBase.map, grassUv).rgb,
+        TSL.texture(grassBase.map, wp.div(13.7).add(TSL.vec2(0.37, 0.61))).rgb,
+        0.38,
+      );
+      const dirtTexC = TSL.texture(dirtTex, wp.div(3.2)).rgb.mul(TSL.vec3(1.12, 0.98, 0.78));
+      const sandTexC = TSL.texture(gravelTex, wp.div(2.6)).rgb.mul(TSL.vec3(1.32, 1.18, 0.88));
+      let groundTex: any = grassTexC;
+      // Biome mit eigener Boden-Textur statt Gras in Biomfarbe
+      groundTex = TSL.mix(groundTex, sandTexC.mul(TSL.vec3(1.06, 0.98, 0.82)), TSL.smoothstep(0.05, 0.85, groundW.x)); // Wüste
+      groundTex = TSL.mix(groundTex, dirtTexC.mul(TSL.vec3(0.62, 0.66, 0.5)), TSL.smoothstep(0.05, 0.85, groundW.w)); // Moor/Hochland
+      groundTex = TSL.mix(groundTex, dirtTexC.mul(TSL.vec3(0.42, 0.4, 0.42)), TSL.smoothstep(0.05, 0.9, groundW.z)); // Asche
+      const snowTexC = TSL.texture(gravelTex, wp.div(3.8)).rgb.mul(TSL.vec3(1.5, 1.55, 1.65));
+      groundTex = TSL.mix(groundTex, snowTexC, TSL.smoothstep(0.08, 0.9, groundW.y)); // Schnee
+      // Steilhänge: Fels-Textur nach Geländeneigung (kein Gras an Klippen)
+      if (stoneTex) {
+        const rockTexC = TSL.texture(stoneTex, wp.div(3.4)).rgb.mul(TSL.vec3(1.05, 1.02, 0.98));
+        const slope = TSL.float(1).sub(TSL.smoothstep(0.62, 0.86, TSL.normalLocal.y)); // umgekehrte Kanten sind UB
+        groundTex = TSL.mix(groundTex, rockTexC, slope.mul(TSL.mix(1.0, 0.25, groundW.y)));
+      }
+      // Ufer-Blend wie Stufe 25, jetzt über den Biom-Texturen
+      groundTex = TSL.mix(groundTex, dirtTexC, TSL.smoothstep(0.04, 0.55, shore.x));
       groundTex = TSL.mix(groundTex, sandTexC, TSL.smoothstep(0.45, 0.96, shore.x));
       groundTex = groundTex.mul(TSL.mix(1.0, 0.68, shore.y));
       groundMat.colorNode = TSL.vec4(groundTex.mul(TSL.color(grassBase.color.getHex())), 1);
@@ -4897,13 +4937,14 @@ export class Engine {
     this.buildJungle();
     // Stufe 19: Vegetation zuletzt – alle Gebäude-Grundrisse sind bekannt,
     // kein Baum/Busch/Gras mehr in Häusern oder durch Wände/Dächer.
-    this.buildDecorPack(); // Stufe 25: Deko-Paket (instanziiert)
     this.buildExtraVegetation();
     this.buildNature();
     this.buildCollectibles();
     this.buildDungeons();
     this.buildRaids();
     this.scaleWorldPositions(); // Stufe 30: Welt 1,7x auseinanderziehen
+    this.buildStage32(); // Stufe 32: Mauern/Orts-Deko in echten Koordinaten
+    this.buildDecorPack(); // Stufe 32: nach Skalierung, Cluster bleiben zusammen
     this.buildSky();
   }
 
@@ -8074,36 +8115,7 @@ export class Engine {
     }
     // Spielerhaus (kaufbar, begehbar, Tür öffnet/schließt)
     this.buildPlayerHouse();
-    // Palisade mit Nordtor (instanziiert)
-    const palisadePts: [number, number][] = [];
-    // Stufe 22: Stadt noch größer – Palisade als weite Ellipse um die
-    // weiter auseinander stehenden Häuser, Ostseite offen zum Tor.
-    for (let i = 0; i < 96; i++) {
-      const a = (i / 96) * Math.PI * 2;
-      const x = Math.sin(a) * 56;
-      const z = 72 + Math.cos(a) * 64;
-      if (z < 20 && Math.abs(x) < 6.5) continue; // Nordtor
-      if (x > 36 && z > 58 && z < 90) continue; // Durchgang Handwerksviertel
-      if (distToRiverOld(x, z) < 3.5) continue; // Stufe 22: keine Pfähle im Fluss
-      if (z > 128) continue; // Hafen offen
-      palisadePts.push([x, z]);
-      this.addCircleCollider(x, z, 0.42);
-    }
-    const palisade = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.32, 0.38, 4.6, 6), mat(0x5d4023), palisadePts.length,
-    );
-    {
-      const dummy = new THREE.Object3D();
-      palisadePts.forEach(([x, z], i) => {
-        dummy.position.set(x, terrainHeight(x, z) + 2.1, z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        palisade.setMatrixAt(i, dummy.matrix);
-      });
-    }
-    palisade.castShadow = true;
-    this.scene.add(palisade);
+    // Stufe 32: Stein-Burgmauer in buildStage32() (echte Koordinaten)
     this.torch(-5.5, 30, true);
     this.torch(5.5, 30, true);
     this.torch(-6, 66, true);
@@ -8140,22 +8152,28 @@ export class Engine {
     crateAt(-8.6, 75.8, 0.85, -0.3);
     crateAt(12.5, 66.5, 1.0, 0.15);
     crateAt(-12.8, 79.5, 0.9, 0.7);
-    // Zäune entlang der Wege
+    // Zäune entlang der Wege – Stufe 32: in echten Koordinaten als
+    // zusammenhängende Gruppe (vorher rissen Pfosten/Riegel x1,7 auseinander)
     const fence = (x0: number, z0: number, x1: number, z1: number) => {
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.floor(len / 1.6);
+      const X0 = W(x0); const Z0 = W(z0); const X1 = W(x1); const Z1 = W(z1);
+      const len = Math.hypot(X1 - X0, Z1 - Z0);
+      const n = Math.max(1, Math.round(len / 1.6));
+      const g = new THREE.Group();
+      g.userData.noWorldScale = true;
+      this.scene.add(g);
       for (let i = 0; i <= n; i++) {
-        const x = x0 + ((x1 - x0) * i) / Math.max(1, n);
-        const z = z0 + ((z1 - z0) * i) / Math.max(1, n);
-        this.addBox(this.scene, 0.14, 1.05, 0.14, x, terrainHeight(x, z) + 0.52, z, 0x5d4023);
+        const x = X0 + ((X1 - X0) * i) / n;
+        const z = Z0 + ((Z1 - Z0) * i) / n;
+        this.addBox(g, 0.14, 1.05, 0.14, x, terrainHeight(x, z) + 0.52, z, 0x5d4023);
       }
-      for (const hy of [0.45, 0.85]) {
-        const rail = this.addBox(
-          this.scene, len, 0.09, 0.07,
-          (x0 + x1) / 2, terrainHeight((x0 + x1) / 2, (z0 + z1) / 2) + hy, (z0 + z1) / 2,
-          0x6b4a2a,
-        );
-        rail.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+      for (let i = 0; i < n; i++) {
+        const ax = X0 + ((X1 - X0) * i) / n; const az = Z0 + ((Z1 - Z0) * i) / n;
+        const bx = X0 + ((X1 - X0) * (i + 1)) / n; const bz = Z0 + ((Z1 - Z0) * (i + 1)) / n;
+        for (const hy of [0.45, 0.85]) {
+          const rail = this.addBox(g, Math.hypot(bx - ax, bz - az) + 0.1, 0.09, 0.07,
+            (ax + bx) / 2, (terrainHeight(ax, az) + terrainHeight(bx, bz)) / 2 + hy, (az + bz) / 2, 0x6b4a2a);
+          rail.rotation.y = -Math.atan2(bz - az, bx - ax);
+        }
       }
     };
     fence(-7, 40, -7, 33); // Stufe 20: nicht in den Nordring ragen
@@ -8163,23 +8181,26 @@ export class Engine {
     fence(-20, 88, -12, 92);
     fence(12, 92, 20, 88);
     // Blumenbeete am Brunnen
+    const flowerRing = new THREE.Group(); // Stufe 32: Ring bleibt am Brunnen (r4,1 statt x1,7)
+    flowerRing.position.set(0, 0, 72);
+    this.scene.add(flowerRing);
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
       const x = Math.sin(a) * 4.1;
-      const z = 72 + Math.cos(a) * 4.1;
+      const z = Math.cos(a) * 4.1;
       const f = new THREE.Mesh(
         new THREE.SphereGeometry(0.17, 7, 6),
         mat([0xe57373, 0xf2a7c3, 0xffe082, 0xffffff][i % 4]!, 0.8),
       );
-      f.position.set(x, terrainHeight(x, z) + 0.42, z);
-      this.scene.add(f);
+      f.position.set(x, terrainHeight(x, 72 + z) + 0.42, z);
+      flowerRing.add(f);
       const bush = new THREE.Mesh(
         new THREE.IcosahedronGeometry(0.34, 1),
         new THREE.MeshStandardMaterial({ color: 0x3a6b35, roughness: 0.95, flatShading: true }),
       );
-      bush.position.set(x, terrainHeight(x, z) + 0.26, z);
+      bush.position.set(x, terrainHeight(x, 72 + z) + 0.26, z);
       bush.castShadow = true;
-      this.scene.add(bush);
+      flowerRing.add(bush);
     }
     this.shrine(10, 62, "stadt", "Grauwacht");
   }
@@ -8673,12 +8694,28 @@ export class Engine {
     // Stadtmauer um das Viertel mit Westtor zur Altstadt
     const stone = 0x9a958a;
     const wallSeg = (x: number, z: number, w: number, d: number) => {
+      // Stufe 32: In echten Koordinaten bauen (Länge skaliert, Dicke
+      // bleibt) – vorher rissen die Ecken um Faktor 1,7 auseinander.
+      const W2 = w > d ? w * WORLD_SCALE : w;
+      const D2 = d > w ? d * WORLD_SCALE : d;
       const g = new THREE.Group();
-      g.position.set(x, terrainHeight(x, z), z);
-      this.addBox(g, w, 3.4, d, 0, 1.7, 0, stone);
-      this.addBox(g, w === 1.2 ? 1.7 : w, 0.5, d === 1.2 ? 1.7 : d, 0, 3.6, 0, 0x8a8578);
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.userData.noWorldScale = true;
+      const body = this.boxMat(g, W2, 4.6, D2, 0, 2.3, 0, this.materials().stoneWall ?? this.materials().stone!);
+      body.geometry = body.geometry.clone();
+      const uv = body.geometry.attributes.uv as THREE.BufferAttribute;
+      for (let u = 0; u < uv.count; u++) uv.setXY(u, uv.getX(u) * (Math.max(W2, D2) / 2.6), uv.getY(u) * (4.6 / 2.6));
+      this.boxMat(g, W2 === w ? 2.1 : W2, 0.5, D2 === d ? 2.1 : D2, 0, 4.85, 0, this.materials().stone!);
+      const zn = Math.floor(Math.max(W2, D2) / 1.6);
+      for (let k = 0; k < zn; k++) {
+        const off = -Math.max(W2, D2) / 2 + ((k + 0.5) / zn) * Math.max(W2, D2);
+        this.boxMat(g, W2 > D2 ? 0.9 : 1.9, 0.75, W2 > D2 ? 1.9 : 0.9,
+          W2 > D2 ? off : 0, 5.45, W2 > D2 ? 0 : off, this.materials().stone!);
+      }
       this.scene.add(g);
-      this.addBoxCollider(x, z, w, d, 0, undefined, 3.8);
+      // Collider-Zentrum RAW (wird skaliert), Länge bereits echt
+      this.addBoxCollider(x, z, W2, D2, 0, undefined, 5.2);
+      void stone;
     };
     // Nord- und Südmauer (Stufe 19: Viertel größer)
     wallSeg(76, 22, 72, 1.2);
@@ -10179,12 +10216,15 @@ export class Engine {
     // Dorfbrunnen + Felder mit Getreide
     this.addCircleCollider(gx, gz, 2.2);
     const gy = terrainHeight(gx, gz);
+    const wellG = new THREE.Group(); // Stufe 32: Brunnen als Gruppe (Teile reißen nicht auseinander)
+    wellG.position.set(gx, gy, gz);
+    this.scene.add(wellG);
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 1.0, 12), mat(0x8a8578));
-    well.position.set(gx, gy + 0.5, gz);
+    well.position.set(0, 0.5, 0);
     well.castShadow = true;
-    this.scene.add(well);
-    for (const px of [-1.5, 1.5]) this.addBox(this.scene, 0.16, 2.6, 0.16, gx + px, gy + 1.3, gz, 0x4a3520);
-    const wellRoof = this.addBox(this.scene, 4.0, 0.14, 2.6, gx, gy + 2.85, gz, 0x7a3b2a);
+    wellG.add(well);
+    for (const px of [-1.5, 1.5]) this.addBox(wellG, 0.16, 2.6, 0.16, px, 1.3, 0, 0x4a3520);
+    const wellRoof = this.addBox(wellG, 4.0, 0.14, 2.6, 0, 2.85, 0, 0x7a3b2a);
     wellRoof.rotation.z = 0.12;
     let seed = 777;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -10196,8 +10236,8 @@ export class Engine {
       const sp = soilGeo.attributes.position as THREE.BufferAttribute;
       const soilCols: number[] = [];
       for (let i = 0; i < sp.count; i++) {
-        const vx = fx + sp.getX(i); const vz = fz + sp.getZ(i);
-        sp.setY(i, terrainHeight(vx, vz) + 0.07);
+        // Stufe 32: Ackerzentrum skaliert, Größe bleibt – Höhe am echten Ort
+        sp.setY(i, terrainHeight(fx + sp.getX(i) / WORLD_SCALE, fz + sp.getZ(i) / WORLD_SCALE) + 0.07);
         const row = Math.floor((sp.getZ(i) + 5.5) / 1.1) % 2 === 0;
         const c = new THREE.Color(row ? 0x5d4630 : 0x6e5438);
         soilCols.push(c.r, c.g, c.b);
@@ -10205,23 +10245,35 @@ export class Engine {
       soilGeo.setAttribute("color", new THREE.Float32BufferAttribute(soilCols, 3));
       soilGeo.computeVertexNormals();
       const soil = new THREE.Mesh(soilGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
-      soil.position.set(fx, 0, fz);
+      soil.position.set(W(fx), 0, W(fz));
+      soil.userData.noWorldScale = true;
       soil.receiveShadow = true;
       this.scene.add(soil);
       // Feldzaun mit Lücke als Eingang
+      const fieldFence = new THREE.Group(); // Stufe 32: echte Koordinaten, Pfostenabstand bleibt 2 m
+      fieldFence.userData.noWorldScale = true;
+      this.scene.add(fieldFence);
       for (let i = -8; i <= 8; i += 2) {
-        if (Math.abs(i) > 1) this.addBox(this.scene, 0.13, 0.95, 0.13, fx + i, terrainHeight(fx + i, fz - 5.7) + 0.48, fz - 5.7, 0x6b4a2a);
-        this.addBox(this.scene, 0.13, 0.95, 0.13, fx + i, terrainHeight(fx + i, fz + 5.7) + 0.48, fz + 5.7, 0x6b4a2a);
+        if (Math.abs(i) > 1) this.addBox(fieldFence, 0.13, 0.95, 0.13, W(fx) + i, terrainHeight(fx + i / WORLD_SCALE, fz - 5.7 / WORLD_SCALE) + 0.48, W(fz) - 5.7, 0x6b4a2a);
+        this.addBox(fieldFence, 0.13, 0.95, 0.13, W(fx) + i, terrainHeight(fx + i / WORLD_SCALE, fz + 5.7 / WORLD_SCALE) + 0.48, W(fz) + 5.7, 0x6b4a2a);
       }
+      for (const rz of [-5.7, 5.7]) for (const hy of [0.45, 0.8]) {
+        const rail = this.addBox(fieldFence, 16.4, 0.08, 0.06, W(fx), terrainHeight(fx, fz) + hy, W(fz) + rz, 0x7a5a34);
+        rail.castShadow = false;
+      }
+      const wheat = new THREE.Group(); // Stufe 32: Halme bleiben auf dem Acker
+      wheat.position.set(W(fx), 0, W(fz));
+      wheat.userData.noWorldScale = true;
+      this.scene.add(wheat);
       for (let i = 0; i < 170; i++) {
-        const x = fx + (rnd() - 0.5) * 15;
-        const z = fz + (rnd() - 0.5) * 10;
-        if (!this.isClearOfBuildings(x, z, 0.4)) continue;
+        const lx = (rnd() - 0.5) * 15;
+        const lz = (rnd() - 0.5) * 10;
+        if (!this.isClearOfBuildings(fx + lx / WORLD_SCALE, fz + lz / WORLD_SCALE, 0.4)) continue;
         const stalkH = 0.95 + rnd() * 0.4;
         const stalk = new THREE.Mesh(new THREE.ConeGeometry(0.14, stalkH, 5), mat(0xc9a24b, 0.95));
-        stalk.position.set(x, terrainHeight(x, z) + 0.07 + stalkH / 2, z);
+        stalk.position.set(lx, terrainHeight(fx + lx / WORLD_SCALE, fz + lz / WORLD_SCALE) + 0.07 + stalkH / 2, lz);
         stalk.rotation.z = (rnd() - 0.5) * 0.25;
-        this.scene.add(stalk);
+        wheat.add(stalk);
       }
     }
     this.pavedPlaza(gx, gz, 7.5);
@@ -10260,17 +10312,7 @@ export class Engine {
     this.house(120, 30, Math.atan2(sx - 120, sz - 30), 9, 8, 0xd8c9a8, 0x4a5a6a);
     this.house(144, 30, Math.atan2(sx - 144, sz - 30), 9, 8, 0xd8c9a8, 0x7a3b2a);
     this.house(132, 2, 0, 10, 8.5, 0xe0d0ae, 0x2a6b5e);
-    // Palisadenring mit Tor zur Straße (Westen)
-    for (let i = 0; i < 44; i++) {
-      const a = (i / 44) * Math.PI * 2;
-      const x = sx + Math.sin(a) * 21;
-      const z = sz + Math.cos(a) * 21;
-      if (x < sx - 17 && Math.abs(z - sz) < 4.5) continue; // Tor
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 3.4, 6), mat(0x5d4023, 0.95));
-      post.position.set(x, terrainHeight(x, z) + 1.7, z);
-      post.castShadow = true;
-      this.scene.add(post);
-    }
+    // Stufe 32: dichte Palisade mit Kollision in buildStage32()
     const sSign = nameSprite("🗼 Außenposten Sturmblick", "#ffe9b0", 1.05);
     sSign.position.set(sx, sy + 8.5, sz + 10);
     this.scene.add(sSign);
@@ -10646,21 +10688,29 @@ export class Engine {
     const stone = 0x7d7668;
     // Mauern (Quadrat mit Tor nach Westen)
     const wallSeg = (x: number, z: number, w: number, d: number) => {
-      this.addBoxCollider(x, z, w, d);
-      const m = this.boxMat(this.scene, w, 6.5, d, x, baseY + 3.25, z, this.materials().stone!);
+      // Stufe 32: echte Koordinaten/Länge, Ecken reißen nicht mehr auf
+      const W2 = w > d ? w * WORLD_SCALE : w;
+      const D2 = d > w ? d * WORLD_SCALE : d;
+      this.addBoxCollider(x, z, W2, D2, 0, undefined, 7.2);
+      const gy = terrainHeight(W(x), W(z));
+      const m = this.boxMat(this.scene, W2, 6.5, D2, W(x), gy + 3.25, W(z), this.materials().stoneWall ?? this.materials().stone!);
+      m.userData.noWorldScale = true;
       m.receiveShadow = true;
-      // Zinnen auf der Mauerkrone
-      const len = Math.max(w, d);
-      const n = Math.floor(len / 2.2);
-      for (let i = 0; i <= n; i++) {
-        const off = -len / 2 + (i / Math.max(1, n)) * len;
-        this.boxMat(
-          this.scene, w > d ? 1.1 : d + 0.3, 0.85, w > d ? d + 0.3 : 1.1,
-          x + (w > d ? off : 0), baseY + 6.9, z + (w > d ? 0 : off),
+      m.geometry = m.geometry.clone();
+      const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
+      for (let u = 0; u < uv.count; u++) uv.setXY(u, uv.getX(u) * (Math.max(W2, D2) / 2.6), uv.getY(u) * (6.5 / 2.6));
+      const len = Math.max(W2, D2);
+      const n = Math.floor(len / 1.6);
+      for (let i = 0; i < n; i++) {
+        const off = -len / 2 + ((i + 0.5) / n) * len;
+        const zin = this.boxMat(
+          this.scene, w > d ? 0.95 : D2 + 0.3, 0.85, w > d ? D2 + 0.3 : 0.95,
+          W(x) + (w > d ? off : 0), gy + 6.9, W(z) + (w > d ? 0 : off),
           this.materials().stone!,
         );
+        zin.userData.noWorldScale = true;
       }
-      void stone;
+      void stone; void baseY;
     };
     wallSeg(cx, cz - 18, 38, 2.4);
     wallSeg(cx, cz + 18, 38, 2.4);
@@ -11015,10 +11065,10 @@ export class Engine {
     const clearSpot = (x: number, z: number, margin = 1.6) => {
       const h = terrainHeight(x, z);
       return h > 0.45 && h < 13 && this.isClearOfBuildings(x, z, margin)
-        && Math.hypot(x + 34, z + 42) > 27 && distToRiverOld(x, z) > 4.5;
+        && Math.hypot(x - W(-34), z - W(-42)) > 46 && distToRiver(x, z) > 7.5; // Stufe 32: echte Koordinaten
     };
     // Anker: Orte + Dörfer (SAFE_ZONES ohne Gildenhalle)
-    const anchors = SAFE_ZONES_RAW.filter((zn) => zn.r >= 30);
+    const anchors = SAFE_ZONES.filter((zn) => zn.r >= 50); // skalierte Zonen
     const nearAnchor = (): [number, number] => {
       const zn = anchors[Math.floor(rng() * anchors.length)]!;
       const a = rng() * Math.PI * 2;
@@ -11074,10 +11124,10 @@ export class Engine {
     let placedM = 0;
     for (let i = 0; i < mushCount * 8 && placedM < mushCount; i++) {
       const forest = rng() < 0.7;
-      const x = forest ? -120 + rng() * 150 : 140 + rng() * 80;
-      const z = forest ? -70 + rng() * 140 : 35 + rng() * 75;
+      const x = forest ? W(-120 + rng() * 150) : W(140 + rng() * 80);
+      const z = forest ? W(-70 + rng() * 140) : W(35 + rng() * 75);
       if (!clearSpot(x, z, 0.6)) continue;
-      if (SAFE_ZONES_RAW.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 6)) continue;
+      if (SAFE_ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 10)) continue;
       const sc = 0.7 + rng() * 1.5;
       const y = terrainHeight(x, z);
       dummy.position.set(x, y + 0.17 * sc, z);
@@ -11102,7 +11152,7 @@ export class Engine {
       [132, 18, 18, 6], [-285, 228, 20, 6], [235, 228, 20, 6], [-258, 52, 18, 6]] as const) {
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rng() * 0.3;
-        lanternSpots.push([cx + Math.sin(a) * r, cz + Math.cos(a) * r]);
+        lanternSpots.push([W(cx + Math.sin(a) * r), W(cz + Math.cos(a) * r)]);
       }
     }
     const lanternPosts = new THREE.InstancedMesh(
@@ -11154,14 +11204,14 @@ export class Engine {
         prev = [x, z, y];
       }
     };
-    fenceRun(-112, 62, -86, 62);
-    fenceRun(-112, 62, -112, 38);
-    fenceRun(24, 58, 44, 58);
-    fenceRun(-44, 88, -24, 92);
-    fenceRun(118, 34, 140, 30);
-    fenceRun(-272, 66, -246, 70);
-    fenceRun(-150, 66, -132, 60);
-    fenceRun(196, -176, 218, -172);
+    fenceRun(W(-112), W(62), W(-86), W(62));
+    fenceRun(W(-112), W(62), W(-112), W(38));
+    fenceRun(W(24), W(58), W(44), W(58));
+    fenceRun(W(-44), W(88), W(-24), W(92));
+    fenceRun(W(118), W(34), W(140), W(30));
+    fenceRun(W(-272), W(66), W(-246), W(70));
+    fenceRun(W(-150), W(66), W(-132), W(60));
+    fenceRun(W(196), W(-176), W(218), W(-172));
     const fenceGeo = mergeGeometries(fenceParts.map((geo) => (geo.index ? geo.toNonIndexed() : geo)), false);
     if (fenceGeo) {
       const fence = new THREE.Mesh(fenceGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
@@ -11208,14 +11258,14 @@ export class Engine {
       this.scene.add(g);
       this.addBoxCollider(x, z, 2.0, 3.2, rot);
     };
-    cartAt(-14, 58, 0.4, 0);
-    cartAt(16, 86, -0.7, 1);
-    cartAt(-96, 58, 1.2, 0);
-    cartAt(-158, 76, 0.2, 2);
-    cartAt(126, 28, -0.4, 1);
-    cartAt(-252, 60, 0.9, 0);
-    cartAt(66, 88, 2.4, 2);
-    cartAt(-282, 240, 0.5, 1);
+    cartAt(W(-14), W(58), 0.4, 0);
+    cartAt(W(16), W(86), -0.7, 1);
+    cartAt(W(-96), W(58), 1.2, 0);
+    cartAt(W(-158), W(76), 0.2, 2);
+    cartAt(W(126), W(28), -0.4, 1);
+    cartAt(W(-252), W(60), 0.9, 0);
+    cartAt(W(66), W(88), 2.4, 2);
+    cartAt(W(-282), W(240), 0.5, 1);
   }
 
   private buildNature() {
@@ -12090,17 +12140,7 @@ export class Engine {
     this.torch(198, -190, true);
     this.torch(218, -190, true);
     this.torch(208, -176, false);
-    // Palisadenring mit Tor zur Straße (Süden)
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      const x = 208 + Math.sin(a) * 24;
-      const z = -188 + Math.cos(a) * 24;
-      if (z > -188 + 19 && Math.abs(x - 208) < 5) continue; // Tor
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 3.6, 6), mat(0x3d2c1e, 0.95));
-      post.position.set(x, terrainHeight(x, z) + 1.8, z);
-      post.castShadow = true;
-      this.scene.add(post);
-    }
+    // Stufe 32: dunkle Palisade mit Kollision in buildStage32()
     // Lavafluss: glühende Bänder entlang der Segmente + Krater-See
     const lavaMat = new THREE.MeshStandardMaterial({
       color: 0xd84315, emissive: 0xff5722, emissiveIntensity: 1.9, roughness: 0.55,
@@ -13499,6 +13539,541 @@ export class Engine {
     for (const b of this.birds) { b.cx *= S; b.cz *= S; b.r *= 1.2; }
     for (const f of this.fishSchools) { f.cx *= S; f.cz *= S; }
     worldScaled = true;
+  }
+
+  /**
+   * Stufe 32: Mauern, Tore und Orts-Deko in ECHTEN (skalierten)
+   * Koordinaten, gebaut NACH scaleWorldPositions(). Grund: Die alte
+   * Bauweise (Pfähle/Segmente in RAW-Koordinaten, Positionen x1,7)
+   * riss Mauern auseinander – Grauwacht-Palisade: 96 Pfähle auf 378 m
+   * Umfang = 3,9 m Abstand, nach Skalierung 6,7 m Lücken (Ronnys
+   * Kritik: „wie von einem 7-Jährigen gebastelt“). Hier wird jede
+   * Mauer als zusammenhängender Ring mit fester Pfahl-/Segmentdichte,
+   * Toren an den Straßen, Türmen und Kollision gebaut.
+   * Alle Angaben in RAW-Koordinaten (wie der Rest der Bau-Funktionen),
+   * intern mit W() in die große Welt übersetzt; Größen/Dichten bleiben
+   * echte Meter. Statische Meshes landen im Stufe-29-Batching,
+   * Palisadenpfähle sind InstancedMesh.
+   */
+  private buildStage32() {
+    const mats = this.materials();
+    type WallStyle = "stein" | "palisade" | "pirat" | "sandstein" | "frost" | "dunkel";
+    interface Gate { angle: number; width: number; name?: string }
+    // Winkel: 0 = Süden (+z), PI/2 = Osten (+x), PI = Norden, -PI/2 = Westen
+    // (x = cx + sin(a)*rx, z = cz + cos(a)*rz)
+    const ringWall = (
+      cx: number, cz: number, rx: number, rz: number,
+      style: WallStyle, gates: Gate[], opts: { height?: number; arc?: [number, number]; towers?: boolean } = {},
+    ) => {
+      const CX = W(cx); const CZ = W(cz); const RX = W(rx); const RZ = W(rz);
+      const H = opts.height ?? (style === "stein" || style === "sandstein" ? 5.2 : 3.9);
+      const [a0, a1] = opts.arc ?? [0, Math.PI * 2];
+      const full = Math.abs((a1 - a0) - Math.PI * 2) < 0.01;
+      const rng = seededRng(cx, cz, 32);
+      const pt = (a: number): [number, number] => [CX + Math.sin(a) * RX, CZ + Math.cos(a) * RZ];
+      const inGate = (x: number, z: number) => gates.some((g) => {
+        const [gx, gz] = pt(g.angle);
+        return Math.hypot(x - gx, z - gz) < g.width / 2 + 0.6;
+      });
+      const blocked = (x: number, z: number) => {
+        if (inGate(x, z)) return true;
+        if (terrainHeight(x, z) < -0.15) return true; // kein Mauerstück im Wasser
+        if (!this.isClearOfBuildings(x, z, 1.2)) return true; // nie durch Häuser
+        return false;
+      };
+      // Bogenlänge numerisch, Schrittweite in echten Metern
+      const step = style === "stein" || style === "sandstein" ? 3.6 : 0.58;
+      const samples: { x: number; z: number; a: number }[] = [];
+      {
+        let prev = pt(a0); let acc = 0;
+        const total = 4000;
+        for (let i = 0; i <= total; i++) {
+          const a = a0 + ((a1 - a0) * i) / total;
+          const p = pt(a);
+          acc += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+          prev = p;
+          if (acc >= step || i === 0) { samples.push({ x: p[0], z: p[1], a }); acc = 0; }
+        }
+      }
+      const tangent = (a: number) => Math.atan2(Math.cos(a) * RX, -Math.sin(a) * RZ);
+      if (style === "stein" || style === "sandstein") {
+        const wallMat = style === "sandstein"
+          ? (mats.ruinSand ?? mats.stone!)
+          : (mats.stoneWall ?? mats.stone!);
+        const trimMat = mats.stone!;
+        for (let i = 0; i < samples.length - (full ? 0 : 1); i++) {
+          const s0 = samples[i]!;
+          const s1 = samples[(i + 1) % samples.length]!;
+          const mx = (s0.x + s1.x) / 2; const mz = (s0.z + s1.z) / 2;
+          if (blocked(mx, mz) || blocked(s0.x, s0.z)) continue;
+          const len = Math.hypot(s1.x - s0.x, s1.z - s0.z) + 0.25;
+          const rot = Math.atan2(s1.x - s0.x, s1.z - s0.z);
+          const gy = Math.min(terrainHeight(s0.x, s0.z), terrainHeight(s1.x, s1.z), terrainHeight(mx, mz));
+          const seg = new THREE.Group();
+          seg.position.set(mx, gy - 0.7, mz);
+          seg.rotation.y = rot;
+          const body = this.boxMat(seg, 1.5, H + 0.7, len, 0, (H + 0.7) / 2, 0, wallMat);
+          body.geometry = body.geometry.clone(); // Box-Cache nicht korrumpieren
+          // UV auf echte Meter: Stein-Kachel 2,6 m statt Streckung aufs Segment
+          const uv = body.geometry.attributes.uv as THREE.BufferAttribute;
+          for (let u = 0; u < uv.count; u++) uv.setXY(u, uv.getX(u) * (len / 2.6), uv.getY(u) * ((H + 0.7) / 2.6));
+          this.boxMat(seg, 1.9, 0.45, len, 0, H + 0.85, 0, trimMat); // Mauerkrone
+          // Zinnen
+          const zn = Math.max(1, Math.floor(len / 1.5));
+          for (let k = 0; k < zn; k++) {
+            const off = -len / 2 + ((k + 0.5) / zn) * len;
+            this.boxMat(seg, 1.7, 0.8, 0.85, 0, H + 1.45, off, trimMat);
+          }
+          this.scene.add(seg);
+          this.addBoxCollider(mx, mz, 1.7, len, rot, undefined, H + 1.2);
+        }
+      } else {
+        // Palisade: dichte Pfähle (0,58 m) als InstancedMesh + Querbalken
+        const stakeGeo = mergeGeometries([
+          new THREE.CylinderGeometry(0.16, 0.21, H, 6).translate(0, H / 2, 0),
+          new THREE.ConeGeometry(0.17, 0.55, 6).translate(0, H + 0.27, 0),
+        ], false)!;
+        const stakeMat = new THREE.MeshStandardMaterial({
+          color: style === "pirat" ? 0x4a3421 : style === "dunkel" ? 0x3d2c1e : style === "frost" ? 0x5d4a33 : 0x5d4023,
+          roughness: 0.95,
+        });
+        const pts = samples.filter((s) => !blocked(s.x, s.z));
+        const stakes = new THREE.InstancedMesh(stakeGeo, stakeMat, Math.max(1, pts.length));
+        const dummy = new THREE.Object3D();
+        pts.forEach((s, i) => {
+          dummy.position.set(s.x, terrainHeight(s.x, s.z) - 0.25, s.z);
+          dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI, (rng() - 0.5) * 0.05);
+          dummy.scale.set(1, 0.94 + rng() * 0.14, 1);
+          dummy.updateMatrix();
+          stakes.setMatrixAt(i, dummy.matrix);
+          if (style === "frost") stakes.setColorAt(i, new THREE.Color().setHSL(0.08, 0.25, 0.32 + rng() * 0.3));
+        });
+        stakes.count = pts.length;
+        stakes.castShadow = true;
+        stakes.receiveShadow = true;
+        stakes.computeBoundingSphere();
+        this.scene.add(stakes);
+        // Querbalken + Kollision in 3,6-m-Abschnitten (Innenseite)
+        const railMat = mat(style === "pirat" ? 0x3a2817 : 0x4a3520, 0.95);
+        for (let i = 0; i < samples.length; i += 6) {
+          const s0 = samples[i]!;
+          const s1 = samples[Math.min(samples.length - 1, i + 6)]!;
+          const mx = (s0.x + s1.x) / 2; const mz = (s0.z + s1.z) / 2;
+          if (blocked(mx, mz)) continue;
+          const len = Math.hypot(s1.x - s0.x, s1.z - s0.z);
+          if (len < 0.5) continue;
+          const rot = Math.atan2(s1.x - s0.x, s1.z - s0.z);
+          const gy = terrainHeight(mx, mz);
+          // Balken leicht nach innen versetzt
+          const inx = CX - mx; const inz = CZ - mz;
+          const il = Math.hypot(inx, inz) || 1;
+          for (const hy of [H * 0.38, H * 0.72]) {
+            const rail = this.boxMat(this.scene, 0.16, 0.22, len + 0.2,
+              mx + (inx / il) * 0.28, gy + hy, mz + (inz / il) * 0.28, railMat);
+            rail.rotation.y = rot;
+          }
+          this.addBoxCollider(mx, mz, 0.7, len, rot, undefined, H);
+        }
+      }
+      // Tore: zwei Türme/Pfosten + Sturz + Fackeln + Banner
+      for (const g of gates) {
+        const [gx, gz] = pt(g.angle);
+        if (terrainHeight(gx, gz) < -0.15) continue;
+        const rot = tangent(g.angle);
+        const dx = Math.sin(rot); const dz = Math.cos(rot);
+        for (const side of [-1, 1]) {
+          const tx = gx + dx * side * (g.width / 2 + 1.1);
+          const tz = gz + dz * side * (g.width / 2 + 1.1);
+          const ty = terrainHeight(tx, tz);
+          if (style === "stein" || style === "sandstein") {
+            const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.3, H + 3.2, 10),
+              style === "sandstein" ? (mats.ruinSand ?? mats.stone!) : (mats.stoneWall ?? mats.stone!));
+            tower.position.set(tx, ty + (H + 3.2) / 2 - 0.5, tz);
+            tower.castShadow = true; tower.receiveShadow = true;
+            this.scene.add(tower);
+            const cap = new THREE.Mesh(new THREE.ConeGeometry(2.7, 2.4, 10),
+              style === "sandstein" ? mat(0xb85a26, 0.9) : (mats.shingleSlate ?? mat(0x37474f)));
+            cap.position.set(tx, ty + H + 3.9, tz);
+            cap.castShadow = true;
+            this.scene.add(cap);
+            this.addCircleCollider(tx, tz, 2.2, undefined, H + 3);
+          } else {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, H + 1.6, 7), mat(0x4a3520, 0.95));
+            post.position.set(tx, ty + (H + 1.6) / 2 - 0.3, tz);
+            post.castShadow = true;
+            this.scene.add(post);
+            this.addCircleCollider(tx, tz, 0.45, undefined, H + 1.4);
+          }
+        }
+        // Torsturz über der Öffnung
+        const gy = terrainHeight(gx, gz);
+        const lintel = this.boxMat(this.scene, 0.5, 0.55, g.width + 3.4, gx, gy + H + 1.15, gz,
+          style === "stein" || style === "sandstein" ? mats.stone! : mat(0x4a3520, 0.95));
+        lintel.rotation.y = rot;
+        if (g.name) {
+          const spr = nameSprite(g.name, "#ffe9b0", 1.0);
+          spr.position.set(gx, gy + H + 2.6, gz);
+          this.scene.add(spr);
+        }
+        if (style === "pirat") {
+          // Totenkopf-Flagge am Tor
+          const flag = this.boxMat(this.scene, 0.06, 1.15, 1.7, gx, gy + H + 0.35, gz, mat(0x1a1a20, 0.95));
+          flag.rotation.y = rot;
+          const skull = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), mat(0xf2ead8, 0.8));
+          skull.position.set(gx, gy + H + 0.45, gz);
+          skull.scale.set(1, 0.92, 0.55);
+          this.scene.add(skull);
+        }
+      }
+      // Wachtürme alle ~75 m (nur Steinmauern, nicht an Toren)
+      if (opts.towers && (style === "stein" || style === "sandstein")) {
+        let acc = 0;
+        for (let i = 1; i < samples.length; i++) {
+          const s0 = samples[i - 1]!; const s1 = samples[i]!;
+          acc += Math.hypot(s1.x - s0.x, s1.z - s0.z);
+          if (acc < 75) continue;
+          acc = 0;
+          if (blocked(s1.x, s1.z) || inGate(s1.x, s1.z)) continue;
+          const ty = terrainHeight(s1.x, s1.z);
+          const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.8, H + 4.2, 10),
+            style === "sandstein" ? (mats.ruinSand ?? mats.stone!) : (mats.stoneWall ?? mats.stone!));
+          tower.position.set(s1.x, ty + (H + 4.2) / 2 - 0.5, s1.z);
+          tower.castShadow = true; tower.receiveShadow = true;
+          this.scene.add(tower);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(3.3, 2.8, 10),
+            style === "sandstein" ? mat(0xb85a26, 0.9) : (mats.shingleSlate ?? mat(0x37474f)));
+          cap.position.set(s1.x, ty + H + 5.0, s1.z);
+          cap.castShadow = true;
+          this.scene.add(cap);
+          this.addCircleCollider(s1.x, s1.z, 2.7, undefined, H + 4);
+        }
+      }
+    };
+
+    // ── Orts-Deko als zusammenhängende Gruppen (RAW-Koordinaten) ──
+    // Jede Gruppe wird als Ganzes positioniert; nichts reißt auseinander.
+    const barrelCluster = (x: number, z: number, n = 4, stacked = true) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      const r = seededRng(x, z, 33);
+      for (let i = 0; i < n; i++) {
+        const bx = (i % 2) * 0.95 - 0.45 + (r() - 0.5) * 0.15;
+        const bz = Math.floor(i / 2) * 0.95 - 0.45 + (r() - 0.5) * 0.15;
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.38, 0.98, 11), mats.woodPlanks!);
+        b.position.set(bx, 0.49, bz);
+        b.castShadow = true;
+        g.add(b);
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.035, 6, 14), mat(0x3a3a3a, 0.6, 0.5));
+        hoop.rotation.x = Math.PI / 2;
+        hoop.position.set(bx, 0.72, bz);
+        g.add(hoop);
+      }
+      if (stacked) {
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.38, 0.98, 11), mats.woodPlanks!);
+        top.position.set(0, 1.47, 0);
+        top.castShadow = true;
+        g.add(top);
+      }
+      this.scene.add(g);
+      this.addCircleCollider(W(x), W(z), 1.15);
+    };
+    const crateStack = (x: number, z: number, rot = 0) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      this.boxMat(g, 1.05, 1.05, 1.05, -0.55, 0.53, 0, mats.woodPlanks!);
+      this.boxMat(g, 0.9, 0.9, 0.9, 0.6, 0.45, 0.25, mats.woodPlanks!);
+      const top = this.boxMat(g, 0.8, 0.8, 0.8, -0.5, 1.46, 0.05, mats.woodPlanks!);
+      top.rotation.y = 0.35;
+      this.scene.add(g);
+      this.addBoxCollider(W(x), W(z), 2.3, 1.5, rot);
+    };
+    const cannon = (x: number, z: number, rot: number) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 2.3, 10), mat(0x2a2a30, 0.45, 0.7));
+      barrel.rotation.x = Math.PI / 2 - 0.1;
+      barrel.position.set(0, 0.78, 0.35);
+      barrel.castShadow = true;
+      g.add(barrel);
+      this.boxMat(g, 0.85, 0.5, 1.5, 0, 0.42, -0.25, mats.woodPlanks!);
+      for (const sx of [-0.52, 0.52]) for (const sz of [-0.65, 0.35]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 10), mat(0x5d4023, 0.9));
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(sx, 0.34, sz);
+        g.add(wheel);
+      }
+      for (let i = 0; i < 3; i++) {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.19, 9, 8), mat(0x222228, 0.5, 0.6));
+        ball.position.set(0.85 + (i % 2) * 0.36, 0.19 + Math.floor(i / 2) * 0.3, -0.7);
+        g.add(ball);
+      }
+      this.scene.add(g);
+      this.addBoxCollider(W(x), W(z), 1.5, 2.4, rot);
+    };
+    const skullFlag = (x: number, z: number, rot = 0) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 7), mat(0x4a3520, 0.95));
+      pole.position.y = 2.8;
+      pole.castShadow = true;
+      g.add(pole);
+      this.boxMat(g, 1.9, 1.25, 0.06, 1.0, 4.75, 0, mat(0x16161c, 0.95));
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 11, 9), mat(0xf2ead8, 0.8));
+      skull.position.set(1.0, 4.85, 0.09);
+      skull.scale.set(1, 0.92, 0.45);
+      g.add(skull);
+      for (const s of [-1, 1]) {
+        const bone = this.boxMat(g, 1.15, 0.13, 0.05, 1.0, 4.28, 0.09, mat(0xf2ead8, 0.8));
+        bone.rotation.z = s * 0.5;
+      }
+      this.scene.add(g);
+      this.addCircleCollider(W(x), W(z), 0.35);
+    };
+    const fishRack = (x: number, z: number, rot = 0) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      for (const sx of [-1.5, 1.5]) this.boxMat(g, 0.14, 2.1, 0.14, sx, 1.05, 0, mat(0x5d4023, 0.95));
+      this.boxMat(g, 3.3, 0.12, 0.12, 0, 2.05, 0, mat(0x6b4a2a, 0.95));
+      for (let i = 0; i < 6; i++) {
+        const fish = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.72, 6), mat(i % 2 ? 0x9ab8c4 : 0x7a9ab0, 0.55, 0.25));
+        fish.rotation.x = Math.PI;
+        fish.position.set(-1.35 + i * 0.54, 1.62, 0);
+        fish.scale.z = 0.45;
+        g.add(fish);
+      }
+      // Netz daneben aufgespannt
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5, 6, 4),
+        new THREE.MeshStandardMaterial({ color: 0xc8b890, transparent: true, opacity: 0.4, side: THREE.DoubleSide, roughness: 1 }));
+      net.position.set(0, 1.0, 0.85);
+      g.add(net);
+      this.scene.add(g);
+      this.addBoxCollider(W(x), W(z), 3.3, 0.7, rot);
+    };
+    const tent = (x: number, z: number, rot: number, color: number) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.5, 3.1, 8), mat(color, 0.95));
+      cone.position.y = 1.55;
+      cone.castShadow = true;
+      g.add(cone);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.9, 6), mat(0x5d4023, 0.95));
+      pole.position.y = 1.95;
+      g.add(pole);
+      this.boxMat(g, 2.6, 0.07, 1.7, 0, 0.05, 2.7, mat(0x9a3a4a, 0.95)); // Teppich vor dem Zelt
+      this.scene.add(g);
+      this.addCircleCollider(W(x), W(z), 2.1);
+    };
+    const logPile = (x: number, z: number, rot = 0) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      const rows: [number, number][] = [[3, 0.32], [2, 0.88], [1, 1.4]];
+      for (const [n, y] of rows) for (let i = 0; i < n; i++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 3.4, 8), mats.bark ?? mat(0x5d4630, 1));
+        log.rotation.z = Math.PI / 2;
+        log.position.set(0, y, (i - (n - 1) / 2) * 0.66);
+        log.castShadow = true;
+        g.add(log);
+      }
+      this.scene.add(g);
+      this.addBoxCollider(W(x), W(z), 3.6, 2.2, rot);
+    };
+    const boardwalk = (x: number, z: number, rot: number, len = 14) => {
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.rotation.y = rot;
+      const n = Math.floor(len / 0.62);
+      for (let i = 0; i < n; i++) {
+        const lx = -len / 2 + i * 0.62;
+        const wx = W(x) + Math.cos(rot) * lx;
+        const wz = W(z) - Math.sin(rot) * lx;
+        const plank = this.boxMat(g, 0.54, 0.12, 2.3, lx, terrainHeight(wx, wz) - terrainHeight(W(x), W(z)) + 0.32, 0, mats.woodPlanks!);
+        plank.castShadow = false;
+      }
+      for (let i = 0; i <= 4; i++) {
+        const lx = -len / 2 + (i / 4) * len;
+        for (const sz of [-1.05, 1.05]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.1, 6), mat(0x4a3520, 0.95));
+          post.position.set(lx, 0.1, sz);
+          g.add(post);
+        }
+      }
+      this.scene.add(g);
+    };
+
+    // ── Plätze + Wege für Orte, die bisher nur Vertexfarben hatten ──
+    // (pavedPlaza/streetStrip nehmen RAW-Koordinaten und skalieren selbst)
+    this.pavedPlaza(-165, 84, 13); // Salzhafen Hafenplatz
+    this.pavedPlaza(-285, 224, 12); // Sturmhafen Piratenplatz
+    this.pavedPlaza(235, 224, 12); // Yumara Tempelplatz
+    this.pavedPlaza(-258, 52, 9); // Rebenhain
+    this.pavedPlaza(264, 202, 7); // Blattheim
+    this.pavedPlaza(208, -188, 9); // Aschenwacht
+    this.pavedPlaza(132, 18, 7); // Sturmblick
+    this.groundDisc(-150, -188, 8, mats.gravel!, 0.08); // Frostlager (Kies)
+    this.groundDisc(238, -56, 8, mats.gravel!, 0.08); // Oasendorf (Kies/Sand)
+    this.groundDisc(176, 76, 7, mats.dirt!, 0.08); // Moordorf (Erde)
+    this.groundDisc(-198, -34, 7, mats.gravel!, 0.08); // Windweiler
+    this.groundDisc(-76, 84, 6, mats.gravel!, 0.08); // Fischerhafen
+    this.groundDisc(-66, 30, 6, mats.dirt!, 0.08); // Waldhütten
+    // Erdwege zwischen den Orten (folgen dem Gelände, echte Textur)
+    const dirtRoad = (pts: [number, number][], w = 4.2) => {
+      for (let i = 0; i < pts.length - 1; i++)
+        this.streetStrip(pts[i]![0], pts[i]![1], pts[i + 1]![0], pts[i + 1]![1], w, false);
+    };
+    dirtRoad([[-44, 82], [-76, 84], [-98, 56], [-128, 80], [-152, 84]]); // Küstenstraße West (Brücke bei -52,78)
+    dirtRoad([[-176, 76], [-216, 62], [-248, 52]]); // Salzhafen → Rebenhain
+    dirtRoad([[0, 20], [2, -30], [8, -70]]); // Nordweg Richtung Stillsee/Grünwald
+    dirtRoad([[44, 62], [88, 34], [124, 22]]); // Grauwacht → Festung/Sturmblick
+    dirtRoad([[140, 26], [168, 58], [176, 72]]); // Sturmblick → Moordorf
+    dirtRoad([[150, -6], [196, -34], [230, -50]]); // → Sandmeer/Oasendorf
+    dirtRoad([[228, -66], [218, -130], [210, -178]]); // Oase → Aschenwacht
+    dirtRoad([[-66, 24], [-98, -30], [-128, -110], [-146, -176]]); // Waldhütten → Frostlager
+    dirtRoad([[-76, 76], [-110, 30], [-160, -6], [-192, -28]]); // Fischerhafen → Windweiler
+    dirtRoad([[-285, 212], [-285, 224], [-285, 238]]); // Sturmhafen Hauptstraße
+    dirtRoad([[235, 212], [235, 224], [252, 212], [262, 204]]); // Yumara → Blattheim
+
+    // ── Mauern je Ort ──
+    // Grauwacht: Stein-Burgmauer statt lückenhafter Palisade.
+    // Tore: Norden (Nordstraße), Osten (Handwerksviertel), Westen
+    // (Küstenstraße/Brücke), Süden (Hafen/Steg).
+    ringWall(0, 72, 57, 65, "stein", [
+      { angle: Math.PI, width: 9, name: "🏰 Nordtor von Grauwacht" },
+      { angle: Math.PI / 2, width: 11, name: "🔨 Tor zum Handwerksviertel" },
+      { angle: -1.48, width: 9, name: "🌉 Westtor zur Küstenstraße" }, // auf Brücke (-52,78) ausgerichtet,
+      { angle: 0.1, width: 10, name: "⚓ Südtor zum Hafen" },
+    ], { height: 5.6, towers: true });
+    // Salzhafen: Steinmauer landseitig, zum Meer offen (Kais/Schiffe)
+    ringWall(-165, 84, 40, 34, "stein", [
+      { angle: Math.PI / 2, width: 9, name: "⚓ Osttor von Salzhafen" },
+      { angle: -Math.PI / 2, width: 8, name: "🍷 Westtor nach Rebenhain" },
+      { angle: Math.PI, width: 7 },
+    ], { height: 4.8, towers: true, arc: [Math.PI * 0.72, Math.PI * 2.28] });
+    // Grünau: Palisade um Dorfkern, Felder bleiben draußen
+    ringWall(-98, 48, 25, 22, "palisade", [
+      { angle: Math.PI / 2, width: 7, name: "🏡 Osttor Grünau" },
+      { angle: -Math.PI / 2, width: 7 },
+    ]);
+    // Rebenhain: Palisade + Wein-Fässer
+    ringWall(-258, 52, 27, 23, "palisade", [
+      { angle: Math.PI / 2, width: 7, name: "🍷 Tor von Rebenhain" },
+    ]);
+    // Sturmblick: dichte Palisade mit Kollision (vorher ohne!)
+    ringWall(132, 18, 22, 22, "palisade", [
+      { angle: -Math.PI / 2, width: 7, name: "🗼 Tor von Sturmblick" },
+      { angle: Math.PI / 2, width: 6 },
+    ], { height: 4.2 });
+    // Aschenwacht: dunkle Palisade mit Kollision (vorher ohne!)
+    ringWall(208, -188, 26, 26, "dunkel", [
+      { angle: 0, width: 8, name: "🔥 Tor von Aschenwacht" },
+    ], { height: 4.2 });
+    // Sturmhafen: Piraten-Palisade, Landseite; Nordkai offen
+    ringWall(-285, 228, 34, 27, "pirat", [
+      { angle: Math.PI, width: 10, name: "🏴‍☠️ Hafentor von Sturmhafen" },
+      { angle: -Math.PI / 2, width: 7 },
+      { angle: Math.PI / 2, width: 7 },
+    ], { height: 4.4 });
+    // Yumara: Tempel-Steinmauer (Sandstein), Nordkai offen
+    ringWall(235, 228, 36, 28, "sandstein", [
+      { angle: Math.PI, width: 10, name: "🌴 Hafentor von Yumara" },
+      { angle: Math.PI / 2, width: 7 },
+    ], { height: 4.6, towers: true });
+    // Blattheim: Dschungel-Palisade
+    ringWall(264, 202, 21, 19, "palisade", [
+      { angle: -Math.PI / 2 - 0.4, width: 7, name: "🌿 Tor von Blattheim" },
+    ]);
+    // Frostlager: Palisade mit Schnee-Tönung, Südtor
+    ringWall(-150, -188, 27, 24, "frost", [
+      { angle: 0, width: 8, name: "❄ Tor des Frostlagers" },
+    ], { height: 4.2 });
+    // Oasendorf: Sandstein-Mauer, Westtor zur Oase
+    ringWall(238, -58, 26, 23, "sandstein", [
+      { angle: -Math.PI / 2, width: 8, name: "🏜 Tor des Oasendorfs" },
+      { angle: 0, width: 6 },
+    ], { height: 3.9 });
+    // Moordorf: Holz-Palisade, Westtor + Bohlenweg
+    ringWall(176, 76, 24, 21, "palisade", [
+      { angle: -Math.PI / 2, width: 7, name: "🌿 Tor des Moordorfs" },
+    ], { height: 3.6 });
+    // Windweiler (Bergdorf): niedrige Steinmauer
+    ringWall(-198, -34, 24, 21, "stein", [
+      { angle: Math.PI / 2, width: 7, name: "⛰ Tor von Windweiler" },
+    ], { height: 3.4 });
+    // Fischerhafen + Waldhütten: Palisaden-Bogen landseitig
+    ringWall(-76, 84, 19, 16, "palisade", [
+      { angle: Math.PI / 2, width: 6 },
+      { angle: -Math.PI / 2, width: 6 },
+    ], { height: 3.4, arc: [Math.PI * 0.75, Math.PI * 2.25] });
+    ringWall(-66, 30, 20, 18, "palisade", [
+      { angle: Math.PI / 2, width: 6, name: "🌲 Tor der Waldhütten" },
+    ], { height: 3.6 });
+
+    // ── Kreative Orts-Deko (eigener Stil je Ort) ──
+    // Sturmhafen Piraten: Kanonen am Kai, Rumfässer, Totenkopf-Flaggen
+    cannon(-296, 212, Math.PI);
+    cannon(-274, 212, Math.PI);
+    cannon(-285, 216, Math.PI);
+    skullFlag(-292, 218, 0.4);
+    skullFlag(-278, 218, -0.4);
+    skullFlag(-285, 232, 0);
+    barrelCluster(-276, 228, 4);
+    barrelCluster(-294, 230, 3);
+    crateStack(-270, 222, 0.4);
+    crateStack(-300, 224, -0.3);
+    // Salzhafen Fischer: Trockenracks, Fässer, Kisten am Kai
+    fishRack(-158, 96, 0.2);
+    fishRack(-172, 96, -0.15);
+    barrelCluster(-146, 90, 4);
+    crateStack(-182, 90, 0.3);
+    crateStack(-156, 76, -0.5);
+    // Fischerhafen
+    fishRack(-82, 90, 0.3);
+    fishRack(-70, 90, -0.2);
+    barrelCluster(-76, 78, 3, false);
+    // Oasendorf Wüste: Zelte, Teppiche, Tonkrüge (Fässer als Krüge)
+    tent(226, -48, 0.6, 0xd8c098);
+    tent(250, -66, -0.8, 0xc8a878);
+    tent(244, -44, 2.4, 0xe0cfa8);
+    barrelCluster(232, -64, 3, false);
+    crateStack(246, -54, 0.7);
+    // Frostlager: Holzstapel, Zelte
+    logPile(-160, -180, 0.4);
+    logPile(-140, -196, -0.3);
+    tent(-142, -180, 1.2, 0x8a9ab0);
+    barrelCluster(-156, -198, 3, false);
+    // Moordorf: Bohlenwege über den Sumpfboden
+    boardwalk(162, 76, 0, 18);
+    boardwalk(176, 64, Math.PI / 2, 14);
+    logPile(186, 84, 0.9);
+    // Windweiler Bergdorf: Holzstapel, Stein-Kisten
+    logPile(-208, -28, 0.2);
+    logPile(-188, -40, -0.6);
+    crateStack(-198, -24, 0.4);
+    // Waldhütten: Holzstapel
+    logPile(-74, 24, 0.5);
+    logPile(-58, 36, -0.4);
+    // Rebenhain: Weinfässer
+    barrelCluster(-248, 46, 4);
+    barrelCluster(-268, 58, 4);
+    crateStack(-258, 42, 0.2);
+    // Grünau: Ernte-Kisten + Fässer am Platz
+    crateStack(-90, 42, 0.3);
+    barrelCluster(-106, 54, 3, false);
+    // Aschenwacht: dunkle Kisten/Fässer
+    crateStack(198, -180, 0.5);
+    barrelCluster(218, -196, 3, false);
+    // Yumara/Blattheim: Tempel-Kisten, Fässer
+    crateStack(226, 216, 0.4);
+    barrelCluster(244, 232, 3, false);
+    crateStack(258, 196, -0.4);
+    // Grauwacht Tore: Fässer/Kisten an den Toren (nicht im Durchgang)
+    barrelCluster(-50, 66, 3, false);
+    crateStack(50, 84, 0.4);
   }
 
   private buildSky() {

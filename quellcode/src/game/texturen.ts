@@ -60,7 +60,7 @@ function stelleEin(textur: THREE.Texture, wiederholung: number, farbkarte: boole
   textur.wrapS = THREE.RepeatWrapping;
   textur.wrapT = THREE.RepeatWrapping;
   textur.repeat.set(wiederholung, wiederholung);
-  textur.anisotropy = 8; // Hotfix 24.1: schaerfer im flachen Blickwinkel (applySettings hebt auf bis 16)
+  textur.anisotropy = 16; // Stufe 32: Boden/Weg maximal scharf im flachen Blickwinkel (applySettings deckelt je Qualität): schaerfer im flachen Blickwinkel (applySettings hebt auf bis 16)
   if (farbkarte) textur.colorSpace = THREE.SRGBColorSpace;
   return textur;
 }

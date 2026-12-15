@@ -805,3 +805,102 @@ keine Gameplay-Änderung, Cloud-Overlay genau einmal, keine Stimme:
   mit um, im Editor bewegt sich nur das sichtbare Objekt.
 - Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
   Auto-Qualität bleibt entfernt, WebGPU erhalten.
+
+## 2026-12-15 – Stufe 34 Voll-Editor (Ronny + Muse)
+
+Basis: Stufe 33 (Head `800d33e`). Ronny wollte einen vollwertigen
+Editor für die komplette Welt – jetzt ist alles drin, was Stufe 33
+noch als Grenze nannte (Mauern/Palisaden, prozedurale Deko,
+Vegetations-Bäume, Wege, Terrain).
+
+### Terrain-Pinsel
+- Werkzeug „Terrain“ (Taste 5), Modi Heben/Senken/Glätten/
+  Abflachen (auf Höhe des ersten Klicks)/Berg/Tal, Pinselgröße
+  3–90 m, Stärke 0,2–8, gelber Ring am Mauspunkt, Malen mit
+  gedrückter linker Maustaste, live im Mesh + Physik-Grid.
+- Technik: Delta-Grid 468×468 (Zellweite ~2,83 m) über der
+  Terrain-Formel; ohne Pinselstrich existiert kein Grid
+  (Normalspiel-Kosten wie vorher). Objekte im Pinselgebiet werden
+  am Strich-Ende neu aufs Gelände gesetzt, Wege neu gebaut.
+- Export: `terrain.deltas` (x/z/delta je geänderter Zelle).
+
+### Alle Objekte editierbar
+- Mauern/Palisaden/Tore/Wachtürme (Stufe 32) einzeln; Palisaden-
+  Pfähle sind Instanzen und bewegen sich mit ihrem Segment.
+- Wege als Polylinien: ganz schieben/drehen/skalieren, Wegpunkte
+  (gelbe Kugeln) ziehen, hinzufügen/löschen, Breite per Regler,
+  löschen, duplizieren, neu setzen (Palette Weg, Punkte klicken,
+  „Weg fertig“/Enter). Rebuild folgt dem Gelände inkl. Terrain-
+  Deltas, Schulter/Bordsteine/Endscheiben wie bisher.
+- Prozedurale Instanzen einzeln: Deko-Bäume (Stamm+Äste+Blattwerk
+  gemeinsam), Felsen, Fässer/Kisten/Pilze/Laternen/Büsche, Gras,
+  Blumen, Schilf, Ufersteine, Ruinenschutt. Editieren über
+  Instanz-Matrizen mit stabilen IDs (`inst:<gruppe>:<index>`),
+  die das Perf-Chunking überleben; Export nennt Gruppe/Index/Teile.
+- Außerdem: Spielerhaus, große Gebäude (Rathaus/Gasthaus/…),
+  Dungeon-/Raid-Eingänge, Angelstellen, Schatztruhen,
+  Grundstücke, Aussichtspunkte, Sternensteine, Plätze, Stege,
+  Fackeln, Banner, Wegweiser, Zäune, Karren, Orts-Deko
+  (Fässer/Kisten/Kanonen/Zelte/Holzstapel/Bohlenwege …) und per
+  Auto-Registrierung alle übrigen greifbaren Top-Level-Objekte.
+- Orte (33 POIs), Regionen (11) und SafeZones (12) als nur im
+  Editor sichtbare Marker; Radius über Skalierung/Regler
+  (SafeZone-Radius = echter Zonenradius, Region 55 m Startwert,
+  Ort 10 m), Export mit `radius`.
+
+### Palette, Werkzeuge, UI
+- Palette neu setzen: Haus/Baum/Felsen/Mauer/Palisade/Tor/Weg/
+  NPC/Gegner/Station/Schrein/Deko/Berg/Teich (einfache Meshes,
+  Teich senkt zusätzlich das Terrain in eine Mulde).
+- Werkzeuge Auswahl/Schieben/Drehen/Größe/Terrain/Setzen
+  (Tasten 1–6), Mehrfachauswahl per Shift+Klick und Rahmen,
+  Undo/Redo für Objekte/Wege/Terrain/Erstellen/Löschen
+  (Strg+Z, Strg+Shift+Z/Strg+Y), Duplizieren (Strg+D), Snap-
+  Raster (0,5/1/2/5 m, Drehung 15°), Pfeiltasten fein schieben,
+  Bild↑/↓ Höhe, F anspringen, Esc bricht Weg-Entwurf/Rahmen ab.
+- UI: links Werkzeuge/Pinsel/Palette/Auswahl-Details mit
+  Zahlenfeldern (x/z/Drehung/Größe, Radius-/Wegbreiten-Regler),
+  oben Export/Import/Undo/Redo/Verlassen, rechts Objektliste mit
+  Suche, Typ-Filter und Ansprung (nächste zuerst, max. 120 Zeilen).
+  Hilfe komplett Deutsch.
+
+### Export v2 + Import
+- `auralis-welt-export.json`, Format v2, Quelle
+  `spiel-editor-stufe34`: `aenderungen` (neu/geaendert/geloescht
+  mit alt/neu x/z/rot/scale/yOffset/radius, Instanz-Info),
+  `alleObjekte`, `terrain` (Deltas), `wege` (Punkte/Breite/
+  gepflastert/geloescht/neu), `neueObjekte` (Palette-Typ).
+  Zusätzlich localStorage `auralis-welt-export-v2`.
+- Import oben links (📂): liest v1 und v2, wendet Objekte/Wege/
+  Terrain/Neu-Objekte an, meldet unbekannte IDs, ist per Undo
+  rücknehmbar.
+
+### Performance (Normalspiel unverändert)
+- Convertible Objekte (Mauern/Wege/Deko/…) werden im Normalspiel
+  weiter statisch gebatcht; die Chunk-Quellen werden aufgezeichnet
+  und erst beim Editor-Start herausgelöst („Überführung“). Wer im
+  Editor nichts an diesen Objekten ändert, bekommt beim Verlassen
+  das ursprüngliche Batching zurück. Nach Änderungen bleiben die
+  Objekte einzeln (sichtbar im Spiel, Export an Muse zum Einbau).
+- Instanz-Chunking bleibt; nur Palisaden-Pfähle werden nicht
+  gechunkt (ein Mesh je Ring, damit Segment-Zuordnung stabil ist).
+- Terrain-Delta-Grid erst nach erstem Pinselstrich; Höhen-
+  abfrage ohne Grid unverändert.
+
+### Ehrliche Grenzen
+- Kollision/Interaktion (Haus-Türen, NPC-Heimat über Export hinaus,
+  Angel-/Schatz-Logik, SafeZone-Wirkung, Regions-Erkennung) zieht
+  erst beim Einbau des Exports durch Muse mit um – im Editor
+  bewegt sich das sichtbare Objekt bzw. der Marker.
+- Terrain-Pinsel ändert Mesh/Physik/Höhenabfrage live, aber nicht
+  die höhenbasierte Boden-Textur-Mischung und nicht den Wasserstand;
+  große Berge/Täler können Textur-Übergänge sichtbar verschieben.
+- Neue Palette-Objekte sind einfache Platzhalter-Meshes; beim
+  Einbau werden sie durch echte Spiel-Objekte ersetzt.
+- Gras/Blumen/Schilf sind einzeln editierbar, beim Anklicken aber
+  absichtlich benachteiligt, damit sie keine Häuser blockieren –
+  am besten über die Objektliste anspringen.
+- Regionen haben in den Daten nur ein Zentrum; der Editor-Radius
+  (55 m) ist ein Arbeitswert für den Einbau.
+- Keine Sprachausgabe (pausiert), Cloud-Overlay einmal,
+  Auto-Qualität bleibt entfernt, Schärfe immer voll, WebGPU bleibt.

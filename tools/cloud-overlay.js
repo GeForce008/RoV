@@ -5,6 +5,9 @@
 (function () {
   'use strict';
   if (window.__auralisCloud) return;
+  // Stufe 40: Im Editor keine Cloud/Update-Buttons (stören im Menü).
+  var IS_EDITOR = !!window.__AURALIS_EDITOR_APP || /editor/i.test(location.pathname) || /[?&]editor/.test(location.search);
+  if (IS_EDITOR) { window.__auralisCloud = { editor: true }; return; }
 
   var FIREBASE_CONFIG = {
     apiKey: 'AIzaSyAnxeYBsGAgQcKWQS0uXPEm08vzmqMcl_Y',

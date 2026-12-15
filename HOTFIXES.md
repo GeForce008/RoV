@@ -3,6 +3,29 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-15 – Editor v1.7: Objekt-Merge, gleichzeitiges Arbeiten (Ronny + Muse, nur Editor)
+
+- Ronny: Zwei Editoren parallel (Dorf A / Dorf B), beide speichern,
+  beide Änderungen müssen drin bleiben – nicht nacheinander arbeiten.
+- 3-Wege-Merge je Objekt über stabile ID (`mergeWeltOverrides3` in
+  `weltOverrides.ts`): Basis-Stand beim Laden merken, beim
+  Veröffentlichen aktuellen Live-Stand laden, Änderungen seit Basis
+  + eigene Änderungen mergen. Gilt für Änderungen, Wege, neue
+  Objekte, Collider, Texturen, Boden-Patches, Eigen-Baupläne und
+  Terrain-Zellen. Rücknahmen/Löschungen stehen nicht mehr auf.
+- Konflikt (gleiches Objekt von beiden verschieden geändert):
+  letzter Veröffentlicher gewinnt, Warnung + Namen in der
+  Veröffentlichen-Meldung. Bericht nennt übernommene Änderungen
+  des anderen Editors.
+- Gilt für Live-Veröffentlichen (Firestore) und GitHub-Fallback.
+  Nach erfolgreichem Veröffentlichen wird der gemergte Stand neue
+  Basis. Ehrlich: winziges Zeitfenster zwischen Live-Lesen und
+  Schreiben bleibt (keine Firestore-Transaktion über Chunks).
+- Neuer Test `quellcode/scripts/test-objekt-merge.ts` (zwei Editoren
+  simuliert: Dorf A/B, Konflikt, Rücknahme, Löschung). Spiel
+  unverändert (v4.6.2), `index.html`/`welt-overrides.json` nicht
+  angefasst. Basis-Head `75791f8` (Editor v1.6.1).
+
 ## 2026-12-15 – Editor v1.6.1: Dropdown-Menüs öffnen wieder (Ronny + Muse, nur Editor)
 
 - Ronny: Datei/Ansicht/Werkzeuge/Layout/Hilfe anklicken änderte nur die

@@ -3137,8 +3137,12 @@ export class Engine {
   private gpuRendererName = "";
   private softwareRenderer = false;
   /** Stufe 31: gewählte Einstellung (auto/webgpu/webgl) + echtes Backend. */
-  private rendererSetting: "auto" | "webgpu" | "webgl" = "auto";
-  rendererBackend: "WebGPU" | "WebGL" | "…" = "…";
+  private rendererSetting: "webgl" = "webgl";
+  rendererBackend: "WebGL" | "…" = "…";
+  private lastDrawCalls = 0;
+  private lastTriangles = 0;
+  private renderErrorCount = 0;
+  private renderErrorLogAt = 0;
   private rendererReady = false;
   private frameMsEma = 16;
   private updateMsEma = 0;
@@ -3302,24 +3306,16 @@ export class Engine {
     // Vorschau-Charakter (Standard-Einstellungen), deshalb liegt die Wahl
     // zusätzlich geräteweit in localStorage und wird beim Ändern der
     // Einstellung dort gespiegelt. Wirksam wird sie beim nächsten Start.
-    try {
-      const stored = window.localStorage.getItem("auralis-renderer-v1");
-      if (stored === "auto" || stored === "webgpu" || stored === "webgl") this.rendererSetting = stored;
-      else if (state.settings?.renderer) this.rendererSetting = state.settings.renderer;
-    } catch {
-      this.rendererSetting = state.settings?.renderer ?? "auto";
-    }
-    const webgpuAvailable = typeof navigator !== "undefined" && "gpu" in navigator && !!navigator.gpu;
-    // forceWebGL: WebGL2-Backend des Node-Renderers (gleiche Materialien/
-    // TSL-Shader, nur anderes Backend). Bei auto/webgpu ohne navigator.gpu
-    // direkt WebGL statt erst zu scheitern; scheitert WebGPU später beim
-    // Adapter/Device, fängt der eingebaute Fallback des Renderers ab.
-    const forceWebGL = this.rendererSetting === "webgl" || !webgpuAvailable;
+    // Stufe 36: WebGPU komplett raus (Ronny, Freeze). Immer WebGL-Backend,
+    // alte gespeicherte Wahl auto/webgpu wird auf webgl migriert.
+    try { window.localStorage.setItem("auralis-renderer-v1", "webgl"); } catch { /* ignorieren */ }
+    if (state.settings) state.settings.renderer = "webgl";
+    const forceWebGL = true;
     this.renderer = new WebGPURenderer({
       canvas, antialias: true, powerPreference: "high-performance", forceWebGL,
     });
-    debugLog("GPU", `Renderer-Einstellung=${this.rendererSetting} WebGPU-verfügbar=${webgpuAvailable ? "ja" : "nein"} Backend-Wunsch=${forceWebGL ? "WebGL" : "WebGPU (Fallback WebGL)"}`);
-    if (forceWebGL) {
+    debugLog("GPU", "Renderer=WebGL (WebGPU entfernt, Stufe 36)");
+    {
       // Software-Renderer (z. B. Testumgebung) erkennen und Qualität senken;
       // auf einer echten Grafikkarte bleibt alles auf hoch. Probe über einen
       // Wegwerf-Kontext, weil das echte Backend erst in init() startet.
@@ -24450,19 +24446,12 @@ export class Engine {
       await this.renderer.init();
     } catch (err) {
       debugLog("GPU", `Renderer-Init fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
-      this.hooks.toast("Grafik konnte nicht gestartet werden – bitte Seite neu laden oder Renderer auf WebGL stellen.", "#ef9a9a");
+      this.hooks.toast("Grafik konnte nicht gestartet werden – bitte Seite neu laden.", "#ef9a9a");
       return;
     }
-    const backend = (this.renderer as unknown as { backend?: { isWebGPUBackend?: boolean; device?: { adapterInfo?: { vendor?: string; architecture?: string; device?: string; description?: string } } } }).backend;
-    this.rendererBackend = backend?.isWebGPUBackend ? "WebGPU" : "WebGL";
+    this.rendererBackend = "WebGL";
     this.rendererReady = true;
-    if (this.rendererBackend === "WebGPU") {
-      const info = backend?.device?.adapterInfo;
-      const name = [info?.description, info?.device, info?.architecture, info?.vendor]
-        .filter((v) => typeof v === "string" && v.trim()).join(" · ");
-      if (name) this.gpuRendererName = name;
-      this.softwareRenderer = /swiftshader|software|llvmpipe/i.test(this.gpuRendererName);
-    } else if (!this.gpuRendererName) {
+    if (!this.gpuRendererName) {
       try {
         const gl = this.renderer.getContext() as unknown as WebGL2RenderingContext;
         const ext = gl.getExtension("WEBGL_debug_renderer_info");
@@ -24470,12 +24459,39 @@ export class Engine {
         this.softwareRenderer = /swiftshader|software|llvmpipe/i.test(this.gpuRendererName);
       } catch { /* Name optional */ }
     }
-    const fellBack = this.rendererSetting !== "webgl" && this.rendererBackend === "WebGL";
-    debugLog("GPU", `Backend aktiv: ${this.rendererBackend}${fellBack ? " (Fallback – WebGPU nicht verfügbar/fehlgeschlagen)" : ""}, GPU: ${this.gpuRendererName || "unbekannt"}${this.softwareRenderer ? " – WARNUNG: Software-Renderer!" : ""}`);
+    debugLog("GPU", `Backend aktiv: WebGL, GPU: ${this.gpuRendererName || "unbekannt"}${this.softwareRenderer ? " – WARNUNG: Software-Renderer!" : ""}`);
     // Anisotropie + starke-GPU-Erkennung jetzt mit echtem Backend/Name.
     this.appliedAniso = -1;
     this.applySettings();
     this.resize();
+  }
+
+  private logEngineError(where: string, err: unknown) {
+    const msg = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
+    console.error(`Engine-Fehler (${where})`, err);
+    if (this.now >= this.renderErrorLogAt) {
+      this.renderErrorLogAt = this.now + 5;
+      debugLog("FEHLER", `${where}: ${msg.slice(0, 900)}`);
+    }
+  }
+
+  /** Stufe 36: Objekte ohne gueltiges Material/Geometrie ausblenden. */
+  private sanitizeSceneForRender() {
+    let hidden = 0;
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const isRenderable = (o as unknown as { isMesh?: boolean; isSprite?: boolean; isPoints?: boolean; isLine?: boolean });
+      if (!(isRenderable.isMesh || isRenderable.isSprite || isRenderable.isPoints || isRenderable.isLine)) return;
+      const mat = (mesh as unknown as { material?: unknown }).material;
+      const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
+      const badMat = mats.length === 0 || mats.some((m) => !m || typeof m !== "object");
+      const badGeo = isRenderable.isMesh && !(mesh.geometry && typeof mesh.geometry === "object");
+      if ((badMat || badGeo) && o.visible) { o.visible = false; hidden++; }
+    });
+    // Loot-Drops/Effekte sind der gemeldete Freeze-Ausloeser: im Zweifel weg.
+    for (const drop of [...this.lootDrops]) this.removeLootDrop(drop);
+    if (hidden > 0) debugLog("FEHLER", `Render-Recovery: ${hidden} kaputte Objekte ausgeblendet, Loot-Drops entfernt`);
+    this.renderErrorCount = 0;
   }
 
   private runLoop() {
@@ -24493,7 +24509,7 @@ export class Engine {
           if (frameMs > 50 && !this.menuMode) {
             if (this.now >= this.longFrameLogAt) {
               const info = this.renderer.info.render;
-              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} renderer=${this.rendererBackend} calls=${info.drawCalls ?? info.calls} dreiecke=${info.triangles} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
+              debugLog("LANGER-FRAME", `${Math.round(frameMs)}ms pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.drawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} objekte=${this.perfStats.sceneObjects} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)}${this.longFramesSuppressed ? ` (+${this.longFramesSuppressed} weitere)` : ""}`);
               this.longFramesSuppressed = 0;
               this.longFrameLogAt = this.now + 2;
             } else this.longFramesSuppressed++;
@@ -24515,7 +24531,7 @@ export class Engine {
                 this.fpsLogAt = this.now + 10;
                 const info = this.renderer.info.render;
                 const avg = this.fpsWindowN ? Math.round(this.fpsWindowSum / this.fpsWindowN) : this.fps;
-                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} renderer=${this.rendererBackend} calls=${info.drawCalls ?? info.calls} dreiecke=${info.triangles} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
+                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.drawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
                 this.fpsWindowMin = 999;
                 this.fpsWindowSum = 0;
                 this.fpsWindowN = 0;
@@ -24524,15 +24540,28 @@ export class Engine {
           }
         }
         const t0 = performance.now();
-        this.update(dt);
-        this.perfTick(dt);
+        try { this.update(dt); } catch (err) { this.logEngineError("Update", err); }
+        try { this.perfTick(dt); } catch (err) { this.logEngineError("Perf", err); }
         const t1 = performance.now();
-        this.renderer.render(this.scene, this.camera);
+        try {
+          this.renderer.render(this.scene, this.camera);
+          this.renderErrorCount = 0;
+          const ri = this.renderer.info.render;
+          if (ri.drawCalls > 0) this.lastDrawCalls = ri.drawCalls;
+          if (ri.triangles > 0) this.lastTriangles = Math.round(ri.triangles);
+        } catch (err) {
+          this.renderErrorCount++;
+          this.logEngineError("Render", err);
+          // Freeze-Schutz: kaputte Objekte (Material/Geometrie fehlt ->
+          // "Invalid value used as weak map key" im Node-Renderer) ausblenden,
+          // damit das Bild nicht stehen bleibt. UI/Loop laufen weiter.
+          if (this.renderErrorCount >= 2) this.sanitizeSceneForRender();
+        }
         const t2 = performance.now();
         this.updateMsEma += (t1 - t0 - this.updateMsEma) * 0.05;
         this.renderMsEma += (t2 - t1 - this.renderMsEma) * 0.05;
       } catch (err) {
-        console.error("Engine-Fehler", err);
+        this.logEngineError("Loop", err);
       }
     };
     loop();
@@ -24551,8 +24580,8 @@ export class Engine {
       rendererSetting: this.rendererSetting,
       rendererReady: this.rendererReady,
       softwareRenderer: this.softwareRenderer,
-      drawCalls: info.render.drawCalls ?? info.render.calls,
-      triangles: info.render.triangles,
+      drawCalls: this.lastDrawCalls || info.render.drawCalls || info.render.calls,
+      triangles: this.lastTriangles || Math.round(info.render.triangles),
       points: info.render.points,
       geometries: info.memory.geometries,
       textures: info.memory.textures,

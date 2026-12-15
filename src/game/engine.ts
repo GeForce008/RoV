@@ -19,7 +19,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { texturMaterial } from "./texturen";
 import { DISCOVERY_RADIUS, POI_DISCOVERY_RADIUS, discoveryCellsAround } from "./karte";
 import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInfo } from "./debuglog";
-import { buildWeltOverrides, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
+import { buildWeltOverrides, mergeBericht, mergeWeltOverrides3, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
   analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld,
@@ -2946,6 +2946,8 @@ export class Engine {
   worldLoadError: string | null = null;
   /** Stand der geladenen welt-overrides.json (Version/Zeit/Quelle). */
   weltOverridesStand: WeltOverridesInfo | null = null;
+  /** Editor v1.7: Basis-Stand beim Laden (Objekt-Merge gleichzeitiges Arbeiten). */
+  private editorBasisOverrides: unknown = null;
   /** Stufe 40: Ergebnis des Shader-Warmups (Ladephase, s. unten). */
   shaderWarmupStand: {
     programme: number; repraesentanten: number; materialien: number;
@@ -22356,6 +22358,7 @@ export class Engine {
         if (live.erstellt >= fileErstellt) {
           const info = weltOverridesInfo(live.data, "firestore:welt/live");
           this.weltOverridesStand = info;
+          this.editorBasisOverrides = structuredClone(live.data);
           const r = this.applyWeltOverrides(live.data);
           debugLog("WELT", `Live-Welt aus Firestore angewendet: ${r.applied} Objekte, Stand=${live.erstellt}`);
           this.startWeltLivePoll();
@@ -22372,6 +22375,7 @@ export class Engine {
         const data = await res.json();
         const info = weltOverridesInfo(data, url);
         this.weltOverridesStand = info;
+        this.editorBasisOverrides = structuredClone(data);
         if (weltOverridesLeer(data)) {
           debugLog("WELT", `welt-overrides.json leer (Originalwelt), Quelle=${url}, Stand=${info.erstellt ?? "?"}`);
           return info;
@@ -22470,7 +22474,7 @@ export class Engine {
   async publishEditorToGithub(token: string): Promise<{ ok: boolean; message: string; commitUrl?: string }> {
     this.downloadEditorExport();
     const overrides = buildWeltOverrides(this.buildEditorExport());
-    const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null);
+    const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null, this.editorBasisOverrides);
     debugLog("EDITOR", res.ok ? "Welt veröffentlicht (GitHub)" : `Veröffentlichen fehlgeschlagen: ${res.message}`);
     if (res.ok) this.hooks.toast("🚀 Welt veröffentlicht! Kurz warten, dann Update-Button/Neustart.", "#a5d6a7");
     else this.hooks.toast(`⚠️ ${res.message}`, "#ef9a9a");
@@ -22483,10 +22487,28 @@ export class Engine {
   async publishEditorLive(email: string, password: string): Promise<{ ok: boolean; message: string }> {
     this.downloadEditorExport();
     const overrides = buildWeltOverrides(this.buildEditorExport());
-    const res = await publishWeltLive(email, password, overrides);
+    // Editor v1.7 Objekt-Merge: aktuellen Live-Stand holen und mit
+    // Basis (beim Laden) + eigenen Änderungen je Objekt mergen, damit
+    // paralleles Arbeiten (Dorf A / Dorf B) sich nicht überschreibt.
+    let zuVeroeffentlichen: unknown = overrides;
+    let bericht = "";
+    try {
+      const live = await fetchWeltLive();
+      if (live?.data) {
+        const merge = mergeWeltOverrides3(this.editorBasisOverrides, live.data, overrides);
+        zuVeroeffentlichen = merge.overrides;
+        bericht = mergeBericht(merge);
+        debugLog("EDITOR", `Objekt-Merge: uebernommen=${merge.uebernommen} eigene=${merge.eigene} konflikte=${merge.konflikte.length}`);
+      }
+    } catch { /* Live nicht lesbar: eigenen Stand veröffentlichen wie bisher */ }
+    const res = await publishWeltLive(email, password, zuVeroeffentlichen);
     debugLog("EDITOR", res.ok ? "Welt live veröffentlicht (Firestore)" : `Live-Veröffentlichen fehlgeschlagen: ${res.message}`);
     this.hooks.toast(res.ok ? "🚀 Welt sofort live für alle Spieler!" : `⚠️ ${res.message}`, res.ok ? "#a5d6a7" : "#ef9a9a");
-    if (res.ok) this.weltOverridesStand = weltOverridesInfo(overrides, "firestore:welt/live");
+    if (res.ok) {
+      this.weltOverridesStand = weltOverridesInfo(zuVeroeffentlichen, "firestore:welt/live");
+      this.editorBasisOverrides = structuredClone(zuVeroeffentlichen);
+      return { ok: true, message: bericht + res.message };
+    }
     return res;
   }
 

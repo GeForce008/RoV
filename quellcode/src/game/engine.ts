@@ -3119,6 +3119,17 @@ export class Engine {
   private editorLook: { x: number; y: number } | null = null;
   private editorUndoStack: EditorUndoEntry[] = [];
   private editorRedoStack: EditorUndoEntry[] = [];
+  // Editor v1.9.4: Autosave-Entwurf + Crash-Schutz. Nach jeder Aktion
+  // wird der Stand temporaer abgelegt (localStorage), bei Lag/Crash/
+  // Neustart automatisch wiederhergestellt statt Live-Stand.
+  private editorDraftTimer: ReturnType<typeof setTimeout> | null = null;
+  private editorDraftDirty = false;
+  private editorDraftChecked = false;
+  private editorDraftSavedAt: string | null = null;
+  private editorDraftRestoredAt: string | null = null;
+  private editorDraftWarned = false;
+  private editorDraftHooks = false;
+  private editorInfoCache: { at: number; objectChanges: number; colliderChanges: number; standalone: number; terrainCells: number } | null = null;
   private editorRing: THREE.Group | null = null;
   /** Editor v1.8.2: pulsierende Huelle um die Auswahl (Fade in/out),
    *  damit man nach Kamera-Sprung aus der Objektliste sofort sieht,
@@ -20174,6 +20185,14 @@ export class Engine {
     const p = this.player.position;
     this.editorLookAt(p.x, p.z, 20, p.y + 2);
     this.canvas.style.cursor = "grab";
+    this.restoreEditorDraft(); // v1.9.4 Crash-Schutz
+    if (!this.editorDraftHooks) {
+      this.editorDraftHooks = true;
+      window.addEventListener("beforeunload", () => this.saveEditorDraftNow());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") this.saveEditorDraftNow();
+      });
+    }
     this.rebuildEditorColliderViz(); // Stufe 40
     debugLog("EDITOR", `Gestartet (${EDITOR_VERSION}, Spiel ${GAME_VERSION}), ${this.editorObjects.length} Objekte editierbar, Collider-Anzeige ${this.editorShowColliders ? "AN" : "AUS"} (${this.editorColliderClaimed.size}/${this.colliders.length} zugeordnet, ${this.editorColliderRecords.filter((r) => !r.deleted && !r.owner).length} verwaist)`);
     this.hooks.toast(`🛠️ Welt-Editor ${EDITOR_VERSION}: Links Werkzeuge/Palette/Kollision, oben Live-Daten + Export. WASD fliegen, rechte Maustaste umsehen.`, "#ffe082");
@@ -20375,6 +20394,14 @@ export class Engine {
   private refreshWaypointHandles() {
     if (this.editorWaypointHandles) {
       this.scene.remove(this.editorWaypointHandles);
+      // v1.9.4: Geometrien/Materialien entsorgen – wurde bei jeder
+      // Mausbewegung neu gebaut und nie freigegeben (Memory-Leck).
+      this.editorWaypointHandles.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (mat) mat.dispose();
+      });
       this.editorWaypointHandles = null;
     }
     const eo = this.editorSelected;
@@ -20431,15 +20458,120 @@ export class Engine {
       roads: eos.filter((eo) => eo.road).map((eo) => this.editorRoadSnapOf(eo)),
     };
     this.editorUndoStack.push(entry);
-    if (this.editorUndoStack.length > 200) this.editorUndoStack.shift();
+    this.trimEditorUndoStack();
     this.editorRedoStack = [];
+    this.scheduleEditorDraft();
     return entry;
   }
 
   private pushEditorUndoEntry(entry: EditorUndoEntry) {
     this.editorUndoStack.push(entry);
-    if (this.editorUndoStack.length > 200) this.editorUndoStack.shift();
+    this.trimEditorUndoStack();
     this.editorRedoStack = [];
+    this.scheduleEditorDraft();
+  }
+
+  /** v1.9.4 Memory-Schutz: Undo nicht nur Anzahl (200), sondern auch
+   *  Bytes begrenzen – Terrain-/Extras-Snapshots (Texturen als
+   *  Data-URL) konnten den Stack auf hunderte MB aufblasen (Lag/OOM,
+   *  danach Neustart = alles weg). Aelteste Eintraege fallen raus. */
+  private trimEditorUndoStack() {
+    const sizeOf = (e: EditorUndoEntry) =>
+      e.objs.length * 220 + (e.terrain?.length ?? 0) * 24
+      + (e.colliders?.length ?? 0) * 260 + (e.roads?.length ?? 0) * 400
+      + (e.extras?.length ?? 0);
+    let total = this.editorUndoStack.reduce((sum, e) => sum + sizeOf(e), 0);
+    while (this.editorUndoStack.length > 200 || (total > 32_000_000 && this.editorUndoStack.length > 10)) {
+      total -= sizeOf(this.editorUndoStack[0]!);
+      this.editorUndoStack.shift();
+    }
+  }
+
+  // ── Editor v1.9.4: Autosave-Entwurf (Crash-/Lag-Schutz) ──────────
+  /** Nach jeder Aktion: Entwurf kurz danach temporaer ablegen
+   *  (debounced, nicht mitten im Ziehen). */
+  private scheduleEditorDraft() {
+    if (!this.editorActive) return;
+    this.editorDraftDirty = true;
+    if (this.editorDraftTimer) clearTimeout(this.editorDraftTimer);
+    this.editorDraftTimer = setTimeout(() => this.saveEditorDraftNow(), 1200);
+  }
+
+  /** Entwurf sofort schreiben (auch beforeunload/Tab versteckt).
+   *  Schlank: ohne alleObjekte-Liste (tausende Eintraege). */
+  saveEditorDraftNow() {
+    if (!this.editorActive || !this.editorDraftDirty) return;
+    try {
+      const data = this.buildEditorExport() as unknown as Record<string, unknown>;
+      delete data.alleObjekte;
+      const payload = JSON.stringify({
+        format: "auralis-editor-entwurf", version: 1,
+        erstellt: new Date().toISOString(),
+        basisErstellt: this.weltOverridesStand?.erstellt ?? null,
+        editorVersion: EDITOR_VERSION, data,
+      });
+      try {
+        localStorage.setItem("auralis-editor-entwurf-v1", payload);
+      } catch {
+        // Speicher voll (eigene Texturen): Entwurf ohne Textur-Daten
+        // retten, Objekte/Terrain/Wege bleiben erhalten.
+        const slim = { ...data, texturen: [] };
+        localStorage.setItem("auralis-editor-entwurf-v1", JSON.stringify({
+          format: "auralis-editor-entwurf", version: 1,
+          erstellt: new Date().toISOString(),
+          basisErstellt: this.weltOverridesStand?.erstellt ?? null,
+          editorVersion: EDITOR_VERSION, ohneTexturen: true, data: slim,
+        }));
+        if (!this.editorDraftWarned) {
+          this.editorDraftWarned = true;
+          this.hooks.toast("⚠️ Entwurf-Speicher voll: Entwurf ohne eigene Texturen gesichert – bitte bald veröffentlichen/exportieren.", "#ffe082");
+        }
+      }
+      this.editorDraftDirty = false;
+      this.editorDraftSavedAt = new Date().toISOString();
+    } catch (err) {
+      debugLog("EDITOR", `Entwurf speichern fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  clearEditorDraft() {
+    this.editorDraftDirty = false;
+    if (this.editorDraftTimer) { clearTimeout(this.editorDraftTimer); this.editorDraftTimer = null; }
+    try { localStorage.removeItem("auralis-editor-entwurf-v1"); } catch { /* egal */ }
+  }
+
+  /** Beim Editor-Start: letzten Entwurf automatisch wiederherstellen
+   *  (Crash/Lag/Neustart), statt still auf Live-Stand zu fallen. */
+  private restoreEditorDraft() {
+    if (this.editorDraftChecked) return;
+    this.editorDraftChecked = true;
+    try {
+      const raw = localStorage.getItem("auralis-editor-entwurf-v1");
+      if (!raw) return;
+      const draft = JSON.parse(raw) as { erstellt?: string; basisErstellt?: string | null; ohneTexturen?: boolean; data?: unknown };
+      if (!draft.data || !draft.erstellt) return;
+      const res = this.importEditorExport(JSON.stringify(draft.data));
+      this.editorUndoStack = []; this.editorRedoStack = [];
+      this.editorDraftRestoredAt = draft.erstellt;
+      this.editorDraftSavedAt = draft.erstellt;
+      const zeit = new Date(draft.erstellt).toLocaleTimeString("de-DE");
+      const liveNeuer = this.weltOverridesStand?.erstellt && draft.basisErstellt
+        && this.weltOverridesStand.erstellt > draft.basisErstellt;
+      this.hooks.toast(
+        `💾 Entwurf von ${zeit} automatisch wiederhergestellt (${res.applied} Änderungen${draft.ohneTexturen ? ", ohne eigene Texturen" : ""}).${liveNeuer ? " Achtung: Live-Stand ist neuer – vor Veröffentlichen prüfen." : ""} Verwerfen: Datei-Menü.`,
+        "#a5d6a7");
+      debugLog("EDITOR", `Entwurf wiederhergestellt (${draft.erstellt}): ${res.applied} Aenderungen, ${res.terrain} Terrain, ${res.wege} Wege`);
+      this.rebuildEditorColliderViz();
+    } catch (err) {
+      debugLog("EDITOR", `Entwurf wiederherstellen fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Entwurf verwerfen + Live-Stand laden (nur per Knopf + Bestaetigung in UI). */
+  async editorDiscardDraftAndReloadLive(): Promise<WeltOverridesInfo> {
+    this.clearEditorDraft();
+    this.editorDraftRestoredAt = null;
+    return this.reloadLiveWeltOverrides(true);
   }
 
   private captureEditorEntryCurrent(entry: EditorUndoEntry): EditorUndoEntry {
@@ -20546,6 +20678,7 @@ export class Engine {
     if (!entry) { this.hooks.toast("Nichts rückgängig zu machen.", "#9db3a8"); return; }
     this.editorRedoStack.push(this.captureEditorEntryCurrent(entry));
     this.applyEditorEntry(entry);
+    this.scheduleEditorDraft();
     this.hooks.toast(`↩ Rückgängig: ${entry.label}`, "#ffe082");
   }
 
@@ -20554,6 +20687,7 @@ export class Engine {
     if (!entry) { this.hooks.toast("Nichts zu wiederholen.", "#9db3a8"); return; }
     this.editorUndoStack.push(this.captureEditorEntryCurrent(entry));
     this.applyEditorEntry(entry);
+    this.scheduleEditorDraft();
     this.hooks.toast(`↪ Wiederholt: ${entry.label}`, "#ffe082");
   }
 
@@ -22375,6 +22509,7 @@ export class Engine {
     this.editorWaypointDrag = null;
     this.editorDrag = null;
     this.editorColliderDrag = null;
+    this.scheduleEditorDraft(); // v1.9.4 nach jeder Aktion
     return true;
   }
 
@@ -22758,13 +22893,26 @@ export class Engine {
 
   getEditorInfo() {
     const sel = this.editorSelected;
-    const objectChanges = this.editorChanges();
-    const colliderChanges = this.colliderChanges();
-    const changedOwnerIds = new Set(objectChanges.map((c) => c.id));
-    // Collider-Änderungen ohne Objekt-Änderung (verwaist/eigenständig)
-    // zählen extra, Besitzer-Änderungen nicht doppelt.
-    const standaloneColliderChanges = colliderChanges.filter(
-      (c) => !c.besitzerId || !changedOwnerIds.has(c.besitzerId)).length;
+    // v1.9.4: Zaehler cachen (UI fragt alle 250 ms; voller Scan ueber
+    // tausende Objekte/Collider + 220k Terrain-Zellen erzeugte Lag/GC).
+    const nowMs = performance.now();
+    if (!this.editorInfoCache || nowMs - this.editorInfoCache.at > 2000 || this.editorDraftDirty) {
+      const objectChanges = this.editorChanges();
+      const colliderChanges = this.colliderChanges();
+      const changedOwnerIds = new Set(objectChanges.map((c) => c.id));
+      const standalone = colliderChanges.filter(
+        (c) => !c.besitzerId || !changedOwnerIds.has(c.besitzerId)).length;
+      const terrainCells = terrainDeltaGrid
+        ? terrainDeltaGrid.reduce((sum, d) => sum + (Math.abs(d) > 0.02 ? 1 : 0), 0)
+        : 0;
+      this.editorInfoCache = {
+        at: nowMs, objectChanges: objectChanges.length,
+        colliderChanges: colliderChanges.length, standalone, terrainCells,
+      };
+    }
+    const objectChanges = { length: this.editorInfoCache.objectChanges };
+    const colliderChanges = { length: this.editorInfoCache.colliderChanges };
+    const standaloneColliderChanges = this.editorInfoCache.standalone;
     const activeCollider = this.editorSelectedCollider && !this.editorSelectedCollider.deleted
       ? this.editorSelectedCollider : null;
     const selColliders = (sel?.colliders ?? [])
@@ -22773,10 +22921,10 @@ export class Engine {
     const panelCollider = activeCollider
       ?? (sel?.colliders ?? []).find((link) => link.record && !link.record.deleted)?.record
       ?? null;
-    const terrainCells = terrainDeltaGrid
-      ? terrainDeltaGrid.reduce((sum, d) => sum + (Math.abs(d) > 0.02 ? 1 : 0), 0)
-      : 0;
+    const terrainCells = this.editorInfoCache.terrainCells;
     return {
+      draftSavedAt: this.editorDraftSavedAt,
+      draftRestoredAt: this.editorDraftRestoredAt,
       selectedName: sel ? `${sel.name} (${sel.typ})` : null,
       selectedId: sel?.id ?? null,
       selectedCount: this.editorSelection.length,
@@ -23296,8 +23444,13 @@ export class Engine {
    * Werte in der Datei machen das idempotent; Undo-Stapel wird geleert
    * (applyWeltOverrides), damit kein alter Stand zurückgeholt wird.
    * Fehler werden zurückgegeben, nicht geschluckt. */
-  async reloadLiveWeltOverrides(): Promise<WeltOverridesInfo> {
+  async reloadLiveWeltOverrides(entwurfVerwerfen = false): Promise<WeltOverridesInfo> {
+    // v1.9.4: eigener Stand vorher als Entwurf sichern; nur wenn der
+    // Nutzer ausdruecklich verwirft, Entwurf danach loeschen – sonst
+    // stellt der naechste Start ihn wieder her (kein stiller Reset).
+    this.saveEditorDraftNow();
     const info = await this.loadWeltOverrides();
+    if (entwurfVerwerfen && !info.fehler) this.clearEditorDraft();
     if (this.editorActive) {
       for (const eo of this.editorObjects) if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
       this.refreshEditorRings();
@@ -23368,7 +23521,7 @@ export class Engine {
     const overrides = buildWeltOverrides(this.buildEditorExport());
     const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null, this.editorBasisOverrides);
     debugLog("EDITOR", res.ok ? "Welt veröffentlicht (GitHub)" : `Veröffentlichen fehlgeschlagen: ${res.message}`);
-    if (res.ok) this.hooks.toast("🚀 Welt veröffentlicht! Kurz warten, dann Update-Button/Neustart.", "#a5d6a7");
+    if (res.ok) { this.clearEditorDraft(); this.hooks.toast("🚀 Welt veröffentlicht! Kurz warten, dann Update-Button/Neustart.", "#a5d6a7"); }
     else this.hooks.toast(`⚠️ ${res.message}`, "#ef9a9a");
     return res;
   }
@@ -23397,6 +23550,7 @@ export class Engine {
     debugLog("EDITOR", res.ok ? "Welt live veröffentlicht (Firestore)" : `Live-Veröffentlichen fehlgeschlagen: ${res.message}`);
     this.hooks.toast(res.ok ? "🚀 Welt sofort live für alle Spieler!" : `⚠️ ${res.message}`, res.ok ? "#a5d6a7" : "#ef9a9a");
     if (res.ok) {
+      this.clearEditorDraft();
       this.weltOverridesStand = weltOverridesInfo(zuVeroeffentlichen, "firestore:welt/live");
       this.editorBasisOverrides = structuredClone(zuVeroeffentlichen);
       return { ok: true, message: bericht + res.message };

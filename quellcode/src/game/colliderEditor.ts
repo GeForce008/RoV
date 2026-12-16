@@ -609,3 +609,46 @@ export function paletteColliderLocals(paletteTyp: string): LocalCollider[] {
     default: return [];
   }
 }
+
+// ── Editor v1.9.6: Dorf verschieben/kopieren – Kollision mitnehmen ──
+// Besitzerlose Collider im Auswahlbereich (z. B. Zaun-/Mauerstücke
+// ohne Objekt, eigenständig gesetzte Kollision) blieben beim
+// Verschieben eines Dorfes zurück (Ronnys Screenshot: rote Boxen am
+// alten Ort). Diese reinen Helfer bestimmen den Auswahlbereich und
+// transformieren Collider-Specs exakt relativ zur Auswahl.
+export interface AuswahlBounds { minX: number; maxX: number; minZ: number; maxZ: number }
+export function auswahlBounds(
+  punkte: { x: number; z: number; r?: number }[], pad: number,
+): AuswahlBounds | null {
+  if (punkte.length === 0) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of punkte) {
+    const r = Math.max(0, p.r ?? 0) + pad;
+    minX = Math.min(minX, p.x - r); maxX = Math.max(maxX, p.x + r);
+    minZ = Math.min(minZ, p.z - r); maxZ = Math.max(maxZ, p.z + r);
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+export function colliderInBounds(spec: ColliderSpec, b: AuswahlBounds): boolean {
+  return spec.x >= b.minX && spec.x <= b.maxX && spec.z >= b.minZ && spec.z <= b.maxZ;
+}
+/** Spec exakt relativ transformieren: um center drehen/skalieren
+ *  (positionScale) + verschieben, Maße mit sizeScale, Box-Rotation
+ *  folgt der Drehung. top/base bleiben (Gelände folgt beim Anwenden
+ *  über die Engine, hier nur Lage/Maße). */
+export function transformColliderSpec(
+  spec: ColliderSpec,
+  t: { cx: number; cz: number; dx?: number; dz?: number; dRot?: number; positionScale?: number; sizeScale?: number },
+): ColliderSpec {
+  const dRot = t.dRot ?? 0;
+  const ps = t.positionScale ?? 1;
+  const ss = t.sizeScale ?? ps;
+  const cos = Math.cos(dRot); const sin = Math.sin(dRot);
+  const lx = (spec.x - t.cx) * ps;
+  const lz = (spec.z - t.cz) * ps;
+  const x = t.cx + lx * cos + lz * sin + (t.dx ?? 0);
+  const z = t.cz - lx * sin + lz * cos + (t.dz ?? 0);
+  return spec.kind === "box"
+    ? { ...spec, x: r2(x), z: r2(z), hw: r2(spec.hw * ss), hd: r2(spec.hd * ss), rot: r2(spec.rot + dRot) }
+    : { ...spec, x: r2(x), z: r2(z), r: r2(spec.r * ss) };
+}

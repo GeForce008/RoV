@@ -3,6 +3,17 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.9 QoL + Spiel v5.0.1 (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis `0916b14` Stufe 50/v5.0, Editor v1.8.5.
+- Tasten-Hilfe unten rechts kontextabhängig (Werkzeug/Auswahl/Kollision/Setzen/Terrain/Polygon), ein-/ausklappbar gemerkt, Schnellaktionen Drehen/Kopie/Anspringen/Löschen/Undo/Redo/Snap.
+- Neue Gebäude Kategorie „Neu v1.9“: Kapelle, Windmühle, Leuchtturm, Badehaus, Bibliothek, Rathaus, Wachhaus, Teehaus – Engine rendert sie im Spiel, Veröffentlichen bringt sie live.
+- Hausbau Teile: Wand vorne (Türöffnung)/hinten/links/rechts/Stein/Ziegel, Dach Sattel/flach/Giebel, Tür Holz/Bogen, Fenster groß/klein/Bogen.
+- Terrain komplett bearbeitbar (Pinsel heben/senken/glätten/abflachen/Berg/Tal vorhanden, QoL-Hilfe dazu).
+- Stillsee Ufer-Bogen links Richtung Wasser raus, Silberfluss mündet in kleinen Teich (-48,44), weiche Übergänge Smoothstep.
+- Freie Editor-Kamera unter Boden bis -60 m, keine Boden-Klemme.
+- Tests: Typecheck, test:editor-v19 33 Checks, Editor-Boot, Schutz-Check 17/17. Kein Headless-Screenshot hier möglich, Sichtprüfung Ronny offen.
+
 ## 2026-12-16 – Stufe 50 / v5.0: Neues Startbild (Rainer + Muse, nur Spiel, LIVE)
 
 - **Basis:** `e9c039d` (Stufe 49 / v4.9 live, Editor v1.8.5).

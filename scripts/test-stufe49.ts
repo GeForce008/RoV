@@ -10,7 +10,7 @@ const sponsors = read("../quellcode/src/game/sponsors.ts");
 const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
-check("Version v4.9 Stufe 49", sponsors.includes("Auralis v4.9 – Stufe 49"));
+check("Version v5.0 Stufe 50 (Stufe-49-Fixes erhalten)", sponsors.includes("Auralis v5.0 – Stufe 50"));
 check("Editor unverändert v1.8.5", boot.includes('EDITOR_VERSION = "Editor v1.8.5"'));
 check("Basis v4.8.3 erhalten (Ladebildschirm/Lazyload)", engine.includes("weltLaedt") && app.includes("void eng.ensureWorldBuilt();") && app.includes('bg-[#070b09]'));
 check("1 Tasche unter der Show, volle Breite, nichts gequetscht",

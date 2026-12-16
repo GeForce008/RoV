@@ -3,6 +3,30 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.8.1: Bauplan-Fenster wirklich gross (Ronny + Muse, nur Editor)
+
+- Ronny-Screenshot: Bauplan-Auswahl immer noch schmale Liste,
+  Kategorien gequetscht, Karten abgeschnitten – kein eigenes Fenster.
+- **Ursache:** Das v1.8-Fenster war `fixed inset-0`, hing aber im
+  Dock-Panel (`overflow-hidden` + `backdrop-blur-md`). Das macht das
+  Panel zum Bezugskasten fuer fixed-Elemente – Fenster wurde auf
+  Panelbreite gequetscht und abgeschnitten. Gleicher Bug wie
+  Dropdowns v1.6.1, hier uebersehen. Kein Cache-Problem.
+- **Fix:** Fenster per React-Portal direkt an `document.body`,
+  zentriert, `min(1100px, 94vw)` breit (mind. 900px bzw. 94vw),
+  Kategorien oben einzeilig (nowrap), 4 breite Karten pro Seite mit
+  Vorschau + Name + Massen lesbar, Zurueck/Weiter unten.
+  Inline-Liste gibt es nicht mehr, nur noch der Button
+  „Bauplan waehlen …".
+- Basis-Head `20cdd3a` (Spiel v4.7.1), Editor aus aktuellem
+  `quellcode/`. Spiel/`index.html`/`welt-overrides.json`
+  unveraendert, kein Audio im Editor.
+- Test `test-bauplan-fenster.ts` erweitert (Portal/Ursache/Breite),
+  Typecheck/Build (Titel Welt-Editor v1.8.1)/Editor-Boot/
+  Stufe-47 gruen. Ehrlich offen: kein Headless-Browser hier,
+  Sichtpruefung Ronny (Button klicken, Fenster muss gross
+  zentriert aufgehen).
+
 ## 2026-12-16 – Stufe 47.1 / v4.7.1: Menüoberfläche komplett überarbeitet (Ronny + Muse, nur Spiel)
 
 - Ronny: ESC-Menü komplett unübersichtlich, Medieval-UI als Stil-

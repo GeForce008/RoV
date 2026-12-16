@@ -19,7 +19,7 @@ export interface Bauplan {
 
 export const BAUPLAN_KATEGORIEN = [
   "Häuser", "Bäume", "Felsen", "Mauern & Tore", "Deko",
-  "Stationen", "Natur", "Figuren", "Wege & Kollision", "Stufe 44",
+  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Stufe 44",
 ] as const;
 
 const b = (
@@ -80,6 +80,11 @@ export const BAUPLAENE: Bauplan[] = [
   // Figuren
   b("npc", "dorf", "NPC", "Figuren", 0.8, 0.8, 2.2, "Dorfbewohner-Figur."),
   b("gegner", "monster", "Gegner", "Figuren", 0.9, 0.9, 2.4, "Monster-Figur mit Hörnern."),
+  // Schiffe (Stufe 46.2: von der Map entfernt, nur noch hier platzierbar)
+  b("schiff", "segelschiff", "Segelschiff", "Schiffe", 4.2, 13, 12.5, "Zweimaster mit A-Segeln, Kabine, Ladung – aufs Wasser oder an Land setzen."),
+  b("schiff", "piratenschiff", "Piratenschiff", "Schiffe", 4.6, 14, 13.5, "Dreimaster, dunkle Segel – wie früher in Sturmhafen."),
+  b("schiff", "faehrschiff", "Fährschiff", "Schiffe", 4.2, 13, 12.5, "Zweimaster mit grünen Segeln – an Fährsteg setzen."),
+  b("schiff", "boot", "Segelboot", "Schiffe", 2.2, 6.5, 5.5, "Kleines Einmast-Boot für Seen und Ufer."),
   // Wege & Kollision
   b("weg", "pfad", "Weg", "Wege & Kollision", 0, 0, 0, "Wegpunkte klicken, Enter = fertig."),
   b("kollider-box", "box", "Box-Collider", "Wege & Kollision", 2, 2, 3, "Eigenständige Kollision (Box)."),

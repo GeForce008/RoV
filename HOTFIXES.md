@@ -3,6 +3,64 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Stufe 47 / v4.7 LIVE: Menü nur Info, Dienste bei NPCs (Rainer + Muse, Spiel-Update, kein Editor-Update)
+
+- Rainer: Alles Spielbare in der Welt bei NPCs/Gebäuden, Menü nur
+  Info und schöner/übersichtlicher. Umgesetzt: Menü gruppiert,
+  **Maklerhaus & Barbier raus aus dem Menü** (Wegweiser-Info zeigt
+  den zuständigen NPC), Craften nur an Stationen bei den Meistern
+  (Holz Sägewerk/Sägemeister, Edelsteine/Erz Juwelierin u. a.),
+  Markt & Lager nur bei Händler Bero / Lagerverwalterin Greta im
+  neuen **Lagerhaus**, Reittiere & Reitrennen nur im Stall (neu
+  **Stall von Grauwacht**, Stallmeisterin Frieda; Salzhafen Jorek,
+  Yumara Nia), Begleiter bei **Jäger Wulfhart** im neuen Jägerhaus
+  (Marla Sturmhafen bleibt), neues **Barbierhaus** mit Lotta,
+  Häuser nur bei Maklerin Freya. Fraktions-/Endgame-Läden ebenfalls
+  nur vor Ort.
+- **NPC-Händler ohne Kauf-Cap:** Basar-Tagesvorrat/Cap entfernt,
+  Kauf ×1/×10/×50 (nur Gold/Inventarplatz begrenzen).
+- **Rennen-Spawn-Bug behoben:** Spawn-Garantie auf dem Rennboden
+  (kein Spawn im Boden, kein Feststecken), eigene Instanz-Grenzen.
+  Dazu **Charakter-zurücksetzen-Button (10 m)** im Menü + Hilfe
+  und Feststeck-Erkennung mit Hinweis.
+- **NPCs besser sichtbar & grüßen mit Pause:** größere Figuren/
+  Namens-/Rollenschilder (NPC-Schilder bis 85 m, durch Wände
+  lesbar), Bodenringe (gold = Dienst-NPC, türkis = NPC, blau =
+  simulierter Mitspieler). Gruß nur beim Näherkommen (<8 m),
+  erst wieder nach >13 m Abstand + 2 Min. Pause je NPC, Sprüche
+  rotieren, global mind. 14 s Abstand, nicht im Menü/Dialog.
+- **Merge auf aktuellen Stand, nichts überschrieben:** Basis-Head
+  `2585620` (Editor v1.7). Stufe 47 wurde in `quellcode/` auf
+  46.1 (Editor-Löschungen, spawnNpcs einmal) + 46.2 (Schiffe nur
+  Editor-Bauplan, Live-Welt Firestore ohne Token, kein Editor im
+  Spiel) + Editor v1.7 gemergt; gemeinsame Dateien App/engine nur
+  im Spielteil geändert, Editor-Version/-Verhalten unverändert.
+  `editor.html` + `welt-overrides.json` unverändert. Backup des
+  bisherigen Live-Stands: Branch `backup/stufe-46.2` auf `2585620`.
+  Koordinaten der Dienst-NPCs in der 1326-m-Welt skaliert
+  (roh × WORLD_SCALE wie NPC_SHOPS), sonst wäre Stall/Jäger-Kauf
+  immer „zu weit weg“ gewesen.
+- **Quellcode-Bäume synchronisiert:** `quellcode/src/game/
+  firebase.ts` + `bauplanKatalog.ts` auf 46.2-Stand aus `src/`
+  gebracht (Live-Welt-Funktionen + Schiff-Baupläne fehlten in
+  `quellcode/`, Engine importierte sie schon – Build wäre kaputt
+  gewesen). `src/game/engine.ts` + `src/game/sponsors.ts` auf
+  Stufe 47 gespiegelt. Ehrlich: `src/App.tsx`/`src/game/state.ts`
+  liegen weiter vor Stufe 46 zurück, Build-Quelle ist
+  `quellcode/`; `scripts/test-editor-menus.ts` ist deshalb schon
+  auf dem Basis-Head rot (liest veraltete `src/App.tsx`).
+- Audio 499 Zeilen unverändert extern `voice-audio-1..8.js?v=47`,
+  Cloud-Overlay genau einmal (auralis-de4e4), kein Browser-TTS.
+  Neuer Test `quellcode/scripts/test-stufe47.ts`.
+  Schutz-Check 17/17, Typecheck + Tests grün (Stufe 47,
+  Editor-Boot, Stufe 41, Objekt-Merge, Editor-Layout,
+  Welt-Overrides-Merge, Schiffe+Live; Lösch-Logik grün,
+  Overrides-Datei im Schutz-Check 565 Löschungen vollständig).
+- Ehrlich offen: Rainers Sicht-/Hörprüfung (neue Gebäude/NPCs,
+  Reset-Button, Rennen-Start), neue NPCs (Frieda/Lotta/Greta/
+  Wulfhart) noch nicht eigens vertont, Mitspieler simuliert,
+  Echtzeit/Dedicated Server + UE5 spätere Stufen.
+
 ## 2026-12-15 – Editor v1.7: Objekt-Merge, gleichzeitiges Arbeiten (Ronny + Muse, nur Editor)
 
 - Ronny: Zwei Editoren parallel (Dorf A / Dorf B), beide speichern,

@@ -1595,7 +1595,7 @@ export interface HouseDef {
 }
 
 const HOUSES_RAW: HouseDef[] = [
-  { id: "westtor", name: "Haus am Westtor", desc: "Klein von außen, riesig von innen: Wohnraum mit Kamin, Küche, Schlafraum, Lager und Arbeitszimmer.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, stage: 1, x: -24.4, z: 70, city: "Grauwacht", gardenSlots: 2 },
+  { id: "westtor", name: "Haus am Westtor", desc: "Klein von außen, riesig von innen: Wohnraum mit Kamin, Küche, Schlafraum, Lager und Arbeitszimmer.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, stage: 1, x: -30, z: 70, city: "Grauwacht", gardenSlots: 2 },
   { id: "markt", name: "Nordhaus von Grauwacht", desc: "Ruhiges Haus am Nordring nahe Rathaus und Nordtor – kurze Wege zum Marktplatz, mehr Platz für Möbel und Trophäen. (Stufe 22: mit Abstand zu den Nachbarhäusern)", price: 1400, taxPerWeek: 60, comfort: 22, furnitureSlots: 22, trophySlots: 5, chestCapacity: 400, stage: 1, x: -17.5, z: 32.7, city: "Grauwacht", gardenSlots: 3 },
   { id: "rathaus", name: "Rathausviertel-Haus", desc: "Vornehmes Haus nahe dem Rathaus mit großem Komfort und geräumiger Lagertruhe.", price: 3000, taxPerWeek: 120, comfort: 38, furnitureSlots: 32, trophySlots: 7, chestCapacity: 700, stage: 2, x: 19.2, z: 24.9, city: "Grauwacht", gardenSlots: 4 },
   { id: "villa", name: "Villa Sturmhöhe", desc: "Die prächtigste Adresse von Grauwacht: maximaler Komfort, Trophäensaal und riesiges Lager.", price: 6500, taxPerWeek: 250, comfort: 60, furnitureSlots: 48, trophySlots: 10, chestCapacity: 1200, stage: 3, x: 50, z: 118, city: "Grauwacht", gardenSlots: 6 },

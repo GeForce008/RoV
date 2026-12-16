@@ -3,6 +3,25 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.8: auf Stufe-47-Stand + Bauplan-Fenster (Ronny + Muse, nur Editor)
+
+- Ronny: Editor immer up to date mit aktueller Spielversion, neue
+  Dinge im Editor; Baupläne eigenes Fenster, kein Scrollen.
+- Editor aus aktuellem `quellcode/` Stufe 47 (v4.7) gebaut,
+  Basis-Head `214e0b0`. Neue Kategorie **Stufe 47** im
+  Bauplan-Katalog: Barbierhaus, Lagerhaus, Stall, Jägerhaus +
+  Dienst-NPCs Barbierin/Stallmeisterin/Jäger/Lagerverwalterin
+  (echte Modelle, Vorschau/Ghost, feste Kollision).
+- **Bauplan-Fenster:** Kategorien oben, Suche, **4 Karten pro
+  Seite** mit großer 3D-Vorschau, unten **Zurück/Weiter** +
+  Seitenanzeige, kein Scrollen in der Liste. Auswahl = Ghost
+  wie bisher (grün frei/rot Kollision, R drehen, +/− Größe).
+- Spiel unverändert (v4.7), `index.html`/`welt-overrides.json`
+  nicht angefasst. Neuer Test `test-bauplan-fenster.ts`,
+  Typecheck/Build/Editor-Boot/Stufe-47-Tests grün.
+- Ehrlich offen: Sichtprüfung Ronny (Fenster/Kategorien/Weiter,
+  Stufe-47-Baupläne setzen); Headless-Screenshot hier blockiert.
+
 ## 2026-12-16 – Stufe 47 / v4.7 LIVE: Menü nur Info, Dienste bei NPCs (Rainer + Muse, Spiel-Update, kein Editor-Update)
 
 - Rainer: Alles Spielbare in der Welt bei NPCs/Gebäuden, Menü nur

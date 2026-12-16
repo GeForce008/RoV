@@ -3,7 +3,7 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
-## 2026-12-16 – Stufe 50 / v5.0: Neues Startbild (Rainer + Muse, nur Spiel, STAGING)
+## 2026-12-16 – Stufe 50 / v5.0: Neues Startbild (Rainer + Muse, nur Spiel, LIVE)
 
 - **Basis:** `e9c039d` (Stufe 49 / v4.9 live, Editor v1.8.5).
   Rainer sah den Startbild-Vorschlag und gab frei: „mach mal,
@@ -19,15 +19,29 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
   Bild-Plakette. Nur Spiel-Teil von `App.tsx`, `GAME_VERSION`
   v5.0 in `sponsors.ts` (quellcode + Root), `quellcode/package.json`
   5.0.0, neuer Test `test-stufe50.ts` (quellcode + Root).
-- **EHRLICH STAGING, NICHT LIVE:** In diesem Lauf wurden nur die
-  Quellcode-Dateien auf `stufe-50` bereitgestellt. Build der
-  Live-`index.html` aus `quellcode/`, Cloud-/Voice-Overlay
-  (Audio 499 extern, `?v=50`), Perf-Patches, Schutz-Check,
-  Tests und Merge auf `main` stehen noch aus – erst danach ist
-  Stufe 50 auf GitHub Pages live. Bis dahin bleibt dort
-  Stufe 49 / v4.9. Im Muse-Spiel ist Stufe 50 bereits live.
-- Offen: Rainers Sichtprüfung Startbild (hier + nach Live-Gang
-  auf GitHub Pages), neue NPCs nicht eigens vertont,
+- **LIVE:** Rainer gab frei: „Repo-Build und Tests ausführen und
+  Stufe 50 live bringen“. Live-`index.html` frisch aus aktuellem
+  `quellcode/` gebaut (Bun-Einzeldatei), Cloud-Overlay aus
+  `tools/cloud-overlay.js` genau einmal angehängt, Sprachausgabe
+  extern `voice-audio-1..8.js?v=50` (499 Zeilen, unverändert,
+  Editor ohne Audio), Perf-Fixes sind seit Stufe 25 im Quellcode
+  (`tools/perf-patch.mjs` laut Kopfkommentar nicht erneut anwenden).
+  `editor.html`/`welt-overrides.json` unverändert (Blob-Hashes
+  geprüft). Test-Stufe50-Splash-Check auf den Splash begrenzt
+  (Satz steht legitim in Credits/Hauptmenü), Versions-Checks der
+  Stufe-48/49-/Hauptmenü-/Lazyload-/Mauern-Tests auf v5.0 gehoben.
+- Tests: Typecheck grün, `test:stufe50` (Root + quellcode),
+  Stufe 49/48/47/41, Hauptmenü, Menü, Editor-Boot/Audit/Layout/
+  Extras/Menüs/v183, Lazyload, Ladescreen, Welt-Overrides-Merge/
+  Löschungen/Objekt-Merge, Bauplan(-Fenster), Auswahl-Puls,
+  Schiffe grün; Inline-Skripte + Cloud + Voice-Dateien
+  `node --check` ok; `tools/test-cloud.mjs` grün (jsdom);
+  Audio-Zählung extern 499; Schutz-Check 17/17.
+  Ehrlich rot/vorbestehend: `test-collider` (erwartet Editor
+  v1.3/Spiel v4.3), `test-mauern-festung` 1 Check (Region
+  Sturmwacht in `state.ts` noch roh 88,14), `test-voice.mjs`
+  ohne lokale Voice-Pipeline hier nicht lauffähig.
+- Offen: Rainers Sichtprüfung Startbild (Muse-Spiel + GitHub Pages), neue NPCs nicht eigens vertont,
   Mitspieler/Kampf simuliert (echtes Multiplayer = Server).
 
 ## 2026-12-16 – Stufe 49 / v4.9: Tasche groß, Haus exakt, Dungeon-Teleporter (Rainer + Muse, nur Spiel)

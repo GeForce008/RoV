@@ -13,9 +13,10 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 check("Version v5.0 Stufe 50", sponsors.includes("Auralis v5.0 – Stufe 50"));
 check("Editor unverändert v1.8.5", boot.includes('EDITOR_VERSION = "Editor v1.8.5"'));
 check("Startbild eingebettet (WebP-Data-URI)", startbild.includes("STARTBILD_DATA_URI") && startbild.includes("data:image/webp;base64,"));
+const splash = app.slice(app.indexOf("function SplashScreen"), app.indexOf("function PartnersScreen"));
 check("Splash zeigt Startbild statt leerem Standard",
-  app.includes("STARTBILD_DATA_URI") && app.includes("Grauwacht mit Marktplatz")
-  && !app.includes("Eine neue Welt wartet auf deine Klinge"));
+  splash.includes("STARTBILD_DATA_URI") && splash.includes("Grauwacht mit Marktplatz")
+  && !splash.includes("Eine neue Welt wartet auf deine Klinge"));
 check("Weiter-Knopf auf der Bild-Plakette", app.includes('aria-label="Weiter zu den Partnern"') && app.includes("clipPath"));
 check("Produktion von Boses bleibt", app.includes("PRODUCTION_LABEL") && sponsors.includes('PRODUCTION_LABEL = "Produktion von Boses"'));
 check("Basis Stufe 49 erhalten (Tasche/Haus/Teleporter-Changelog)",

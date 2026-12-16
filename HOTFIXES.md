@@ -3,6 +3,19 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.9.2 Wege + Terrain-Klippe (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis `de762ac` Editor v1.9.1/Spiel v5.0.2. Ursache: Wege-Engine da, aber kein UI-Einstieg zum Starten.
+- Sichtbarer 🛣️ Wege-Knopf in Werkzeuge + Bauen-Panel, Polylinie Punkte klicken, Breite-Slider und Erdweg/Pflaster vor dem Setzen, Fertig (Enter)/Abbrechen (Esc).
+- Bestehende Wege: Breite, Erdweg/Pflaster umschalten, Wegpunkte ziehen/hinzufügen/löschen, Entf löschen.
+- Tasten-Hilfe unten rechts kontextabhängig für Wege (Wegpunkt/Enter/Esc + Punktezahl).
+- Terrain v1.9 geprüft: Teich-Ufer breiteres flacheres Profil (Blend 28 m), Mindesthöhe am Wasserrand weich eingeblendet statt Stufe, Stadtplateau-Südkante Smoothstep statt linear – keine Klippe/abgehackte Kante.
+- Ufer bündig: Shore-Blend höhengeführt zur Wasserlinie, Teich-Ufer einbezogen, nasser Saum weich ins Wasser mündend.
+- Dynamische Bodentextur nach Höhe: tief Sand, hoch Schnee (Gewichte + Shader), Umgebung/Biome bleiben.
+- Dungeon-Knöpfe: Kamera stand 39 m hoch über der Dungeon-Decke (nur Wasser-Ebene sichtbar) – jetzt Kamera im Dungeon (y=6,5), Blick die Halle entlang.
+- Spiel v5.0.3 (Terrain/Dungeon-Fix auch live), Editor v1.9.2.
+- Tests: Typecheck, test:editor-v192, Editor-Boot, Schutz-Check. Sichtprüfung Ronny offen.
+
 ## 2026-12-16 – Editor v1.9 QoL + Spiel v5.0.1 (Ronny + Muse, NICHT veröffentlicht)
 
 - Basis `0916b14` Stufe 50/v5.0, Editor v1.8.5.

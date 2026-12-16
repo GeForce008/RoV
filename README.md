@@ -1,3 +1,3 @@
-# Auralis v5.0.5 / Editor v1.9.5
+# Auralis v5.0.6 / Editor v1.9.6
 
-See/Fluss sauber (keine Klippen/eckigen Teiche), Editor ohne Wettereffekte, Dorf-Kopierfunktion Strg+C/Strg+V inkl. NPC-Spawns/Quests. Nicht veröffentlicht, kein welt-overrides im Paket.
+Flussufer sauber/weich/bündig (geglätteter Lauf, kein Damm, Mündung ins Meer), Dorf verschieben/kopieren nimmt alle Kollisionen exakt relativ mit. Nicht veröffentlicht, kein welt-overrides im Paket.

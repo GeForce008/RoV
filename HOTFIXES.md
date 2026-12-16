@@ -3,6 +3,15 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.9.6 Flussufer + Dorf-Kollision (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Editor v1.9.5/Spiel v5.0.5, Head `85b85bb`. Ronny-Screenshots: Flussufer immer noch falsch/abgehackt, Dorf verschieben ließ Kollisionen zurück.
+- Fluss Ursachen gefunden: Teich-Profil dammte den Silberfluss zu (Sohle z~30/62 auf 0 m statt unter Wasserlinie -0,55), Mündung stieg aufs Stadtplateau (+1,25) statt ins Meer, eckige Polylinie = Knicke im Ufer, Reichweiten-Sprung der Stadtplateaus riss Stufe bei z=124, lineare Küstenrampe = Klippe.
+- Fix: Flusslauf Chaikin-geglättet; Kanal als letzter Terrain-Schritt nur absenkend (min-Profil, Sohle durchgehend < -0,7, Böschung breit/weich bis 17 m, Uferhöhe zur Küste auf Wasserlinie abgesenkt = bündige Mündung, See/Teich bleiben tiefer); Stadtplateau-Reichweite weich geblendet; Küste Smoothstep statt Rampe; Bett-Band folgt geglätteter Kurve + neuem Profil. Numerisch geprüft (test:editor-v196): Sohle max -0,96, Ufer-Schritt max 0,48 m/m.
+- Dorf-Kollision Ursachen: Rahmenauswahl kappte bei 600 Objekten (Zaun-Dorf!), besitzerlose Collider im Bereich und Besitzer-Objekte mit Zentrum außerhalb des Rahmens blieben zurück.
+- Fix: Rahmenauswahl 4000; Mehrfachauswahl-Ziehen erweitert Auswahl um Besitzer-Objekte im Bereich und nimmt besitzerlose Collider exakt relativ mit (Verschieben/Drehen/Skalieren/Pfeiltasten, Undo inkl.); Kopieren/Einfügen + Duplizieren inkl. eigenständiger Collider; Löschen nimmt besitzerlose Collider im Bereich mit. Reine Helfer in colliderEditor.ts (auswahlBounds/transformColliderSpec).
+- Spiel v5.0.6, Editor v1.9.6. Tests: Typecheck, test:editor-v196, Editor-Boot, Schutz-Check 17/17 (Audio 499 extern ?v=506, Cloud einmal, Editor ohne Audio). Sichtprüfung Ronny offen: Flussufer/Mündung ansehen, Dorf Rahmen ziehen + verschieben, Kollisionen müssen mitkommen.
+
 ## 2026-12-16 – Editor v1.9.5 Kollision-Audit aller Bauobjekte (Ronny + Muse, NICHT veröffentlicht)
 
 - Basis Editor v1.9.4/Spiel v5.0.4. Ronny: alle Bauobjekte durchgehen, überall Kollision.

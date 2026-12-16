@@ -1396,6 +1396,9 @@ interface EditorObject {
   pickR?: number;
   /** Stufe 34: Palette-Typ für Export neuer Objekte. */
   paletteTyp?: string;
+  /** v1.9.3 Kopierfunktion: Original-Name bei NPC/Gegner/Knoten,
+   *  damit der Klon Spawn/Dialog/Quest des Originals bekommt. */
+  kopieVon?: string;
   /** Stufe 40: zugeordnete Collider (undefined = Zuordnung noch nicht
    *  gelaufen, [] = geprüft, keine Collider). Wandern bei jedem
    *  Schieben/Drehen/Skalieren/Löschen mit (syncEditorColliders). */
@@ -1669,18 +1672,18 @@ function terrainHeightRaw(x: number, z: number): number {
   if (z > 96) h -= (z - 96) * 0.2; // Stufe 19: sanftere Küste
   // Stillsee: echtes Becken mit Seegrund, Wasserlinie (r=23,6 → h=-0,5)
   // und Strandring – die Wasseroberfläche liegt bündig im Gelände.
-  const ld = Math.hypot((x + 34) * (x < -34 ? 0.8 : 1), z + 42); // v1.9: Ufer-Bogen links (Westen) Richtung Wasser raus
+  const ld = Math.hypot(x + 34, z + 42); // v1.9.3: runder See, kein Bogen/Knick
   if (ld < 40) {
-    const prof: [number, number][] = [[0, -2.7], [12, -2.5], [18, -1.7], [21, -1.05], [23.6, -0.5], [25.5, -0.05], [28, 0.45], [32, 0.95]];
+    const prof: [number, number][] = [[0, -2.7], [12, -2.5], [18, -1.7], [21, -1.05], [23.6, -0.5], [26, -0.05], [29, 0.4], [34, 0.85]];
     let ph = prof[prof.length - 1]![1];
     for (let i = 1; i < prof.length; i++) {
       if (ld <= prof[i]![0]) {
         const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
-        ph = h0 + (h1 - h0) * ((ld - r0) / (r1 - r0));
+        ph = h0 + (h1 - h0) * smooth01((ld - r0) / (r1 - r0)); // v1.9.3 weich statt Knick
         break;
       }
     }
-    const t = Math.max(0, Math.min(1, (ld - 28) / 9));
+    const t = Math.max(0, Math.min(1, (ld - 29) / 11));
     const sm = t * t * (3 - 2 * t);
     h = ph * (1 - sm) + h * sm;
   }
@@ -1999,7 +2002,7 @@ function terrainHeightRaw(x: number, z: number): number {
   //     Uferböschungen, NACH Stadtplateau/Straßen eingeschnitten, damit das
   //     Wasser als schmaler Fluss zwischen den Häusern läuft statt als
   //     breite Fläche über Land. Sohle fällt vom Stillsee zur Küste.
-  if (riverD < 9.5 && islD > 70 && junD > 80) {
+  if (riverD < 15 && islD > 70 && junD > 80) { // v1.9.3 breite weiche Böschung
     // Stufe 19: breiteres Bett (Sohle ±3,1 m, Böschung bis 6,2 m), Quelle
     // und Mündung blenden in See/Meer aus – kein Wasser unter Erde/See.
     const bed = riverBedHeight(z);
@@ -2007,17 +2010,19 @@ function terrainHeightRaw(x: number, z: number): number {
     const seaFade = 1 - smooth01((z - 100) / 20);
     const fade = Math.min(lakeFade, seaFade);
     if (fade > 0) {
+      // v1.9.3: Uferhöhe gedeckelt + langer Smoothstep-Auslauf.
+      // Vorher nahm bank=max(h,...) hohe Plateaus mit und riss
+      // senkrechte Klippen in den Fluss (Ronnys Screenshot).
+      const bankTarget = Math.min(Math.max(h, bed + 1.25), bed + 2.1);
       let carved: number;
       if (riverD < 3.1) {
         carved = Math.min(h, bed + Math.pow(riverD / 3.1, 2) * 0.18);
-      } else if (riverD < 6.2) {
-        const sm = smooth01((riverD - 3.1) / 3.1);
-        const bank = Math.max(h, bed + 1.3);
-        carved = (bed + 0.18) * (1 - sm) + bank * sm;
+      } else if (riverD < 8.5) {
+        const sm = smooth01((riverD - 3.1) / 5.4);
+        carved = (bed + 0.18) * (1 - sm) + bankTarget * sm;
       } else {
-        const sm = smooth01((riverD - 6.2) / 3.3);
-        const bank = Math.max(h, bed + 1.15);
-        carved = bank * (1 - sm) + h * sm;
+        const sm = smooth01((riverD - 8.5) / 6.5);
+        carved = bankTarget * (1 - sm) + h * sm;
       }
       h = h * (1 - fade) + carved * fade;
     }
@@ -2025,7 +2030,7 @@ function terrainHeightRaw(x: number, z: number): number {
   // v1.9: Silberfluss mündet in kleinen Teich (Becken bei -48,44 auf
   // dem Flusslauf), weiche Übergänge per Smoothstep-Profil.
   const teichD = Math.hypot(x + 48, z - 44);
-  if (teichD < 28) {
+  if (teichD < 30) {
     // v1.9.2: breiteres, flacheres Uferprofil – keine Klippe/abgehackte Kante
     const prof: [number, number][] = [[0, -1.9], [6, -1.7], [9.5, -1.05], [11.5, -0.55], [14, -0.15], [17, 0.25], [21, 0.5]];
     let ph = prof[prof.length - 1]![1];
@@ -2033,7 +2038,7 @@ function terrainHeightRaw(x: number, z: number): number {
       const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
       ph = h0 + (h1 - h0) * smooth01((teichD - r0) / (r1 - r0)); break;
     }
-    const sm = smooth01((teichD - 15) / 13);
+    const sm = smooth01((teichD - 13) / 15); // v1.9.3
     h = ph * (1 - sm) + h * sm;
   }
   // 4) Inland-Mindesthöhe: Kein Geländepunkt im Landesinneren liegt mehr
@@ -3280,15 +3285,17 @@ export class Engine {
   }[] = [];
   /** Stufe 17: Gelände-Höhenkarte für den Wasser-Shader (Wasser nie über Land). */
   private heightTex: THREE.DataTexture | null = null;
+  private heightTexN = 0;
   private terrainHeightTexture(): THREE.DataTexture {
     if (this.heightTex) return this.heightTex;
-    const N = this.lowPower ? 256 : 512; // Stufe 19: feinere Höhenkarte, keine Ufer-Löcher
+    const N = this.lowPower ? 512 : 1024; // v1.9.3 fein: keine eckigen Teiche/Ufer
+    this.heightTexN = N;
     const data = new Uint8Array(N * N);
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
         const x = (-450 + (i / (N - 1)) * 900) * WORLD_SCALE;
         const z = (-450 + (j / (N - 1)) * 900) * WORLD_SCALE;
-        const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE);
+        const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE) + terrainDeltaSample(x, z);
         data[j * N + i] = Math.max(0, Math.min(255, Math.round(((h + 12) / 72) * 255)));
       }
     }
@@ -3299,6 +3306,26 @@ export class Engine {
     tex.needsUpdate = true;
     this.heightTex = tex;
     return tex;
+  }
+  /** v1.9.3: Höhenkarte im Rechteck nach Terrain-Pinsel/Import
+   *  nachziehen, sonst zeigt der Wasser-Shader eckige Teiche über
+   *  geändertem Gelände (er kannte nur die Basis-Formel). */
+  private refreshHeightTextureRegion(minX: number, minZ: number, maxX: number, maxZ: number) {
+    if (!this.heightTex || !this.heightTexN) return;
+    const N = this.heightTexN;
+    const data = this.heightTex.image.data as Uint8Array;
+    const span = 900 * WORLD_SCALE;
+    const i0 = Math.max(0, Math.floor(((minX + span / 2) / span) * (N - 1)));
+    const i1 = Math.min(N - 1, Math.ceil(((maxX + span / 2) / span) * (N - 1)));
+    const j0 = Math.max(0, Math.floor(((minZ + span / 2) / span) * (N - 1)));
+    const j1 = Math.min(N - 1, Math.ceil(((maxZ + span / 2) / span) * (N - 1)));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -span / 2 + (i / (N - 1)) * span;
+      const z = -span / 2 + (j / (N - 1)) * span;
+      const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE) + terrainDeltaSample(x, z);
+      data[j * N + i] = Math.max(0, Math.min(255, Math.round(((h + 12) / 72) * 255)));
+    }
+    this.heightTex.needsUpdate = true;
   }
   /** Stufe 8: Lava-Materialien (pulsierendes Glühen) + Admin-Jahreszeit. */
   private lavaMats: THREE.MeshStandardMaterial[] = [];
@@ -18512,7 +18539,7 @@ export class Engine {
     opts: {
       merge?: boolean; id?: string; home?: { x: number; z: number };
       convertible?: boolean; road?: EditorRoadData; radius?: number;
-      proxyOnly?: boolean; isNew?: boolean; pickR?: number; paletteTyp?: string;
+      proxyOnly?: boolean; isNew?: boolean; pickR?: number; paletteTyp?: string; kopieVon?: string;
       stabileId?: string;
     } = {},
   ): EditorObject {
@@ -18548,7 +18575,7 @@ export class Engine {
       convertible: opts.convertible, road: opts.road,
       radius: opts.radius, origRadius: opts.radius,
       proxyOnly: opts.proxyOnly, isNew: opts.isNew,
-      pickR: opts.pickR, paletteTyp: opts.paletteTyp,
+      pickR: opts.pickR, paletteTyp: opts.paletteTyp, kopieVon: opts.kopieVon,
     };
     obj.userData.editorObject = eo;
     obj.traverse((c) => { c.userData.editorId = eo.id; });
@@ -21387,6 +21414,96 @@ export class Engine {
     this.hooks.toast(`⧉ ${created.length} Objekt(e) dupliziert.`, "#a5d6a7");
   }
 
+  // ── v1.9.3 Kopierfunktion (ganzes Dorf kopieren/verschieben) ──────
+  // Strg+C merkt die Auswahl inkl. relativem Layout, Wegen, Kollision,
+  // Textur/Polygon und NPC-/Gegner-/Knoten-Herkunft (Spawn/Dialog/
+  // Quest). Strg+V setzt alles an der Kamera-Position wieder ein –
+  // so lässt sich ein Dorf woanders platzieren. Zwischenablage
+  // überlebt per localStorage auch einen Editor-Neustart.
+  private editorClipboard: { cx: number; cz: number; items: Record<string, unknown>[] } | null = null;
+  editorClipboardCount(): number {
+    if (this.editorClipboard) return this.editorClipboard.items.length;
+    try {
+      const raw = localStorage.getItem("auralis-editor-clipboard-v1");
+      if (raw) { this.editorClipboard = JSON.parse(raw); return this.editorClipboard?.items.length ?? 0; }
+    } catch { /* ignore */ }
+    return 0;
+  }
+  editorCopySelected() {
+    const sel = this.editorSelection.filter((eo) => !eo.deleted);
+    if (sel.length === 0) { this.hooks.toast("Nichts ausgewählt – erst Objekte/Dorf auswählen (Rahmen ziehen), dann Strg+C.", "#ffe082"); return; }
+    const cx = sel.reduce((a, eo) => a + eo.obj.position.x, 0) / sel.length;
+    const cz = sel.reduce((a, eo) => a + eo.obj.position.z, 0) / sel.length;
+    const items = sel.map((eo) => ({
+      typ: eo.typ, name: eo.name, paletteTyp: eo.paletteTyp ?? eo.typ,
+      dx: r2(eo.obj.position.x - cx), dz: r2(eo.obj.position.z - cz),
+      rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1), yOffset: r2(eo.yOffset),
+      radius: eo.radius, pickR: eo.pickR, proxyOnly: !!eo.proxyOnly,
+      kopieVon: eo.kopieVon ?? (["npc", "gegner", "knoten"].includes(eo.typ) ? eo.name : undefined),
+      road: eo.road ? { pts: eo.road.pts.map((pt) => ({ x: r2(pt.x - cx), z: r2(pt.z - cz) })), width: eo.road.width, paved: eo.road.paved } : undefined,
+      textur: eo.textur ?? undefined, polygon: eo.polygon ?? undefined,
+      collider: this.editorColliderSpecsOf(eo).map((spec) => ({ ...spec, x: r2(spec.x - cx), z: r2(spec.z - cz) })),
+    }));
+    this.editorClipboard = { cx, cz, items: items as unknown as Record<string, unknown>[] };
+    try { localStorage.setItem("auralis-editor-clipboard-v1", JSON.stringify(this.editorClipboard)); } catch { /* zu groß: nur Sitzung */ }
+    this.hooks.toast(`⧉ ${items.length} Objekt(e) kopiert (inkl. NPC-Spawns/Quests, Wege, Kollision). Kamera ans Ziel fliegen, Strg+V setzt das Dorf dort ein.`, "#a5d6a7");
+  }
+  editorPasteClipboard() {
+    if (!this.editorClipboard) this.editorClipboardCount();
+    const clip = this.editorClipboard;
+    if (!clip || clip.items.length === 0) { this.hooks.toast("Zwischenablage leer – erst Auswahl mit Strg+C kopieren.", "#ffe082"); return; }
+    let tx = this.editorCamPos.x; let tz = this.editorCamPos.z;
+    if (Math.hypot(tx - clip.cx, tz - clip.cz) < 6) { tx += 14; tz += 14; }
+    const created: EditorObject[] = [];
+    for (const raw of clip.items) {
+      const it = raw as unknown as {
+        typ: string; name: string; paletteTyp: string; dx: number; dz: number; rot: number; scale: number;
+        yOffset: number; radius?: number; pickR?: number; proxyOnly?: boolean; kopieVon?: string;
+        road?: { pts: { x: number; z: number }[]; width: number; paved: boolean };
+        textur?: TexturAnwendung | null; polygon?: PolygonDeform | null;
+        collider?: EditorColliderSpec[];
+      };
+      const x = tx + it.dx; const z = tz + it.dz;
+      let eo: EditorObject;
+      if (it.road) {
+        const group = new THREE.Group();
+        group.userData.noWorldScale = true;
+        const pts = it.road.pts.map((pt) => ({ x: tx + pt.x, z: tz + pt.z }));
+        group.position.set(x, 0, z);
+        this.scene.add(group);
+        eo = this.registerEditable(group, "weg", it.name, {
+          isNew: true, paletteTyp: "weg",
+          road: { pts, origPts: pts.map((pt) => ({ ...pt })), width: it.road.width, origWidth: it.road.width, paved: it.road.paved, rebuilt: false },
+        });
+        this.rebuildEditorRoad(eo);
+      } else {
+        const paletteTyp = it.paletteTyp ?? it.typ;
+        const group = this.buildEditorPaletteObject(paletteTyp);
+        group.position.set(x, terrainHeight(x, z) + (it.yOffset ?? 0), z);
+        group.rotation.y = it.rot ?? 0;
+        group.scale.setScalar(it.scale || 1);
+        this.scene.add(group);
+        eo = this.registerEditable(group, it.typ, it.name, {
+          isNew: true, paletteTyp, pickR: it.pickR, proxyOnly: it.proxyOnly, kopieVon: it.kopieVon,
+        });
+        eo.yOffset = it.yOffset ?? 0;
+        if (it.radius !== undefined) { eo.radius = it.radius; eo.origRadius = it.radius; }
+        const specs = (it.collider ?? []).map((spec) => ({ ...spec, x: spec.x + tx, z: spec.z + tz }));
+        this.ensureNewObjectColliders(eo, specs.length ? specs : undefined);
+        if (it.textur) this.applyEditorTextur(eo, it.textur);
+        if (it.polygon) this.applyEditorPolygon(eo, it.polygon);
+      }
+      created.push(eo);
+    }
+    this.captureEditorOrigins();
+    this.pushEditorUndoEntry({
+      label: "Einfügen (Kopie)",
+      objs: created.map((eo) => ({ ...this.editorSnapOf(eo), deleted: true })),
+    });
+    this.setEditorSelection(created, created[created.length - 1] ?? null);
+    this.hooks.toast(`⧉ ${created.length} Objekt(e) eingesetzt – Auswahl gleich ziehen/drehen, dann Veröffentlichen. NPCs bekommen Spawn/Dialog/Quest des Originals.`, "#a5d6a7");
+  }
+
   // ── Wege ───────────────────────────────────────────────────────────
   private rebuildEditorRoad(eo: EditorObject) {
     if (!eo.road) return;
@@ -21658,6 +21775,7 @@ export class Engine {
     }
     pos.needsUpdate = true;
     nor.needsUpdate = true;
+    this.refreshHeightTextureRegion(minX, minZ, maxX, maxZ); // v1.9.3
   }
 
   private reseatEditorObjectsIn(minX: number, minZ: number, maxX: number, maxZ: number) {
@@ -22271,6 +22389,8 @@ export class Engine {
       return true;
     }
     if ((e.ctrlKey || e.metaKey) && key === "y") { e.preventDefault(); this.editorRedoAction(); return true; }
+    if ((e.ctrlKey || e.metaKey) && key === "c") { e.preventDefault(); this.editorCopySelected(); return true; }
+    if ((e.ctrlKey || e.metaKey) && key === "v") { e.preventDefault(); this.editorPasteClipboard(); return true; }
     if ((e.ctrlKey || e.metaKey) && key === "d") {
       e.preventDefault();
       // Stufe 41: Im Kollision-Werkzeug / bei aktivem verwaistem
@@ -22950,6 +23070,61 @@ export class Engine {
     this.setEditorSelection([eo], eo);
   }
 
+  /** v1.9.3: NPC/Gegner-Klon aus Editor-Kopie als echten Spawn
+   *  anlegen (Dialog/Quest über Name+dialogKey, Wache/Gegner-Stats
+   *  kopiert, Patrouille/Posten ans neue Dorf verschoben). Die
+   *  Palette-Figur wird durch die Original-Figur ersetzt. */
+  private spawnEditorKlon(typ: string, kopieVon: string, group: THREE.Group, x: number, z: number, rot: number, nurEditor = false) {
+    try {
+      if (typ === "npc") {
+        const orig = this.npcs.find((n) => n.name === kopieVon);
+        if (!orig) return;
+        if (this.npcs.some((n) => n.name === kopieVon && Math.hypot(n.home.x - x, n.home.z - z) < 2)) return;
+        const dx = x - orig.home.x; const dz = z - orig.home.z;
+        const cloneGroup = orig.group.clone(true);
+        cloneGroup.traverse((c) => { delete c.userData.editorObject; delete c.userData.editorId; if (c.name === "nameplate") c.visible = true; });
+        cloneGroup.position.set(x, terrainHeight(x, z), z);
+        cloneGroup.rotation.y = rot;
+        cloneGroup.visible = true;
+        // Palette-Figur durch Original-Figur ersetzen
+        group.clear();
+        group.add(cloneGroup);
+        cloneGroup.position.set(0, 0, 0);
+        const npc: Npc = {
+          ...orig, group: group as THREE.Group,
+          home: new THREE.Vector3(x, terrainHeight(x, z), z),
+          target: new THREE.Vector3(x, terrainHeight(x, z), z),
+          waitUntil: 0, bubble: null, bubbleUntil: 0,
+          patrol: orig.patrol?.map((wp) => ({ x: wp.x + dx, z: wp.z + dz })),
+          patrolIdx: 0, limbs: undefined, questMarker: null, questMarkerState: null,
+          guard: orig.guard ? { ...orig.guard, post: { x, z }, hp: orig.guard.maxHp, target: null, attackCd: 0, swingUntil: 0, alertCdUntil: 0, retreatUntil: 0 } : undefined,
+        };
+        this.addNpc(npc);
+        void nurEditor;
+      } else if (typ === "gegner") {
+        const orig = this.enemies.find((e) => e.name === kopieVon && e.home.x < INSTANCE_X);
+        if (!orig) return;
+        if (this.enemies.some((e) => e.name === kopieVon && Math.hypot(e.home.x - x, e.home.z - z) < 2 && e !== orig)) return;
+        const cloneGroup = orig.group.clone(true);
+        cloneGroup.traverse((c) => { delete c.userData.editorObject; delete c.userData.editorId; });
+        group.clear();
+        group.add(cloneGroup);
+        cloneGroup.position.set(0, 0, 0);
+        const barBg = cloneGroup.children.find((c) => c.name === "barBg") as THREE.Sprite | undefined;
+        const barFg = cloneGroup.children.find((c) => c.name === "barFg") as THREE.Sprite | undefined;
+        this.enemies.push({
+          ...orig, group: group as THREE.Group,
+          home: new THREE.Vector3(x, terrainHeight(x, z), z),
+          wanderTarget: new THREE.Vector3(x, terrainHeight(x, z), z),
+          state: "idle", hp: orig.maxHp, attackCd: 0, windup: 0, respawnAt: 0,
+          flash: 0, knock: new THREE.Vector3(), statuses: {}, guardTarget: null,
+          barBg: barBg ?? orig.barBg, barFg: barFg ?? orig.barFg,
+          dungeonId: undefined, role: undefined, worldBossId: undefined, raidId: undefined,
+        });
+      }
+    } catch { /* Klon darf Welt-Laden nie brechen */ }
+  }
+
   private buildEditorExport() {
     const aenderungen = this.editorChanges();
     const alleObjekte = this.editorObjects.map((eo) => ({
@@ -22979,6 +23154,7 @@ export class Engine {
         x: r2(eo.obj.position.x), z: r2(eo.obj.position.z),
         rot: r2(eo.obj.rotation.y), scale: r2(eo.obj.scale.x || 1),
         yOffset: r2(eo.yOffset),
+        ...(eo.kopieVon ? { kopieVon: eo.kopieVon } : {}), // v1.9.3
         collider: this.editorColliderSpecsOf(eo), // Stufe 40
       }));
     return {
@@ -23276,7 +23452,7 @@ export class Engine {
       aenderungen?: { id: string; stabileId?: string; typ?: string; name?: string; alt?: { x: number; z: number } | null; aktion: string; neu: { x: number; z: number; rot: number; scale: number; yOffset?: number } | null; paletteTyp?: string; collider?: EditorColliderSpec[]; textur?: TexturAnwendung | null; polygon?: PolygonDeform | null }[];
       terrain?: { deltas?: { x: number; z: number; delta: number }[] };
       wege?: { id: string; stabileId?: string; name?: string; punkte: { x: number; z: number }[]; breite: number; gepflastert?: boolean; geloescht?: boolean; neu?: boolean }[];
-      neueObjekte?: { id: string; stabileId?: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; collider?: EditorColliderSpec[] }[];
+      neueObjekte?: { id: string; stabileId?: string; typ: string; name?: string; x: number; z: number; rot: number; scale: number; yOffset?: number; kopieVon?: string; collider?: EditorColliderSpec[] }[];
       colliderAenderungen?: ColliderChange[];
       texturen?: EditorTextur[];
       bodenPatches?: { id: string; x: number; z: number; anwendung: TexturAnwendung }[];
@@ -23329,7 +23505,7 @@ export class Engine {
       for (const bp of this.editorBodenPatches) this.buildBodenPatch(bp);
     }
     let applied = 0;
-    const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0, colliderSpecs?: EditorColliderSpec[]) => {
+    const placeImported = (id: string, typ: string, name: string, x: number, z: number, rot: number, scale: number, yOffset = 0, colliderSpecs?: EditorColliderSpec[], kopieVon?: string) => {
       const group = this.buildEditorPaletteObject(typ);
       group.position.set(x, (typ.startsWith("schiff") ? Math.max(terrainHeight(x, z), -0.38) : terrainHeight(x, z)) + yOffset, z);
       group.rotation.y = rot;
@@ -23337,8 +23513,12 @@ export class Engine {
       this.scene.add(group);
       const eo = this.registerEditable(group, typ, name, {
         id: this.editorById.has(id) ? undefined : id,
-        isNew: true, paletteTyp: typ,
+        isNew: true, paletteTyp: typ, kopieVon,
       });
+      // v1.9.3: Kopierter NPC/Gegner wird echter Spawn mit
+      // Dialog/Quest/Stats des Originals (Dorf-Kopie).
+      if (kopieVon && !this.editorActive) this.spawnEditorKlon(typ, kopieVon, group, x, z, rot);
+      else if (kopieVon) this.spawnEditorKlon(typ, kopieVon, group, x, z, rot, true);
       eo.yOffset = yOffset;
       this.captureEditorOrigins();
       // Stufe 40: exportierte Collider exakt übernehmen, sonst
@@ -23397,7 +23577,7 @@ export class Engine {
     for (const neuObj of data.neueObjekte ?? []) {
       if (this.editorById.has(neuObj.id)) continue;
       if (neuObj.stabileId && this.editorByStabileId.has(neuObj.stabileId)) continue;
-      const created = placeImported(neuObj.id, neuObj.typ, neuObj.name ?? "Importiert", neuObj.x, neuObj.z, neuObj.rot, neuObj.scale, neuObj.yOffset ?? 0, neuObj.collider);
+      const created = placeImported(neuObj.id, neuObj.typ, neuObj.name ?? "Importiert", neuObj.x, neuObj.z, neuObj.rot, neuObj.scale, neuObj.yOffset ?? 0, neuObj.collider, neuObj.kopieVon);
       affected.push(created);
       applied++;
     }
@@ -30625,10 +30805,22 @@ export class Engine {
   }
 
   private updateSky(dt: number) {
+    // v1.9.3 (Ronny): Im Editor ALLE Wettereffekte aus – festes
+    // klares Tageslicht, kein Regen/Schnee/Nebel/Wolken/Blitz,
+    // keine Tag-Nacht-Dunkelheit. Spiel-Wetter bleibt unverändert.
+    if (this.editorActive) {
+      this.weather = "Klar";
+      this.clock = 11.5;
+      if (this.rain) this.rain.visible = false;
+      if (this.pollen) this.pollen.visible = false;
+      if (this.leafFall) this.leafFall.visible = false;
+      for (const cloud of this.clouds) cloud.visible = false;
+      if (this.scene.fog instanceof THREE.Fog) { this.scene.fog.near = 400; this.scene.fog.far = 2400; }
+    }
     // Ruhiger Tag-Nacht-Zyklus: Standard 75 echte Minuten pro Tag (Einstellung),
     // Admin kann die Zeitgeschwindigkeit zusätzlich steuern (0 = Pause).
     const dayMinutes = Math.max(45, Math.min(120, this.state.settings.dayLengthMin ?? 75));
-    this.clock = (this.clock + (dt * 24 * this.adminTimeSpeed) / (dayMinutes * 60)) % 24;
+    if (!this.editorActive) this.clock = (this.clock + (dt * 24 * this.adminTimeSpeed) / (dayMinutes * 60)) % 24;
     const dayT = (this.clock - 6) / 12; // 0 Sonnenaufgang, 1 Sonnenuntergang
     const sunAngle = dayT * Math.PI;
     const sunHeight = Math.sin(sunAngle);
@@ -30657,11 +30849,11 @@ export class Engine {
       const worldVisible = !indoors && !this.previewMode;
       if (this.terrainMesh) this.terrainMesh.visible = worldVisible;
       if (this.water) this.water.visible = worldVisible;
-      if (this.extraVeg) this.extraVeg.visible = worldVisible && this.vegAllowed;
-      if (this.lightShafts) this.lightShafts.visible = worldVisible && this.shaftsAllowed;
-      if (this.leafFall) this.leafFall.visible = worldVisible && this.vegAllowed;
-      if (this.pollen) this.pollen.visible = worldVisible && this.vegAllowed;
-      for (const cloud of this.clouds) cloud.visible = worldVisible;
+      if (this.extraVeg) this.extraVeg.visible = worldVisible && this.vegAllowed && !this.editorActive;
+      if (this.lightShafts) this.lightShafts.visible = worldVisible && this.shaftsAllowed && !this.editorActive;
+      if (this.leafFall) this.leafFall.visible = worldVisible && this.vegAllowed && !this.editorActive;
+      if (this.pollen) this.pollen.visible = worldVisible && this.vegAllowed && !this.editorActive;
+      for (const cloud of this.clouds) cloud.visible = worldVisible && !this.editorActive; // v1.9.3
     }
     this.hemi.intensity = ((isDay ? 0.55 + Math.max(0, sunHeight) * 0.5 : 0.34) + (this.inHouseInstance ? 1.15 : indoors ? 0.55 : 0)) * weatherDim; // Stufe 48: Haus hell, keine unsichtbaren Wände
     this.hemi.color.set(isDay ? 0xbfd9e8 : 0x8fa8c8);
@@ -30679,7 +30871,7 @@ export class Engine {
     else if (isDay && seasonNow === "fruehling") sky.lerp(this.skyTmp2.set(0xb8e0c8), 0.18);
     // Stufe 6/30: Lichtstimmung je Biom, weich überblendet
     // (Übergangsstreifen statt hartem Wechsel an der Zonengrenze)
-    const bw = indoors ? null : this.biomeWeights(p.x, p.z);
+    const bw = indoors || this.editorActive ? null : this.biomeWeights(p.x, p.z); // v1.9.3 Editor klar
     if (bw) {
       if (isDay) {
         if (bw.harbor > 0) sky.lerp(this.skyTmp2.set(0x8fd0dd), 0.35 * bw.harbor);
@@ -30761,10 +30953,13 @@ export class Engine {
       this.waterTex.offset.x = (this.now * 0.008) % 1;
       this.waterTex.offset.y = (this.now * 0.005) % 1;
     }
-    (this.scene.fog as THREE.Fog).near = this.weather === "Sturm" || this.weather === "Gewitter" ? 30
-      : this.weather === "Regen" ? 46 : 70;
-    (this.scene.fog as THREE.Fog).far = this.weather === "Sturm" || this.weather === "Gewitter" ? 160
-      : this.weather === "Regen" ? 230 : this.viewFar;
+    if (this.editorActive) { (this.scene.fog as THREE.Fog).near = 400; (this.scene.fog as THREE.Fog).far = 2400; }
+    else {
+      (this.scene.fog as THREE.Fog).near = this.weather === "Sturm" || this.weather === "Gewitter" ? 30
+        : this.weather === "Regen" ? 46 : 70;
+      (this.scene.fog as THREE.Fog).far = this.weather === "Sturm" || this.weather === "Gewitter" ? 160
+        : this.weather === "Regen" ? 230 : this.viewFar;
+    }
     if (this.stars) {
       (this.stars.material as THREE.PointsMaterial).opacity = isDay ? 0 : 0.9;
       this.stars.position.set(p.x, 0, p.z);
@@ -30976,6 +31171,7 @@ export class Engine {
       }
     }
     // ── Stufe 8: Wetter & Jahreszeiten ────────────────────────────────────
+    if (this.editorActive) { this.weather = "Klar"; if (this.rain) this.rain.visible = false; return; } // v1.9.3
     // Jahreszeit folgt dem echten Kalender (Admin kann sie festlegen).
     if (!this.adminSeason) this.season = currentSeason();
     const season = this.adminSeason ?? this.season;

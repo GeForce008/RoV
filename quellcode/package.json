@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.7.1 – Stufe 47.1: Menüoberfläche komplett überarbeitet (Medieval-Look dunkel/Messing, ESC-Menü Kategorien-Spalte links statt Scroll-Leisten, große Buttons); Stufe 47 Inhalte unverändert, Editor v1.8 getrennt, Audio 499 extern voice-audio-1..8.js",
+  "description": "Auralis v4.7.2 – Hauptmenue/Login neu (Account -> Charakter -> Server, Hilfe/Einstellungen/Steuerung/Ueber uns), Stufe 47 Inhalte, Editor v1.8.2 getrennt, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -36,8 +36,9 @@
     "test:stufe47": "bun ./scripts/test-stufe47.ts",
     "test:bauplan-fenster": "bun ./scripts/test-bauplan-fenster.ts",
     "test:menue": "bun ./scripts/test-menue.ts",
-    "test:auswahl-puls": "bun ./scripts/test-auswahl-puls.ts"
+    "test:auswahl-puls": "bun ./scripts/test-auswahl-puls.ts",
+    "test:hauptmenue": "bun ./scripts/test-hauptmenue.ts"
   },
   "type": "module",
-  "version": "4.7.1"
+  "version": "4.7.2"
 }

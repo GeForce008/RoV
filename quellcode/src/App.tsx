@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 Award,
@@ -3788,9 +3789,12 @@ export function App() {
                     </div>
                   ) : null;
                 })()}
-                {bauplanOpen && (
-                  <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-label="Bauplan-Katalog">
-                    <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-4 shadow-2xl">
+                {/* Editor v1.8.1: Portal an document.body – das Dock-Panel hat
+                    overflow-hidden + backdrop-blur und wuerde ein fixed-Fenster
+                    sonst auf Panelbreite quetschen/abschneiden (Ronnys Screenshot). */}
+                {bauplanOpen && createPortal(
+                  <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Bauplan-Katalog" data-bauplan-fenster="portal">
+                    <div className="flex max-h-[92dvh] w-[min(1100px,94vw)] min-w-[min(900px,94vw)] flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-5 shadow-2xl">
                       <div className="mb-2 flex items-center gap-2">
                         <span className="game-font text-xl font-black text-[#ffe082]">📐 Bauplan-Katalog</span>
                         <span className="text-xs text-[#9db3a8]">Vorschau wie im Spiel – erst nach Klick in die Welt wird gebaut.</span>
@@ -3802,10 +3806,10 @@ export function App() {
                         className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
                         onChange={(e) => { setBauplanSuche(e.target.value); setBauplanSeite(0); }}
                       />
-                      <div className="mb-2 flex flex-wrap gap-1.5">
+                      <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
                         {BAUPLAN_KATEGORIEN.map((kat) => (
                           <button key={kat} type="button"
-                            className={`min-h-9 rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
+                            className={`min-h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
                             onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); setBauplanSeite(0); }}
                           >{kat}</button>
                         ))}
@@ -3817,7 +3821,7 @@ export function App() {
                         const seiten = Math.max(1, Math.ceil(gefiltert.length / 4));
                         const seite = Math.min(bauplanSeite, seiten - 1);
                         return (<>
-                      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-bauplan-seite={seite}>
+                      <div className="grid grid-cols-4 gap-3" data-bauplan-seite={seite}>
                         {gefiltert.slice(seite * 4, seite * 4 + 4)
                           .map((plan) => (
                             <button key={plan.id} type="button"
@@ -3825,8 +3829,8 @@ export function App() {
                               onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
                             >
                               {bauplanThumbs[plan.id]
-                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-40 w-full object-cover" />
-                                : <div className="flex h-40 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
+                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-44 w-full object-cover" />
+                                : <div className="flex h-44 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
                               <div className="p-2">
                                 <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
                                 <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
@@ -3848,8 +3852,7 @@ export function App() {
                         R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.
                       </p>
                     </div>
-                  </div>
-                )}
+                  </div>, document.body)}
                 {editorInfo.roadDraftPoints > 0 && (
                   <div className="flex gap-1.5">
                     <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>

@@ -22,7 +22,8 @@ import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInf
 import { buildWeltOverrides, mergeBericht, mergeWeltOverrides3, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
-  analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld, paletteColliderLocals,
+  analyzeColliderFix, autoColliderLocals, auswahlBounds, colliderInBounds, gateColliderLocals,
+  localFromWorld, paletteColliderLocals, transformColliderSpec,
   matchColliderChange, planColliderFix, specOf, specsEqual, worldFromLocal,
   type ColliderChange, type ColliderFixBericht, type ColliderFixOptionen,
   type ColliderSpec, type LocalCollider,
@@ -1553,7 +1554,25 @@ const OUTFIT_COLORS = [0x3d4a42, 0x5a2e2e, 0x2e3a5a, 0x4a3a1a, 0x2e4a3a, 0x3a2a4
 // Stufe 22: Fluss weiter westlich um die größere Stadt herum, damit die
 // weiter auseinander stehenden Häuser nicht im Ufer stehen.
 const RIVER_PATH_RAW: [number, number][] = [[-30, -24], [-24, -2], [-34, 20], [-48, 44], [-54, 70], [-56, 96], [-36, 116], [-12, 126]];
-export const RIVER_PATH: [number, number][] = RIVER_PATH_RAW.map(([x, z]) => [W(x), W(z)]);
+/** v1.9.6: Flusslauf geglättet (Chaikin, Endpunkte fest). Vorher
+ *  erzeugte die eckige Polylinie Knicke/Kanten im Ufer (Ronnys
+ *  Screenshots) – Abstandsfeld + Bett-Band folgen jetzt der Kurve. */
+function chaikinPath(pts: [number, number][], rounds: number): [number, number][] {
+  let cur = pts;
+  for (let r = 0; r < rounds; r++) {
+    const out: [number, number][] = [cur[0]!];
+    for (let i = 0; i < cur.length - 1; i++) {
+      const [x1, z1] = cur[i]!; const [x2, z2] = cur[i + 1]!;
+      out.push([x1 * 0.75 + x2 * 0.25, z1 * 0.75 + z2 * 0.25]);
+      out.push([x1 * 0.25 + x2 * 0.75, z1 * 0.25 + z2 * 0.75]);
+    }
+    out.push(cur[cur.length - 1]!);
+    cur = out;
+  }
+  return cur;
+}
+const RIVER_PATH_SMOOTH_RAW = chaikinPath(RIVER_PATH_RAW, 3);
+export const RIVER_PATH: [number, number][] = RIVER_PATH_SMOOTH_RAW.map(([x, z]) => [W(x), W(z)]);
 
 /** Stufe 17: Sichere Zonen – Städte/Dörfer. Hier spawnen keine Gegner,
  *  eingedrungene Gegner kehren um und Wachen greifen sie an. */
@@ -1588,7 +1607,7 @@ export function distToRiver(x: number, z: number): number {
 }
 /** Abstand in Bau-Koordinaten (alte Welt, für Bau-Funktionen/Terrain-Formel). */
 function distToRiverOld(x: number, z: number): number {
-  return distToRiverPath(x, z, RIVER_PATH_RAW);
+  return distToRiverPath(x, z, RIVER_PATH_SMOOTH_RAW);
 }
 function distToRiverPath(x: number, z: number, path: [number, number][]): number {
   let best = Infinity;
@@ -1670,8 +1689,9 @@ function terrainHeightRaw(x: number, z: number): number {
   h += Math.max(0, 26 - md * 0.32) * 1.15;
   const md2 = Math.hypot(x - 60, z + 135);
   h += Math.max(0, 18 - md2 * 0.3);
-  // Küste im Süden fällt ins Meer
-  if (z > 96) h -= (z - 96) * 0.2; // Stufe 19: sanftere Küste
+  // Küste im Süden fällt ins Meer (v1.9.6: Smoothstep statt linearer
+  // Rampe – keine abgehackte Küstenkante/Klippe mehr, Ronnys Screenshot)
+  if (z > 96) h -= smooth01((z - 96) / 34) * 6.8;
   // Stillsee: echtes Becken mit Seegrund, Wasserlinie (r=23,6 → h=-0,5)
   // und Strandring – die Wasseroberfläche liegt bündig im Gelände.
   const ld = Math.hypot(x + 34, z + 42); // v1.9.3: runder See, kein Bogen/Knick
@@ -1944,7 +1964,14 @@ function terrainHeightRaw(x: number, z: number): number {
     }
     if (Math.hypot(x - 214, z + 40) < 10.5) continue;
     const d = Math.hypot(x - tx, z - tz);
-    const reach = target < th ? tr + 28 : tr + 14; // Uferböschung breiter
+    // v1.9.6: Reichweite weich über die Küstengrenze blenden – der
+    // Sprung tr+14 -> tr+28 an maxZ riss eine Stufe/Klippe ins Ufer
+    // südlich von Grauwacht (z=124, Ronnys Screenshot).
+    const coastT = Math.max(
+      maxZ > -900 ? smooth01((z - maxZ) / 18) : 0,
+      minZ < 900 ? smooth01((minZ - z) / 18) : 0,
+    );
+    const reach = tr + 14 + 14 * coastT; // Uferböschung breiter
     if (d < reach && h < target) {
       const t = d <= tr ? 1 : 1 - (d - tr) / (reach - tr);
       const w = t * t * (3 - 2 * t);
@@ -2000,35 +2027,6 @@ function terrainHeightRaw(x: number, z: number): number {
       if (w > 0) h = h * (1 - w) + ph * w;
     }
   }
-  // 3b) Stufe 17: Silberfluss als echtes Kanalbett – definierte Sohle mit
-  //     Uferböschungen, NACH Stadtplateau/Straßen eingeschnitten, damit das
-  //     Wasser als schmaler Fluss zwischen den Häusern läuft statt als
-  //     breite Fläche über Land. Sohle fällt vom Stillsee zur Küste.
-  if (riverD < 15 && islD > 70 && junD > 80) { // v1.9.3 breite weiche Böschung
-    // Stufe 19: breiteres Bett (Sohle ±3,1 m, Böschung bis 6,2 m), Quelle
-    // und Mündung blenden in See/Meer aus – kein Wasser unter Erde/See.
-    const bed = riverBedHeight(z);
-    const lakeFade = smooth01((Math.hypot(x + 34, z + 42) - 19) / 9);
-    const seaFade = 1 - smooth01((z - 100) / 20);
-    const fade = Math.min(lakeFade, seaFade);
-    if (fade > 0) {
-      // v1.9.3: Uferhöhe gedeckelt + langer Smoothstep-Auslauf.
-      // Vorher nahm bank=max(h,...) hohe Plateaus mit und riss
-      // senkrechte Klippen in den Fluss (Ronnys Screenshot).
-      const bankTarget = Math.min(Math.max(h, bed + 1.25), bed + 2.1);
-      let carved: number;
-      if (riverD < 3.1) {
-        carved = Math.min(h, bed + Math.pow(riverD / 3.1, 2) * 0.18);
-      } else if (riverD < 8.5) {
-        const sm = smooth01((riverD - 3.1) / 5.4);
-        carved = (bed + 0.18) * (1 - sm) + bankTarget * sm;
-      } else {
-        const sm = smooth01((riverD - 8.5) / 6.5);
-        carved = bankTarget * (1 - sm) + h * sm;
-      }
-      h = h * (1 - fade) + carved * fade;
-    }
-  }
   // v1.9: Silberfluss mündet in kleinen Teich (Becken bei -48,44 auf
   // dem Flusslauf), weiche Übergänge per Smoothstep-Profil.
   const teichD = Math.hypot(x + 48, z - 44);
@@ -2053,7 +2051,7 @@ function terrainHeightRaw(x: number, z: number): number {
   const pondD = Math.hypot(x - 182, z - 84);
   const edgeD = Math.max(Math.abs(x), Math.abs(z + 40));
   const inWaterBody =
-    lakeD < 32 || oasisD < 10.5 || pondD < 9 || teichD < 15 || riverD < 7.5 ||
+    lakeD < 32 || oasisD < 10.5 || pondD < 9 || teichD < 15 || riverD < 11 ||
     z >= 94 || edgeD > 322 || islD <= 70 || junD <= 82;
   // Stufe 17: Trockene Mindesthöhe mit sanfter Wellenform statt flacher
   // Scheibe – Städte, Dörfer, Straßen und Wiesen liegen überall deutlich
@@ -2061,7 +2059,7 @@ function terrainHeightRaw(x: number, z: number): number {
   if (!inWaterBody) {
     const dryFloor = 0.52 + Math.sin(x * 0.11 + 1.7) * Math.cos(z * 0.09) * 0.13;
     // v1.9.2: Mindesthöhe am Wasserrand weich einblenden statt Stufe/Klippe
-    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 7.5, 94 - z);
+    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, 94 - z);
     const wDry = smooth01(waterDist / 10);
     if (h < dryFloor) h = h + (dryFloor - h) * wDry;
   }
@@ -2078,6 +2076,30 @@ function terrainHeightRaw(x: number, z: number): number {
       const w = 1 - smooth01((d - 10.5) / 6.5);
       h = h * (1 - w) + ph * w;
     }
+  }
+  // v1.9.6: Silberfluss-Kanal als LETZTER Schritt, nur absenkend
+  // (min-Profil). Vorher dammten Teich-Profil (z~30/62: Sohle auf
+  // 0 m), Stadtplateau und Mindesthöhe den Fluss zu, die Mündung
+  // stieg auf +1,25 statt ins Meer zu laufen (Ronnys Screenshots:
+  // abgehacktes Ufer/Klippe). Jetzt: Sohle durchgehend unter der
+  // Wasserlinie (-0,55), Böschung breit/weich bis 17 m, Uferhöhe
+  // zur Küste hin auf Wasserlinie abgesenkt = bündige Mündung.
+  // See/Teich bleiben tiefer (min gewinnt), nichts wird angehoben.
+  if (riverD < 17 && islD > 70 && junD > 80) {
+    const bed = riverBedHeight(z);
+    const coastLower = smooth01((z - 92) / 26) * 1.15;
+    const bankTarget = Math.min(Math.max(h, bed + 1.15), bed + 1.9 - coastLower);
+    let prof: number;
+    if (riverD < 3.4) {
+      prof = bed + Math.pow(riverD / 3.4, 2) * 0.18;
+    } else if (riverD < 9.5) {
+      const sm = smooth01((riverD - 3.4) / 6.1);
+      prof = (bed + 0.18) * (1 - sm) + bankTarget * sm;
+    } else {
+      const sm = smooth01((riverD - 9.5) / 7.5);
+      prof = bankTarget * (1 - sm) + h * sm;
+    }
+    if (prof < h) h = prof;
   }
   return h;
 }
@@ -3120,6 +3142,8 @@ export class Engine {
     grabX: number; grabZ: number; planeY: number;
     starts: Map<string, { x: number; z: number; rot: number; scale: number }>;
     centroid: { x: number; z: number };
+    /** v1.9.6: besitzerlose Collider im Auswahlbereich, wandern exakt mit. */
+    mitnahme: { rec: EditorColliderRecord; start: EditorColliderSpec }[];
   } | null = null;
   private editorLook: { x: number; y: number } | null = null;
   private editorUndoStack: EditorUndoEntry[] = [];
@@ -5165,7 +5189,7 @@ export class Engine {
     // Stufe 26: Kein Fluss-Wasserband mehr – die eine Wasser-Ebene
     // (-0,55) füllt das eingeschnittene Kanalbett (Sohle -0,92…-1,55)
     // von selbst, Uferlinie = echte Schnittlinie mit dem Gelände.
-    const rawPath = RIVER_PATH_RAW; // Bau-Koordinaten, Pass skaliert das Band
+    const rawPath = RIVER_PATH_SMOOTH_RAW; // v1.9.6 geglättete Kurve, Bau-Koordinaten
     const path: [number, number][] = [];
     for (let i = 0; i < rawPath.length - 1; i++) {
       const [x1, z1] = rawPath[i]!;
@@ -5179,7 +5203,7 @@ export class Engine {
     {
       // Stufe 25: feinere Ufer-Abstufung Gras→Erde→Sand→nasses Bett, mit
       // Rausch-Aufbruch statt harter Farbbänder + Erd-Textur.
-      const offsets = [-8.6, -6.9, -5.5, -4.3, -3.3, -2.3, -1.2, 0, 1.2, 2.3, 3.3, 4.3, 5.5, 6.9, 8.6];
+      const offsets = [-11, -9.5, -7.8, -6.2, -4.8, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 4.8, 6.2, 7.8, 9.5, 11];
       const cGrassB = new THREE.Color(0x9aa87e);
       const cDirtB = new THREE.Color(0xb59a72);
       const cSandB = new THREE.Color(0xdcc49c);
@@ -5192,17 +5216,19 @@ export class Engine {
         const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
         offsets.forEach((off, oi) => {
           const vx = x + -dz * off; const vz = z + dx * off;
-          const bedY = riverBedHeight(z) + Math.pow(Math.min(1, Math.abs(off) / 3.1), 2) * 0.18;
-          const bankY = riverBedHeight(z) + 1.3;
-          const profY = Math.abs(off) <= 3.1 ? bedY
-            : Math.abs(off) <= 6.2 ? (riverBedHeight(z) + 0.18) + (bankY - riverBedHeight(z) - 0.18) * smooth01((Math.abs(off) - 3.1) / 3.1)
+          const bedY = riverBedHeight(z) + Math.pow(Math.min(1, Math.abs(off) / 3.4), 2) * 0.18;
+          const bankY = riverBedHeight(z) + 1.55;
+          const profY = Math.abs(off) <= 3.4 ? bedY
+            : Math.abs(off) <= 9.5 ? (riverBedHeight(z) + 0.18) + (bankY - riverBedHeight(z) - 0.18) * smooth01((Math.abs(off) - 3.4) / 6.1)
             : terrainHeight(vx, vz);
-          bp.push(vx, Math.max(terrainHeight(vx, vz), profY) + 0.05, vz);
+          // v1.9.6: Band folgt dem Gelände exakt (Terrain ist auf
+          // dasselbe Profil geschnitten) – kein Wall/keine Stufe.
+          bp.push(vx, Math.max(terrainHeight(vx, vz), profY) + 0.04, vz);
           buv.push(off / 3.2, i * 0.42);
           const ao = Math.abs(off) + Math.sin(vx * 0.55 + vz * 0.4) * 0.55;
           const c = new THREE.Color();
-          if (ao > 5.4) c.copy(cDirtB).lerp(cGrassB, Math.min(1, (ao - 5.4) / 2.8));
-          else if (ao > 3.1) c.copy(cSandB).lerp(cDirtB, (ao - 3.1) / 2.3);
+          if (ao > 6.4) c.copy(cDirtB).lerp(cGrassB, Math.min(1, (ao - 6.4) / 3.6));
+          else if (ao > 3.4) c.copy(cSandB).lerp(cDirtB, (ao - 3.4) / 3.0);
           else c.copy(cWetB).lerp(cSandB, Math.max(0, (ao - 1.4) / 1.7));
           bc.push(c.r, c.g, c.b);
           void oi;
@@ -19236,6 +19262,76 @@ export class Engine {
     this.editorColliderVizDirty = true;
   }
 
+  // ── v1.9.6: Dorf verschieben/kopieren – Kollision kommt mit ─────
+  // Besitzerlose Collider im Auswahlbereich blieben zurück, und
+  // Besitzer-Objekte, deren Collider im Bereich liegt, deren Zentrum
+  // aber außerhalb des Rahmens war, wurden nicht mitgenommen.
+  private auswahlColliderBereich(sel: EditorObject[]) {
+    const bounds = auswahlBounds(
+      sel.map((eo) => ({
+        x: eo.obj.position.x, z: eo.obj.position.z,
+        r: Math.max(2, Math.min(10, eo.pickR ?? 4)),
+      })),
+      sel.length > 1 ? 6 : 1.5,
+    );
+    const inSel = new Set(sel);
+    const orphan: EditorColliderRecord[] = [];
+    const owners: EditorObject[] = [];
+    if (bounds) {
+      for (const rec of this.editorColliderRecords) {
+        if (rec.deleted || Math.abs(rec.collider.x) > INSTANCE_X) continue;
+        if (rec.owner && inSel.has(rec.owner)) continue; // wandert per Link
+        if (!colliderInBounds(specOf(rec.collider), bounds)) continue;
+        if (rec.owner) { if (!owners.includes(rec.owner)) owners.push(rec.owner); }
+        else orphan.push(rec);
+      }
+    }
+    return { bounds, orphan, owners };
+  }
+  /** Auswahl um Besitzer-Objekte im Bereich erweitern (Dorf komplett). */
+  private expandSelectionForVillage(sel: EditorObject[]): { objects: EditorObject[]; orphan: EditorColliderRecord[] } {
+    if (sel.length <= 1) return { objects: sel, orphan: this.auswahlColliderBereich(sel).orphan };
+    const { orphan, owners } = this.auswahlColliderBereich(sel);
+    const objects = [...sel, ...owners.filter((eo) => !eo.deleted)];
+    return { objects, orphan };
+  }
+  private applyMitnahme(
+    mitnahme: { rec: EditorColliderRecord; start: EditorColliderSpec }[],
+    t: { cx: number; cz: number; dx?: number; dz?: number; dRot?: number; positionScale?: number; sizeScale?: number },
+  ) {
+    for (const m of mitnahme) {
+      if (m.rec.deleted) continue;
+      const spec = transformColliderSpec(m.start, t);
+      // Ober-/Unterkante ans neue Gelände hängen (relativ gleich hoch).
+      const dh = terrainHeight(spec.x, spec.z) - terrainHeight(m.start.x, m.start.z);
+      if (spec.top !== undefined) spec.top = r2(spec.top + dh);
+      if (spec.base !== undefined) spec.base = r2(spec.base + dh);
+      this.applyColliderSpec(m.rec, spec);
+    }
+    if (mitnahme.length > 0) this.editorColliderVizDirty = true;
+  }
+  /** Eigenständige Kopien besitzerloser Collider anlegen (Kopieren/
+   *  Duplizieren), Undo-Snaps „existierte nicht“ zurückgeben. */
+  private createStandaloneColliderCopies(
+    specs: EditorColliderSpec[],
+  ): EditorColliderSnap[] {
+    const snaps: EditorColliderSnap[] = [];
+    for (const spec of specs) {
+      const c: Collider = spec.kind === "box"
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3, base: spec.base ?? terrainHeight(spec.x, spec.z) };
+      this.colliders.push(c);
+      const rec = this.registerColliderRecord(c, { origSpec: null });
+      c.active = () => !rec.deleted;
+      snaps.push({ id: rec.id, spec: null, ownerId: null, origSpec: null, link: null });
+    }
+    if (specs.length > 0) {
+      invalidateColliderGrid();
+      this.editorColliderVizDirty = true;
+    }
+    return snaps;
+  }
+
   /** Aktuelle Collider eines Objekts als Export-Spezifikation
    *  (ohne einzeln gelöschte, mit stabiler ID). */
   private editorColliderSpecsOf(eo: EditorObject): EditorColliderSpec[] {
@@ -20427,13 +20523,14 @@ export class Engine {
 
   private pushEditorUndo(
     label: string, eos: EditorObject[],
-    extra: { terrain?: [number, number][] } = {},
+    extra: { terrain?: [number, number][]; colliders?: EditorColliderRecord[] } = {},
   ): EditorUndoEntry {
     const entry: EditorUndoEntry = {
       label,
       objs: eos.map((eo) => this.editorSnapOf(eo)),
       terrain: extra.terrain,
       roads: eos.filter((eo) => eo.road).map((eo) => this.editorRoadSnapOf(eo)),
+      colliders: extra.colliders?.map((rec) => this.colliderSnapOf(rec)),
     };
     this.editorUndoStack.push(entry);
     this.trimEditorUndoStack();
@@ -20733,8 +20830,12 @@ export class Engine {
     };
   }
 
-  /** Auswahl um Schwerpunkt drehen/skalieren (Wege: Punkte+Breite mit). */
-  private transformEditorSelection(dRot: number, scaleFactor: number, center: { x: number; z: number }) {
+  /** Auswahl um Schwerpunkt drehen/skalieren (Wege: Punkte+Breite mit).
+   *  v1.9.6: besitzerlose Collider im Bereich exakt relativ mit. */
+  private transformEditorSelection(
+    dRot: number, scaleFactor: number, center: { x: number; z: number },
+    mitnahme?: { rec: EditorColliderRecord; start: EditorColliderSpec }[],
+  ) {
     const cos = Math.cos(dRot); const sin = Math.sin(dRot);
     const rotPt = (x: number, z: number) => {
       const dx = (x - center.x) * scaleFactor;
@@ -20755,20 +20856,32 @@ export class Engine {
         this.moveEditorObject(eo, p.x, p.z);
       }
     }
+    if (mitnahme && mitnahme.length > 0)
+      this.applyMitnahme(mitnahme, {
+        cx: center.x, cz: center.z, dRot,
+        positionScale: scaleFactor, sizeScale: scaleFactor,
+      });
     this.refreshEditorRings();
     this.refreshWaypointHandles();
   }
 
+  private mitnahmeStarts(sel: EditorObject[]) {
+    return this.auswahlColliderBereich(sel).orphan
+      .map((rec) => ({ rec, start: specOf(rec.collider) }));
+  }
+
   editorRotateSelected(dir: number) {
     if (this.editorSelection.length === 0) return;
-    this.pushEditorUndo("Drehen", this.editorSelection);
-    this.transformEditorSelection(dir * Math.PI / 12, 1, this.editorSelectionCentroid());
+    const mitnahme = this.mitnahmeStarts(this.editorSelection);
+    this.pushEditorUndo("Drehen", this.editorSelection, { colliders: mitnahme.map((m) => m.rec) });
+    this.transformEditorSelection(dir * Math.PI / 12, 1, this.editorSelectionCentroid(), mitnahme);
   }
 
   editorScaleSelected(factor: number) {
     if (this.editorSelection.length === 0) return;
-    this.pushEditorUndo("Skalieren", this.editorSelection);
-    this.transformEditorSelection(0, factor, this.editorSelectionCentroid());
+    const mitnahme = this.mitnahmeStarts(this.editorSelection);
+    this.pushEditorUndo("Skalieren", this.editorSelection, { colliders: mitnahme.map((m) => m.rec) });
+    this.transformEditorSelection(0, factor, this.editorSelectionCentroid(), mitnahme);
   }
 
   editorHeightSelected(delta: number) {
@@ -20783,13 +20896,17 @@ export class Engine {
   editorDeleteSelected() {
     if (this.editorSelection.length === 0) return;
     const list = [...this.editorSelection];
-    this.pushEditorUndo("Löschen", list);
+    // v1.9.6: besitzerlose Collider im Bereich mit löschen, sonst
+    // bleiben unsichtbare Wände vom Dorf stehen.
+    const orphan = list.length > 1 ? this.auswahlColliderBereich(list).orphan : [];
+    this.pushEditorUndo("Löschen", list, { colliders: orphan });
     for (const eo of list) {
       eo.deleted = true;
       this.applyEditorObject(eo);
     }
+    for (const rec of orphan) this.deleteColliderRecord(rec);
     this.setEditorSelection([]);
-    this.hooks.toast(`🗑️ ${list.length} Objekt(e) gelöscht (Strg+Z macht es rückgängig).`, "#ef9a9a");
+    this.hooks.toast(`🗑️ ${list.length} Objekt(e)${orphan.length ? ` + ${orphan.length} Kollision(en)` : ""} gelöscht (Strg+Z macht es rückgängig).`, "#ef9a9a");
   }
 
   // ── Palette / Bauplan-Katalog (Editor v1.3): echte Modelle ────────
@@ -21465,8 +21582,9 @@ export class Engine {
 
   editorDuplicateSelected() {
     if (this.editorSelection.length === 0) return;
+    const exp = this.expandSelectionForVillage([...this.editorSelection]);
     const created: EditorObject[] = [];
-    for (const src of [...this.editorSelection]) {
+    for (const src of exp.objects) {
       const x = src.obj.position.x + 4;
       const z = src.obj.position.z + 4;
       if (src.road) {
@@ -21512,15 +21630,22 @@ export class Engine {
     // Stufe 40: Duplikate bekommen die Collider ihrer Quelle (+4/+4),
     // sonst Palette-Standardmaß.
     created.forEach((eo, i) => {
-      const src = [...this.editorSelection][i];
+      const src = exp.objects[i];
       const specs = src && !src.road && src.colliders && src.colliders.length > 0
         ? this.editorColliderSpecsOf(src).map((spec) => ({ ...spec, x: spec.x + 4, z: spec.z + 4 }))
         : undefined;
       if (!eo.road) this.ensureNewObjectColliders(eo, specs);
     });
+    const colliderSnaps = this.createStandaloneColliderCopies(
+      exp.orphan.map((rec) => {
+        const spec = specOf(rec.collider);
+        return { ...spec, x: spec.x + 4, z: spec.z + 4 };
+      }),
+    );
     this.pushEditorUndoEntry({
       label: "Duplizieren",
       objs: created.map((eo) => ({ ...this.editorSnapOf(eo), deleted: true })),
+      colliders: colliderSnaps,
     });
     this.setEditorSelection(created, created[created.length - 1] ?? null);
     this.hooks.toast(`⧉ ${created.length} Objekt(e) dupliziert.`, "#a5d6a7");
@@ -21532,7 +21657,7 @@ export class Engine {
   // Quest). Strg+V setzt alles an der Kamera-Position wieder ein –
   // so lässt sich ein Dorf woanders platzieren. Zwischenablage
   // überlebt per localStorage auch einen Editor-Neustart.
-  private editorClipboard: { cx: number; cz: number; items: Record<string, unknown>[] } | null = null;
+  private editorClipboard: { cx: number; cz: number; items: Record<string, unknown>[]; colliders?: EditorColliderSpec[] } | null = null;
   editorClipboardCount(): number {
     if (this.editorClipboard) return this.editorClipboard.items.length;
     try {
@@ -21542,8 +21667,12 @@ export class Engine {
     return 0;
   }
   editorCopySelected() {
-    const sel = this.editorSelection.filter((eo) => !eo.deleted);
-    if (sel.length === 0) { this.hooks.toast("Nichts ausgewählt – erst Objekte/Dorf auswählen (Rahmen ziehen), dann Strg+C.", "#ffe082"); return; }
+    const base = this.editorSelection.filter((eo) => !eo.deleted);
+    if (base.length === 0) { this.hooks.toast("Nichts ausgewählt – erst Objekte/Dorf auswählen (Rahmen ziehen), dann Strg+C.", "#ffe082"); return; }
+    // v1.9.6: Dorf komplett kopieren – Besitzer im Bereich dazu,
+    // besitzerlose Collider im Bereich als eigene Einträge mit.
+    const exp = this.expandSelectionForVillage(base);
+    const sel = exp.objects;
     const cx = sel.reduce((a, eo) => a + eo.obj.position.x, 0) / sel.length;
     const cz = sel.reduce((a, eo) => a + eo.obj.position.z, 0) / sel.length;
     const items = sel.map((eo) => ({
@@ -21556,9 +21685,13 @@ export class Engine {
       textur: eo.textur ?? undefined, polygon: eo.polygon ?? undefined,
       collider: this.editorColliderSpecsOf(eo).map((spec) => ({ ...spec, x: r2(spec.x - cx), z: r2(spec.z - cz) })),
     }));
-    this.editorClipboard = { cx, cz, items: items as unknown as Record<string, unknown>[] };
+    const orphanSpecs = exp.orphan.map((rec) => {
+      const spec = specOf(rec.collider);
+      return { ...spec, x: r2(spec.x - cx), z: r2(spec.z - cz) };
+    });
+    this.editorClipboard = { cx, cz, items: items as unknown as Record<string, unknown>[], colliders: orphanSpecs };
     try { localStorage.setItem("auralis-editor-clipboard-v1", JSON.stringify(this.editorClipboard)); } catch { /* zu groß: nur Sitzung */ }
-    this.hooks.toast(`⧉ ${items.length} Objekt(e) kopiert (inkl. NPC-Spawns/Quests, Wege, Kollision). Kamera ans Ziel fliegen, Strg+V setzt das Dorf dort ein.`, "#a5d6a7");
+    this.hooks.toast(`⧉ ${items.length} Objekt(e) kopiert (inkl. NPC-Spawns/Quests, Wege, Kollision${orphanSpecs.length ? ` + ${orphanSpecs.length} eigenständige Kollision(en)` : ""}). Kamera ans Ziel fliegen, Strg+V setzt das Dorf dort ein.`, "#a5d6a7");
   }
   editorPasteClipboard() {
     if (!this.editorClipboard) this.editorClipboardCount();
@@ -21608,9 +21741,13 @@ export class Engine {
       created.push(eo);
     }
     this.captureEditorOrigins();
+    const colliderSnaps = this.createStandaloneColliderCopies(
+      (clip.colliders ?? []).map((spec) => ({ ...spec, x: spec.x + tx, z: spec.z + tz })),
+    );
     this.pushEditorUndoEntry({
       label: "Einfügen (Kopie)",
       objs: created.map((eo) => ({ ...this.editorSnapOf(eo), deleted: true })),
+      colliders: colliderSnaps,
     });
     this.setEditorSelection(created, created[created.length - 1] ?? null);
     this.hooks.toast(`⧉ ${created.length} Objekt(e) eingesetzt – Auswahl gleich ziehen/drehen, dann Veröffentlichen. NPCs bekommen Spawn/Dialog/Quest des Originals.`, "#a5d6a7");
@@ -22244,6 +22381,14 @@ export class Engine {
       this.editorColliderVizDirty = true;
       this.refreshColliderHighlight();
     }
+    // v1.9.6: Dorf komplett mitnehmen – Besitzer-Objekte, deren
+    // Kollision im Auswahlbereich liegt, gehören zur Auswahl,
+    // besitzerlose Collider wandern exakt relativ mit.
+    if (this.editorSelection.length > 1) {
+      const exp = this.expandSelectionForVillage(this.editorSelection);
+      if (exp.objects.length > this.editorSelection.length)
+        this.setEditorSelection(exp.objects, hit.eo);
+    }
     // v1.8.5: Ziehen bewegt auch im Auswahl-Werkzeug (Rahmen nur leer).
     const centroid = this.editorSelectionCentroid();
     const starts = new Map<string, { x: number; z: number; rot: number; scale: number }>();
@@ -22259,6 +22404,7 @@ export class Engine {
       startX: e.clientX, startY: e.clientY,
       grabX: ground?.x ?? centroid.x, grabZ: ground?.z ?? centroid.z,
       planeY, centroid, starts, moved: false,
+      mitnahme: this.mitnahmeStarts(this.editorSelection),
     };
     return true;
   }
@@ -22382,6 +22528,7 @@ export class Engine {
       this.pushEditorUndo(
         this.editorTool === "drehen" ? "Drehen" : this.editorTool === "skalieren" ? "Skalieren" : "Verschieben",
         this.editorSelection,
+        { colliders: drag.mitnahme.map((m) => m.rec) },
       );
     }
     if (this.editorTool === "drehen") {
@@ -22410,6 +22557,7 @@ export class Engine {
           this.moveEditorObject(eo, drag.centroid.x + dx * cos + dz * sin, drag.centroid.z - dx * sin + dz * cos);
         }
       }
+      this.applyMitnahme(drag.mitnahme, { cx: drag.centroid.x, cz: drag.centroid.z, dRot });
       (drag as { lastRot?: number }).lastRot = dRot;
     } else if (this.editorTool === "skalieren") {
       let factor = Math.max(0.1, 1 + (drag.startY - e.clientY) * 0.005);
@@ -22419,6 +22567,9 @@ export class Engine {
         eo.obj.scale.setScalar(THREE.MathUtils.clamp(start.scale * factor, 0.15, 4));
         this.applyEditorObject(eo);
       }
+      this.applyMitnahme(drag.mitnahme, {
+        cx: drag.centroid.x, cz: drag.centroid.z, positionScale: 1, sizeScale: factor,
+      });
     } else {
       const ground = this.editorGroundPoint(e.clientX, e.clientY, drag.planeY);
       if (!ground) return true;
@@ -22432,6 +22583,7 @@ export class Engine {
         const start = drag.starts.get(eo.id)!;
         this.moveEditorObject(eo, start.x + dx, start.z + dz);
       }
+      this.applyMitnahme(drag.mitnahme, { cx: drag.centroid.x, cz: drag.centroid.z, dx, dz });
     }
     this.refreshEditorRings();
     this.refreshWaypointHandles();
@@ -22475,11 +22627,11 @@ export class Engine {
         const sx = rect.left + ((v.x + 1) / 2) * rect.width;
         const sy = rect.top + ((1 - v.y) / 2) * rect.height;
         if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) picked.push(eo);
-        if (picked.length >= 600) break;
+        if (picked.length >= 4000) break;
       }
       this.setEditorSelection(picked, picked[picked.length - 1] ?? null);
-      if (picked.length >= 600)
-        this.hooks.toast("Rahmenauswahl auf 600 Objekte begrenzt – kleineren Rahmen ziehen oder Filter nutzen.", "#ffe082");
+      if (picked.length >= 4000)
+        this.hooks.toast("Rahmenauswahl auf 4000 Objekte begrenzt – kleineren Rahmen ziehen oder Filter nutzen.", "#ffe082");
       else if (picked.length > 0)
         this.hooks.toast(`${picked.length} Objekte ausgewählt (Shift+Klick für einzelne dazu/weg).`, "#ffe082");
       return true;
@@ -22601,9 +22753,12 @@ export class Engine {
         this.applyColliderSpec(rec, spec);
       } else {
         if (this.editorSelection.length === 0) return true;
-        this.pushEditorUndo("Fein verschieben", this.editorSelection);
+        const mitnahme = this.mitnahmeStarts(this.editorSelection);
+        this.pushEditorUndo("Fein verschieben", this.editorSelection, { colliders: mitnahme.map((m) => m.rec) });
         for (const eo of this.editorSelection)
           this.moveEditorObject(eo, eo.obj.position.x + dx, eo.obj.position.z + dz);
+        const cen = this.editorSelectionCentroid();
+        this.applyMitnahme(mitnahme, { cx: cen.x, cz: cen.z, dx, dz });
         this.refreshEditorRings();
         this.refreshWaypointHandles();
       }

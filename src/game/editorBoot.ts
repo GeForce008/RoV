@@ -24,8 +24,8 @@ export const LIVE_EDITOR_URL = "https://geforce008.github.io/RoV/editor.html";
  *  HUD. Regeln zur Entkopplung: KI-ANLEITUNG.md („Spiel und Editor
  *  entkoppelt“). Spiel-Updates ändern diese Version NICHT, Editor-Updates
  *  ändern GAME_VERSION/package.json-Spielversion NICHT. */
-export const EDITOR_VERSION = "Editor v1.8.3";
-export const EDITOR_VERSION_NUMMER = "1.8.3";
+export const EDITOR_VERSION = "Editor v1.8.5";
+export const EDITOR_VERSION_NUMMER = "1.8.5";
 
 /** Editor-Anwendung? Marker (Build) schlägt alles, sonst Dateiname/?editor. */
 export function isEditorAppLocation(

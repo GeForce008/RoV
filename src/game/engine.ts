@@ -148,7 +148,7 @@ const POIS_RAW = [
   { id: "see", name: "Stillsee", x: -34, z: -42, icon: "🎣" },
   { id: "berge", name: "Eisenzähne (Berge)", x: 92, z: -88, icon: "⛰️" },
   { id: "ruinen", name: "Ruinen von Karath", x: -84, z: -84, icon: "🏛️" },
-  { id: "festung", name: "Festung Sturmwacht", x: 88, z: 14, icon: "⚔️" },
+  { id: "festung", name: "Festung Sturmwacht", x: 88, z: -38, icon: "⚔️" }, // v4.8.1: neu nördlich des alten, von Ronny eingerissenen Standorts,
   { id: "kueste", name: "Banditenküste", x: 46, z: 104, icon: "🏴‍☠️" },
   { id: "boss", name: "Goraths Revier", x: 34, z: -118, icon: "💀" },
   { id: "frostmark", name: "Frostmark (Schneegebiet)", x: -150, z: -185, icon: "❄️" },
@@ -214,7 +214,7 @@ const SHRINE_POINTS_RAW = [
   { id: "salzhafen", name: "Salzhafen", x: -156, z: 82 },
   { id: "gruenau", name: "Dorf Grünau", x: -92, z: 42 },
   { id: "sturmblick", name: "Außenposten Sturmblick", x: 126, z: 12 },
-  { id: "festung", name: "Festung Sturmwacht", x: 62, z: 14 },
+  { id: "festung", name: "Festung Sturmwacht", x: 62, z: -38 },
   { id: "ruinen", name: "Ruinen von Karath", x: -62, z: -76 },
   { id: "see", name: "Stillsee", x: -14, z: -24 },
   { id: "berge", name: "Eisenzähne", x: 58, z: -52 },
@@ -1691,7 +1691,7 @@ function terrainHeightRaw(x: number, z: number): number {
     h = 1.2 * (1 - t) + h * t;
   }
   // Festung glätten
-  const fd = Math.hypot(x - 88, z - 14);
+  const fd = Math.hypot(x - 88, z + 38); // Festung Sturmwacht v4.8.1 (88,-38)
   if (fd < 34) {
     const t = Math.max(0, (fd - 20) / 14);
     h = 3.2 * (1 - t) + h * t;
@@ -1923,7 +1923,7 @@ function terrainHeightRaw(x: number, z: number): number {
     [-285, 222, 30, 2.35, 999, 204],   // Sturmhafen (Nordkai bleibt Wasser)
     [235, 222, 30, 2.65, 999, 204],    // Yumara (Nordkai bleibt Wasser)
     [264, 202, 20, 2.75, 999, -999],   // Blattheim
-    [88, 14, 26, 3.25, 999, -999],     // Festung Sturmwacht
+    [88, -38, 26, 3.25, 999, -999],    // Festung Sturmwacht v4.8.1
     [-84, -84, 24, 2.45, 999, -999],   // Ruinen von Karath
   ];
   for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
@@ -6243,7 +6243,7 @@ export class Engine {
     return g;
   }
 
-  private torch(x: number, z: number, withLight = false) {
+  private torch(x: number, z: number, withLight = false, editorId?: string, editorName = "Fackel") {
     const y = terrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -6265,10 +6265,10 @@ export class Engine {
       this.torchLights.push(l);
     }
     this.scene.add(g);
-    this.registerEditable(g, "deko", "Fackel", { convertible: true });
+    this.registerEditable(g, "deko", editorName, { convertible: true, ...(editorId ? { id: editorId, stabileId: `s:deko:${editorId}` } : {}) });
   }
 
-  private banner(x: number, z: number, colorHex: string, rot = 0) {
+  private banner(x: number, z: number, colorHex: string, rot = 0, editorId?: string, editorName = "Banner") {
     const y = terrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -6284,7 +6284,7 @@ export class Engine {
     cloth.castShadow = true;
     g.add(cloth);
     this.scene.add(g);
-    this.registerEditable(g, "deko", "Banner", { convertible: true });
+    this.registerEditable(g, "deko", editorName, { convertible: true, ...(editorId ? { id: editorId, stabileId: `s:deko:${editorId}` } : {}) });
   }
 
   private shrine(x: number, z: number, id: string, label: string) {
@@ -8913,7 +8913,7 @@ export class Engine {
   /** Stufe 20: Mauer-/Eckturm mit Abstandsprüfung – ein Turm wird nur
    *  gebaut, wenn er frei von allen Gebäude-Grundrissen (inkl. Türseite)
    *  steht. So steht nie wieder ein Turm vor einem Haus/einer Tür. */
-  private wallTower(x: number, z: number, r: number, h: number, stone: number, capColor = 0x37474f) {
+  private wallTower(x: number, z: number, r: number, h: number, stone: number, capColor = 0x37474f, editorId?: string, editorName = "Wachturm") {
     if (!this.isClearOfBuildings(x, z, r + 2.5)) return false;
     const y = terrainHeight(x, z);
     const g = new THREE.Group();
@@ -8932,7 +8932,7 @@ export class Engine {
     base.position.set(0, -0.55, 0);
     g.add(base);
     this.scene.add(g);
-    this.registerEditable(g, "turm", "Wachturm", { convertible: true });
+    this.registerEditable(g, "turm", editorName, { convertible: true, ...(editorId ? { id: editorId, stabileId: `s:turm:${editorId}` } : {}) });
     this.addCircleCollider(x, z, r);
     return true;
   }
@@ -10160,7 +10160,9 @@ export class Engine {
     }
     // Stadtmauer um das Viertel mit Westtor zur Altstadt
     const stone = 0x9a958a;
-    const wallSeg = (x: number, z: number, w: number, d: number) => {
+    const wallSeg = (x: number, z: number, w: number, d: number, editorId: string, editorName: string) => {
+      // v4.8.1/Editor v1.8.4: Jede Viertelmauer ist EIN Editor-Objekt
+      // (Typ mauer, stabile ID) statt Auto-Deko – auch >90 m lang.
       // Stufe 32: In echten Koordinaten bauen (Länge skaliert, Dicke
       // bleibt) – vorher rissen die Ecken um Faktor 1,7 auseinander.
       const W2 = w > d ? w * WORLD_SCALE : w;
@@ -10180,18 +10182,24 @@ export class Engine {
           W2 > D2 ? off : 0, 5.45, W2 > D2 ? 0 : off, this.materials().stone!);
       }
       this.scene.add(g);
-      // Collider-Zentrum RAW (wird skaliert), Länge bereits echt
+      this.registerEditable(g, "mauer", editorName, {
+        id: editorId, stabileId: `s:mauer:${editorId}`, convertible: true,
+        pickR: Math.min(30, Math.max(W2, D2) / 2),
+      });
+      // Collider-Zentrum RAW (wird skaliert), Länge bereits echt.
+      // Zuordnung zum Mauer-Objekt über Zentrum (Abstand 0) in
+      // assignEditorColliders – Löschen/Verschieben nimmt ihn mit.
       this.addBoxCollider(x, z, W2, D2, 0, undefined, 5.2);
       void stone;
     };
-    // Nord- und Südmauer (Stufe 19: Viertel größer)
-    wallSeg(76, 22, 72, 1.2);
-    wallSeg(76, 132, 72, 1.2);
+    // v4.8.1 (Ronny): Westmauer Süd + Südmauer sind entfernt – Code
+    // baut sie gar nicht mehr (keine Meshes, keine Kollision), statt
+    // sie per Overrides zu verstecken. Übrige Mauern editor-bearbeitbar.
+    wallSeg(76, 22, 72, 1.2, "mauer:handwerksviertel-nord", "Mauer Handwerksviertel Nord");
     // Ostmauer
-    wallSeg(112, 77, 1.2, 110);
-    // Westmauer mit Torlücke (z 70..82)
-    wallSeg(40, 46, 1.2, 48);
-    wallSeg(40, 107, 1.2, 50);
+    wallSeg(112, 77, 1.2, 110, "mauer:handwerksviertel-ost", "Mauer Handwerksviertel Ost");
+    // Westmauer Nord mit Torlücke (z 70..82), Südteil entfernt
+    wallSeg(40, 46, 1.2, 48, "mauer:handwerksviertel-west-nord", "Mauer Handwerksviertel West (Nord)");
     // Stufe 20: Tortürme flankieren die Torlücke (Hauptstraße z=76 läuft
     // mittig hindurch), Ecktürme an den Mauerecken – alle mit
     // Abstandsprüfung zu Häusern/Türen (wallTower).
@@ -11967,7 +11975,7 @@ export class Engine {
     signpost(120, 40, "Nebelmoor · Sturmblick");
     signpost(150, -30, "🏜 Sandmeer");
     signpost(-140, -10, "⛰ Windhöhe");
-    signpost(84, 8, "Festung Sturmwacht");
+    signpost(64, -32, "Festung Sturmwacht");
     // Laternen entlang der Küstenstraße (sicherer Weg)
     for (const [x, z] of [[-20, 70], [-52, 82], [-84, 74], [-116, 80], [-140, 84], [30, 60], [66, 30], [104, 22]] as [number, number][]) {
       lantern(x, z);
@@ -12143,20 +12151,34 @@ export class Engine {
     this.scene.add(this.leafFall);
   }
 
+  /**
+   * Festung Sturmwacht – v4.8.1 neu gebaut (Ronny + Muse).
+   * Historie: Die alte Festung (roh 88,14) hat Ronny im Editor
+   * eingerissen (Mauern/Türme/Banner/Fackeln/Ort-/Region-Marker in
+   * den Firestore-Overrides gelöscht). Statt die Löschungen zu
+   * überschreiben, steht die neue Festung auf freier Fläche
+   * nördlich davon (roh 88,-38, skaliert 149.6,-64.6): kein
+   * Handwerksviertel (Nordmauer z=22 roh), kein Sturmblick
+   * (132,18), keine Berge (92,-88), keine neuen Editor-Objekte
+   * dort – und der alte Platz bleibt leer, wie Ronny ihn geräumt hat.
+   * Jedes Bauwerk ist EIN Editor-Objekt mit stabiler ID
+   * (Mauern/Tor/Türme/Bergfried/Banner/Fackeln), Kollision gehört
+   * zum Objekt (Zentrum-Zuordnung) und wandert beim Verschieben mit.
+   */
   private buildFortress() {
     const cx = 88;
-    const cz = 14;
+    const cz = -38;
     const baseY = terrainHeight(cx, cz);
     const stone = 0x7d7668;
-    // Mauern (Quadrat mit Tor nach Westen)
-    const wallSeg = (x: number, z: number, w: number, d: number) => {
+    // Mauern (Quadrat mit Tor nach Westen), je Segment eine Gruppe
+    const wallSeg = (x: number, z: number, w: number, d: number, editorId: string, editorName: string) => {
       // Stufe 32: echte Koordinaten/Länge, Ecken reißen nicht mehr auf
       const W2 = w > d ? w * WORLD_SCALE : w;
       const D2 = d > w ? d * WORLD_SCALE : d;
-      this.addBoxCollider(x, z, W2, D2, 0, undefined, 7.2);
-      const gy = terrainHeight(W(x), W(z));
-      const m = this.boxMat(this.scene, W2, 6.5, D2, W(x), gy + 3.25, W(z), this.materials().stoneWall ?? this.materials().stone!);
-      m.userData.noWorldScale = true;
+      const g = new THREE.Group();
+      g.position.set(W(x), terrainHeight(W(x), W(z)), W(z));
+      g.userData.noWorldScale = true;
+      const m = this.boxMat(g, W2, 6.5, D2, 0, 3.25, 0, this.materials().stoneWall ?? this.materials().stone!);
       m.receiveShadow = true;
       m.geometry = m.geometry.clone();
       const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
@@ -12165,37 +12187,91 @@ export class Engine {
       const n = Math.floor(len / 1.6);
       for (let i = 0; i < n; i++) {
         const off = -len / 2 + ((i + 0.5) / n) * len;
-        const zin = this.boxMat(
-          this.scene, w > d ? 0.95 : D2 + 0.3, 0.85, w > d ? D2 + 0.3 : 0.95,
-          W(x) + (w > d ? off : 0), gy + 6.9, W(z) + (w > d ? 0 : off),
+        this.boxMat(
+          g, w > d ? 0.95 : D2 + 0.3, 0.85, w > d ? D2 + 0.3 : 0.95,
+          w > d ? off : 0, 6.9, w > d ? 0 : off,
           this.materials().stone!,
         );
-        zin.userData.noWorldScale = true;
       }
+      this.scene.add(g);
+      this.registerEditable(g, "mauer", editorName, {
+        id: editorId, stabileId: `s:mauer:${editorId}`, convertible: true,
+        pickR: Math.min(30, len / 2),
+      });
+      this.addBoxCollider(x, z, W2, D2, 0, undefined, 7.2);
       void stone; void baseY;
     };
-    wallSeg(cx, cz - 18, 38, 2.4);
-    wallSeg(cx, cz + 18, 38, 2.4);
-    wallSeg(cx + 18, cz, 2.4, 38);
-    wallSeg(cx - 18, cz - 11, 2.4, 14);
-    wallSeg(cx - 18, cz + 11, 2.4, 14);
-    // Stufe 20: Ecktürme nur an den Mauerecken, mit Abstandsprüfung
-    for (const [tx, tz] of [[-18, -18], [18, -18], [-18, 18], [18, 18]] as [number, number][]) {
-      this.wallTower(cx + tx, cz + tz, 3.9, 11, stone, 0x4a3a2e);
+    wallSeg(cx, cz - 18, 38, 2.4, "mauer:festung-sturmwacht-nord", "Mauer Festung Sturmwacht Nord");
+    wallSeg(cx, cz + 18, 38, 2.4, "mauer:festung-sturmwacht-sued", "Mauer Festung Sturmwacht Süd");
+    wallSeg(cx + 18, cz, 2.4, 38, "mauer:festung-sturmwacht-ost", "Mauer Festung Sturmwacht Ost");
+    wallSeg(cx - 18, cz - 11, 2.4, 14, "mauer:festung-sturmwacht-west-nord", "Mauer Festung Sturmwacht West (Nord)");
+    wallSeg(cx - 18, cz + 11, 2.4, 14, "mauer:festung-sturmwacht-west-sued", "Mauer Festung Sturmwacht West (Süd)");
+    // Westtor: zwei Pfosten + Sturz + Schild als ein Tor-Objekt,
+    // Durchgang (roh z -42..-34) bleibt frei.
+    {
+      const gx = cx - 18;
+      const g = new THREE.Group();
+      g.position.set(gx, terrainHeight(gx, cz), cz);
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.3, 8.2, 10), this.materials().stoneWall ?? this.materials().stone!);
+        post.position.set(0, 4.1, side * 4.6);
+        post.castShadow = true; post.receiveShadow = true;
+        g.add(post);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.7, 10), mat(0x4a3a2e));
+        cap.position.set(0, 9.0, side * 4.6);
+        cap.castShadow = true;
+        g.add(cap);
+        this.addCircleCollider(gx, cz + side * 4.6, 1.3, undefined, 8.6);
+      }
+      this.boxMat(g, 1.1, 0.9, 11.4, 0, 7.6, 0, this.materials().stone!);
+      const spr = nameSprite("⚔️ Festung Sturmwacht", "#ffe9b0", 1.15);
+      spr.position.set(0, 9.2, 0);
+      g.add(spr);
+      this.scene.add(g);
+      this.registerEditable(g, "tor", "Tor Festung Sturmwacht (Westtor)", {
+        id: "tor:festung-sturmwacht-westtor", stabileId: "s:tor:tor:festung-sturmwacht-westtor",
+        convertible: true, pickR: 6,
+      });
     }
-    // Bergfried
-    this.addBoxCollider(cx + 6, cz, 10, 10);
-    this.addBox(this.scene, 10, 13, 10, cx + 6, baseY + 6.5, cz, 0x8a8272);
-    const keepRoof = new THREE.Mesh(hipRoofGeometry(10, 10, 3.9, 0.5), mat(0x37474f));
-    keepRoof.position.set(cx + 6, baseY + 13.05, cz);
-    keepRoof.castShadow = true;
-    this.scene.add(keepRoof);
+    // Ecktürme an den Mauerecken, jeder einzeln editor-bearbeitbar
+    for (const [tx, tz, turmId, label] of [
+      [-18, -18, "turm:festung-sturmwacht-nw", "Nordwest"],
+      [18, -18, "turm:festung-sturmwacht-no", "Nordost"],
+      [-18, 18, "turm:festung-sturmwacht-sw", "Südwest"],
+      [18, 18, "turm:festung-sturmwacht-so", "Südost"],
+    ] as [number, number, string, string][]) {
+      this.wallTower(cx + tx, cz + tz, 3.9, 11, stone, 0x4a3a2e,
+        turmId, `Wachturm Festung Sturmwacht ${label}`);
+    }
+    // Bergfried als ein Objekt (Körper + Dach), Kollision am Zentrum
+    {
+      const g = new THREE.Group();
+      g.position.set(cx + 6, baseY, cz);
+      this.addBox(g, 10, 13, 10, 0, 6.5, 0, 0x8a8272);
+      const keepRoof = new THREE.Mesh(hipRoofGeometry(10, 10, 3.9, 0.5), mat(0x37474f));
+      keepRoof.position.set(0, 13.05, 0);
+      keepRoof.castShadow = true;
+      g.add(keepRoof);
+      const spr = nameSprite("🏰 Bergfried Sturmwacht", "#ffe9b0", 1.0);
+      spr.position.set(0, 15.2, 0);
+      g.add(spr);
+      this.scene.add(g);
+      this.registerEditable(g, "haus", "Bergfried Festung Sturmwacht", {
+        id: "haus:festung-sturmwacht-bergfried", stabileId: "s:haus:haus:festung-sturmwacht-bergfried",
+        convertible: true, pickR: 7,
+      });
+      this.addBoxCollider(cx + 6, cz, 10, 10, 0, undefined, 13.5);
+    }
     const holder = FACTIONS[this.state.territory as keyof typeof FACTIONS] ?? FACTIONS.sonnenbund;
-    this.banner(cx - 19, cz - 5, holder.color, -Math.PI / 2);
-    this.banner(cx - 19, cz + 5, holder.color, -Math.PI / 2);
-    this.torch(cx - 16, cz - 3, true);
-    this.torch(cx - 16, cz + 3, true);
+    this.banner(cx - 19, cz - 5, holder.color, -Math.PI / 2, "deko:festung-sturmwacht-banner-nord", "Banner Festung Sturmwacht Nord");
+    this.banner(cx - 19, cz + 5, holder.color, -Math.PI / 2, "deko:festung-sturmwacht-banner-sued", "Banner Festung Sturmwacht Süd");
+    this.torch(cx - 16, cz - 3, true, "deko:festung-sturmwacht-fackel-nord", "Fackel Festung Sturmwacht Nord");
+    this.torch(cx - 16, cz + 3, true, "deko:festung-sturmwacht-fackel-sued", "Fackel Festung Sturmwacht Süd");
     this.shrine(cx - 26, cz, "festung", "Festung Sturmwacht");
+    // Grundriss sperren, damit Vegetation/Natur (spätere Phasen)
+    // nicht in der Festung wächst. Erst nach den Türmen, sonst
+    // blockiert die Abstandsprüfung von wallTower sie selbst.
+    this.registerFootprint(cx, cz, 64, 64, 0);
   }
 
   /**
@@ -15518,7 +15594,8 @@ export class Engine {
     dirtRoad([[-44, 82], [-76, 84], [-98, 56], [-128, 80], [-152, 84]]); // Küstenstraße West (Brücke bei -52,78)
     dirtRoad([[-176, 76], [-216, 62], [-248, 52]]); // Salzhafen → Rebenhain
     dirtRoad([[0, 20], [2, -30], [8, -70]]); // Nordweg Richtung Stillsee/Grünwald
-    dirtRoad([[44, 62], [88, 34], [124, 22]]); // Grauwacht → Festung/Sturmblick
+    dirtRoad([[30, 44], [52, 8], [64, -38]]); // Grauwacht → Festung Sturmwacht (v4.8.1, Westtor)
+    dirtRoad([[64, -8], [104, 2], [124, 22]]); // Festung → Sturmblick
     dirtRoad([[140, 26], [168, 58], [176, 72]]); // Sturmblick → Moordorf
     dirtRoad([[150, -6], [196, -34], [230, -50]]); // → Sandmeer/Oasendorf
     dirtRoad([[228, -66], [218, -130], [210, -178]]); // Oase → Aschenwacht
@@ -17106,7 +17183,7 @@ export class Engine {
     this.spawnOld("schamane", 22, -104, { name: "Schamane des Weltenbrechers" });
     // Elite-Wächter: Berge & Festung (Elitegebiete)
     this.spawnOld("elite", 84, -76, { name: "Eisenzahn-Wächter", level: 13 });
-    this.spawnOld("elite", 96, 24, { name: "Festungswächter", level: 12 });
+    this.spawnOld("elite", 96, -28, { name: "Festungswächter", level: 12 });
     // Frostmark: Frostwölfe, Frostskelette, Elite-Wächter
     for (const [x, z] of [[-162, -196], [-172, -168], [-146, -214]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Frostwolf", level: 13, hpMult: 2.6, questTag: "frostwolf" });
@@ -17765,7 +17842,7 @@ export class Engine {
     ], undefined, false, true, "sim", ["Alles ruhig im Viertel.", "Für Grauwacht!", "Handwerker unter meinem Schutz!"],
     [{ x: 46, z: 76 }, { x: 58, z: 62 }, { x: 76, z: 48 }, { x: 94, z: 62 }, { x: 96, z: 90 }, { x: 76, z: 104 }, { x: 56, z: 90 }]);
     // Stufe 19: Questgeber, die bisher fehlten (sonst keine Annahme möglich)
-    mk("Festungshauptmann Brann", "Festung Sturmwacht", 82, 20, 0x3a3630, 0xc9a24b, [
+    mk("Festungshauptmann Brann", "Festung Sturmwacht", 82, -32, 0x3a3630, 0xc9a24b, [
       "Die Festung hält, solange ich stehe.",
     ], "quests", false, false, "sim", ["Für die Zitadelle!", "Hammer der Zitadelle …", "Wachsam bleiben!"],
     [{ x: 82, z: 20 }, { x: 88, z: 26 }, { x: 94, z: 20 }, { x: 88, z: 12 }]);
@@ -21497,7 +21574,7 @@ export class Engine {
       }
     }
     const roots = this.editorObjects
-      .filter((eo) => !eo.deleted && eo.obj.visible && eo.obj.parent && eo.obj.children.length > 0 && !eo.proxyOnly)
+      .filter((eo) => !eo.deleted && eo.obj.visible && eo.obj.parent && (eo.obj.children.length > 0 || eo.obj instanceof THREE.Mesh) && !eo.proxyOnly) // v1.8.5: Einzel-Mesh (Steg-Planken/Pfosten) auch pickbar
       .map((eo) => eo.obj);
     const hits = ray.intersectObjects(roots, true);
     let meshHit: { eo: EditorObject; point: THREE.Vector3; dist: number } | null = null;
@@ -21648,7 +21725,10 @@ export class Engine {
     // Besitzer + anderem Werkzeug wählt der Klick Objekt+Collider und
     // Ziehen schiebt das Objekt (Collider wandert mit).
     const colliderHit = this.editorPickCollider(e.clientX, e.clientY);
-    if (colliderHit && (this.editorTool === "kollision" || !colliderHit.owner
+    // v1.8.5: Ausserhalb Kollision-Werkzeug gewinnt das Objekt unter
+    // dem Cursor gegenueber (verwaisten) Collider-Boxen darueber.
+    const objectFirst = this.editorTool !== "kollision" ? this.editorPick(e.clientX, e.clientY) : null;
+    if (colliderHit && !objectFirst && (this.editorTool === "kollision" || !colliderHit.owner
       || ((this.editorTool === "drehen" || this.editorTool === "skalieren")
         && this.editorSelectedCollider === colliderHit))) {
       if (e.shiftKey) {
@@ -21684,7 +21764,7 @@ export class Engine {
       }
       return true;
     }
-    const hit = this.editorPick(e.clientX, e.clientY);
+    const hit = objectFirst ?? this.editorPick(e.clientX, e.clientY);
     if (e.shiftKey && hit) {
       const list = this.editorSelection.includes(hit.eo)
         ? this.editorSelection.filter((eo) => eo !== hit.eo)
@@ -21715,7 +21795,7 @@ export class Engine {
       this.editorColliderVizDirty = true;
       this.refreshColliderHighlight();
     }
-    if (this.editorTool === "auswahl") return true;
+    // v1.8.5: Ziehen bewegt auch im Auswahl-Werkzeug (Rahmen nur leer).
     const centroid = this.editorSelectionCentroid();
     const starts = new Map<string, { x: number; z: number; rot: number; scale: number }>();
     for (const eo of this.editorSelection) {
@@ -28690,7 +28770,7 @@ export class Engine {
       const label = nameSprite("🪨 Katapult", "#ffe082", 0.85);
       label.position.y = 5.4;
       k.add(label);
-      place(k, W(66), W(4), Math.PI / 2);
+      place(k, W(66), W(-48), Math.PI / 2);
     }
     if (owned("rammbock")) {
       const r = new THREE.Group();
@@ -28716,7 +28796,7 @@ export class Engine {
       const label = nameSprite("🐏 Rammbock", "#ffe082", 0.85);
       label.position.y = 4.4;
       r.add(label);
-      place(r, W(68), W(14), Math.PI / 2);
+      place(r, W(68), W(-38), Math.PI / 2);
     }
     if (owned("balliste")) {
       const b = new THREE.Group();
@@ -28735,7 +28815,7 @@ export class Engine {
       const label = nameSprite("🏹 Balliste", "#ffe082", 0.85);
       label.position.y = 3.6;
       b.add(label);
-      place(b, W(66), W(24), Math.PI / 2);
+      place(b, W(66), W(-28), Math.PI / 2);
     }
     if (owned("palisade")) {
       const pal = new THREE.Group();
@@ -28754,7 +28834,7 @@ export class Engine {
       const label = nameSprite("🛡️ Palisade", "#a5d6a7", 0.85);
       label.position.y = 4.6;
       pal.add(label);
-      place(pal, W(70), W(14), 0);
+      place(pal, W(70), W(-38), 0);
     }
     this.scene.add(g);
     this.siegeGroup = g;
@@ -28780,11 +28860,11 @@ export class Engine {
     }
     const faction = this.rivalFaction();
     const pointDefs = [
-      { name: "Westtor", x: W(72), z: W(14) },
-      { name: "Bergfried", x: W(88), z: W(14) },
-      { name: "Ostturm", x: W(104), z: W(14) },
+      { name: "Westtor", x: W(72), z: W(-38) },
+      { name: "Bergfried", x: W(94), z: W(-38) },
+      { name: "Ostturm", x: W(106), z: W(-38) },
       // Stufe 13: Versorgungslager – Extra-Punkte und Heilung beim Halten
-      { name: "Versorgungslager", x: W(88), z: W(32) },
+      { name: "Versorgungslager", x: W(88), z: W(-24) },
     ];
     this.outpost = {
       score: 0, enemyScore: 0, wave: 0,
@@ -28799,7 +28879,7 @@ export class Engine {
         return { ...pd, owner: "neutral" as const, progress: 0, mesh };
       }),
     };
-    this.teleportTo(W(62), W(14), "Außenposten-Rush: Festung Sturmwacht");
+    this.teleportTo(W(62), W(-38), "Außenposten-Rush: Festung Sturmwacht");
     this.spawnParty(); // Stufe 17: Gruppe kämpft im Außenposten-Rush mit
     this.spawnOutpostWave(faction.name);
     this.hooks.toast("⚔ Außenposten-Rush! Nimm Westtor, Bergfried, Ostturm und das Versorgungslager ein (im Kreis stehen), sammle 100 Punkte vor dem Gegner! Das Lager gibt Extra-Punkte und Heilung.", "#ffb74d");
@@ -28811,7 +28891,7 @@ export class Engine {
     this.outpost.wave++;
     const count = 2 + this.outpost.wave;
     for (let i = 0; i < count; i++) {
-      const e = this.makeEnemy("rivale", W(84) + (i % 3) * 8, W(4) + i * 4, {
+      const e = this.makeEnemy("rivale", W(84) + (i % 3) * 8, W(-48) + i * 4, {
         name: `Sturmwacht-Kämpfer [${factionName}]`,
         level: Math.max(6, this.state.level),
         hpMult: 0.95, pvpMode: "outpost", factionName,
@@ -28913,10 +28993,10 @@ export class Engine {
     this.warProgress = 0;
     this.siegeShotAt = this.now + 5;
     this.buildSiegeProps();
-    this.teleportTo(W(62), W(14), "Festung Sturmwacht");
+    this.teleportTo(W(62), W(-38), "Festung Sturmwacht");
     const faction = this.rivalFaction();
     for (let i = 0; i < 5; i++) {
-      const e = this.makeEnemy("rivale", W(84) + (i % 3) * 6, W(6) + i * 4, {
+      const e = this.makeEnemy("rivale", W(84) + (i % 3) * 6, W(-46) + i * 4, {
         name: `Verteidiger [${faction.name}]`,
         level: Math.max(6, this.state.level),
         hpMult: 1.15,
@@ -28925,7 +29005,7 @@ export class Engine {
       e.state = "chase";
       e.ranged = i % 2 === 0;
     }
-    const captain = this.makeEnemy("elite", W(94), W(14), {
+    const captain = this.makeEnemy("elite", W(94), W(-38), {
       name: `Festungshauptmann [${faction.name}]`,
       level: Math.max(9, this.state.level + 2),
       war: true, pvpMode: "war", factionName: faction.name,
@@ -32250,7 +32330,7 @@ export class Engine {
     const invasion: EvDef = {
       id: "festungsinvasion", kind: "invasion", title: "🏰 Festungs-Invasion",
       desc: "Verdorbene stürmen die Festung Sturmwacht in drei Wellen! Halte das Tor.",
-      x: 88, z: 26, type: "verdorben", name: "Invasions-Verdorbener", count: 4, elite: false, target: 3, seconds: 420, route: [],
+      x: 88, z: -26, type: "verdorben", name: "Invasions-Verdorbener", count: 4, elite: false, target: 3, seconds: 420, route: [],
     };
     const fishing: EvDef = {
       id: "angelturnier", kind: "fishing", title: "🎣 Angel-Turnier am Stillsee",

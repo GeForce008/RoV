@@ -1,3 +1,3 @@
-# Auralis v5.0.1 / Editor v1.9 QoL
+# Auralis v5.0.4 / Editor v1.9.3
 
-Basis `0916b14` Stufe 50. Tasten-Hilfe unten rechts, neue Gebäude + Hausbau-Teile, Ufer/Teich, Kamera unter Boden. Nicht veröffentlicht, kein welt-overrides im Paket.
+See/Fluss sauber (keine Klippen/eckigen Teiche), Editor ohne Wettereffekte, Dorf-Kopierfunktion Strg+C/Strg+V inkl. NPC-Spawns/Quests. Nicht veröffentlicht, kein welt-overrides im Paket.

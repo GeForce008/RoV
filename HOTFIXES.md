@@ -3,6 +3,16 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.9.3 See/Fluss + Wetter aus + Kopierfunktion (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Editor v1.9.2/Spiel v5.0.3, Head `c4e16e2`.
+- See/Fluss sauber: Stillsee rund ohne Bogen/Knick, Profil weich (Smoothstep); Silberfluss-Böschung breit (15 m) mit gedeckelter Uferhöhe statt senkrechter Klippen; Teich-Blend breiter. Numerisch geprüft: max. Höhenschritt 0,36 m je 0,5 m an See/Fluss/Teich.
+- Wasser-Shader: Höhenkarte 1024 statt 512 und inkl. Editor-Terrain-Deltas, Region wird nach Pinsel/Import nachgezogen – keine eckigen Teiche mehr über geändertem Gelände.
+- Editor: alle Wettereffekte aus (Ronny) – festes klares Tageslicht 11:30, kein Regen/Schnee/Nebel/Wolken/Pollen/Blätter/Blitz, Nebel weit. Spiel-Wetter unverändert.
+- Kopierfunktion: Auswahl/Dorf mit Strg+C kopieren (relatives Layout, Wege, Kollision, Textur/Polygon, NPC-/Gegner-Herkunft), Kamera ans Ziel, Strg+V setzt alles dort ein; Knöpfe ⧉ Kopieren/📋 Einfügen + Tasten-Hilfe. Zwischenablage in localStorage.
+- Kopierte NPCs/Gegner werden beim Veröffentlichen echte Spawns: Dialog/Quest (Name+dialogKey), Wachen-Patrouille/Posten und Gegner-Stats ans neue Dorf verschoben (`kopieVon` in neueObjekte).
+- Spiel v5.0.4, Editor v1.9.3. Tests: Typecheck, test:editor-v193, Editor-Boot, Schutz-Check. Sichtprüfung Ronny offen (See/Fluss, Dorf kopieren).
+
 ## 2026-12-16 – Editor v1.9.2 Wege + Terrain-Klippe (Ronny + Muse, NICHT veröffentlicht)
 
 - Basis `de762ac` Editor v1.9.1/Spiel v5.0.2. Ursache: Wege-Engine da, aber kein UI-Einstieg zum Starten.

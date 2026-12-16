@@ -149,6 +149,14 @@ export interface GameState {
   quests: Record<string, { progress: number; claimed: boolean; periodKey?: string }>;
   pos: { x: number; z: number };
   shrines: string[];
+  /** Stufe 43/46 (großes Update): Gasthaus als Respawn-Punkt (INNS-ID, "" = nächster Schrein). */
+  innRespawn: string;
+  /** Stufe 43/46: Eigenes Haus auf Minimap + Weltkarte markiert. */
+  houseMarked: boolean;
+  /** Stufe 43/46: Letzter Haus-Teleport (ms, 2 Std. Abklingzeit). */
+  houseTeleportAt: number;
+  /** Stufe 43/46: Letzter Gasthaus-Teleport (ms, 1 Std. Abklingzeit). */
+  innTeleportAt: number;
   /** Stufe 41: aufgedeckte Karten-Zellen (Fog of War), pro Charakter. */
   discoveredCells: string[];
   /** Stufe 41: entdeckte Orte (POI-IDs), pro Charakter. */
@@ -170,6 +178,12 @@ export interface GameState {
   /** Stufe 4: gekaufte Häuser (IDs aus HOUSES), aktives Haus = Innenraum. */
   ownedHouses: string[];
   activeHouse: string;
+  /**
+   * Stufe 42/46 (großes Update): Ausbaustufe von Haus UND Hauslager
+   * zusammen (1–4, 0 = kein Haus). Größer = mehr Lagerplätze + mehr
+   * Lagergewicht, Ausbau kostet stark steigend Gold.
+   */
+  houseStage: number;
   /** Stufe 4: frei platzierte Möbel/Trophäen im Innenraum (gespeichert). */
   placedFurniture: PlacedFurniture[];
   /** Stufe 4: Steuern/Unterhalt bezahlt bis (Zeitstempel ms). */
@@ -390,6 +404,8 @@ export interface GameState {
   /** Eigener Spielerladen-Stand (simulierte Käufer) oder null. */
   shopStall: { item: string; qty: number; price: number } | null;
   shopStallSales: number;
+  /** Stufe 43: Alt-Feld (Stufe 43 Basar-Tagesvorrat) – seit Stufe 47 ungenutzt, kein Kauf-Cap; bleibt für Save-Kompatibilität. */
+  bazaarBought: { day: string; counts: Record<string, number> };
   // ── Stufe 13: PvP, Kriege, Endgame vertieft ─────────────────────────────
   /** Arena-Bilanz je Modus (1v1/3v3/5v5, Gegner & Mitspieler simuliert). */
   arenaStats: Record<string, { wins: number; losses: number }>;
@@ -470,6 +486,8 @@ export interface GameSettings {
   invertY: boolean;
   /** Stufe 17: Minimap rotiert mit der Blickrichtung (false = Norden oben). */
   minimapRotate: boolean;
+  /** Stufe 48 (Rainer): Eigenen Charakternamen über dem Kopf anzeigen. */
+  showOwnName: boolean;
   /** Frei belegbare Tasten (Aktion → Taste, Kleinbuchstabe). */
   keybinds: Record<KeybindId, string>;
   /** Stufe 22: HUD-Editor – Position (Versatz in px), Größe, Sichtbarkeit. */
@@ -539,7 +557,7 @@ export const DEFAULT_KEYBINDS: Record<KeybindId, string> = {
   heal: "h", mana: "g", swap: "x", dodge: "q",
 };
 /** Tasten, die fest für Bewegung/Menüs reserviert sind. */
-export const RESERVED_KEYS = new Set(["w","a","s","d","1","2","3","i","m","c","b","p","l","n","u","o","y","k","v","j","tab","escape"," ","shift","arrowup","arrowdown","arrowleft","arrowright"]);
+export const RESERVED_KEYS = new Set(["w","a","s","d","1","2","3","i","m","c","b","p","l","n","u","o","y","k","v","j","z","tab","escape"," ","shift","arrowup","arrowdown","arrowleft","arrowright"]);
 export function sanitizeKeybinds(raw: unknown): Record<KeybindId, string> {
   const out = { ...DEFAULT_KEYBINDS };
   if (!raw || typeof raw !== "object") return out;
@@ -562,7 +580,7 @@ export function sanitizeKeybinds(raw: unknown): Record<KeybindId, string> {
 export const BALANCE = {
   rarityCap: (level: number) => (level >= 50 ? 4 : level >= 30 ? 3 : level >= 15 ? 2 : 1),
   /** Gold aus Gegner-XP: früh großzügig, später gedeckelt gegen Inflation. */
-  killGoldFactor: (level: number) => Math.max(0.28, 0.55 - level * 0.004),
+  killGoldFactor: (level: number) => Math.max(0.42, 0.85 - level * 0.006), // Stufe 43: Gegner-XP sinkt, Gold bleibt
   /** Gegner-Schaden wächst sanft mit Leveldifferenz (kein One-Shot von oben). */
   enemyDamageScale: (enemyLevel: number, playerLevel: number) =>
     Math.max(0.7, Math.min(1.35, 1 + (enemyLevel - playerLevel) * 0.03)),
@@ -574,13 +592,13 @@ export function defaultSettings(): GameSettings {
     sensitivity: 1, dayLengthMin: 75,
     voiceEnabled: true, voiceVolume: 0.9, voiceRate: 1, voiceName: "",
     uiScale: 1.1, highContrast: false, reduceMotion: false,
-    showFps: false, invertY: false, minimapRotate: false,
+    showFps: false, invertY: false, minimapRotate: false, showOwnName: true,
     keybinds: { ...DEFAULT_KEYBINDS },
     hudLayout: defaultHudLayout(),
   };
 }
 
-/** Stufe 6: Reittiere (Stall in Grauwacht & Salzhafen). */
+/** Stufe 6: Reittiere (Stall in Grauwacht & Salzhafen). Stufe 43: erstes Pferd ab Level 20, bessere Reittiere auf höhere Level verteilt. */
 export interface MountDef {
   id: string;
   name: string;
@@ -597,17 +615,19 @@ export interface MountDef {
   icon: string;
   /** Wo man das Tier bekommt. */
   where: string;
+  /** Stufe 43 (Rainer): Reiten erst ab Level 20, bessere Tiere höher. */
+  requiredLevel: number;
 }
 export const MOUNTS: MountDef[] = [
-  { id: "brauner", name: "Brauner Ackergaul", desc: "Gutmütig und ausdauernd – das erste Pferd vieler Abenteurer.", price: 350, coat: 0x6b4423, mane: 0x2b1d12, speed: 12.5, gallop: 15.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
-  { id: "schimmel", name: "Salzhafen-Schimmel", desc: "Weiß wie Gischt, schnell wie der Küstenwind. Aus den Ställen von Salzhafen.", price: 900, coat: 0xd8d4c8, mane: 0x8a8578, speed: 13.5, gallop: 17, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
-  { id: "rappe", name: "Nachtwacht-Rappe", desc: "Tiefschwarz und furchtlos – selbst Verdorbene weichen ihm aus.", price: 1800, coat: 0x23202a, mane: 0x0e0c12, speed: 14.5, gallop: 18.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
-  { id: "fuchs", name: "Windhöhe-Fuchs", desc: "Feuerrotes Fell, geboren für die Hochland-Pfade der Windhöhe.", price: 1200, coat: 0x9a4a22, mane: 0xd9a05a, speed: 14, gallop: 17.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen" },
+  { id: "brauner", name: "Brauner Ackergaul", desc: "Gutmütig und ausdauernd – das erste Pferd vieler Abenteurer.", price: 350, coat: 0x6b4423, mane: 0x2b1d12, speed: 12.5, gallop: 15.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 20 },
+  { id: "schimmel", name: "Salzhafen-Schimmel", desc: "Weiß wie Gischt, schnell wie der Küstenwind. Aus den Ställen von Salzhafen.", price: 900, coat: 0xd8d4c8, mane: 0x8a8578, speed: 13.5, gallop: 17, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 24 },
+  { id: "rappe", name: "Nachtwacht-Rappe", desc: "Tiefschwarz und furchtlos – selbst Verdorbene weichen ihm aus.", price: 1800, coat: 0x23202a, mane: 0x0e0c12, speed: 14.5, gallop: 18.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 32 },
+  { id: "fuchs", name: "Windhöhe-Fuchs", desc: "Feuerrotes Fell, geboren für die Hochland-Pfade der Windhöhe.", price: 1200, coat: 0x9a4a22, mane: 0xd9a05a, speed: 14, gallop: 17.5, kind: "pferd", icon: "🐴", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 27 },
   // ── Stufe 11: neue Reittiere ──────────────────────────────────────────────
-  { id: "kampfeber", name: "Grünwald-Kampfeber", desc: "Stur, stark und mit Hauern wie Dolche. Kein Gegner stellt sich ihm gern in den Weg.", price: 1100, coat: 0x4a3a30, mane: 0x2b2018, speed: 12, gallop: 15, kind: "eber", icon: "🐗", where: "Stall von Grauwacht & Salzhafen" },
-  { id: "waldhirsch", name: "Rebenhain-Waldhirsch", desc: "Majestätischer Hirsch mit mächtigem Geweih. Springt über jeden Zaun des Hügellands.", price: 1600, coat: 0x8a6238, mane: 0x5d4023, speed: 14.2, gallop: 18, kind: "hirsch", icon: "🦌", where: "Stall von Grauwacht & Salzhafen" },
-  { id: "grauwolf", name: "Riesen-Grauwolf", desc: "Ein Wolf, groß wie ein Pferd, aus den tiefsten Wäldern. Treu bis in den Tod.", price: 2400, coat: 0x5a6068, mane: 0x3a4048, speed: 14.8, gallop: 19, kind: "wolf", icon: "🐺", where: "Stall von Grauwacht & Salzhafen" },
-  { id: "panther", name: "Yumara-Dschungelpanther", desc: "Lautloser Jäger der Dschungelinsel Yumara. Das schnellste Reittier von Auralis.", price: 3200, coat: 0x2e2a26, mane: 0x17140f, speed: 15.2, gallop: 19.6, kind: "panther", icon: "🐆", where: "Stallmeisterin Nia in Yumara (Dschungelinsel)" },
+  { id: "kampfeber", name: "Grünwald-Kampfeber", desc: "Stur, stark und mit Hauern wie Dolche. Kein Gegner stellt sich ihm gern in den Weg.", price: 1100, coat: 0x4a3a30, mane: 0x2b2018, speed: 12, gallop: 15, kind: "eber", icon: "🐗", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 22 },
+  { id: "waldhirsch", name: "Rebenhain-Waldhirsch", desc: "Majestätischer Hirsch mit mächtigem Geweih. Springt über jeden Zaun des Hügellands.", price: 1600, coat: 0x8a6238, mane: 0x5d4023, speed: 14.2, gallop: 18, kind: "hirsch", icon: "🦌", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 30 },
+  { id: "grauwolf", name: "Riesen-Grauwolf", desc: "Ein Wolf, groß wie ein Pferd, aus den tiefsten Wäldern. Treu bis in den Tod.", price: 2400, coat: 0x5a6068, mane: 0x3a4048, speed: 14.8, gallop: 19, kind: "wolf", icon: "🐺", where: "Stall von Grauwacht & Salzhafen", requiredLevel: 36 },
+  { id: "panther", name: "Yumara-Dschungelpanther", desc: "Lautloser Jäger der Dschungelinsel Yumara. Das schnellste Reittier von Auralis.", price: 3200, coat: 0x2e2a26, mane: 0x17140f, speed: 15.2, gallop: 19.6, kind: "panther", icon: "🐆", where: "Stallmeisterin Nia in Yumara (Dschungelinsel)", requiredLevel: 40 },
 ];
 
 /** Stufe 11: Reitrennen-Strecken (Kontrollpunkte in der offenen Welt). */
@@ -704,13 +724,13 @@ export interface CompanionDef {
   where: string;
 }
 export const COMPANIONS: CompanionDef[] = [
-  { id: "hafenkatze", name: "Hafenkatze", icon: "🐱", desc: "Streunende Katze aus Salzhafen. Schnurrt, jagt Mäuse und hält dir den Rücken frei.", price: 350, attr: "foc", bonus: 2, attack: 0.5, kind: "katze", color: 0x8a7a6a, accent: 0xe8dcc0, where: "Menü → Begleiter oder Tierhändlerin in Sturmhafen" },
-  { id: "wolfswelpe", name: "Grauwolf-Welpe", icon: "🐺", desc: "Junger Grauwolf aus dem Grünwald. Treu, mutig und schon ein echter Kämpfer.", price: 600, attr: "str", bonus: 2, attack: 0.85, kind: "wolf", color: 0x6a6f76, accent: 0xd8d8d8, where: "Menü → Begleiter" },
-  { id: "rotfuchs", name: "Rotfuchs", icon: "🦊", desc: "Flinker Fuchs aus Rebenhain. Findet fast jeden Weg und beißt im Kampf zu.", price: 900, attr: "dex", bonus: 3, attack: 0.75, kind: "fuchs", color: 0xb85a2a, accent: 0xf0e0cc, where: "Menü → Begleiter" },
-  { id: "nachteule", name: "Nachteule", icon: "🦉", desc: "Weise Eule der Nachtwacht. Kreist über dir und stürzt sich auf deine Gegner.", price: 1400, attr: "int", bonus: 3, attack: 0.9, kind: "eule", color: 0x6b5636, accent: 0xe8d8b0, where: "Menü → Begleiter" },
+  { id: "hafenkatze", name: "Hafenkatze", icon: "🐱", desc: "Streunende Katze aus Salzhafen. Schnurrt, jagt Mäuse und hält dir den Rücken frei.", price: 350, attr: "foc", bonus: 2, attack: 0.5, kind: "katze", color: 0x8a7a6a, accent: 0xe8dcc0, where: "Jäger Wulfhart (Grauwacht) oder Tierhändlerin Marla (Sturmhafen)" },
+  { id: "wolfswelpe", name: "Grauwolf-Welpe", icon: "🐺", desc: "Junger Grauwolf aus dem Grünwald. Treu, mutig und schon ein echter Kämpfer.", price: 600, attr: "str", bonus: 2, attack: 0.85, kind: "wolf", color: 0x6a6f76, accent: 0xd8d8d8, where: "Jäger Wulfhart im Jägerhaus (Grauwacht)" },
+  { id: "rotfuchs", name: "Rotfuchs", icon: "🦊", desc: "Flinker Fuchs aus Rebenhain. Findet fast jeden Weg und beißt im Kampf zu.", price: 900, attr: "dex", bonus: 3, attack: 0.75, kind: "fuchs", color: 0xb85a2a, accent: 0xf0e0cc, where: "Jäger Wulfhart im Jägerhaus (Grauwacht)" },
+  { id: "nachteule", name: "Nachteule", icon: "🦉", desc: "Weise Eule der Nachtwacht. Kreist über dir und stürzt sich auf deine Gegner.", price: 1400, attr: "int", bonus: 3, attack: 0.9, kind: "eule", color: 0x6b5636, accent: 0xe8d8b0, where: "Jäger Wulfhart im Jägerhaus (Grauwacht)" },
   { id: "goldkrabbe", name: "Goldkrabbe", icon: "🦀", desc: "Seltene Krabbe von der Pirateninsel. Zwackt Gegner und glänzt wie ein Schatz.", price: 1800, attr: "con", bonus: 3, attack: 0.8, kind: "krabbe", color: 0xc0392b, accent: 0xffd54f, where: "Tierhändlerin in Sturmhafen (Pirateninsel)" },
   { id: "piratenpapagei", name: "Piratenpapagei", icon: "🦜", desc: "Lauter Papagei aus Sturmhafen. Krächzt Warnungen und hackt auf Gegner ein.", price: 2200, attr: "dex", bonus: 4, attack: 1.0, kind: "papagei", color: 0x2e9e5b, accent: 0xe53935, where: "Tierhändlerin in Sturmhafen (Pirateninsel)" },
-  { id: "drachling", name: "Auralis-Drachling", icon: "🐲", desc: "Winziger Drache aus uraltem Ei. Spuckt kleine Feuerstöße und wächst mit dir.", price: 4500, attr: "int", bonus: 5, attack: 1.35, kind: "drache", color: 0x4a7a8a, accent: 0xff7043, where: "Menü → Begleiter (selten)" },
+  { id: "drachling", name: "Auralis-Drachling", icon: "🐲", desc: "Winziger Drache aus uraltem Ei. Spuckt kleine Feuerstöße und wächst mit dir.", price: 4500, attr: "int", bonus: 5, attack: 1.35, kind: "drache", color: 0x4a7a8a, accent: 0xff7043, where: "Jäger Wulfhart in Grauwacht (selten)" },
 ];
 export function companionDef(id: string): CompanionDef | null {
   return COMPANIONS.find((c) => c.id === id) ?? null;
@@ -1147,8 +1167,17 @@ export const ITEMS: Record<
   eisenbarren: { name: "Eisenbarren", icon: "🧱", value: 16, desc: "Veredeltes Eisen für Schmiedearbeiten." },
   holzbrett: { name: "Holzbrett", icon: "🪚", value: 10, desc: "Gesägtes Brett für Bau und Möbel." },
   lederriemen: { name: "Lederriemen", icon: "🎗️", value: 14, desc: "Gegerbtes, geschmeidiges Leder." },
-  heiltrank: { name: "Heiltrank", icon: "❤️", value: 25, desc: "Stellt sofort 45 % Leben wieder her. (Taste H)" },
-  manatrank: { name: "Manatrank", icon: "💙", value: 20, desc: "Stellt sofort 60 % Mana wieder her. (Taste G)" },
+  heiltrank: { name: "Heiltrank (Crafting)", icon: "❤️", value: 25, desc: "Selbst gebraut: stellt sofort 35 % Leben wieder her – stärker als Basar-Ware. (Taste 7/H)" },
+  manatrank: { name: "Manatrank (Crafting)", icon: "💙", value: 20, desc: "Selbst gebraut: stellt sofort 75 % Mana wieder her – stärker als Basar-Ware. (Taste 8/G)" },
+  grossmanatrank: { name: "Großer Manatrank (Crafting)", icon: "🔮", value: 65, desc: "Selbst gebraut: stellt sofort 100 % Mana wieder her – der stärkste Manatrank, besser als jede NPC-Ware. (Taste 8/G)" },
+  schwacher_heiltrank: { name: "Schwacher Heiltrank", icon: "🧪", value: 12, desc: "Basar-Ware (Grauwacht): stellt 18 % Leben wieder her. Selbst gebraute Tränke sind stärker." },
+  schwacher_manatrank: { name: "Schwacher Manatrank", icon: "🧪", value: 10, desc: "Basar-Ware (Grauwacht): stellt 30 % Mana wieder her. Selbst gebraute Tränke sind stärker." },
+  guter_heiltrank: { name: "Guter Heiltrank", icon: "🧪", value: 22, desc: "Basar-Ware (Salzhafen/Rebenhain/Windhöhe): stellt 26 % Leben wieder her." },
+  guter_manatrank: { name: "Guter Manatrank", icon: "🧪", value: 18, desc: "Basar-Ware (Salzhafen/Rebenhain/Windhöhe): stellt 45 % Mana wieder her." },
+  starker_heiltrank: { name: "Starker Heiltrank", icon: "🧪", value: 38, desc: "Basar-Ware (Frostmark/Nebelmoor/Sandmeer): stellt 38 % Leben wieder her." },
+  starker_manatrank: { name: "Starker Manatrank", icon: "🧪", value: 32, desc: "Basar-Ware (Frostmark/Nebelmoor/Sandmeer): stellt 60 % Mana wieder her." },
+  meister_heiltrank: { name: "Meister-Heiltrank (Basar)", icon: "🧪", value: 58, desc: "Beste Basar-Ware (Aschenlande/Sturmhafen/Yumara): stellt 50 % Leben wieder her. Großer Crafting-Heiltrank (70 %) bleibt besser." },
+  meister_manatrank: { name: "Meister-Manatrank (Basar)", icon: "🧪", value: 50, desc: "Beste Basar-Ware (Aschenlande/Sturmhafen/Yumara): stellt 70 % Mana wieder her. Crafting-Manatränke (75/100 %) bleiben besser." },
   mahlzeit: { name: "Herzhafte Mahlzeit", icon: "🍲", value: 30, desc: "+15 % Schaden für 3 Minuten." },
   edelstein: { name: "Auralis-Splitter", icon: "💎", value: 90, desc: "Seltenes Kristall aus Elitegegnern." },
   trophaee: { name: "Trophäe", icon: "🏆", value: 150, desc: "Für dein Haus – erhöht deinen Ruhm." },
@@ -1176,7 +1205,7 @@ export const ITEMS: Record<
   arkanessenz: { name: "Arkane Essenz", icon: "🌀", value: 110, desc: "Konzentrierte Magie für arkanes Handwerk." },
   zahnrad: { name: "Präzisions-Zahnrad", icon: "⚙", value: 46, desc: "Ingenieurskunst: für Armbrüste, Fallen und Mechanik." },
   festmahl: { name: "Festmahl", icon: "🍗", value: 85, desc: "+15 % Schaden und +10 % XP für 6 Minuten." },
-  grossheiltrank: { name: "Großer Heiltrank", icon: "💖", value: 70, desc: "Stellt sofort 90 % Leben wieder her. (Taste H)" },
+  grossheiltrank: { name: "Großer Heiltrank (Crafting)", icon: "💖", value: 70, desc: "Selbst gebraut: stellt sofort 70 % Leben wieder her – der stärkste Heiltrank, besser als jede NPC-Ware. (Taste 7/H)" },
   moebel_stuhl: { name: "Holzstuhl", icon: "🪑", value: 40, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
   moebel_tisch: { name: "Esstisch", icon: "🍽️", value: 95, desc: "Möbel für dein Haus – im Einrichtungsmodus platzieren." },
   moebel_bett: { name: "Federbett", icon: "🛏️", value: 160, desc: "Möbel für dein Haus – mehr Komfort, längerer Ausruh-Buff." },
@@ -1303,14 +1332,14 @@ export interface FishingSpot {
   loot: string;
 }
 export const FISHING_SPOTS_RAW: FishingSpot[] = [
-  { id: "stillsee-steg", name: "Stillsee-Steg", region: "see", x: -19, z: -38, reqLevel: 1, tier: 1, loot: "Barsch, Silberfisch, Karpfen" },
+  { id: "stillsee-steg", name: "Stillsee-Steg", region: "see", x: -18, z: -39, reqLevel: 1, tier: 1, loot: "Barsch, Silberfisch, Karpfen" },
   { id: "silberfluss", name: "Silberfluss-Ufer", region: "fluss", x: -28.5, z: 28, reqLevel: 10, tier: 2, loot: "Forelle, Karpfen, Aal" },
   { id: "suedmeer-kueste", name: "Südmeer-Küste", region: "meer", x: 48, z: 104, reqLevel: 15, tier: 2, loot: "Makrele, Silberfisch, Seebarsch" },
-  { id: "salzhafen-kai", name: "Kai von Salzhafen", region: "hafen", x: -178, z: 130, reqLevel: 25, tier: 2, loot: "Seebarsch, Makrele, Papageifisch" },
+  { id: "salzhafen-kai", name: "Kai von Salzhafen", region: "hafen", x: -152, z: 132, reqLevel: 25, tier: 2, loot: "Seebarsch, Makrele, Papageifisch" },
   { id: "moor-teich", name: "Moor-Teich", region: "moor", x: 176, z: 80, reqLevel: 40, tier: 3, loot: "Moor-Aal, Hecht, Mondfisch (nachts)" },
   { id: "oase", name: "Oase im Sandmeer", region: "oase", x: 221, z: -38, reqLevel: 60, tier: 3, loot: "Goldener Oasenfisch, Goldkarpfen" },
-  { id: "sturmhafen-kai", name: "Kai von Sturmhafen", region: "hafen", x: -285, z: 170, reqLevel: 85, tier: 4, loot: "Papageifisch, Thunfisch, Schätze" },
-  { id: "yumara-kai", name: "Kai von Yumara", region: "hafen", x: 235, z: 170, reqLevel: 110, tier: 4, loot: "Piranha, Papageifisch, Schätze" },
+  { id: "sturmhafen-kai", name: "Kai von Sturmhafen", region: "hafen", x: -285, z: 182, reqLevel: 85, tier: 4, loot: "Papageifisch, Thunfisch, Schätze" },
+  { id: "yumara-kai", name: "Kai von Yumara", region: "hafen", x: 235, z: 182, reqLevel: 110, tier: 4, loot: "Piranha, Papageifisch, Schätze" },
   { id: "stillsee-tiefe", name: "Stillsee-Tiefenstelle (Westufer)", region: "see", x: -59.5, z: -42, reqLevel: 140, tier: 5, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" },
   { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 104, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" },
 ];
@@ -1434,6 +1463,7 @@ export const RECIPES: Recipe[] = [
   { id: "r_riemen", name: "Leder gerben", profession: "lederarbeit", station: "Gerberei", needs: { leder: 2 }, gives: { lederriemen: 1 }, xp: 14, desc: "Gerbe Rohleder zu Riemen." },
   { id: "r_heiltrank", name: "Heiltrank brauen", profession: "alchemie", station: "Alchemietisch", needs: { kraut: 2 }, gives: { heiltrank: 1 }, xp: 16, desc: "Ein Trank, der Wunden schließt." },
   { id: "r_manatrank", name: "Manatrank brauen", profession: "alchemie", station: "Alchemietisch", needs: { kraut: 1, fisch: 1 }, gives: { manatrank: 1 }, xp: 16, desc: "Füllt deine magischen Reserven." },
+  { id: "r_grossmanatrank", name: "Großen Manatrank brauen", profession: "alchemie", station: "Alchemietisch", needs: { manatrank: 2, mondblume: 1 }, gives: { grossmanatrank: 1 }, xp: 65, minLevel: 5, desc: "Stellt 100 % Mana wieder her – stärker als jede NPC-Ware (Taste 8)." },
   { id: "r_mahlzeit", name: "Herzhafte Mahlzeit", profession: "kochen", station: "Küche", needs: { fleisch: 1, kraut: 1 }, gives: { mahlzeit: 1 }, xp: 18, desc: "+15 % Schaden für 3 Minuten." },
   { id: "r_fischgericht", name: "Gebratener Silberfisch", profession: "kochen", station: "Küche", needs: { fisch: 2 }, gives: { mahlzeit: 1 }, xp: 18, desc: "Knusprig und stärkend." },
   { id: "r_ruestung", name: "Eisenrüstungsteil schmieden", profession: "ruestung", station: "Schmiede", needs: { eisenbarren: 2, lederriemen: 1 }, gives: {}, xp: 40, desc: "Erzeugt ein zufälliges Rüstungsteil. Qualität steigt mit deinem Level.", gearKind: "armor" },
@@ -1547,8 +1577,14 @@ export interface HouseDef {
   furnitureSlots: number;
   /** Max. aufgestellte Trophäen mit Bonus. */
   trophySlots: number;
-  /** Kapazität der Lagertruhe (Stück gesamt). */
+  /** Kapazität der Lagertruhe (Stück gesamt, Alt-Anzeige). */
   chestCapacity: number;
+  /**
+   * Stufe 42/46 (großes Update): Grundstufe (1–4) dieses Hauses im
+   * 4-stufigen Haus-&-Lager-System. Kauf eines größeren Hauses hebt
+   * die Ausbaustufe mindestens auf diese Grundstufe.
+   */
+  stage: number;
   /** Position des Hauses (für Schnellreise vor die Tür). */
   x: number;
   z: number;
@@ -1559,22 +1595,134 @@ export interface HouseDef {
 }
 
 const HOUSES_RAW: HouseDef[] = [
-  { id: "westtor", name: "Haus am Westtor", desc: "Klein von außen, riesig von innen: Wohnraum mit Kamin, Küche, Schlafraum, Lager und Arbeitszimmer.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, x: -24.4, z: 70, city: "Grauwacht", gardenSlots: 2 },
-  { id: "markt", name: "Nordhaus von Grauwacht", desc: "Ruhiges Haus am Nordring nahe Rathaus und Nordtor – kurze Wege zum Marktplatz, mehr Platz für Möbel und Trophäen. (Stufe 22: mit Abstand zu den Nachbarhäusern)", price: 1400, taxPerWeek: 60, comfort: 22, furnitureSlots: 22, trophySlots: 5, chestCapacity: 400, x: -17.5, z: 32.7, city: "Grauwacht", gardenSlots: 3 },
-  { id: "rathaus", name: "Rathausviertel-Haus", desc: "Vornehmes Haus nahe dem Rathaus mit großem Komfort und geräumiger Lagertruhe.", price: 3000, taxPerWeek: 120, comfort: 38, furnitureSlots: 32, trophySlots: 7, chestCapacity: 700, x: 19.2, z: 24.9, city: "Grauwacht", gardenSlots: 4 },
-  { id: "villa", name: "Villa Sturmhöhe", desc: "Die prächtigste Adresse von Grauwacht: maximaler Komfort, Trophäensaal und riesiges Lager.", price: 6500, taxPerWeek: 250, comfort: 60, furnitureSlots: 48, trophySlots: 10, chestCapacity: 1200, x: 50, z: 118, city: "Grauwacht", gardenSlots: 6 },
+  { id: "westtor", name: "Haus am Westtor", desc: "Klein von außen, riesig von innen: Wohnraum mit Kamin, Küche, Schlafraum, Lager und Arbeitszimmer.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, stage: 1, x: -24.4, z: 70, city: "Grauwacht", gardenSlots: 2 },
+  { id: "markt", name: "Nordhaus von Grauwacht", desc: "Ruhiges Haus am Nordring nahe Rathaus und Nordtor – kurze Wege zum Marktplatz, mehr Platz für Möbel und Trophäen. (Stufe 22: mit Abstand zu den Nachbarhäusern)", price: 1400, taxPerWeek: 60, comfort: 22, furnitureSlots: 22, trophySlots: 5, chestCapacity: 400, stage: 1, x: -17.5, z: 32.7, city: "Grauwacht", gardenSlots: 3 },
+  { id: "rathaus", name: "Rathausviertel-Haus", desc: "Vornehmes Haus nahe dem Rathaus mit großem Komfort und geräumiger Lagertruhe.", price: 3000, taxPerWeek: 120, comfort: 38, furnitureSlots: 32, trophySlots: 7, chestCapacity: 700, stage: 2, x: 19.2, z: 24.9, city: "Grauwacht", gardenSlots: 4 },
+  { id: "villa", name: "Villa Sturmhöhe", desc: "Die prächtigste Adresse von Grauwacht: maximaler Komfort, Trophäensaal und riesiges Lager.", price: 6500, taxPerWeek: 250, comfort: 60, furnitureSlots: 48, trophySlots: 10, chestCapacity: 1200, stage: 3, x: 50, z: 118, city: "Grauwacht", gardenSlots: 6 },
 
   // ── Stufe 12: größere Häuser & Grundstücke in weiteren Städten ──────────
-  { id: "hafenhaus", name: "Hafenhaus von Salzhafen", desc: "Großes Kaufmannshaus am Hafen von Salzhafen mit Blick aufs Südmeer, Garten und Lager für Handelswaren.", price: 4200, taxPerWeek: 170, comfort: 48, furnitureSlots: 40, trophySlots: 8, chestCapacity: 900, x: -172, z: 84, city: "Salzhafen", gardenSlots: 5 },
-  { id: "weinberghaus", name: "Weinberghaus in Rebenhain", desc: "Sonniges Landhaus zwischen den Weinbergen von Rebenhain – mit großem Garten für Trauben und Kräuter.", price: 5200, taxPerWeek: 200, comfort: 54, furnitureSlots: 44, trophySlots: 9, chestCapacity: 1000, x: -250, z: 44, city: "Rebenhain", gardenSlots: 8 },
-  { id: "tempelhaus", name: "Tempelhaus von Yumara", desc: "Exotisches Haus nahe der Tempelstadt auf der Dschungelinsel Yumara, umgeben von Orchideen und Palmen.", price: 7800, taxPerWeek: 290, comfort: 66, furnitureSlots: 52, trophySlots: 11, chestCapacity: 1400, x: 242, z: 214, city: "Yumara (Dschungelinsel)", gardenSlots: 8 },
-  { id: "anwesen", name: "Anwesen Sturmhöhe mit Grundstück", desc: "Das größte Grundstück von Grauwacht: Herrenhaus mit Trophäensaal, riesigem Garten und Platz für alles.", price: 12000, taxPerWeek: 450, comfort: 85, furnitureSlots: 64, trophySlots: 14, chestCapacity: 2000, x: 102, z: 118, city: "Grauwacht", gardenSlots: 10 },
+  { id: "hafenhaus", name: "Hafenhaus von Salzhafen", desc: "Großes Kaufmannshaus am Hafen von Salzhafen mit Blick aufs Südmeer, Garten und Lager für Handelswaren.", price: 4200, taxPerWeek: 170, comfort: 48, furnitureSlots: 40, trophySlots: 8, chestCapacity: 900, stage: 2, x: -172, z: 84, city: "Salzhafen", gardenSlots: 5 },
+  { id: "weinberghaus", name: "Weinberghaus in Rebenhain", desc: "Sonniges Landhaus zwischen den Weinbergen von Rebenhain – mit großem Garten für Trauben und Kräuter.", price: 5200, taxPerWeek: 200, comfort: 54, furnitureSlots: 44, trophySlots: 9, chestCapacity: 1000, stage: 3, x: -250, z: 44, city: "Rebenhain", gardenSlots: 8 },
+  { id: "tempelhaus", name: "Tempelhaus von Yumara", desc: "Exotisches Haus nahe der Tempelstadt auf der Dschungelinsel Yumara, umgeben von Orchideen und Palmen.", price: 7800, taxPerWeek: 290, comfort: 66, furnitureSlots: 52, trophySlots: 11, chestCapacity: 1400, stage: 3, x: 242, z: 214, city: "Yumara (Dschungelinsel)", gardenSlots: 8 },
+  { id: "anwesen", name: "Anwesen Sturmhöhe mit Grundstück", desc: "Das größte Grundstück von Grauwacht: Herrenhaus mit Trophäensaal, riesigem Garten und Platz für alles.", price: 12000, taxPerWeek: 450, comfort: 85, furnitureSlots: 64, trophySlots: 14, chestCapacity: 2000, stage: 4, x: 102, z: 118, city: "Grauwacht", gardenSlots: 10 },
 ];
 
 export const HOUSES: HouseDef[] = scaleXZ(HOUSES_RAW);
 
 export function houseDef(id: string): HouseDef {
   return HOUSES.find((h) => h.id === id) ?? HOUSES[0]!;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stufe 42/46 (großes Update): Haus & Lager in 4 Stufen – Haus und Lager
+// wachsen zusammen. Das eigene Hauslager ist durch BEIDES begrenzt:
+// Plätze (verschiedene Gegenstände/Stapel) UND Gewicht (kg).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface HouseStageDef {
+  /** Ausbaustufe 1–4. */
+  stage: number;
+  name: string;
+  lagerName: string;
+  desc: string;
+  /** Lagerplätze: max. verschiedene Gegenstände (Stapel) im Hauslager. */
+  slots: number;
+  /** Lagergewicht: max. Gesamtgewicht im Hauslager in kg. */
+  weightKg: number;
+  /** Gold für den Ausbau AUF diese Stufe (Stufe 1 = Hauskauf). */
+  upgradePrice: number;
+  /** Zusätzliche Steuern/Unterhalt pro Woche durch den Ausbau. */
+  taxBonus: number;
+  /** Zusätzlicher Komfort durch das größere Haus. */
+  comfortBonus: number;
+  /** Zusätzliche Möbelplätze durch das größere Haus. */
+  furnitureBonus: number;
+  /** Innenraum-Größe (wächst sichtbar mit, Engine skaliert den Raum). */
+  sizeLabel: string;
+  /** Skalierung des Innenraums gegenüber Stufe 2 (34 × 26 m). */
+  interiorScale: number;
+}
+
+export const HOUSE_STAGES: HouseStageDef[] = [
+  { stage: 1, name: "Kleines Haus", lagerName: "Kleines Lager", desc: "Gemütliches kleines Haus mit kleinem Lager – günstig und gut für den Anfang.", slots: 24, weightKg: 500, upgradePrice: 0, taxBonus: 0, comfortBonus: 0, furnitureBonus: 0, sizeLabel: "28 × 21 m", interiorScale: 0.82 },
+  { stage: 2, name: "Mittleres Haus", lagerName: "Mittleres Lager", desc: "Anbau am Haus, größerer Innenraum und ein mittleres Lager mit doppelt so vielen Plätzen.", slots: 48, weightKg: 1200, upgradePrice: 2000, taxBonus: 40, comfortBonus: 15, furnitureBonus: 8, sizeLabel: "34 × 26 m", interiorScale: 1 },
+  { stage: 3, name: "Großes Haus", lagerName: "Großes Lager", desc: "Großer Anbau mit Lagerflügel: viel mehr Plätze und Gewicht für Handwerker und Händler.", slots: 84, weightKg: 2800, upgradePrice: 5500, taxBonus: 120, comfortBonus: 35, furnitureBonus: 18, sizeLabel: "40 × 31 m", interiorScale: 1.18 },
+  { stage: 4, name: "Meisterhaus", lagerName: "Meisterlager", desc: "Riesiges Meisterhaus mit Meisterlager – das Endgame-Ziel zum lange Sparen. Platz für fast alles.", slots: 140, weightKg: 6000, upgradePrice: 12000, taxBonus: 300, comfortBonus: 70, furnitureBonus: 32, sizeLabel: "47 × 36 m", interiorScale: 1.38 },
+];
+
+export function houseStageDef(stage: number): HouseStageDef {
+  const clamped = Math.max(1, Math.min(4, Math.round(stage) || 1));
+  return HOUSE_STAGES[clamped - 1]!;
+}
+
+/** Aktuelle Ausbaustufe (0 = kein Haus, sonst 1–4). */
+export function houseStageOf(s: GameState): number {
+  if (!s.house) return 0;
+  return Math.max(1, Math.min(4, Math.round(s.houseStage) || 1));
+}
+
+/** Gewicht eines Gegenstands in kg (wie die Traglast im Inventar). */
+export function itemWeightKg(id: string): number {
+  if (id.includes("trank") || ["mahlzeit", "festmahl", "wein", "rum"].includes(id)) return 0.4;
+  if (/holz|stamm|brett/.test(id)) return 1.6;
+  if (/erz|barren|stein|kristall/.test(id)) return 2.2;
+  if (/leder|fell|stoff|faser/.test(id)) return 0.7;
+  if (/fisch|fleisch|mahlzeit/.test(id)) return 0.9;
+  return Math.max(0.1, Math.min(3, (ITEMS[id]?.value ?? 5) / 40));
+}
+
+/** Belegung des Hauslagers: Plätze (Stapel), Stück und Gewicht in kg. */
+export function houseChestUsage(s: GameState): { slots: number; pieces: number; weightKg: number } {
+  let slots = 0;
+  let pieces = 0;
+  let weightKg = 0;
+  for (const [id, n] of Object.entries(s.houseChest)) {
+    if (n <= 0) continue;
+    slots += 1;
+    pieces += n;
+    weightKg += itemWeightKg(id) * n;
+  }
+  return { slots, pieces, weightKg };
+}
+
+/**
+ * Darf `qty`× `id` ins Hauslager? Begrenzt durch Plätze UND Gewicht.
+ * Herausnehmen geht immer (auch bei überfülltem Alt-Lager), nur das
+ * Einlagern wird geprüft.
+ */
+export function canStoreInHouseChest(
+  s: GameState,
+  id: string,
+  qty: number,
+): { ok: boolean; reason: string } {
+  const def = houseStageDef(houseStageOf(s) || 1);
+  const usage = houseChestUsage(s);
+  const isNewStack = (s.houseChest[id] ?? 0) <= 0;
+  if (isNewStack && usage.slots >= def.slots) {
+    return {
+      ok: false,
+      reason: `Alle ${def.slots} Lagerplätze sind belegt (verschiedene Gegenstände). Baue Haus & Lager aus oder lagere etwas aus!`,
+    };
+  }
+  const addKg = itemWeightKg(id) * qty;
+  if (usage.weightKg + addKg > def.weightKg) {
+    return {
+      ok: false,
+      reason: `Zu schwer für dein ${def.lagerName}: ${usage.weightKg.toFixed(1)}/${def.weightKg} kg belegt. Baue Haus & Lager aus oder lagere etwas aus!`,
+    };
+  }
+  return { ok: true, reason: "" };
+}
+
+/** Steuern pro Woche inkl. Ausbau-Zuschlag der Hausstufe. */
+export function houseTaxPerWeek(s: GameState): number {
+  if (!s.house) return 0;
+  return houseDef(s.activeHouse).taxPerWeek + houseStageDef(houseStageOf(s)).taxBonus;
+}
+
+/** Möbelplätze inkl. Bonus des größeren Hauses. */
+export function houseFurnitureSlots(s: GameState): number {
+  return houseDef(s.activeHouse).furnitureSlots + houseStageDef(houseStageOf(s) || 1).furnitureBonus;
 }
 
 /** Möbeltypen für den Einrichtungsmodus (Item-ID → Anzeige + Komfort + Katalog-Kaufpreis in Gold, Stufe 27). */
@@ -1658,6 +1806,76 @@ export function stationBonusAt(x: number, z: number, stationName: string): { bon
   return { bonus: best, label };
 }
 
+/**
+ * Stufe 47 (Rainer): Craften wie in New World – nur an der passenden
+ * Station beim Meister, nicht im Menü. Holz → Sägewerk/Holzmeister,
+ * Edelsteine & Erz-Schmuck → Juwelierin, Eisen → Schmelzofen/Schmiede …
+ * Das Menü zeigt Berufe/Rezepte nur als Info mit Weg zur Station.
+ */
+export const STATION_MASTERS: Record<string, string> = {
+  "Sägewerk": "Sägemeister Hagen (Sägemühle, Handwerksviertel)",
+  "Gerberei": "Gerberin Sanna (Handwerksviertel)",
+  "Alchemietisch": "Alchemistin Vera (Handwerksviertel)",
+  "Webstuhl": "Schneiderin Lene (Handwerksviertel)",
+  "Küche": "Großkoch Brambert (Handwerksviertel)",
+  "Juwelierbank": "Juwelierin Odile (Handwerksviertel)",
+  "Schmiede": "Schmiedin Edda (Grauwacht) / Schmied Rurik (Aschenwacht)",
+  "Schmelzofen": "Schmiedin Edda (Grauwacht)",
+  "Werkbank": "Waffenbauer Torben (Handwerksviertel)",
+  "Arkaner Kreis": "Seherin Ylva (Grauwacht)",
+  "Außenposten-Werkbank": "Außenposten-Werkbank (alle Rezepte)",
+};
+
+/** Nächste passende Station zu einer Position (für Info & Wegweiser). */
+export function nearestStationFor(
+  x: number, z: number, stationName: string,
+): { station: StationDef; dist: number } | null {
+  let best: StationDef | null = null;
+  let bestDist = Infinity;
+  for (const st of STATIONS) {
+    if (st.name !== stationName && st.name !== "Außenposten-Werkbank") continue;
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d < bestDist) { bestDist = d; best = st; }
+  }
+  return best ? { station: best, dist: bestDist } : null;
+}
+
+/**
+ * Stufe 47 (Rainer): Dienste gibt es bei NPCs/Gebäuden in der Welt,
+ * nicht im Menü. Diese Liste ist der Wegweiser für die Info-Panels
+ * (Name, Ort, Position für Entfernungsangabe; Koordinaten wie
+ * NPC_SHOPS in der 1326-m-Welt, Rohkoordinaten × WORLD_SCALE).
+ */
+export interface ServiceNpc {
+  id: string; npc: string; title: string; place: string; x: number; z: number;
+}
+export const SERVICE_NPCS: ServiceNpc[] = [
+  { id: "stall-grauwacht", npc: "Stallmeisterin Frieda", title: "🐴 Stall von Grauwacht – Reittiere & Reitrennen", place: "Grauwacht (Südost, beim Hafenweg)", x: 40 * WORLD_SCALE, z: 117 * WORLD_SCALE },
+  { id: "stall-salzhafen", npc: "Stallmeister Jorek", title: "🐴 Stall von Salzhafen – Reittiere & Reitrennen", place: "Salzhafen", x: -133 * WORLD_SCALE, z: 82 * WORLD_SCALE },
+  { id: "stall-yumara", npc: "Stallmeisterin Nia", title: "🐆 Stall von Yumara – Panther & Reitrennen", place: "Yumara", x: 218 * WORLD_SCALE, z: 232 * WORLD_SCALE },
+  { id: "jaeger-grauwacht", npc: "Jäger Wulfhart", title: "🐾 Jägerhaus – Begleiter & Haustiere", place: "Grauwacht (Nordwest, am Grünwald-Weg)", x: -24 * WORLD_SCALE, z: 20 * WORLD_SCALE },
+  { id: "marla-sturmhafen", npc: "Tierhändlerin Marla", title: "🐾 Begleiter & Haustiere", place: "Sturmhafen", x: -276 * WORLD_SCALE, z: 216 * WORLD_SCALE },
+  { id: "barbier-grauwacht", npc: "Barbierin Lotta", title: "🪞 Barbierhaus – Aussehen ändern", place: "Grauwacht (Südstraße)", x: 14 * WORLD_SCALE, z: 104 * WORLD_SCALE },
+  { id: "makler-grauwacht", npc: "Maklerin Freya", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Grauwacht (Marktplatz)", x: -7.5 * WORLD_SCALE, z: 84.5 * WORLD_SCALE },
+  { id: "lager-grauwacht", npc: "Lagerverwalterin Greta", title: "🧰 Lagerhaus Grauwacht – Markt & Lager", place: "Grauwacht (Ostseite, Bäckerviertel)", x: 37 * WORLD_SCALE, z: 98 * WORLD_SCALE },
+  { id: "markt-bero", npc: "Händler Bero", title: "🛒 Spielermarkt, Lager & Standardwaren", place: "Grauwacht (Marktplatz)", x: -6 * WORLD_SCALE, z: 66 * WORLD_SCALE },
+];
+export function serviceNpc(id: string): ServiceNpc | undefined {
+  return SERVICE_NPCS.find((n) => n.id === id);
+}
+export function nearestServiceNpc(ids: string[], pos: { x: number; z: number }): { npc: ServiceNpc; dist: number } | null {
+  let best: ServiceNpc | null = null;
+  let bestDist = Infinity;
+  for (const n of SERVICE_NPCS) {
+    if (!ids.includes(n.id)) continue;
+    const d = Math.hypot(pos.x - n.x, pos.z - n.z);
+    if (d < bestDist) { bestDist = d; best = n; }
+  }
+  return best ? { npc: best, dist: bestDist } : null;
+}
+export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara"];
+export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen"];
+
 /** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
 export const WAREHOUSES: { id: string; name: string }[] = [
   { id: "grauwacht", name: "Lagerhaus Grauwacht" },
@@ -1675,7 +1893,8 @@ export const WAREHOUSES: { id: string; name: string }[] = [
 export const TRADABLE = [
   "holz", "hartholz", "erz", "silbererz", "kraut", "mondblume", "faser", "leder", "dickesleder",
   "fisch", "karpfen", "goldkarpfen", "barsch", "hecht", "forelle", "aal", "makrele", "seebarsch", "thunfisch", "oasenfisch", "mondfisch", "fleisch", "eisenbarren", "stahlbarren", "silberbarren",
-  "holzbrett", "lederriemen", "stoff", "seidenstoff", "heiltrank", "grossheiltrank", "manatrank",
+  "holzbrett", "lederriemen", "stoff", "seidenstoff", "heiltrank", "grossheiltrank", "manatrank", "grossmanatrank",
+  "schwacher_heiltrank", "schwacher_manatrank", "guter_heiltrank", "guter_manatrank", "starker_heiltrank", "starker_manatrank", "meister_heiltrank", "meister_manatrank",
   "mahlzeit", "festmahl", "edelstein", "geschliffenersplitter", "arkanessenz", "zahnrad",
   "frostkristall", "trophaee", "trophaee_staerke", "trophaee_ruestung", "trophaee_glueck",
   "moebel_stuhl", "moebel_tisch", "moebel_bett", "moebel_schrank", "moebel_teppich",
@@ -1687,6 +1906,150 @@ export const TRADABLE = [
   "moebel_sessel", "moebel_kommode", "moebel_kuechenzeile", "moebel_badewanne", "moebel_klavier",
   "moebel_gartenbank", "moebel_brunnen", "moebel_kaminecke",
 ];
+
+/**
+ * Stufe 43: NPC-Markt = Basar mit vielen Ständen, aber nur Standard-
+ * Sachen, ohne Kauf-Cap (Stufe 47) und etwas teurer als Spieler/Crafting.
+ * Gute/seltene Sachen gibt es über Spielerhandel, Auktionshaus
+ * (vorbereitet) und Crafting – nicht beim NPC.
+ */
+export const NPC_STANDARD_ITEMS = [
+  "holz", "erz", "silbererz", "kraut", "faser", "leder", "dickesleder",
+  "fisch", "karpfen", "fleisch", "eisenbarren", "holzbrett", "lederriemen",
+  "stoff", "schwacher_heiltrank", "schwacher_manatrank", "guter_heiltrank", "guter_manatrank", "starker_heiltrank", "starker_manatrank", "meister_heiltrank", "meister_manatrank", "mahlzeit",
+  "trauben", "wein", "honig",
+  "moebel_stuhl", "moebel_tisch", "moebel_pflanze", "moebel_kerzen",
+] as const;
+
+/** Nur einfache Standard-Waffen beim NPC; bessere per Crafting/Drop/Spieler. */
+export const NPC_STANDARD_WEAPONS = ["schwert", "axt", "hammer", "bogen", "feuerstab", "lebensstab"] as const;
+
+export interface BazaarStall {
+  id: string; npc: string; title: string; icon: string;
+  /** Standort des NPC am Stand (Stufe 46: Kaufen nur hier, nicht per Menü). */
+  x: number; z: number;
+  /** Aufschlag auf den Marktkurs (Basar ist etwas teurer). */
+  markup: number;
+  color: number;
+  offers: { item: string; stock: number }[];
+}
+
+const BAZAAR_STALLS_RAW: BazaarStall[] = [
+  { id: "traenke", npc: "Trankhändlerin Mila", title: "Tränke & Heilung", icon: "🧪", x: -56, z: 105.1, markup: 1.25, color: 0x7a3b5e,
+    offers: [{ item: "schwacher_heiltrank", stock: 6 }, { item: "schwacher_manatrank", stock: 6 }] },
+  { id: "holz", npc: "Holzhändler Tam", title: "Holz & Bau", icon: "🪵", x: -51, z: 105.1, markup: 1.18, color: 0x6b4a2a,
+    offers: [{ item: "holz", stock: 10 }, { item: "holzbrett", stock: 5 }, { item: "faser", stock: 8 }] },
+  { id: "erz", npc: "Erzhändlerin Sella", title: "Erz & Metall", icon: "⛏️", x: -46, z: 105.1, markup: 1.22, color: 0x4a5a6a,
+    offers: [{ item: "erz", stock: 8 }, { item: "eisenbarren", stock: 3 }, { item: "silbererz", stock: 3 }] },
+  { id: "kraeuter", npc: "Kräuterfrau Juna", title: "Kräuter & Stoff", icon: "🌿", x: -42, z: 105.1, markup: 1.2, color: 0x2a6b5e,
+    offers: [{ item: "kraut", stock: 8 }, { item: "stoff", stock: 4 }, { item: "lederriemen", stock: 4 }] },
+  { id: "fisch", npc: "Fischhändler Oren", title: "Fisch & Essen", icon: "🐟", x: -34, z: 105.1, markup: 1.18, color: 0x2471a3,
+    offers: [{ item: "fisch", stock: 6 }, { item: "karpfen", stock: 4 }, { item: "fleisch", stock: 5 }, { item: "mahlzeit", stock: 4 }] },
+  { id: "leder", npc: "Lederhändlerin Rika", title: "Leder & Felle", icon: "🧵", x: -30, z: 105.1, markup: 1.2, color: 0x8a5a2a,
+    offers: [{ item: "leder", stock: 6 }, { item: "dickesleder", stock: 2 }, { item: "faser", stock: 6 }] },
+  { id: "vorraete", npc: "Vorratshändlerin Bea", title: "Vorräte & Süßes", icon: "🍯", x: -25, z: 105.1, markup: 1.22, color: 0xc9a24b,
+    offers: [{ item: "honig", stock: 3 }, { item: "trauben", stock: 5 }, { item: "wein", stock: 2 }, { item: "mahlzeit", stock: 3 }] },
+  { id: "moebel", npc: "Möbelhändler Kolm", title: "Möbel-Standard", icon: "🪑", x: -20, z: 105.1, markup: 1.3, color: 0x5a4a8a,
+    offers: [{ item: "moebel_stuhl", stock: 2 }, { item: "moebel_tisch", stock: 1 }, { item: "moebel_kerzen", stock: 3 }, { item: "moebel_pflanze", stock: 2 }] },
+];
+/** Basarstand-Standorte in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
+export const BAZAAR_STALLS: BazaarStall[] = scaleXZ(BAZAAR_STALLS_RAW);
+
+/**
+ * Stufe 46 (Rainer): NPC-Kaufen/-Verkaufen NUR beim NPC, nicht über
+ * Menü von überall. Jeder Händler hat einen festen Standort; der
+ * Shop öffnet nur über den Dialog (E beim NPC) und jede Transaktion
+ * prüft die Nähe erneut. Im Markt-Menü gibt es keinen NPC-Kauf mehr.
+ */
+export interface NpcShop {
+  id: string; npc: string; title: string; x: number; z: number;
+  /** Basarstand-ID, wenn dieser Shop ein einzelner Basarstand ist. */
+  stallId?: string;
+}
+
+/** Kauf-/Verkauf-Reichweite beim NPC in der 1326-m-Welt (14 m roh × WORLD_SCALE). */
+export const NPC_SHOP_RADIUS = 14 * WORLD_SCALE;
+
+export const NPC_SHOPS: NpcShop[] = [
+  { id: "bero", npc: "Händler Bero", title: "Markthändler von Grauwacht", x: -6 * WORLD_SCALE, z: 66 * WORLD_SCALE },
+  ...BAZAAR_STALLS.map((stall) => ({
+    id: `basar-${stall.id}`, npc: stall.npc,
+    title: `Basar · ${stall.title}`, x: stall.x, z: stall.z, stallId: stall.id,
+  })),
+  { id: "samira", npc: "Karawanenhändlerin Samira", title: "Karawanenhändlerin des Sandmeers", x: 231 * WORLD_SCALE, z: -45 * WORLD_SCALE },
+  { id: "runa", npc: "Hafenmeisterin Runa", title: "Hafenmarkt von Salzhafen", x: -162 * WORLD_SCALE, z: 78 * WORLD_SCALE },
+  { id: "nia", npc: "Fischhändlerin Nia", title: "Fischmarkt von Salzhafen", x: -158 * WORLD_SCALE, z: 94 * WORLD_SCALE },
+  { id: "finnbart", npc: "Pirat Finnbart", title: "Markt von Sturmhafen", x: -288 * WORLD_SCALE, z: 226 * WORLD_SCALE },
+  { id: "tavo", npc: "Händler Tavo", title: "Markt von Yumara", x: 226 * WORLD_SCALE, z: 218 * WORLD_SCALE },
+];
+
+export function npcShopById(id: string): NpcShop | undefined {
+  return NPC_SHOPS.find((shop) => shop.id === id);
+}
+
+export function npcShopDistance(shop: NpcShop, pos: { x: number; z: number }): number {
+  return Math.hypot(pos.x - shop.x, pos.z - shop.z);
+}
+
+/** Nächster Händler in Reichweite – sonst undefined (kein Fernkauf). */
+export function nearbyNpcShop(pos: { x: number; z: number }): NpcShop | undefined {
+  let best: NpcShop | undefined;
+  let bestDist = NPC_SHOP_RADIUS;
+  for (const shop of NPC_SHOPS) {
+    const dist = npcShopDistance(shop, pos);
+    if (dist <= bestDist) { best = shop; bestDist = dist; }
+  }
+  return best;
+}
+
+/** Shop zu einem NPC-Namen (Dialog-Öffnung), sonst undefined. */
+export function npcShopForNpcName(name: string): NpcShop | undefined {
+  return NPC_SHOPS.find((shop) => shop.npc === name);
+}
+
+/** Trank-Wirkung: Crafting-Tränke sind immer die stärksten. */
+export const POTION_EFFECTS: Record<string, { kind: "heal" | "mana"; frac: number }> = {
+  schwacher_heiltrank: { kind: "heal", frac: 0.18 },
+  guter_heiltrank: { kind: "heal", frac: 0.26 },
+  heiltrank: { kind: "heal", frac: 0.35 },
+  starker_heiltrank: { kind: "heal", frac: 0.38 },
+  meister_heiltrank: { kind: "heal", frac: 0.5 },
+  grossheiltrank: { kind: "heal", frac: 0.7 },
+  schwacher_manatrank: { kind: "mana", frac: 0.3 },
+  guter_manatrank: { kind: "mana", frac: 0.45 },
+  starker_manatrank: { kind: "mana", frac: 0.6 },
+  meister_manatrank: { kind: "mana", frac: 0.7 },
+  manatrank: { kind: "mana", frac: 0.75 },
+  grossmanatrank: { kind: "mana", frac: 1 },
+};
+
+export const HEAL_POTIONS_BEST_FIRST = ["grossheiltrank", "meister_heiltrank", "starker_heiltrank", "heiltrank", "guter_heiltrank", "schwacher_heiltrank"] as const;
+
+export const MANA_POTIONS_BEST_FIRST = ["grossmanatrank", "manatrank", "meister_manatrank", "starker_manatrank", "guter_manatrank", "schwacher_manatrank"] as const;
+
+/**
+ * Stufe 43: Je höher das Level-Gebiet, desto bessere Tränke beim NPC.
+ * Stufe 1 Grauwacht · 2 Salzhafen/Rebenhain/Windhöhe ·
+ * 3 Frostmark/Nebelmoor/Sandmeer · 4 Aschenlande/Sturmhafen/Yumara.
+ * Crafting-Tränke bleiben trotzdem die stärksten.
+ */
+export function npcPotionTier(regionId: string): 1 | 2 | 3 | 4 {
+  if (["aschenlande", "pirateninsel", "dschungel"].includes(regionId)) return 4;
+  if (["frostmark", "nebelmoor", "sandmeer"].includes(regionId)) return 3;
+  if (["salzhafen", "rebenhain", "windhoehe"].includes(regionId)) return 2;
+  return 1;
+}
+
+export function npcPotionOffers(regionId: string): { item: string; stock: number }[] {
+  const tier = npcPotionTier(regionId);
+  const heal = ["schwacher_heiltrank", "guter_heiltrank", "starker_heiltrank", "meister_heiltrank"][tier - 1]!;
+  const mana = ["schwacher_manatrank", "guter_manatrank", "starker_manatrank", "meister_manatrank"][tier - 1]!;
+  return [
+    { item: heal, stock: 6 },
+    { item: mana, stock: 6 },
+    ...(tier >= 3 ? [{ item: "guter_heiltrank", stock: 4 }] : []),
+  ];
+}
 
 /**
  * Simulierter Marktpreis: Angebot/Nachfrage als langsame Welle je Ware plus
@@ -1710,7 +2073,7 @@ export function priceHistory(item: string, nowMs: number): number[] {
 /** Komfort des aktiven Hauses inkl. platzierter Möbel (Ausruh-Buff & Ruhm). */
 export function houseComfort(s: GameState): number {
   if (!s.house) return 0;
-  let comfort = houseDef(s.activeHouse).comfort + s.furniture * 2;
+  let comfort = houseDef(s.activeHouse).comfort + houseStageDef(houseStageOf(s)).comfortBonus + s.furniture * 2;
   for (const f of s.placedFurniture) comfort += FURNITURE[f.type]?.comfort ?? 2;
   return comfort;
 }
@@ -1777,31 +2140,36 @@ export interface QuestDef {
   xp: number;
   gold: number;
   tokens?: number;
+  /** Stufe 43: empfohlenes Level (Questlog/Dialog warnen, wenn man darunter ist). */
+  recommendedLevel?: number;
 }
 
 export const QUESTS: QuestDef[] = [
-  { id: "q1", title: "Ankunft in Grauwacht", giver: "Hauptmannin Mara", desc: "Sprich mit Hauptmannin Mara am Marktplatz und sieh dich in der Stadt um.", kind: "visit", target: "stadt", count: 1, xp: 40, gold: 20 },
-  { id: "q2", title: "Wölfe vor den Toren", giver: "Hauptmannin Mara", desc: "Die Grauwölfe werden dreist. Erlege 4 von ihnen im Wald westlich der Stadt.", kind: "kill", target: "wolf", count: 4, xp: 90, gold: 35 },
-  { id: "q3", title: "Holz für die Palisade", giver: "Baumeister Tobin", desc: "Sammle 6× Grünholz an den markierten Bäumen (Taste E).", kind: "gather", target: "holz", count: 6, xp: 80, gold: 30 },
-  { id: "q4", title: "Erz aus den Bergen", giver: "Schmiedin Edda", desc: "Baue 5× Eisenerz an den Felsadern im Nordosten ab.", kind: "gather", target: "erz", count: 5, xp: 110, gold: 45 },
-  { id: "q5", title: "Banditenlager", giver: "Hauptmannin Mara", desc: "Vertreibe 5 Banditen aus ihrem Lager an der Küste.", kind: "kill", target: "bandit", count: 5, xp: 160, gold: 70 },
-  { id: "q6", title: "Die Verderbnis erwacht", giver: "Seherin Ylva", desc: "In den Ruinen von Karath wandeln Verdorbene. Vernichte 5 von ihnen.", kind: "kill", target: "verdorben", count: 5, xp: 220, gold: 90, tokens: 25 },
-  { id: "q7", title: "Handwerk hat goldenen Boden", giver: "Schmiedin Edda", desc: "Stelle 4 beliebige Gegenstände über das Crafting-Menü her.", kind: "craft", target: "any", count: 4, xp: 140, gold: 60 },
-  { id: "q8", title: "Expedition: Grab von Karath", giver: "Seherin Ylva", desc: "Betritt das Portal in den Ruinen und besiege den Grabwächter.", kind: "dungeon", target: "karath", count: 1, xp: 400, gold: 200, tokens: 60 },
-  { id: "q9", title: "Der Weltenbrecher", giver: "Hauptmannin Mara", desc: "Der Weltboss Gorath, der Weltenbrecher, streift im Norden. Stelle dich ihm!", kind: "boss", target: "gorath", count: 1, xp: 700, gold: 400, tokens: 120 },
-  { id: "q10", title: "Gift im Grünwald", giver: "Baumeister Tobin", desc: "Giftspinnen haben sich im südlichen Grünwald eingenistet. Erlege 5 von ihnen – Vorsicht vor ihrem Gift!", kind: "kill", target: "spinne", count: 5, xp: 180, gold: 80 },
-  { id: "q11", title: "Die Toten von Karath", giver: "Seherin Ylva", desc: "Skelette wandeln in den Ruinen. Zerschlage 5 von ihnen und gib ihnen Ruhe.", kind: "kill", target: "skelett", count: 5, xp: 260, gold: 110, tokens: 30 },
-  { id: "q12", title: "Der Schamane der Verderbnis", giver: "Seherin Ylva", desc: "Ein Verdorbenen-Schamane wirkt dunkle Rituale bei den Ruinen. Beende sein Treiben (2 Schamanen).", kind: "kill", target: "schamane", count: 2, xp: 340, gold: 160, tokens: 45 },
-  { id: "q13", title: "Frostkristalle der Frostmark", giver: "Seherin Ylva", desc: "Weit im Nordwesten liegt die verschneite Frostmark. Bringe 4 Frostkristalle von den Eiskristallen dort (Taste E).", kind: "gather", target: "frostkristall", count: 4, xp: 420, gold: 220, tokens: 40 },
-  { id: "q14", title: "Wölfe der Frostmark", giver: "Hauptmannin Mara", desc: "Frostwölfe bedrohen das Lager in der Frostmark. Erlege 4 von ihnen.", kind: "kill", target: "frostwolf", count: 4, xp: 460, gold: 240 },
-  { id: "q15", title: "Gift des Nebelmoors", giver: "Baumeister Tobin", desc: "Im Nebelmoor östlich der Festung hausen Moorspinnen. Erlege 4 von ihnen.", kind: "kill", target: "moorspinne", count: 4, xp: 380, gold: 200 },
-  { id: "q16", title: "Expedition: Frosthöhle", giver: "Eiswächterin Freya", desc: "Betritt die Frosthöhle in der Frostmark (Eingang im Südwesten des Lagers oder Dungeonfinder im Menü) und besiege Skarn, den Frostriesen.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 650, gold: 320, tokens: 80 },
-  { id: "q17", title: "Expedition: Versunkene Ruine", giver: "Sumpfhexe Morla", desc: "Im Nebelmoor liegt eine versunkene Ruine. Besiege Vess, die Moorkönigin, in ihrer Tiefe.", kind: "dungeon", target: "moorruine", count: 1, xp: 560, gold: 280, tokens: 70 },
-  { id: "q18", title: "Weltbosse von Auralis", giver: "Hauptmannin Mara", desc: "Neben Gorath streifen weitere Weltbosse durch Frostmark, Nebelmoor und Sandmeer. Besiege einen von ihnen.", kind: "boss", target: "weltboss", count: 1, xp: 800, gold: 450, tokens: 140 },
-  { id: "q19", title: "Meister des Handwerks", giver: "Schmiedin Edda", desc: "Stelle 12 Gegenstände her – Veredelung, Ausrüstung, Tränke oder Möbel. An der passenden Station in Grauwacht lernst du schneller.", kind: "craft", target: "any", count: 12, xp: 500, gold: 260, tokens: 40 },
-  { id: "q20", title: "Silber aus den Eisenzähnen", giver: "Schmiedin Edda", desc: "Reiche Silberadern glitzern in den Eisenzähnen und auf der Windhöhe. Baue 3× Silbererz ab (silbern glänzende Felsen).", kind: "gather", target: "silbererz", count: 3, xp: 520, gold: 300 },
-  { id: "q21", title: "Ein Zuhause in Grauwacht", giver: "Baumeister Tobin", desc: "Kaufe ein Haus in Grauwacht (Menü → Haus & Wohnen) und richte es mit Möbeln ein. Die Tür kannst du für Besucher öffnen.", kind: "craft", target: "moebel", count: 2, xp: 450, gold: 200 },
-  { id: "q22", title: "Händler von Auralis", giver: "Händler Bero", desc: "Stelle 6 Gegenstände her und verkaufe deine Waren an der Handelsstation – achte auf die Kurse und Aufträge.", kind: "craft", target: "any", count: 6, xp: 420, gold: 320 },
+  // Stufe 43: Reihenfolge nach Level sortiert – viele Gebiets-Quests zuerst,
+  // Dungeon (q8, Level 10) und Weltboss (q9) erst, wenn das Level im Gebiet
+  // erreichbar ist. Früher kam der Dungeon als 8. Quest, der Boss als 9.
+  { id: "q1", title: "Ankunft in Grauwacht", giver: "Hauptmannin Mara", desc: "Sprich mit Hauptmannin Mara am Marktplatz und sieh dich in der Stadt um.", kind: "visit", target: "stadt", count: 1, xp: 25, gold: 20 , recommendedLevel: 1 },
+  { id: "q2", title: "Wölfe vor den Toren", giver: "Hauptmannin Mara", desc: "Die Grauwölfe werden dreist. Erlege 8 von ihnen im Wald westlich der Stadt.", kind: "kill", target: "wolf", count: 8, xp: 55, gold: 35 , recommendedLevel: 2 },
+  { id: "q3", title: "Holz für die Palisade", giver: "Baumeister Tobin", desc: "Sammle 10× Grünholz an den markierten Bäumen (Taste E).", kind: "gather", target: "holz", count: 10, xp: 50, gold: 30 , recommendedLevel: 2 },
+  { id: "q4", title: "Erz aus den Bergen", giver: "Schmiedin Edda", desc: "Baue 8× Eisenerz an den Felsadern im Nordosten ab.", kind: "gather", target: "erz", count: 8, xp: 65, gold: 45 , recommendedLevel: 3 },
+  { id: "q7", title: "Handwerk hat goldenen Boden", giver: "Schmiedin Edda", desc: "Stelle 6 beliebige Gegenstände an einer Station beim Meister her (Info im Menü B).", kind: "craft", target: "any", count: 6, xp: 85, gold: 60 , recommendedLevel: 3 },
+  { id: "q5", title: "Banditenlager", giver: "Hauptmannin Mara", desc: "Vertreibe 8 Banditen aus ihrem Lager an der Küste.", kind: "kill", target: "bandit", count: 8, xp: 95, gold: 70 , recommendedLevel: 5 },
+  { id: "q10", title: "Gift im Grünwald", giver: "Baumeister Tobin", desc: "Giftspinnen haben sich im südlichen Grünwald eingenistet. Erlege 8 von ihnen – Vorsicht vor ihrem Gift!", kind: "kill", target: "spinne", count: 8, xp: 110, gold: 80 , recommendedLevel: 6 },
+  { id: "q21", title: "Ein Zuhause in Grauwacht", giver: "Baumeister Tobin", desc: "Kaufe ein Haus in Grauwacht (Menü → Haus & Wohnen) und richte es mit Möbeln ein. Die Tür kannst du für Besucher öffnen.", kind: "craft", target: "moebel", count: 2, xp: 270, gold: 200 , recommendedLevel: 6 },
+  { id: "q22", title: "Händler von Auralis", giver: "Händler Bero", desc: "Stelle 8 Gegenstände her und verkaufe deine Waren an der Handelsstation – achte auf die Kurse und Aufträge.", kind: "craft", target: "any", count: 8, xp: 250, gold: 320 , recommendedLevel: 6 },
+  { id: "q6", title: "Die Verderbnis erwacht", giver: "Seherin Ylva", desc: "In den Ruinen von Karath wandeln Verdorbene. Vernichte 8 von ihnen.", kind: "kill", target: "verdorben", count: 8, xp: 130, gold: 90, tokens: 25 , recommendedLevel: 8 },
+  { id: "q11", title: "Die Toten von Karath", giver: "Seherin Ylva", desc: "Skelette wandeln in den Ruinen. Zerschlage 8 von ihnen und gib ihnen Ruhe.", kind: "kill", target: "skelett", count: 8, xp: 155, gold: 110, tokens: 30 , recommendedLevel: 9 },
+  { id: "q12", title: "Der Schamane der Verderbnis", giver: "Seherin Ylva", desc: "Ein Verdorbenen-Schamane wirkt dunkle Rituale bei den Ruinen. Beende sein Treiben (3 Schamanen).", kind: "kill", target: "schamane", count: 3, xp: 205, gold: 160, tokens: 45 , recommendedLevel: 10 },
+  { id: "q8", title: "Expedition: Grab von Karath", giver: "Seherin Ylva", desc: "Erst ab Level 10 sinnvoll: Betritt das Portal in den Ruinen und besiege den Grabwächter. Bist du noch darunter, mache erst die übrigen Quests in Grauwacht & Grünwald (Questlog J → Regionen) – dort wirst du Level 10.", kind: "dungeon", target: "karath", count: 1, xp: 240, gold: 200, tokens: 60 , recommendedLevel: 10 },
+  { id: "q13", title: "Frostkristalle der Frostmark", giver: "Seherin Ylva", desc: "Weit im Nordwesten liegt die verschneite Frostmark. Bringe 6 Frostkristalle von den Eiskristallen dort (Taste E).", kind: "gather", target: "frostkristall", count: 6, xp: 250, gold: 220, tokens: 40 , recommendedLevel: 13 },
+  { id: "q14", title: "Wölfe der Frostmark", giver: "Hauptmannin Mara", desc: "Frostwölfe bedrohen das Lager in der Frostmark. Erlege 8 von ihnen.", kind: "kill", target: "frostwolf", count: 8, xp: 275, gold: 240 , recommendedLevel: 13 },
+  { id: "q20", title: "Silber aus den Eisenzähnen", giver: "Schmiedin Edda", desc: "Reiche Silberadern glitzern in den Eisenzähnen und auf der Windhöhe. Baue 5× Silbererz ab (silbern glänzende Felsen).", kind: "gather", target: "silbererz", count: 5, xp: 310, gold: 300 , recommendedLevel: 12 },
+  { id: "q19", title: "Meister des Handwerks", giver: "Schmiedin Edda", desc: "Stelle 16 Gegenstände her – Veredelung, Ausrüstung, Tränke oder Möbel. An der passenden Station in Grauwacht lernst du schneller.", kind: "craft", target: "any", count: 16, xp: 300, gold: 260, tokens: 40 , recommendedLevel: 12 },
+  { id: "q15", title: "Gift des Nebelmoors", giver: "Baumeister Tobin", desc: "Im Nebelmoor östlich der Festung hausen Moorspinnen. Erlege 8 von ihnen.", kind: "kill", target: "moorspinne", count: 8, xp: 230, gold: 200 , recommendedLevel: 14 },
+  { id: "q16", title: "Expedition: Frosthöhle", giver: "Eiswächterin Freya", desc: "Betritt die Frosthöhle in der Frostmark (Eingang im Südwesten des Lagers oder Dungeonfinder im Menü) und besiege Skarn, den Frostriesen.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 390, gold: 320, tokens: 80 , recommendedLevel: 15 },
+  { id: "q17", title: "Expedition: Versunkene Ruine", giver: "Sumpfhexe Morla", desc: "Im Nebelmoor liegt eine versunkene Ruine. Besiege Vess, die Moorkönigin, in ihrer Tiefe.", kind: "dungeon", target: "moorruine", count: 1, xp: 335, gold: 280, tokens: 70 , recommendedLevel: 14 },
+  { id: "q9", title: "Der Weltenbrecher", giver: "Hauptmannin Mara", desc: "Der Weltboss Gorath, der Weltenbrecher, streift im Norden. Stelle dich ihm!", kind: "boss", target: "gorath", count: 1, xp: 420, gold: 400, tokens: 120 , recommendedLevel: 16 },
+  { id: "q18", title: "Weltbosse von Auralis", giver: "Hauptmannin Mara", desc: "Neben Gorath streifen weitere Weltbosse durch Frostmark, Nebelmoor und Sandmeer. Besiege einen von ihnen.", kind: "boss", target: "weltboss", count: 1, xp: 480, gold: 450, tokens: 140 , recommendedLevel: 17 },
 ];
 
 export const SLOT_NAMES: Record<SlotId, string> = {
@@ -1938,12 +2306,15 @@ export function rollGear(level: number, quality = 0, setId?: string, forcedSlot?
 }
 
 export function xpForLevel(level: number): number {
-  // Stufe 45: insgesamt langsamer als Stufe 14, ab Level 10 deutlich steiler
-  // (quadratischer Zusatzterm). Referenz: Lv.1=138, Lv.10=3.804, Lv.20=11.369,
-  // Lv.40=37.019, Lv.60=74.966 (vorher 120 / 3.109 / 8.385 / 22.689 / 40.666).
-  const l = Math.max(1, Math.floor(level));
-  const steil = l > 10 ? 9 * Math.pow(l - 10, 2) : 0;
-  return Math.round(120 * Math.pow(l, 1.48) + l * 18 + steil);
+  // Stufe 43 (Rainer: langsamer leveln, mehr Quests pro Gebiet, weniger
+  // Erfahrung pro Quest/Gegner): Die Kurve ist bis Level 10 bewusst etwas
+  // flacher als früher, damit man mit den vielen Gebiets-Quests in
+  // Grauwacht wirklich Level 10 erreicht, BEVOR die erste Dungeon-Quest
+  // kommt (keine Wand mehr bei Level 3). Ab Level 10 wird sie deutlich
+  // steiler als früher – zusammen mit ~40 % weniger XP pro Quest und
+  // Gegner bleibt man spürbar länger in jedem Gebiet.
+  const late = Math.max(0, level - 10);
+  return Math.round(92 * Math.pow(level, 1.4) + level * 16 + late * late * 18);
 }
 export function weaponXpForLevel(level: number): number {
   return Math.round(82 * Math.pow(level, 1.35));
@@ -2145,6 +2516,49 @@ export function addRegionInfluence(
   return null;
 }
 
+/**
+ * Gebiets-Questfolge (Stufe 23): feste Reihenfolge durch alle Gebiete mit
+ * Levelbereich. Man startet in Grauwacht (Level 1–10), wird per Quest ins
+ * nächste Gebiet geschickt (Schnee/Frostmark, danach Lava/Aschenlande …)
+ * und steht nie ohne Ziel da. Die Bereiche passen zu den echten
+ * Gegner-Leveln der Gebiete.
+ */
+export interface ZoneRouteDef {
+  id: string;
+  name: string;
+  /** Levelbereich des Gebiets (Gegner/Quests sind darauf abgestimmt). */
+  levelMin: number;
+  levelMax: number;
+  x: number;
+  z: number;
+  /** Kurzer Weg-Hinweis, wie man dorthin kommt. */
+  hint: string;
+}
+
+const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
+  { id: "grauwacht", name: "Grauwacht & Grünwald", levelMin: 1, levelMax: 10, x: 0, z: 72, hint: "Startgebiet: Stadt, Grünwald, Stillsee und die Ruinen von Karath." },
+  { id: "salzhafen", name: "Salzhafen & Rebenhain", levelMin: 8, levelMax: 12, x: -165, z: 92, hint: "Küstenstraße nach Westen über Grünau nach Salzhafen, weiter ins Hügelland Rebenhain." },
+  { id: "windhoehe", name: "Windhöhe & Eisenzähne", levelMin: 10, levelMax: 14, x: -198, z: -32, hint: "Von Grünau nach Nordwesten aufs Hochland; die Eisenzähne liegen nordöstlich von Grauwacht." },
+  { id: "frostmark", name: "Frostmark (Schneegebiet)", levelMin: 12, levelMax: 17, x: -150, z: -185, hint: "Weit im Nordwesten: Schnee, Frostwölfe und die Frosthöhle." },
+  { id: "nebelmoor", name: "Nebelmoor & Sandmeer", levelMin: 13, levelMax: 17, x: 175, z: 70, hint: "Östlich der Festung Sturmwacht ins Moor, von dort weiter ins Sandmeer." },
+  { id: "aschenlande", name: "Aschenlande (Lavagebiet)", levelMin: 16, levelMax: 21, x: 208, z: -188, hint: "Straße vom Sandmeer nach Norden in die Aschenwacht am Vulkan." },
+  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", levelMin: 17, levelMax: 22, x: -285, z: 228, hint: "Schiff ab Salzhafen (Kai, Taste E) ins Südmeer." },
+  { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
+];
+/** Gebiets-Route in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
+export const ZONE_ROUTE: ZoneRouteDef[] = scaleXZ(ZONE_ROUTE_RAW);
+
+/** Levelbereich-Text zu einem Zonennamen (HUD/Weltkarte), "" wenn unbekannt. */
+export function zoneLevelLabel(zoneName: string): string {
+  const zone = ZONE_ROUTE.find((z) =>
+    z.name.split(" & ").some((part) => zoneName.includes(part.replace(/ \(.*\)$/, ""))),
+  );
+  return zone ? `Level ${zone.levelMin}–${zone.levelMax}` : "";
+}
+
+/** XP für das Entdecken eines Ortes/Dungeons (Stufe 43/46: weniger Erfahrung). */
+export const DISCOVERY_XP = 25;
+
 export type ObjectiveKind =
   | "kill" | "gather" | "craft" | "visit" | "boss" | "dungeon" | "pvp" | "raid"
   // Stufe 27: Abwechslung – Eskorte, Rätsel, Wettrennen, Verteidigen, Schatzsuche, Erkunden
@@ -2166,15 +2580,16 @@ export interface ObjectiveDef {
   item?: string;
   itemCount?: number;
   gearQuality?: number;
+  recommendedLevel?: number;
   rewardTitle?: string;
 }
 
 /** Tägliche, wiederholbare Fraktionsquests. */
 export const FACTION_QUESTS: ObjectiveDef[] = [
-  { id: "fq_patrol", title: "Patrouille für die Fraktion", desc: "Besiege 8 Gegner in der offenen Welt.", kind: "kill", target: "any", count: 8, xp: 180, gold: 60, tokens: 35, rep: 25, influence: 6 },
-  { id: "fq_supply", title: "Nachschub sichern", desc: "Sammle 10 Rohstoffe (Holz, Erz, Kräuter …).", kind: "gather", target: "any", count: 10, xp: 150, gold: 50, tokens: 30, rep: 20, influence: 5 },
-  { id: "fq_pvp", title: "Rivalen zurückschlagen", desc: "Gewinne 2 PvP-Kämpfe (offenes PvP, Duell, Rush oder Krieg – Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 260, gold: 90, tokens: 60, rep: 45, influence: 14, regionId: "sturmwacht" },
-  { id: "fq_craft", title: "Kriegsgerät fertigen", desc: "Stelle 5 Gegenstände über das Crafting-Menü her.", kind: "craft", target: "any", count: 5, xp: 170, gold: 55, tokens: 32, rep: 22, influence: 5, regionId: "grauwacht" },
+  { id: "fq_patrol", title: "Patrouille für die Fraktion", desc: "Besiege 8 Gegner in der offenen Welt.", kind: "kill", target: "any", count: 8, xp: 110, gold: 60, tokens: 35, rep: 25, influence: 6 },
+  { id: "fq_supply", title: "Nachschub sichern", desc: "Sammle 10 Rohstoffe (Holz, Erz, Kräuter …).", kind: "gather", target: "any", count: 10, xp: 90, gold: 50, tokens: 30, rep: 20, influence: 5 },
+  { id: "fq_pvp", title: "Rivalen zurückschlagen", desc: "Gewinne 2 PvP-Kämpfe (offenes PvP, Duell, Rush oder Krieg – Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 155, gold: 90, tokens: 60, rep: 45, influence: 14, regionId: "sturmwacht" },
+  { id: "fq_craft", title: "Kriegsgerät fertigen", desc: "Stelle 5 Gegenstände an einer Station beim Meister her (Info im Menü B).", kind: "craft", target: "any", count: 5, xp: 100, gold: 55, tokens: 32, rep: 22, influence: 5, regionId: "grauwacht" },
 ];
 
 export interface FactionShopItem {
@@ -2302,17 +2717,17 @@ export const CHARACTER_SLOTS = 5;
 
 /** Wöchentliche Gildenziele. */
 export const GUILD_QUESTS: ObjectiveDef[] = [
-  { id: "gq_kills", title: "Gemeinsam stark", desc: "Besiege diese Woche 40 Gegner für deine Gilde.", kind: "kill", target: "any", count: 40, xp: 500, gold: 220, tokens: 40 },
-  { id: "gq_dungeon", title: "Expeditions-Woche", desc: "Schließe 2 Expeditionen ab.", kind: "dungeon", target: "any", count: 2, xp: 650, gold: 300, item: "umbralsplitter", itemCount: 12 },
-  { id: "gq_gather", title: "Gildenlager füllen", desc: "Sammle 30 Rohstoffe.", kind: "gather", target: "any", count: 30, xp: 420, gold: 180 },
-  { id: "gq_pvp", title: "Ehre der Gilde", desc: "Gewinne 3 PvP-Kämpfe (simulierte Gegner).", kind: "pvp", target: "any", count: 3, xp: 600, gold: 260, tokens: 70 },
-  { id: "gq_piraten", title: "Piratenjagd der Gilde", desc: "Besiege diese Woche 12 Piraten in Sturmhafen (Schiff ab Salzhafen).", kind: "kill", target: "pirat", count: 12, xp: 900, gold: 480, item: "piratengold", itemCount: 3 },
-  { id: "gq_weltboss", title: "Riesenjagd der Gilde", desc: "Besiege diese Woche 1 Weltboss für deine Gilde.", kind: "boss", target: "any", count: 1, xp: 1000, gold: 550, item: "umbralsplitter", itemCount: 20 },
+  { id: "gq_kills", title: "Gemeinsam stark", desc: "Besiege diese Woche 40 Gegner für deine Gilde.", kind: "kill", target: "any", count: 40, xp: 300, gold: 220, tokens: 40 },
+  { id: "gq_dungeon", title: "Expeditions-Woche", desc: "Schließe 2 Expeditionen ab.", kind: "dungeon", target: "any", count: 2, xp: 390, gold: 300, item: "umbralsplitter", itemCount: 12 },
+  { id: "gq_gather", title: "Gildenlager füllen", desc: "Sammle 30 Rohstoffe.", kind: "gather", target: "any", count: 30, xp: 250, gold: 180 },
+  { id: "gq_pvp", title: "Ehre der Gilde", desc: "Gewinne 3 PvP-Kämpfe (simulierte Gegner).", kind: "pvp", target: "any", count: 3, xp: 360, gold: 260, tokens: 70 },
+  { id: "gq_piraten", title: "Piratenjagd der Gilde", desc: "Besiege diese Woche 12 Piraten in Sturmhafen (Schiff ab Salzhafen).", kind: "kill", target: "pirat", count: 12, xp: 540, gold: 480, item: "piratengold", itemCount: 3 },
+  { id: "gq_weltboss", title: "Riesenjagd der Gilde", desc: "Besiege diese Woche 1 Weltboss für deine Gilde.", kind: "boss", target: "any", count: 1, xp: 600, gold: 550, item: "umbralsplitter", itemCount: 20 },
   // Stufe 12: erweiterte Gildenquests & -ziele
-  { id: "gq_handwerk", title: "Werkstatt der Gilde", desc: "Stelle diese Woche 15 Gegenstände für deine Gilde her.", kind: "craft", target: "any", count: 15, xp: 700, gold: 380, item: "stahlbarren", itemCount: 3 },
-  { id: "gq_sammeln_gross", title: "Große Vorratskammer", desc: "Sammle diese Woche 60 Rohstoffe für die Gildenvorräte.", kind: "gather", target: "any", count: 60, xp: 750, gold: 420 },
-  { id: "gq_expedition_gross", title: "Tiefen der Gilde", desc: "Schließe diese Woche 3 Expeditionen ab.", kind: "dungeon", target: "any", count: 3, xp: 1100, gold: 650, item: "umbralsplitter", itemCount: 24 },
-  { id: "gq_kampf_gross", title: "Heerzug der Gilde", desc: "Besiege diese Woche 80 Gegner für deine Gilde.", kind: "kill", target: "any", count: 80, xp: 1000, gold: 600, tokens: 80 },
+  { id: "gq_handwerk", title: "Werkstatt der Gilde", desc: "Stelle diese Woche 15 Gegenstände für deine Gilde her.", kind: "craft", target: "any", count: 15, xp: 420, gold: 380, item: "stahlbarren", itemCount: 3 },
+  { id: "gq_sammeln_gross", title: "Große Vorratskammer", desc: "Sammle diese Woche 60 Rohstoffe für die Gildenvorräte.", kind: "gather", target: "any", count: 60, xp: 450, gold: 420 },
+  { id: "gq_expedition_gross", title: "Tiefen der Gilde", desc: "Schließe diese Woche 3 Expeditionen ab.", kind: "dungeon", target: "any", count: 3, xp: 660, gold: 650, item: "umbralsplitter", itemCount: 24 },
+  { id: "gq_kampf_gross", title: "Heerzug der Gilde", desc: "Besiege diese Woche 80 Gegner für deine Gilde.", kind: "kill", target: "any", count: 80, xp: 600, gold: 600, tokens: 80 },
 ];
 
 /** Stufe 10: Gildenränge – Gilden-XP gibt es für Gildenquests, Hallen-Events und Siege. */
@@ -2373,18 +2788,18 @@ export interface ProfessionQuestDef extends ObjectiveDef {
   requiredLevel: number;
 }
 export const PROFESSION_QUESTS: ProfessionQuestDef[] = [
-  { id: "pq_bergbau", profession: "bergbau", requiredLevel: 5, title: "Meisterquest: Tiefen der Eisenzähne", desc: "Baue 12× Eisenerz oder Silbererz ab. Die Schmieden von Grauwacht brauchen Nachschub.", kind: "gather", target: "erz", count: 12, xp: 700, gold: 420, item: "stahlbarren", itemCount: 2 },
-  { id: "pq_holzfaellen", profession: "holzfaellen", requiredLevel: 5, title: "Meisterquest: Holz für die Palisade", desc: "Fälle 12× Grünholz oder Hartholz für Baumeister Tobin.", kind: "gather", target: "holz", count: 12, xp: 700, gold: 420, item: "holzbrett", itemCount: 4 },
-  { id: "pq_ernten", profession: "ernten", requiredLevel: 5, title: "Meisterquest: Kräuter der Wildnis", desc: "Ernte 12× Heilkraut, Mondblumen oder Orchideen für die Alchemisten.", kind: "gather", target: "kraut", count: 12, xp: 700, gold: 420, item: "grossheiltrank", itemCount: 2 },
-  { id: "pq_haeuten", profession: "haeuten", requiredLevel: 5, title: "Meisterquest: Leder für die Wache", desc: "Häute 8× Rohleder oder dickes Leder von erlegten Tieren (Kadaver mit E häuten).", kind: "gather", target: "leder", count: 8, xp: 750, gold: 460, item: "lederriemen", itemCount: 3 },
-  { id: "pq_angeln", profession: "angeln", requiredLevel: 5, title: "Meisterquest: Fang des Tages", desc: "Fange 8 Fische (Angeln nur am Wasser, Taste Y). Die Gasthäuser zahlen gut!", kind: "gather", target: "fisch", count: 8, xp: 750, gold: 460, item: "festmahl", itemCount: 2 },
-  { id: "pq_schmieden", profession: "schmieden", requiredLevel: 5, title: "Meisterquest: Klingen für Grauwacht", desc: "Stelle 6 Gegenstände der Waffenschmiedekunst her (Crafting-Menü, Taste B).", kind: "craft", target: "schmieden", count: 6, xp: 850, gold: 540, gearQuality: 0.45 },
-  { id: "pq_ruestung", profession: "ruestung", requiredLevel: 5, title: "Meisterquest: Panzer der Stadtwache", desc: "Stelle 6 Gegenstände der Rüstungsschmiedekunst her.", kind: "craft", target: "ruestung", count: 6, xp: 850, gold: 540, gearQuality: 0.45 },
-  { id: "pq_alchemie", profession: "alchemie", requiredLevel: 5, title: "Meisterquest: Tränke für die Front", desc: "Braue 8 Gegenstände der Alchemie (Heil-/Manatränke und Elixier).", kind: "craft", target: "alchemie", count: 8, xp: 800, gold: 500, item: "grossheiltrank", itemCount: 3 },
-  { id: "pq_kochen", profession: "kochen", requiredLevel: 5, title: "Meisterquest: Fest für die Stadt", desc: "Bereite 8 Gerichte der Kochkunst zu – vom Bananenbrot bis zum Festmahl.", kind: "craft", target: "kochen", count: 8, xp: 800, gold: 500, item: "festmahl", itemCount: 3 },
-  { id: "pq_juwelen", profession: "juwelen", requiredLevel: 5, title: "Meisterquest: Glanz von Auralis", desc: "Fertige 4 Gegenstände des Juwelenschleifens (Splitter, Perlen- oder Jadeschmuck).", kind: "craft", target: "juwelen", count: 4, xp: 950, gold: 650, gearQuality: 0.55 },
-  { id: "pq_arkan", profession: "arkan", requiredLevel: 5, title: "Meisterquest: Arkane Werkstatt", desc: "Wirke 4 Gegenstände des arkanen Handwerks.", kind: "craft", target: "arkan", count: 4, xp: 950, gold: 650, item: "arkanessenz", itemCount: 2 },
-  { id: "pq_moebel", profession: "moebel", requiredLevel: 5, title: "Meisterquest: Häuser voller Leben", desc: "Baue 5 Möbel- oder Deko-Stücke für die Häuser von Auralis.", kind: "craft", target: "moebel", count: 5, xp: 850, gold: 560, item: "trophaee", itemCount: 1 },
+  { id: "pq_bergbau", profession: "bergbau", requiredLevel: 5, title: "Meisterquest: Tiefen der Eisenzähne", desc: "Baue 12× Eisenerz oder Silbererz ab. Die Schmieden von Grauwacht brauchen Nachschub.", kind: "gather", target: "erz", count: 12, xp: 420, gold: 420, item: "stahlbarren", itemCount: 2 },
+  { id: "pq_holzfaellen", profession: "holzfaellen", requiredLevel: 5, title: "Meisterquest: Holz für die Palisade", desc: "Fälle 12× Grünholz oder Hartholz für Baumeister Tobin.", kind: "gather", target: "holz", count: 12, xp: 420, gold: 420, item: "holzbrett", itemCount: 4 },
+  { id: "pq_ernten", profession: "ernten", requiredLevel: 5, title: "Meisterquest: Kräuter der Wildnis", desc: "Ernte 12× Heilkraut, Mondblumen oder Orchideen für die Alchemisten.", kind: "gather", target: "kraut", count: 12, xp: 420, gold: 420, item: "grossheiltrank", itemCount: 2 },
+  { id: "pq_haeuten", profession: "haeuten", requiredLevel: 5, title: "Meisterquest: Leder für die Wache", desc: "Häute 8× Rohleder oder dickes Leder von erlegten Tieren (Kadaver mit E häuten).", kind: "gather", target: "leder", count: 8, xp: 450, gold: 460, item: "lederriemen", itemCount: 3 },
+  { id: "pq_angeln", profession: "angeln", requiredLevel: 5, title: "Meisterquest: Fang des Tages", desc: "Fange 8 Fische (Angeln nur am Wasser, Taste Y). Die Gasthäuser zahlen gut!", kind: "gather", target: "fisch", count: 8, xp: 450, gold: 460, item: "festmahl", itemCount: 2 },
+  { id: "pq_schmieden", profession: "schmieden", requiredLevel: 5, title: "Meisterquest: Klingen für Grauwacht", desc: "Stelle 6 Gegenstände der Waffenschmiedekunst her (an der Schmiede; Info im Menü B).", kind: "craft", target: "schmieden", count: 6, xp: 510, gold: 540, gearQuality: 0.45 },
+  { id: "pq_ruestung", profession: "ruestung", requiredLevel: 5, title: "Meisterquest: Panzer der Stadtwache", desc: "Stelle 6 Gegenstände der Rüstungsschmiedekunst her.", kind: "craft", target: "ruestung", count: 6, xp: 510, gold: 540, gearQuality: 0.45 },
+  { id: "pq_alchemie", profession: "alchemie", requiredLevel: 5, title: "Meisterquest: Tränke für die Front", desc: "Braue 8 Gegenstände der Alchemie (Heil-/Manatränke und Elixier).", kind: "craft", target: "alchemie", count: 8, xp: 480, gold: 500, item: "grossheiltrank", itemCount: 3 },
+  { id: "pq_kochen", profession: "kochen", requiredLevel: 5, title: "Meisterquest: Fest für die Stadt", desc: "Bereite 8 Gerichte der Kochkunst zu – vom Bananenbrot bis zum Festmahl.", kind: "craft", target: "kochen", count: 8, xp: 480, gold: 500, item: "festmahl", itemCount: 3 },
+  { id: "pq_juwelen", profession: "juwelen", requiredLevel: 5, title: "Meisterquest: Glanz von Auralis", desc: "Fertige 4 Gegenstände des Juwelenschleifens (Splitter, Perlen- oder Jadeschmuck).", kind: "craft", target: "juwelen", count: 4, xp: 570, gold: 650, gearQuality: 0.55 },
+  { id: "pq_arkan", profession: "arkan", requiredLevel: 5, title: "Meisterquest: Arkane Werkstatt", desc: "Wirke 4 Gegenstände des arkanen Handwerks.", kind: "craft", target: "arkan", count: 4, xp: 570, gold: 650, item: "arkanessenz", itemCount: 2 },
+  { id: "pq_moebel", profession: "moebel", requiredLevel: 5, title: "Meisterquest: Häuser voller Leben", desc: "Baue 5 Möbel- oder Deko-Stücke für die Häuser von Auralis.", kind: "craft", target: "moebel", count: 5, xp: 510, gold: 560, item: "trophaee", itemCount: 1 },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2744,7 +3159,8 @@ export function houseRating(s: GameState): { score: number; grade: string } {
     + activeTrophies(s) * 8
     + Object.keys(s.garden ?? {}).length * 4
     + (s.housePet ? 10 : 0)
-    + Math.min(20, s.houseVisitors),
+    + Math.min(20, s.houseVisitors)
+    + houseStageOf(s) * 12,
   );
   const grade = score >= 220 ? "🏆 Palast von Auralis"
     : score >= 150 ? "⭐⭐⭐⭐ Prächtig"
@@ -2789,7 +3205,7 @@ export const CATEGORY_NAMES: Record<ItemCategory, string> = {
 };
 export function itemCategory(item: string): ItemCategory {
   if (item.startsWith("moebel_") || item.startsWith("trophaee")) return "moebel";
-  if (["heiltrank", "grossheiltrank", "manatrank"].includes(item)) return "traenke";
+  if (item.includes("trank")) return "traenke";
   if (["mahlzeit", "festmahl", "wein", "rum", "banane", "kakao", "trauben", "honig", "kokosnuss", "ananas", "fleisch"].includes(item)
     || ["fisch", "karpfen", "barsch", "hecht", "forelle", "aal", "makrele", "seebarsch", "thunfisch", "papageifisch", "piranhafisch"].includes(item)) return "essen";
   if (["eisenbarren", "stahlbarren", "silberbarren", "holzbrett", "lederriemen", "stoff", "seidenstoff", "zahnrad"].includes(item)) return "veredelung";
@@ -3021,10 +3437,10 @@ export interface LegendaryQuestDef extends ObjectiveDef {
   essenceCost: number;
 }
 export const LEGENDARY_QUESTS: LegendaryQuestDef[] = [
-  { id: "leg_klinge", weapon: "schwert", weaponName: "Klinge der Morgenröte", icon: "🌅", giver: "Hauptmannin Mara", requiredLevel: 25, essenceCost: 3, title: "Legendär: Klinge der Morgenröte", desc: "Mara schmiedet dir die Klinge der Morgenröte – wenn du 3 Weltbosse besiegt hast. Danach bei Mara mit 3 Leerenessenz abgeben.", kind: "boss", target: "any", count: 3, xp: 3000, gold: 2000, tokens: 250, rewardTitle: "Träger der Morgenröte" },
-  { id: "leg_bogen", weapon: "bogen", weaponName: "Bogen des Sturmwinds", icon: "🌪️", giver: "Kapitänin Runa", requiredLevel: 25, essenceCost: 3, title: "Legendär: Bogen des Sturmwinds", desc: "Runa verlangt den Beweis deiner Treffsicherheit: Gewinne 5 PvP-Kämpfe (simulierte Gegner). Danach bei Runa mit 3 Leerenessenz abgeben.", kind: "pvp", target: "any", count: 5, xp: 3000, gold: 2000, tokens: 300, rewardTitle: "Sturmwind-Schütze" },
-  { id: "leg_stab", weapon: "feuerstab", weaponName: "Stab der Leerenflamme", icon: "🔥", giver: "Seherin Ylva", requiredLevel: 28, essenceCost: 5, title: "Legendär: Stab der Leerenflamme", desc: "Ylva bindet die Leerenflamme an einen Stab – schließe dafür 2 mutierte Expeditionen ab. Danach bei Ylva mit 5 Leerenessenz abgeben.", kind: "dungeon", target: "mutiert", count: 2, xp: 3800, gold: 2600, tokens: 300, rewardTitle: "Hüter der Leerenflamme" },
-  { id: "leg_hammer", weapon: "hammer", weaponName: "Hammer der Zitadelle", icon: "🏰", giver: "Festungshauptmann Brann", requiredLevel: 28, essenceCost: 4, title: "Legendär: Hammer der Zitadelle", desc: "Brann gibt den Hammer der Zitadelle nur an Kriegsherren: Gewinne 3 PvP-Kämpfe für die Fraktion (simuliert). Danach bei Brann mit 4 Leerenessenz abgeben.", kind: "pvp", target: "any", count: 3, xp: 3400, gold: 2300, tokens: 320, rewardTitle: "Hammer der Zitadelle" },
+  { id: "leg_klinge", weapon: "schwert", weaponName: "Klinge der Morgenröte", icon: "🌅", giver: "Hauptmannin Mara", requiredLevel: 25, essenceCost: 3, title: "Legendär: Klinge der Morgenröte", desc: "Mara schmiedet dir die Klinge der Morgenröte – wenn du 3 Weltbosse besiegt hast. Danach bei Mara mit 3 Leerenessenz abgeben.", kind: "boss", target: "any", count: 3, xp: 1800, gold: 2000, tokens: 250, rewardTitle: "Träger der Morgenröte" },
+  { id: "leg_bogen", weapon: "bogen", weaponName: "Bogen des Sturmwinds", icon: "🌪️", giver: "Kapitänin Runa", requiredLevel: 25, essenceCost: 3, title: "Legendär: Bogen des Sturmwinds", desc: "Runa verlangt den Beweis deiner Treffsicherheit: Gewinne 5 PvP-Kämpfe (simulierte Gegner). Danach bei Runa mit 3 Leerenessenz abgeben.", kind: "pvp", target: "any", count: 5, xp: 1800, gold: 2000, tokens: 300, rewardTitle: "Sturmwind-Schütze" },
+  { id: "leg_stab", weapon: "feuerstab", weaponName: "Stab der Leerenflamme", icon: "🔥", giver: "Seherin Ylva", requiredLevel: 28, essenceCost: 5, title: "Legendär: Stab der Leerenflamme", desc: "Ylva bindet die Leerenflamme an einen Stab – schließe dafür 2 mutierte Expeditionen ab. Danach bei Ylva mit 5 Leerenessenz abgeben.", kind: "dungeon", target: "mutiert", count: 2, xp: 2280, gold: 2600, tokens: 300, rewardTitle: "Hüter der Leerenflamme" },
+  { id: "leg_hammer", weapon: "hammer", weaponName: "Hammer der Zitadelle", icon: "🏰", giver: "Festungshauptmann Brann", requiredLevel: 28, essenceCost: 4, title: "Legendär: Hammer der Zitadelle", desc: "Brann gibt den Hammer der Zitadelle nur an Kriegsherren: Gewinne 3 PvP-Kämpfe für die Fraktion (simuliert). Danach bei Brann mit 4 Leerenessenz abgeben.", kind: "pvp", target: "any", count: 3, xp: 2040, gold: 2300, tokens: 320, rewardTitle: "Hammer der Zitadelle" },
 ];
 
 /** Endgame-Händler: Waren gegen Ehrenmarken / Leerenessenz / Kriegssiegel. */
@@ -3075,212 +3491,339 @@ export interface StoryQuestDef extends ObjectiveDef {
 }
 
 /**
- * Hauptgeschichte in 8 Kapiteln / 28 Hauptquests (Kapitel 8 = Stufe-15-Finale).
+ * Hauptgeschichte in 8 Kapiteln (Stufe 43: mit Zwischenquests je Gebiet, damit
+ * keine Dungeon-/Boss-Quest kommt, bevor das Level im Gebiet erreichbar ist).
  * Antagonist: Malachar, der Leerenkönig, der durch die Verderbnis spricht.
  */
 const STORY_QUESTS_RAW: StoryQuestDef[] = [
   {
-    id: "story1", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 3,
+    id: "story1", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 2,
     title: "Eine Stimme im Traum", desc: "Sprich mit Hauptmannin Mara in Grauwacht. Seit Tagen träumen die Wachen von einer Stimme, die ihren Namen kennt.",
-    kind: "visit", target: "stadt", count: 1, xp: 160, gold: 60,
+    kind: "visit", target: "stadt", count: 1, xp: 95, gold: 60,
     dialogue: ["Ylva: „Du hast sie auch gehört, nicht wahr? Die Stimme, die aus den Ruinen kommt.“", "Mara: „Drei Wachen sind desertiert. Sie sagten, der Leerenkönig habe sie gerufen.“"],
   },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
   {
-    id: "story2", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 6,
-    title: "Verdorbene von Karath", desc: "Vernichte 6 Verdorbene in den Ruinen von Karath und bringe Ylva ihre Siegel.",
-    kind: "kill", target: "verdorben", count: 6, xp: 320, gold: 110, tokens: 30,
-    dialogue: ["Ylva: „Die Verdorbenen tragen Malachars Siegel. Er sammelt Seelen wie Münzen.“"],
+    id: "story1a", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Hauptmannin Mara", region: "Grünwald", x: -72, z: 6, recommendedLevel: 2,
+    title: "Wölfe vor den Toren", desc: "Bevor du dich den Ruinen näherst: Erlege 8 Grauwölfe im Grünwald westlich von Grauwacht. So wirst du stärker – Schritt für Schritt.",
+    kind: "kill", target: "wolf", count: 8, xp: 140, gold: 60,
+    dialogue: ["Mara: „Erst die Wölfe, dann die Ruinen. Wer zu früh nach Karath geht, kommt nicht zurück.“"],
   },
   {
-    id: "story3", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Hauptmannin Mara", region: "Grab von Karath", x: -84, z: -72, recommendedLevel: 8,
-    title: "Das Grab schweigt nicht", desc: "Betritt die Expedition „Grab von Karath“ und besiege den Grabwächter.",
-    kind: "dungeon", target: "karath", count: 1, xp: 650, gold: 240, tokens: 60, gearQuality: 0.35,
+    id: "story1b", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Baumeister Tobin", region: "Grauwacht", x: 8, z: 80, recommendedLevel: 3,
+    title: "Holz und Erz für Grauwacht", desc: "Die Palisade und die Schmiede brauchen Material: Sammle 10× Grünholz an den Bäumen im Grünwald (Taste E).",
+    kind: "gather", target: "holz", count: 10, xp: 150, gold: 65,
+    dialogue: ["Tobin: „Holz! Immer mehr Holz – und du wirst dabei stärker, versprochen.“"],
+  },
+  {
+    id: "story1c", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Hauptmannin Mara", region: "Banditenküste", x: 46, z: 92, recommendedLevel: 5,
+    title: "Banditen an der Küste", desc: "Banditen überfallen die Küstenstraße. Vertreibe 6 von ihnen, bevor du dich an die Verdorbenen wagst.",
+    kind: "kill", target: "bandit", count: 6, xp: 190, gold: 90,
+    dialogue: ["Mara: „Die Küste muss sicher sein, sonst kommt kein Nachschub in die Stadt.“"],
+  },
+  {
+    id: "story1d", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Baumeister Tobin", region: "Grünwald", x: -74, z: 45, recommendedLevel: 6,
+    title: "Gift im Grünwald", desc: "Giftspinnen haben sich im südlichen Grünwald eingenistet. Erlege 6 von ihnen – Vorsicht vor ihrem Gift!",
+    kind: "kill", target: "spinne", count: 6, xp: 220, gold: 105,
+    dialogue: ["Tobin: „Die Spinnen kriechen bis an die Palisade. Mach dem ein Ende!“"],
+  },
+  {
+    id: "story1e", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Schmiedin Edda", region: "Grauwacht", x: 13, z: 62, recommendedLevel: 7,
+    title: "Ausrüstung für den Weg", desc: "Ohne gute Ausrüstung überlebst du Karath nicht: Stelle 6 beliebige Gegenstände an einer Station beim Meister her (Info im Menü B).",
+    kind: "craft", target: "any", count: 6, xp: 200, gold: 100,
+    dialogue: ["Edda: „Heißes Eisen, kaltes Bier – und eine Klinge, die hält, was sie verspricht.“"],
+  },
+  {
+    id: "story2", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 8,
+    title: "Verdorbene von Karath", desc: "Vernichte 6 Verdorbene in den Ruinen von Karath und bringe Ylva ihre Siegel.",
+    kind: "kill", target: "verdorben", count: 6, xp: 190, gold: 110, tokens: 30,
+    dialogue: ["Ylva: „Die Verdorbenen tragen Malachars Siegel. Er sammelt Seelen wie Münzen.“"],
+  },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
+  {
+    id: "story2a", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 9,
+    title: "Die Toten von Karath", desc: "Skelette wandeln in den Ruinen. Zerschlage 6 von ihnen und gib ihnen Ruhe.",
+    kind: "kill", target: "skelett", count: 6, xp: 260, gold: 130, tokens: 30,
+    dialogue: ["Ylva: „Die Toten von Karath finden keine Ruhe, solange die Stimme flüstert.“"],
+  },
+  {
+    id: "story2b", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -88, z: -102, recommendedLevel: 10,
+    title: "Der Schamane der Verderbnis", desc: "Ein Verdorbenen-Schamane wirkt dunkle Rituale bei den Ruinen. Beende sein Treiben (2 Schamanen) – danach bist du bereit für das Grab (Level 10).",
+    kind: "kill", target: "schamane", count: 2, xp: 300, gold: 160, tokens: 40,
+    dialogue: ["Ylva: „Brich sein Ritual. Dann – und erst dann – öffnen wir das Grab.“"],
+  },
+  {
+    id: "story3", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Hauptmannin Mara", region: "Grab von Karath", x: -84, z: -72, recommendedLevel: 10,
+    title: "Das Grab schweigt nicht", desc: "Erst ab Level 10 sinnvoll: Betritt die Expedition „Grab von Karath“ und besiege den Grabwächter. Bist du noch darunter, mache erst die übrigen Quests in Grauwacht & Grünwald (Questlog J → Regionen).",
+    kind: "dungeon", target: "karath", count: 1, xp: 390, gold: 240, tokens: 60, gearQuality: 0.35,
     dialogue: ["Mara: „Unter Karath liegt die erste Kammer der Leere. Schließe sie – oder stirb beim Versuch.“"],
   },
   {
-    id: "story4", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -150, z: -185, recommendedLevel: 10,
+    id: "story4", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -150, z: -185, recommendedLevel: 13,
     title: "Kristalle des Frosts", desc: "Sammle 4 Frostkristalle in der Frostmark. Freya will daraus ein Siegel gegen die Stimme schmieden.",
-    kind: "gather", target: "frostkristall", count: 4, xp: 520, gold: 200, tokens: 40,
+    kind: "gather", target: "frostkristall", count: 4, xp: 310, gold: 200, tokens: 40,
     dialogue: ["Freya: „Die Kälte hält die Stimme fern. Aber das Eis schmilzt von innen, Reisender.“"],
   },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
   {
-    id: "story5", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -168, z: -218, recommendedLevel: 12,
+    id: "story4a", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -160, z: -200, recommendedLevel: 14,
+    title: "Frostwölfe der Frostmark", desc: "Bevor du die Frosthöhle betrittst: Erlege 8 Frostwölfe rund um das Lager.",
+    kind: "kill", target: "frostwolf", count: 8, xp: 480, gold: 260,
+    dialogue: ["Freya: „Die Höhle wartet. Erst müssen die Wölfe weichen, sonst fällt das Lager.“"],
+  },
+  {
+    id: "story4b", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -150, z: -225, recommendedLevel: 14,
+    title: "Knochen im Schnee", desc: "Frostskelette erheben sich nördlich des Lagers. Zerschlage 6 von ihnen, bevor du dich Skarn stellst (Level 15).",
+    kind: "kill", target: "frostskelett", count: 6, xp: 520, gold: 290, tokens: 50,
+    dialogue: ["Freya: „Skarn war unser Wächter. Jetzt spricht Malachar durch sein Eis.“"],
+  },
+  {
+    id: "story5", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Eiswächterin Freya", region: "Frostmark", x: -168, z: -218, recommendedLevel: 15,
     title: "Skarns Erwachen", desc: "Besiege Skarn, den Frostriesen, in der Frosthöhle der Frostmark.",
-    kind: "dungeon", target: "frosthoehle", count: 1, xp: 850, gold: 330, tokens: 80, item: "umbralsplitter", itemCount: 10,
+    kind: "dungeon", target: "frosthoehle", count: 1, xp: 510, gold: 330, tokens: 80, item: "umbralsplitter", itemCount: 10,
     dialogue: ["Freya: „Skarn war einst unser Wächter. Jetzt spricht Malachar durch sein Eis.“"],
   },
   {
-    id: "story6", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 175, z: 70, recommendedLevel: 11,
+    id: "story6", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 175, z: 70, recommendedLevel: 14,
     title: "Mondblumen des Moores", desc: "Sammle 3 Mondblumen im Nebelmoor (seltene Kräuter-Knoten). Morla braut daraus einen Trank gegen die Stimme.",
-    kind: "gather", target: "mondblume", count: 3, xp: 560, gold: 220, tokens: 45,
+    kind: "gather", target: "mondblume", count: 3, xp: 335, gold: 220, tokens: 45,
     dialogue: ["Morla: „Trink, wenn die Stimme deinen Namen sagt. Dann antwortet dein Blut statt deiner Seele.“"],
   },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
   {
-    id: "story7", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 204, z: 92, recommendedLevel: 12,
+    id: "story6a", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 185, z: 75, recommendedLevel: 15,
+    title: "Spinnen im Nebel", desc: "Moorspinnen lauern überall im Moor. Erlege 8 von ihnen, bevor du die versunkene Ruine betrittst (Level 16).",
+    kind: "kill", target: "moorspinne", count: 8, xp: 540, gold: 300,
+    dialogue: ["Morla: „Hihihi … die Spinnen fressen sonst deine Stiefel. Und dich gleich mit.“"],
+  },
+  {
+    id: "story7", chapter: 2, chapterTitle: "Kapitel 2 · Eis und Nebel", giver: "Sumpfhexe Morla", region: "Nebelmoor", x: 204, z: 92, recommendedLevel: 16,
     title: "Die Moorkönigin", desc: "Besiege Vess, die Moorkönigin, in der Versunkenen Ruine im Nebelmoor.",
-    kind: "dungeon", target: "moorruine", count: 1, xp: 820, gold: 320, tokens: 80, gearQuality: 0.45,
+    kind: "dungeon", target: "moorruine", count: 1, xp: 490, gold: 320, tokens: 80, gearQuality: 0.45,
     dialogue: ["Morla: „Vess hat der Stimme ihr Herz gegeben. Nimm es ihr wieder ab.“"],
   },
   {
-    id: "story8", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Kapitänin Runa", region: "Sandmeer", x: 232, z: -58, recommendedLevel: 14,
+    id: "story8", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Kapitänin Runa", region: "Sandmeer", x: 232, z: -58, recommendedLevel: 15,
     title: "Räuber der Oase", desc: "Vertreibe 5 Banditen/Wüstenräuber. Malachars Kult bezahlt sie, die Karawanen zu stoppen.",
-    kind: "kill", target: "bandit", count: 5, xp: 700, gold: 300, tokens: 60,
+    kind: "kill", target: "bandit", count: 5, xp: 420, gold: 300, tokens: 60,
     dialogue: ["Runa: „Kein König, keine Ketten – und erst recht kein Leerenkönig in meiner Wüste!“"],
   },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
   {
-    id: "story9", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Seherin Ylva", region: "Windhöhe", x: -198, z: -32, recommendedLevel: 15,
-    title: "Schamanen der Leere", desc: "Besiege 3 Verdorbenen-Schamanen. Ihre Rituale öffnen Risse in die Leere.",
-    kind: "kill", target: "schamane", count: 3, xp: 800, gold: 340, tokens: 70,
-    dialogue: ["Ylva: „Jeder Riss macht seine Stimme lauter. Schließe sie, bevor Auralis antwortet.“"],
+    id: "story8a", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Kapitänin Runa", region: "Sandmeer", x: 245, z: -75, recommendedLevel: 16,
+    title: "Skelette der Dünen", desc: "Wüstenskelette erheben sich aus dem Sand. Zerschlage 6 von ihnen.",
+    kind: "kill", target: "skelett", count: 6, xp: 580, gold: 320, tokens: 55,
+    dialogue: ["Runa: „Kein König, keine Ketten – und keine Skelette in meiner Wüste!“"],
   },
   {
-    id: "story10", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Hauptmannin Mara", region: "Auralis", x: 34, z: -118, recommendedLevel: 16,
+    id: "story9", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Seherin Ylva", region: "Windhöhe", x: -198, z: -32, recommendedLevel: 16,
+    title: "Schamanen der Leere", desc: "Besiege 3 Verdorbenen-Schamanen. Ihre Rituale öffnen Risse in die Leere.",
+    kind: "kill", target: "schamane", count: 3, xp: 480, gold: 340, tokens: 70,
+    dialogue: ["Ylva: „Jeder Riss macht seine Stimme lauter. Schließe sie, bevor Auralis antwortet.“"],
+  },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
+  {
+    id: "story9a", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Bergführer Dorn", region: "Windhöhe", x: -204, z: -58, recommendedLevel: 17,
+    title: "Der Wächter der Windhöhe", desc: "Ein Elite-Wächter versperrt den Gipfelpfad der Windhöhe. Besiege 1 Elitegegner, bevor du dich einem Weltboss stellst.",
+    kind: "kill", target: "elite", count: 1, xp: 700, gold: 420, tokens: 70, gearQuality: 0.45,
+    dialogue: ["Dorn: „Der Gipfel gehört dem, der den Wächter schlägt. Viel Erfolg!“"],
+  },
+  {
+    id: "story10", chapter: 3, chapterTitle: "Kapitel 3 · Sand und Sturm", giver: "Hauptmannin Mara", region: "Auralis", x: 34, z: -118, recommendedLevel: 17,
     title: "Der Weltenbrecher", desc: "Besiege einen Weltboss. Malachar nährt sich von ihrem Zorn.",
-    kind: "boss", target: "any", count: 1, xp: 1100, gold: 500, tokens: 120, item: "umbralsplitter", itemCount: 16,
+    kind: "boss", target: "any", count: 1, xp: 660, gold: 500, tokens: 120, item: "umbralsplitter", itemCount: 16,
     dialogue: ["Mara: „Gorath, Hrimnir, Morghul oder Kharun – einer von ihnen trägt sein Mal. Brich es.“"],
   },
   {
-    id: "story11", chapter: 4, chapterTitle: "Kapitel 4 · Die Stimme der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 17,
+    id: "story11", chapter: 4, chapterTitle: "Kapitel 4 · Die Stimme der Leere", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 18,
     title: "Das Siegel von Auralis", desc: "Stelle 6 Gegenstände her – Ylva webt daraus das Siegel, das Malachar bindet. An Stationen in Grauwacht geht es schneller.",
-    kind: "craft", target: "any", count: 6, xp: 900, gold: 400, tokens: 90, rewardTitle: "Siegelträger",
+    kind: "craft", target: "any", count: 6, xp: 540, gold: 400, tokens: 90, rewardTitle: "Siegelträger",
     dialogue: ["Ylva: „Das Siegel braucht die Arbeit vieler Hände. Deine genügen – wenn dein Herz standhält.“"],
   },
   {
-    id: "story12", chapter: 4, chapterTitle: "Kapitel 4 · Die Stimme der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 18,
+    id: "story12", chapter: 4, chapterTitle: "Kapitel 4 · Die Stimme der Leere", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 19,
     title: "Finale: Malachar, der Leerenkönig", desc: "Stelle dich Malachar in den Ruinen von Karath. Starte das Finale bei Seherin Ylva – Warnzonen, Phasen und Wutphase erwarten dich.",
-    kind: "kill", target: "malachar", count: 1, xp: 2400, gold: 1200, tokens: 250, gearQuality: 0.85, item: "umbralsplitter", itemCount: 30, rewardTitle: "Bezwinger der Leere",
+    kind: "kill", target: "malachar", count: 1, xp: 1440, gold: 1200, tokens: 250, gearQuality: 0.85, item: "umbralsplitter", itemCount: 30, rewardTitle: "Bezwinger der Leere",
     dialogue: ["Malachar: „Komm, kleine Seele. Ich kenne deinen Namen schon lange.“", "Ylva: „Antworte ihm nicht. Kämpfe.“"],
   },
   // ── Stufe 10: Kapitel 5 · Die Pirateninsel ───────────────────────────────
   {
-    id: "story13", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Hafenmeisterin Runa", region: "Sturmhafen (Pirateninsel)", x: -285, z: 228, recommendedLevel: 19,
+    id: "story13", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Hafenmeisterin Runa", region: "Sturmhafen (Pirateninsel)", x: -285, z: 228, recommendedLevel: 20,
     title: "Segel nach Sturmhafen", desc: "Die Stimme ist verstummt – doch aus dem Südmeer kommt ein neues Gerücht: Piraten von Sturmhafen überfallen unsere Schiffe. Nimm das Schiff ab Salzhafen (Kai, Taste E) und sieh dir die Pirateninsel an.",
-    kind: "visit", target: "pirateninsel", count: 1, xp: 900, gold: 450, tokens: 80,
+    kind: "visit", target: "pirateninsel", count: 1, xp: 540, gold: 450, tokens: 80,
     dialogue: ["Runa: „Sturmhafen, die Piratenstadt im Südmeer. Wer dorthin segelt, kommt als Held zurück – oder gar nicht.“", "Kapitänin Sable: „Ahoi, Landratte! In Sturmhafen gilt nur ein Gesetz: das des Krakenkapitäns.“"],
   },
   {
-    id: "story14", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Kapitänin Sable", region: "Sturmhafen", x: -330, z: 215, recommendedLevel: 20,
+    id: "story14", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Kapitänin Sable", region: "Sturmhafen", x: -330, z: 215, recommendedLevel: 21,
     title: "Meuterei im Piratenlager", desc: "Die Mannschaft des Krakenkapitäns meutert und plündert Sturmhafen. Besiege 6 Piraten im Lager westlich der Stadt.",
-    kind: "kill", target: "pirat", count: 6, xp: 1300, gold: 650, tokens: 110, item: "piratengold", itemCount: 3,
+    kind: "kill", target: "pirat", count: 6, xp: 780, gold: 650, tokens: 110, item: "piratengold", itemCount: 3,
     dialogue: ["Sable: „Die Meuterer stehlen sogar unsere Dublonen! Zeig ihnen, wer hier das Sagen hat.“"],
   },
   {
-    id: "story15", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Tierhändlerin Marla", region: "Sturmhafen", x: -262, z: 196, recommendedLevel: 20,
+    id: "story15", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Tierhändlerin Marla", region: "Sturmhafen", x: -262, z: 196, recommendedLevel: 21,
     title: "Perlen für den Frieden", desc: "Sammle 3 Südseeperlen an den Perlenbänken vor der Insel (Taste E am Ufer). Marla will damit den Krakenkapitän besänftigen.",
-    kind: "gather", target: "perle", count: 3, xp: 1200, gold: 600, tokens: 100,
+    kind: "gather", target: "perle", count: 3, xp: 720, gold: 600, tokens: 100,
     dialogue: ["Marla: „Perlen besänftigen selbst den Krakenkapitän. Hoffe ich. Sonst hilft nur deine Klinge.“"],
+  },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
+  {
+    id: "story15a", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Wirtin Coco", region: "Sturmhafen", x: -300, z: 200, recommendedLevel: 21,
+    title: "Kokosnüsse und Ananas", desc: "Die Taverne braucht Nachschub für die Mannschaft: Sammle 8 Kokosnüsse an den Palmen der Insel (Taste E).",
+    kind: "gather", target: "kokosnuss", count: 8, xp: 720, gold: 420,
+    dialogue: ["Coco: „Rum, Kokosnüsse, gute Laune – so besiegt man Krakenkapitäne!“"],
+  },
+  {
+    id: "story15b", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Kapitänin Sable", region: "Sturmhafen", x: -290, z: 255, recommendedLevel: 22,
+    title: "Inselspinnen", desc: "Inselspinnen nisten in den Palmenhainen. Erlege 6 von ihnen, bevor du dich dem Krakenkapitän stellst.",
+    kind: "kill", target: "inselspinne", count: 6, xp: 780, gold: 460, tokens: 70,
+    dialogue: ["Sable: „Erst die Spinnen, dann der Kraken. Reihenfolge, Landratte!“"],
   },
   {
     id: "story16", chapter: 5, chapterTitle: "Kapitel 5 · Die Pirateninsel", giver: "Kapitänin Sable", region: "Sturmhafen", x: -238, z: 248, recommendedLevel: 22,
     title: "Finale: Der Krakenkapitän", desc: "Stelle dich dem Krakenkapitän, dem Weltboss der Pirateninsel, in seiner Arena östlich von Sturmhafen. Warnzonen und Phasen erwarten dich!",
-    kind: "boss", target: "kraken", count: 1, xp: 3200, gold: 1800, tokens: 300, gearQuality: 0.9, item: "krakenzahn", itemCount: 1, rewardTitle: "Schrecken der Südsee",
+    kind: "boss", target: "kraken", count: 1, xp: 1920, gold: 1800, tokens: 300, gearQuality: 0.9, item: "krakenzahn", itemCount: 1, rewardTitle: "Schrecken der Südsee",
     dialogue: ["Krakenkapitän: „Arrr! Wer mein Gold will, füttert die Fische!“", "Sable: „Jetzt gilt's, Held von Auralis. Für Sturmhafen!“"],
   },
   // ── Stufe 11: Kapitel 6 · Die Dschungelinsel ─────────────────────────────
   {
-    id: "story17", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Hafenmeisterin Runa", region: "Yumara (Dschungelinsel)", x: 235, z: 222, recommendedLevel: 23,
+    id: "story17", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Hafenmeisterin Runa", region: "Yumara (Dschungelinsel)", x: 235, z: 222, recommendedLevel: 24,
     title: "Segel nach Yumara", desc: "Von der Dschungelinsel Yumara im Südostmeer kommt ein Hilferuf: Die Tempelwächter haben sich gegen die Stadt erhoben. Nimm das Schiff ab Salzhafen (Kai, Taste E, 60 Gold) und sieh dir Yumara an.",
-    kind: "visit", target: "dschungel", count: 1, xp: 1100, gold: 550, tokens: 90,
+    kind: "visit", target: "dschungel", count: 1, xp: 660, gold: 550, tokens: 90,
     dialogue: ["Runa: „Yumara, die Tempelstadt im Dschungel. Ein uralter Ort – und seit dem Neumond ein gefährlicher.“", "Priesterin Amara: „Willkommen in Yumara, Reisender. Die Sonne hat dich zu uns geschickt – oder das Schicksal.“"],
   },
   {
-    id: "story18", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Tempelruinen von Yumara", x: 200, z: 240, recommendedLevel: 24,
+    id: "story18", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Tempelruinen von Yumara", x: 200, z: 240, recommendedLevel: 25,
     title: "Die Wächter sind erwacht", desc: "Die Tempelwächter der Ruinen greifen jeden an, der sich nähert. Besiege 6 von ihnen westlich von Yumara, damit wir den Sonnentempel betreten können.",
-    kind: "kill", target: "tempelwaechter", count: 6, xp: 1600, gold: 800, tokens: 130, item: "jade", itemCount: 2,
+    kind: "kill", target: "tempelwaechter", count: 6, xp: 960, gold: 800, tokens: 130, item: "jade", itemCount: 2,
     dialogue: ["Amara: „Sie waren einst unsere Beschützer. Jetzt hören sie auf eine Stimme aus dem Tempelinneren.“"],
   },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
   {
-    id: "story19", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Sonnentempel von Yumara", x: 196, z: 252, recommendedLevel: 25,
-    title: "Tiefen des Sonnentempels", desc: "Betritt die Expedition „Sonnentempel von Yumara“ in den Tempelruinen und besiege den Hohepriester der Sonne. Die Stimme aus der Tiefe muss verstummen.",
-    kind: "dungeon", target: "sonnentempel", count: 1, xp: 2200, gold: 1100, tokens: 180, gearQuality: 0.7, item: "tempelrelikt", itemCount: 1,
-    dialogue: ["Amara: „Im Tempel brennt ein Feuer, das nie erlischt. Bring es zum Schweigen – oder es frisst die ganze Insel.“"],
+    id: "story18a", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Yumara", x: 235, z: 258, recommendedLevel: 25,
+    title: "Jaguare vor den Toren", desc: "Dschungeljaguare jagen unsere Sammler südlich der Stadt. Erlege 6 von ihnen, bevor du den Sonnentempel betrittst (Level 26).",
+    kind: "kill", target: "jaguar", count: 6, xp: 900, gold: 540, tokens: 80,
+    dialogue: ["Amara: „Die Sonne prüft dich, bevor sie dich in ihren Tempel lässt.“"],
   },
   {
-    id: "story20", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Sonnenarena von Yumara", x: 278, z: 262, recommendedLevel: 27,
+    id: "story18b", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Händler Tavo", region: "Yumara", x: 204, z: 232, recommendedLevel: 25,
+    title: "Jade aus den Ruinen", desc: "Sammle 5× Yumara-Jade an den Jadesteinen bei den Tempelruinen (Taste E). Vorsicht vor den Tempelwächtern!",
+    kind: "gather", target: "jade", count: 5, xp: 880, gold: 560,
+    dialogue: ["Tavo: „Jade, Kakao, Orchideen – Yumara macht reich, wer mutig ist!“"],
+  },
+  {
+    id: "story19", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Sonnentempel von Yumara", x: 196, z: 252, recommendedLevel: 26,
+    title: "Tiefen des Sonnentempels", desc: "Betritt die Expedition „Sonnentempel von Yumara“ in den Tempelruinen und besiege den Hohepriester der Sonne. Die Stimme aus der Tiefe muss verstummen.",
+    kind: "dungeon", target: "sonnentempel", count: 1, xp: 1320, gold: 1100, tokens: 180, gearQuality: 0.7, item: "tempelrelikt", itemCount: 1,
+    dialogue: ["Amara: „Im Tempel brennt ein Feuer, das nie erlischt. Bring es zum Schweigen – oder es frisst die ganze Insel.“"],
+  },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
+  {
+    id: "story19a", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Tempelruinen von Yumara", x: 206, z: 252, recommendedLevel: 27,
+    title: "Hauptmann der Tempelwächter", desc: "Der Hauptmann der Tempelwächter versperrt den Weg zur Sonnenarena. Besiege 6 Tempelwächter, bevor du dich dem Sonnenjaguar stellst.",
+    kind: "kill", target: "tempelwaechter", count: 6, xp: 1050, gold: 650, tokens: 100, gearQuality: 0.6,
+    dialogue: ["Amara: „Er trägt die Sonnenscheibe und den Zorn der alten Götter.“"],
+  },
+  {
+    id: "story20", chapter: 6, chapterTitle: "Kapitel 6 · Die Dschungelinsel", giver: "Priesterin Amara", region: "Sonnenarena von Yumara", x: 278, z: 262, recommendedLevel: 28,
     title: "Finale: Der Sonnenjaguar", desc: "Der Sonnenjaguar, Weltboss der Dschungelinsel, ist aus der Arena im Südosten erwacht. Stelle dich ihm – Warnzonen und Phasen erwarten dich!",
-    kind: "boss", target: "sonnenjaguar", count: 1, xp: 4200, gold: 2400, tokens: 380, gearQuality: 0.95, item: "sonnenscheibe", itemCount: 1, rewardTitle: "Kind der Sonne",
+    kind: "boss", target: "sonnenjaguar", count: 1, xp: 2520, gold: 2400, tokens: 380, gearQuality: 0.95, item: "sonnenscheibe", itemCount: 1, rewardTitle: "Kind der Sonne",
     dialogue: ["Amara: „Er trägt die Sonnenscheibe und den Zorn der alten Götter. Yumara zählt auf dich, Held von Auralis.“"],
   },
   // ── Stufe 13: Kapitel 7 · Krieg der Fraktionen ───────────────────────────
   {
-    id: "story21", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Hauptmannin Mara", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 28,
+    id: "story21", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Hauptmannin Mara", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 29,
     title: "Kriegsrat in Grauwacht", desc: "Die drei Fraktionen rüsten zum Krieg um die Festung Sturmwacht. Sprich mit Mara in Grauwacht und nimm am Kriegsrat teil.",
-    kind: "visit", target: "stadt", count: 1, xp: 1800, gold: 900, tokens: 150,
+    kind: "visit", target: "stadt", count: 1, xp: 1080, gold: 900, tokens: 150,
     dialogue: ["Mara: „Sonnenbund, Nachtwacht, Sturmklinge – alle wollen die Festung. Wenn wir nicht handeln, brennt Auralis.“", "Ylva: „Die Leere schweigt. Jetzt sprechen die Banner der Menschen.“"],
   },
   {
-    id: "story22", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Hauptmannin Mara", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 29,
+    id: "story22", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Hauptmannin Mara", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 30,
     title: "Banner im Wind", desc: "Beweise dich im PvP für deine Fraktion: Gewinne 3 PvP-Kämpfe (Arena, Duell, Außenposten-Rush oder Krieg – Gegner simuliert).",
-    kind: "pvp", target: "any", count: 3, xp: 2600, gold: 1300, tokens: 220, item: "ehrenmarke", itemCount: 10,
+    kind: "pvp", target: "any", count: 3, xp: 1560, gold: 1300, tokens: 220, item: "ehrenmarke", itemCount: 10,
     dialogue: ["Mara: „Die Arena entscheidet, wessen Banner über Sturmwacht weht. Zeig ihnen, wer du bist.“"],
   },
   {
-    id: "story23", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Festungshauptmann Brann", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 30,
+    id: "story23", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Festungshauptmann Brann", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 31,
     title: "Belagerung von Sturmwacht", desc: "Der Krieg beginnt: Erkläre im Fraktions-Menü (PvP & Krieg) den Krieg oder starte den Gebietskrieg und erobere die Festung Sturmwacht für deine Fraktion (Verteidiger simuliert).",
-    kind: "pvp", target: "any", count: 1, xp: 3200, gold: 1800, tokens: 300, item: "kriegssiegel", itemCount: 1,
+    kind: "pvp", target: "any", count: 1, xp: 1920, gold: 1800, tokens: 300, item: "kriegssiegel", itemCount: 1,
     dialogue: ["Brann: „Katapulte bereit, Rammbock vor dem Tor. Heute entscheidet sich der Krieg der Fraktionen!“"],
   },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
   {
-    id: "story24", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 32,
+    id: "story23a", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Festungshauptmann Brann", region: "Festung Sturmwacht", x: 88, z: 14, recommendedLevel: 32,
+    title: "Material für die Belagerung", desc: "Brann braucht Holz für Katapulte und Palisaden: Sammle 16× Grünholz oder Hartholz, bevor du dich ans Herz der Leere wagst.",
+    kind: "gather", target: "holz", count: 16, xp: 1300, gold: 800, tokens: 120,
+    dialogue: ["Brann: „Katapulte bereit, Rammbock vor dem Tor. Heute entscheidet sich der Krieg!“"],
+  },
+  {
+    id: "story24", chapter: 7, chapterTitle: "Kapitel 7 · Krieg der Fraktionen", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 33,
     title: "Finale: Das Herz der Leere", desc: "Unter Karath schlägt noch immer das Herz der Leere – eine mutierte Expedition ist der einzige Weg hinein. Schließe 1 mutierte Expedition ab (Endgame-Fenster, Taste N).",
-    kind: "dungeon", target: "mutiert", count: 1, xp: 5200, gold: 3200, tokens: 450, gearQuality: 0.95, item: "leerenessenz", itemCount: 2, rewardTitle: "Herzbezwinger",
+    kind: "dungeon", target: "mutiert", count: 1, xp: 3120, gold: 3200, tokens: 450, gearQuality: 0.95, item: "leerenessenz", itemCount: 2, rewardTitle: "Herzbezwinger",
     dialogue: ["Ylva: „Malachar ist fort, doch sein Herz schlägt weiter. Nur die Mutation öffnet den Weg – und nur du kannst ihn gehen.“"],
   },
   // ── Stufe 15: Kapitel 8 · Das Tor von Auralis (Finale der Browser-Stufen) ──
   {
-    id: "story25", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 34,
+    id: "story25", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 35,
     title: "Nach dem Krieg", desc: "Der Krieg der Fraktionen ist entschieden, das Herz der Leere verstummt. Doch Ylva sieht ein neues Zeichen: ein Tor aus Licht über Grauwacht. Sprich mit Hauptmannin Mara in Grauwacht.",
-    kind: "visit", target: "stadt", count: 1, xp: 2400, gold: 1200, tokens: 200,
+    kind: "visit", target: "stadt", count: 1, xp: 1440, gold: 1200, tokens: 200,
     dialogue: ["Ylva: „Die Leere schweigt, der Krieg ruht – und über Grauwacht öffnet sich ein Tor, das es nicht geben dürfte.“", "Mara: „Kein Feind, keine Armee. Nur Licht. Und alle drei Fraktionen schauen zu dir.“"],
   },
   {
-    id: "story26", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Hauptmannin Mara", region: "Auralis", x: 34, z: -118, recommendedLevel: 36,
+    id: "story26", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Hauptmannin Mara", region: "Auralis", x: 34, z: -118, recommendedLevel: 37,
     title: "Die Wächter des Tors", desc: "Aus dem Tor treten uralte Wächter, die jeden Herausforderer prüfen. Besiege 2 Weltbosse (Standorte auf der Weltkarte, Taste M) und beweise, dass Auralis bereit ist.",
-    kind: "boss", target: "any", count: 2, xp: 5200, gold: 2800, tokens: 400, item: "leerenessenz", itemCount: 2,
+    kind: "boss", target: "any", count: 2, xp: 3120, gold: 2800, tokens: 400, item: "leerenessenz", itemCount: 2,
     dialogue: ["Mara: „Die Wächter wollen keinen Krieg. Sie wollen einen Beweis. Gib ihn ihnen.“"],
   },
   {
-    id: "story27", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 38,
+    id: "story27", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Ruinen von Karath", x: -84, z: -84, recommendedLevel: 39,
     title: "Der letzte Abstieg", desc: "Unter Karath liegt der Schlüssel des Tors. Schließe 2 Expeditionen ab (beliebige Dungeons, Taste L) und bringe die Splitter des Siegels zurück.",
-    kind: "dungeon", target: "any", count: 2, xp: 5800, gold: 3200, tokens: 450, item: "umbralsplitter", itemCount: 40,
+    kind: "dungeon", target: "any", count: 2, xp: 3480, gold: 3200, tokens: 450, item: "umbralsplitter", itemCount: 40,
     dialogue: ["Ylva: „Karath hat uns die Leere gebracht. Karath wird uns auch den Weg hinaus zeigen.“"],
+  },
+  // Stufe 43: Zwischenquests – erst im Gebiet leveln, dann Dungeon/Boss.
+  {
+    id: "story27a", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Hauptmannin Mara", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 40,
+    title: "Die letzten Wächter", desc: "Bevor du durch das Tor trittst: Besiege 1 Weltboss als letzten Beweis vor den Wächtern (Standorte auf der Weltkarte, Taste M).",
+    kind: "boss", target: "any", count: 1, xp: 2600, gold: 1800, tokens: 250, gearQuality: 0.8,
+    dialogue: ["Mara: „Ganz Auralis steht hinter dir. Geh voran.“"],
   },
   {
     id: "story28", chapter: 8, chapterTitle: "Kapitel 8 · Das Tor von Auralis", giver: "Seherin Ylva", region: "Grauwacht", x: 0, z: 72, recommendedLevel: 40,
     title: "Finale: Das Tor von Auralis", desc: "Das Tor steht offen. Gewinne 3 PvP-Kämpfe (Arena, Duell oder Krieg – Gegner simuliert) als letzter Beweis vor den Wächtern und tritt hindurch: Auralis wartet auf seine nächste Welt.",
-    kind: "pvp", target: "any", count: 3, xp: 9000, gold: 6000, tokens: 700, gearQuality: 0.98, item: "leerenessenz", itemCount: 3, rewardTitle: "Torwächter von Auralis",
+    kind: "pvp", target: "any", count: 3, xp: 5400, gold: 6000, tokens: 700, gearQuality: 0.98, item: "leerenessenz", itemCount: 3, rewardTitle: "Torwächter von Auralis",
     dialogue: ["Ylva: „Du hast die Stimme der Leere zum Schweigen gebracht, den Krieg beendet und das Tor geöffnet. Was dahinter liegt, Held, wird größer sein als alles bisher.“", "Mara: „Grauwacht, Sturmhafen, Yumara – ganz Auralis steht hinter dir. Geh voran.“"],
   },
 ];
 
 /** Tages- und Wochenaufträge (wiederholbar). */
 export const STORY_QUESTS: StoryQuestDef[] = scaleXZ(STORY_QUESTS_RAW);
+/** Tages- und Wochenaufträge (wiederholbar). */
 export const CONTRACTS: (ObjectiveDef & { period: "daily" | "weekly" })[] = [
-  { id: "daily_hunt", period: "daily", title: "Tagesjagd", desc: "Besiege heute 12 Gegner.", kind: "kill", target: "any", count: 12, xp: 300, gold: 110, tokens: 25 },
-  { id: "daily_gather", period: "daily", title: "Tägliche Ernte", desc: "Sammle heute 14 Rohstoffe.", kind: "gather", target: "any", count: 14, xp: 260, gold: 95 },
-  { id: "daily_craft", period: "daily", title: "Handwerk des Tages", desc: "Stelle heute 6 Gegenstände her.", kind: "craft", target: "any", count: 6, xp: 280, gold: 100 },
-  { id: "weekly_dungeon", period: "weekly", title: "Expeditions-Woche", desc: "Schließe diese Woche 3 Expeditionen ab.", kind: "dungeon", target: "any", count: 3, xp: 1200, gold: 550, item: "umbralsplitter", itemCount: 24 },
-  { id: "weekly_boss", period: "weekly", title: "Weltboss-Woche", desc: "Besiege diese Woche 2 Weltbosse.", kind: "boss", target: "any", count: 2, xp: 1400, gold: 650, tokens: 140 },
-  { id: "weekly_pvp", period: "weekly", title: "Kriegswoche", desc: "Gewinne diese Woche 5 PvP-Kämpfe (simulierte Gegner).", kind: "pvp", target: "any", count: 5, xp: 1100, gold: 500, tokens: 160 },
+  { id: "daily_hunt", period: "daily", title: "Tagesjagd", desc: "Besiege heute 12 Gegner.", kind: "kill", target: "any", count: 12, xp: 180, gold: 110, tokens: 25 },
+  { id: "daily_gather", period: "daily", title: "Tägliche Ernte", desc: "Sammle heute 14 Rohstoffe.", kind: "gather", target: "any", count: 14, xp: 155, gold: 95 },
+  { id: "daily_craft", period: "daily", title: "Handwerk des Tages", desc: "Stelle heute 6 Gegenstände her.", kind: "craft", target: "any", count: 6, xp: 170, gold: 100 },
+  { id: "weekly_dungeon", period: "weekly", title: "Expeditions-Woche", desc: "Schließe diese Woche 3 Expeditionen ab.", kind: "dungeon", target: "any", count: 3, xp: 720, gold: 550, item: "umbralsplitter", itemCount: 24 },
+  { id: "weekly_boss", period: "weekly", title: "Weltboss-Woche", desc: "Besiege diese Woche 2 Weltbosse.", kind: "boss", target: "any", count: 2, xp: 840, gold: 650, tokens: 140 },
+  { id: "weekly_pvp", period: "weekly", title: "Kriegswoche", desc: "Gewinne diese Woche 5 PvP-Kämpfe (simulierte Gegner).", kind: "pvp", target: "any", count: 5, xp: 660, gold: 500, tokens: 160 },
   // Stufe 8: Jagd- und Sammelaufträge für die neuen Regionen
-  { id: "daily_hunt_wolves", period: "daily", title: "Jagdauftrag: Wölfe", desc: "Erlege heute 5 Wölfe – jede Wolfsart in Auralis zählt (Grau-, Frost-, Hügel- und Glutwölfe).", kind: "kill", target: "wolf", count: 5, xp: 320, gold: 130, tokens: 25 },
-  { id: "daily_harvest", period: "daily", title: "Sammelauftrag: Ernte", desc: "Sammle heute 8× Trauben, Honig oder Kräuter in Rebenhain und der Wildnis.", kind: "gather", target: "trauben", count: 8, xp: 300, gold: 140, item: "wein", itemCount: 1 },
-  { id: "weekly_obsidian", period: "weekly", title: "Sammelauftrag: Obsidian", desc: "Baue diese Woche 8× Obsidian in den Aschenlanden ab.", kind: "gather", target: "obsidian", count: 8, xp: 1100, gold: 520, tokens: 90 },
-  { id: "weekly_glutjagd", period: "weekly", title: "Jagdauftrag: Glutkult", desc: "Besiege diese Woche 6 Glutkultisten oder Aschenskelette in den Aschenlanden.", kind: "kill", target: "glutkultist", count: 6, xp: 1200, gold: 560, item: "schwefel", itemCount: 4 },
+  { id: "daily_hunt_wolves", period: "daily", title: "Jagdauftrag: Wölfe", desc: "Erlege heute 5 Wölfe – jede Wolfsart in Auralis zählt (Grau-, Frost-, Hügel- und Glutwölfe).", kind: "kill", target: "wolf", count: 5, xp: 190, gold: 130, tokens: 25 },
+  { id: "daily_harvest", period: "daily", title: "Sammelauftrag: Ernte", desc: "Sammle heute 8× Trauben, Honig oder Kräuter in Rebenhain und der Wildnis.", kind: "gather", target: "trauben", count: 8, xp: 180, gold: 140, item: "wein", itemCount: 1 },
+  { id: "weekly_obsidian", period: "weekly", title: "Sammelauftrag: Obsidian", desc: "Baue diese Woche 8× Obsidian in den Aschenlanden ab.", kind: "gather", target: "obsidian", count: 8, xp: 660, gold: 520, tokens: 90 },
+  { id: "weekly_glutjagd", period: "weekly", title: "Jagdauftrag: Glutkult", desc: "Besiege diese Woche 6 Glutkultisten oder Aschenskelette in den Aschenlanden.", kind: "kill", target: "glutkultist", count: 6, xp: 720, gold: 560, item: "schwefel", itemCount: 4 },
   // Stufe 11: Dschungelinsel Yumara
-  { id: "daily_dschungel", period: "daily", title: "Sammelauftrag: Dschungelernte", desc: "Ernte heute 6× Bananen an den Stauden der Dschungelinsel Yumara (Schiff ab Salzhafen).", kind: "gather", target: "banane", count: 6, xp: 380, gold: 190, item: "kakao", itemCount: 2 },
-  { id: "weekly_tempeljagd", period: "weekly", title: "Jagdauftrag: Tempelwächter", desc: "Besiege diese Woche 8 Tempelwächter oder Jaguare auf der Dschungelinsel Yumara.", kind: "kill", target: "tempelwaechter", count: 8, xp: 1500, gold: 720, item: "jade", itemCount: 2 },
+  { id: "daily_dschungel", period: "daily", title: "Sammelauftrag: Dschungelernte", desc: "Ernte heute 6× Bananen an den Stauden der Dschungelinsel Yumara (Schiff ab Salzhafen).", kind: "gather", target: "banane", count: 6, xp: 230, gold: 190, item: "kakao", itemCount: 2 },
+  { id: "weekly_tempeljagd", period: "weekly", title: "Jagdauftrag: Tempelwächter", desc: "Besiege diese Woche 8 Tempelwächter oder Jaguare auf der Dschungelinsel Yumara.", kind: "kill", target: "tempelwaechter", count: 8, xp: 900, gold: 720, item: "jade", itemCount: 2 },
 ];
 
 /** Wöchentliche Endgame-Herausforderungen. */
 export const WEEKLY_CHALLENGES: ObjectiveDef[] = [
-  { id: "wc_mutated", title: "Mutation meistern", desc: "Schließe 1 mutierte Expedition ab (Endgame-Fenster / Dungeonfinder).", kind: "dungeon", target: "mutiert", count: 1, xp: 1500, gold: 700, item: "umbralsplitter", itemCount: 35 },
-  { id: "wc_elite", title: "Elite-Jagd", desc: "Besiege 6 Elitegegner in Elitegebieten und Expeditionen.", kind: "kill", target: "elite", count: 6, xp: 1000, gold: 450, item: "umbralsplitter", itemCount: 18 },
-  { id: "wc_weltevent", title: "Held der Wege", desc: "Schließe 1 Welt-Event ab (Karawane, Invasion, Angel-Turnier, Handwerks-Fest oder Saison-Event).", kind: "kill", target: "weltevent", count: 1, xp: 1100, gold: 520, item: "umbralsplitter", itemCount: 20 },
-  { id: "wc_faction", title: "Für die Fraktion", desc: "Gewinne 4 PvP-Kämpfe für deine Fraktion (simuliert).", kind: "pvp", target: "any", count: 4, xp: 900, gold: 420, tokens: 150 },
+  { id: "wc_mutated", title: "Mutation meistern", desc: "Schließe 1 mutierte Expedition ab (Endgame-Fenster / Dungeonfinder).", kind: "dungeon", target: "mutiert", count: 1, xp: 900, gold: 700, item: "umbralsplitter", itemCount: 35 },
+  { id: "wc_elite", title: "Elite-Jagd", desc: "Besiege 6 Elitegegner in Elitegebieten und Expeditionen.", kind: "kill", target: "elite", count: 6, xp: 600, gold: 450, item: "umbralsplitter", itemCount: 18 },
+  { id: "wc_weltevent", title: "Held der Wege", desc: "Schließe 1 Welt-Event ab (Karawane, Invasion, Angel-Turnier, Handwerks-Fest oder Saison-Event).", kind: "kill", target: "weltevent", count: 1, xp: 660, gold: 520, item: "umbralsplitter", itemCount: 20 },
+  { id: "wc_faction", title: "Für die Fraktion", desc: "Gewinne 4 PvP-Kämpfe für deine Fraktion (simuliert).", kind: "pvp", target: "any", count: 4, xp: 540, gold: 420, tokens: 150 },
   // Stufe 13
-  { id: "wc_arena", title: "Arena-Woche", desc: "Gewinne diese Woche 3 PvP-Kämpfe in Arena, Duell oder Rush (simulierte Gegner).", kind: "pvp", target: "any", count: 3, xp: 1200, gold: 600, tokens: 160, item: "ehrenmarke", itemCount: 12 },
-  { id: "wc_raid", title: "Raid-Woche", desc: "Schließe diese Woche 1 Raid ab (Thron der Leere oder Sturmthron, Gruppe simuliert).", kind: "raid", target: "any", count: 1, xp: 2000, gold: 1200, item: "umbralsplitter", itemCount: 60 },
+  { id: "wc_arena", title: "Arena-Woche", desc: "Gewinne diese Woche 3 PvP-Kämpfe in Arena, Duell oder Rush (simulierte Gegner).", kind: "pvp", target: "any", count: 3, xp: 720, gold: 600, tokens: 160, item: "ehrenmarke", itemCount: 12 },
+  { id: "wc_raid", title: "Raid-Woche", desc: "Schließe diese Woche 1 Raid ab (Thron der Leere oder Sturmthron, Gruppe simuliert).", kind: "raid", target: "any", count: 1, xp: 1200, gold: 1200, item: "umbralsplitter", itemCount: 60 },
 ];
 
 export interface MutationDef {
@@ -3477,9 +4020,9 @@ export function currentSeasonEvent(now = new Date()): SeasonEventDef {
       id: "frostfest", name: "❄️ Frostfest", region: "Frostmark",
       desc: "Die Frostmark feiert das Frostfest: Laternen im Schnee, Frostkristall-Jagd und heiße Mahlzeiten am Lager. Schließe die Festziele ab und hole dir die Belohnungen. Als Welt-Event verteidigst du das Frostfest gegen Frostwölfe.",
       objectives: [
-        { id: "season_frost_crystals", title: "Kristalle für die Laternen", desc: "Sammle 6 Frostkristalle in der Frostmark.", kind: "gather", target: "frostkristall", count: 6, xp: 600, gold: 300, item: "festmahl", itemCount: 2 },
-        { id: "season_frost_wolves", title: "Wölfe vom Fest fernhalten", desc: "Besiege 5 Frostwölfe.", kind: "kill", target: "frostwolf", count: 5, xp: 700, gold: 350, tokens: 60 },
-        { id: "season_frost_dungeon", title: "Die Frosthöhle läutern", desc: "Schließe die Frosthöhle ab.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 1000, gold: 500, item: "umbralsplitter", itemCount: 20, rewardTitle: "Freund des Frostfests" },
+        { id: "season_frost_crystals", title: "Kristalle für die Laternen", desc: "Sammle 6 Frostkristalle in der Frostmark.", kind: "gather", target: "frostkristall", count: 6, xp: 360, gold: 300, item: "festmahl", itemCount: 2 },
+        { id: "season_frost_wolves", title: "Wölfe vom Fest fernhalten", desc: "Besiege 5 Frostwölfe.", kind: "kill", target: "frostwolf", count: 5, xp: 420, gold: 350, tokens: 60 },
+        { id: "season_frost_dungeon", title: "Die Frosthöhle läutern", desc: "Schließe die Frosthöhle ab.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 600, gold: 500, item: "umbralsplitter", itemCount: 20, rewardTitle: "Freund des Frostfests" },
       ],
     };
   }
@@ -3488,9 +4031,9 @@ export function currentSeasonEvent(now = new Date()): SeasonEventDef {
       id: "bluetenfest", name: "🌸 Blütenfest", region: "Grünwald & Grauwacht",
       desc: "Grauwacht feiert das Blütenfest. Sammle Kräuter, koche für das Fest und halte die Wege sicher. Als Welt-Event läuft das Blüten-Handwerksfest in Rebenhain.",
       objectives: [
-        { id: "season_spring_herbs", title: "Blüten sammeln", desc: "Sammle 12 Heilkräuter.", kind: "gather", target: "kraut", count: 12, xp: 500, gold: 260 },
-        { id: "season_spring_craft", title: "Festmahl vorbereiten", desc: "Stelle 8 Gegenstände her.", kind: "craft", target: "any", count: 8, xp: 550, gold: 300, item: "festmahl", itemCount: 2 },
-        { id: "season_spring_kills", title: "Wege sichern", desc: "Besiege 15 Gegner.", kind: "kill", target: "any", count: 15, xp: 700, gold: 380, rewardTitle: "Freund des Blütenfests" },
+        { id: "season_spring_herbs", title: "Blüten sammeln", desc: "Sammle 12 Heilkräuter.", kind: "gather", target: "kraut", count: 12, xp: 300, gold: 260 },
+        { id: "season_spring_craft", title: "Festmahl vorbereiten", desc: "Stelle 8 Gegenstände her.", kind: "craft", target: "any", count: 8, xp: 330, gold: 300, item: "festmahl", itemCount: 2 },
+        { id: "season_spring_kills", title: "Wege sichern", desc: "Besiege 15 Gegner.", kind: "kill", target: "any", count: 15, xp: 420, gold: 380, rewardTitle: "Freund des Blütenfests" },
       ],
     };
   }
@@ -3499,9 +4042,9 @@ export function currentSeasonEvent(now = new Date()): SeasonEventDef {
       id: "sonnenwendfest", name: "☀️ Sonnenwendfest", region: "Grauwacht & Sandmeer",
       desc: "Das Sonnenwendfest ehrt den längsten Tag. Duelle, Jagd und Handwerk unter freiem Himmel. Als Welt-Event findet das Sonnenwend-Angelturnier in Salzhafen statt.",
       objectives: [
-        { id: "season_summer_pvp", title: "Fest-Duelle", desc: "Gewinne 3 PvP-Kämpfe (simuliert).", kind: "pvp", target: "any", count: 3, xp: 700, gold: 400, tokens: 80 },
-        { id: "season_summer_kills", title: "Sommerjagd", desc: "Besiege 18 Gegner.", kind: "kill", target: "any", count: 18, xp: 750, gold: 420 },
-        { id: "season_summer_dungeon", title: "Expedition zum Fest", desc: "Schließe 1 Expedition ab.", kind: "dungeon", target: "any", count: 1, xp: 900, gold: 500, rewardTitle: "Freund des Sonnenwendfests" },
+        { id: "season_summer_pvp", title: "Fest-Duelle", desc: "Gewinne 3 PvP-Kämpfe (simuliert).", kind: "pvp", target: "any", count: 3, xp: 420, gold: 400, tokens: 80 },
+        { id: "season_summer_kills", title: "Sommerjagd", desc: "Besiege 18 Gegner.", kind: "kill", target: "any", count: 18, xp: 450, gold: 420 },
+        { id: "season_summer_dungeon", title: "Expedition zum Fest", desc: "Schließe 1 Expedition ab.", kind: "dungeon", target: "any", count: 1, xp: 540, gold: 500, rewardTitle: "Freund des Sonnenwendfests" },
       ],
     };
   }
@@ -3509,9 +4052,9 @@ export function currentSeasonEvent(now = new Date()): SeasonEventDef {
     id: "erntefest", name: "🍂 Erntefest", region: "Grauwacht & Nebelmoor",
     desc: "Das Erntefest füllt die Lagerhäuser von Grauwacht. Sammeln, Kochen und die Straßen sichern. Als Welt-Event eskortierst du die Erntekarawane von Rebenhain nach Grauwacht.",
     objectives: [
-      { id: "season_autumn_gather", title: "Ernte einbringen", desc: "Sammle 20 Rohstoffe.", kind: "gather", target: "any", count: 20, xp: 600, gold: 340 },
-      { id: "season_autumn_craft", title: "Vorratskammer", desc: "Stelle 10 Gegenstände her.", kind: "craft", target: "any", count: 10, xp: 650, gold: 380, item: "festmahl", itemCount: 3 },
-      { id: "season_autumn_boss", title: "Festwache", desc: "Besiege 1 Weltboss.", kind: "boss", target: "any", count: 1, xp: 1100, gold: 600, rewardTitle: "Freund des Erntefests" },
+      { id: "season_autumn_gather", title: "Ernte einbringen", desc: "Sammle 20 Rohstoffe.", kind: "gather", target: "any", count: 20, xp: 360, gold: 340 },
+      { id: "season_autumn_craft", title: "Vorratskammer", desc: "Stelle 10 Gegenstände her.", kind: "craft", target: "any", count: 10, xp: 390, gold: 380, item: "festmahl", itemCount: 3 },
+      { id: "season_autumn_boss", title: "Festwache", desc: "Besiege 1 Weltboss.", kind: "boss", target: "any", count: 1, xp: 660, gold: 600, rewardTitle: "Freund des Erntefests" },
     ],
   };
 }
@@ -3554,151 +4097,146 @@ export interface SideQuestDef extends ObjectiveDef {
 
 /** Nebenquest-Reihen je Region (Stufe 8). Reihenfolge = Kettenreihenfolge. */
 const SIDE_QUESTS_RAW: SideQuestDef[] = [
+  // ── Stufe 23: Gebiets-Questfolge durch alle Gebiete (Levelbereiche) ─────
+  // Eine Kette von Grauwacht bis Yumara: Jede Quest spielt im aktuellen
+  // Gebiet und schickt dich danach ausdrücklich ins nächste. So steht man
+  // nie ohne Ziel da und weiß immer, welches Level das nächste Gebiet hat.
+  { id: "route1", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Hauptmannin Mara", title: "Gebiet 1 · Grauwacht (Level 1–10)", desc: "Dein Weg durch Auralis beginnt hier: Erlege 8 Grauwölfe im Grünwald westlich von Grauwacht. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann schickt dich Mara weiter nach Salzhafen & Rebenhain (Level 8–12) – dort wartet Hafenmeisterin Runa mit dem nächsten !.", kind: "kill", target: "wolf", count: 8, xp: 110, gold: 140, x: -72, z: 6, recommendedLevel: 2 },
+  { id: "route2", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Hafenmeisterin Runa", title: "Gebiet 2 · Salzhafen & Rebenhain (Level 8–12)", desc: "Rebenräuber überfallen die Karren zwischen Salzhafen und Rebenhain. Vertreibe 8 von ihnen. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann geht es weiter zur Windhöhe & den Eisenzähnen (Level 10–14) – Bergführer Dorn wartet dort mit dem nächsten !.", kind: "kill", target: "rebenraeuber", count: 8, xp: 225, gold: 300, x: -246, z: 20, recommendedLevel: 8 },
+  { id: "route3", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Bergführer Dorn", title: "Gebiet 3 · Windhöhe & Eisenzähne (Level 10–14)", desc: "Hochlandwölfe jagen die Sammler auf der Windhöhe. Erlege 8 von ihnen. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann schickt dich Dorn ins Schneegebiet: Frostmark (Level 12–17) im fernen Nordwesten – Eiswächterin Freya hat dort das nächste !.", kind: "kill", target: "hochlandwolf", count: 8, xp: 315, gold: 420, x: -198, z: -32, recommendedLevel: 10 },
+  { id: "route4", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Eiswächterin Freya", title: "Gebiet 4 · Frostmark, das Schneegebiet (Level 12–17)", desc: "Frostwölfe bedrohen das Lager in der Frostmark. Erlege 8 von ihnen im Schnee. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann geht es weiter ins Nebelmoor & Sandmeer (Level 13–17) – Sumpfhexe Morla wartet dort mit dem nächsten !.", kind: "kill", target: "frostwolf", count: 8, xp: 420, gold: 560, x: -150, z: -185, recommendedLevel: 12 },
+  { id: "route5", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Sumpfhexe Morla", title: "Gebiet 5 · Nebelmoor & Sandmeer (Level 13–17)", desc: "Moorspinnen lauern im Nebel östlich der Festung. Erlege 8 von ihnen. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann schickt dich Morla ins Lavagebiet: Aschenlande (Level 16–21) nördlich des Sandmeers – Aschenwächterin Kaia hat dort das nächste !.", kind: "kill", target: "moorspinne", count: 8, xp: 505, gold: 680, x: 175, z: 70, recommendedLevel: 13 },
+  { id: "route6", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Aschenwächterin Kaia", title: "Gebiet 6 · Aschenlande, das Lavagebiet (Level 16–21)", desc: "Glutwölfe mit brennendem Fell jagen unsere Sammler in den Lavafeldern. Erlege 8 von ihnen – pass auf die Lavaflüsse auf! Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann geht es per Schiff ab Salzhafen nach Sturmhafen, der Pirateninsel (Level 17–22) – Kapitänin Sable wartet dort mit dem nächsten !.", kind: "kill", target: "glutwolf", count: 8, xp: 665, gold: 900, x: 208, z: -188, recommendedLevel: 16 },
+  { id: "route7", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Kapitänin Sable", title: "Gebiet 7 · Sturmhafen, die Pirateninsel (Level 17–22)", desc: "Meuterer des Krakenkapitäns plündern Sturmhafen. Vertreibe 8 Piraten aus ihrem Lager westlich der Stadt. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann segelst du ab Salzhafen nach Yumara, der Dschungelinsel (Level 23–28) – Priesterin Amara hat dort das letzte ! der Gebiets-Questfolge.", kind: "kill", target: "pirat", count: 8, xp: 840, gold: 1150, x: -330, z: 215, recommendedLevel: 17 },
+  { id: "route8", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Priesterin Amara", title: "Gebiet 8 · Yumara, die Dschungelinsel (Level 23–28)", desc: "Dschungeljaguare jagen die Sammler südlich von Yumara. Erlege 8 von ihnen und vollende die Gebiets-Questfolge durch ganz Auralis. Danach warten Hauptgeschichte, Expeditionen, Raids und der Krieg der Fraktionen als Endgame auf dich – du stehst nie ohne Ziel da!", kind: "kill", target: "jaguar", count: 8, xp: 1120, gold: 1600, gearQuality: 0.7, rewardTitle: "Wanderer von Auralis", x: 235, z: 258, recommendedLevel: 23 },
+  // ── Stufe 43: Grauwacht & Grünwald – viele Quests VOR dem ersten Dungeon (Level 10) ──
+  { id: "sq_grau1", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Fischerin Lina", title: "Fisch für die Stadt", desc: "Die Gasthäuser von Grauwacht brauchen Fisch: Fange 4 Flussbarsche am Stillsee (Angeln am Wasser, Taste Y).", kind: "gather", target: "barsch", count: 4, xp: 150, gold: 60, x: -34, z: -42, recommendedLevel: 3 },
+  { id: "sq_grau2", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Wache Bram", title: "Eber auf den Wiesen", desc: "Wildeber wühlen die Wiesen östlich von Grauwacht um. Erlege 6 von ihnen.", kind: "kill", target: "eber", count: 6, xp: 175, gold: 70, x: 26, z: 0, recommendedLevel: 3 },
+  { id: "sq_grau3", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Alchemistin Vera", title: "Kräuter für die Alchemie", desc: "Mein Labor braucht Nachschub: Ernte 10× Heilkraut in der Wildnis rund um Grauwacht (Taste E).", kind: "gather", target: "kraut", count: 10, xp: 190, gold: 75, x: -40, z: 20, recommendedLevel: 4 },
+  { id: "sq_grau4", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Gerberin Sanna", title: "Leder für die Wache", desc: "Die Stadtwache braucht neue Riemen und Panzer: Häute 6× Rohleder von erlegten Tieren (Kadaver mit E häuten).", kind: "gather", target: "leder", count: 6, xp: 210, gold: 85, x: -60, z: 10, recommendedLevel: 5 },
+  { id: "sq_grau5", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Wache Odo", title: "Wegelagerer am Nordweg", desc: "Banditen lauern Reisenden nördlich von Grauwacht auf. Vertreibe 6 von ihnen.", kind: "kill", target: "bandit", count: 6, xp: 240, gold: 100, x: 20, z: -30, recommendedLevel: 6 },
+  { id: "sq_grau6", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Sägemeister Hagen", title: "Hartholz für die Sägemühle", desc: "Für gute Bretter brauche ich Hartholz: Fälle 6× Hartholz an den dicken Eichen im Grünwald (Taste E).", kind: "gather", target: "hartholz", count: 6, xp: 260, gold: 110, x: -80, z: 30, recommendedLevel: 7 },
+  { id: "sq_grau7", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Bäckerin Pia", title: "Spinnen vor der Stadt", desc: "Giftspinnen kriechen immer näher an die Palisade. Erlege 6 von ihnen im südlichen Grünwald – Vorsicht vor ihrem Gift!", kind: "kill", target: "spinne", count: 6, xp: 285, gold: 120, x: -74, z: 45, recommendedLevel: 8 },
+  { id: "sq_grau9", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Wache Bram", title: "Bären im Grünwald", desc: "Grünwald-Bären kommen den Holzfällern zu nahe. Erlege 3 Bären westlich von Grauwacht – sie sind zäh, nimm Tränke mit (Taste 7).", kind: "kill", target: "baer", count: 3, xp: 300, gold: 150, x: -90, z: 26, recommendedLevel: 8 },
+  { id: "sq_grau8", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Greis Anselm", title: "Die Ruinen rufen", desc: "Bevor du dich ins Grab von Karath wagst (Level 10), beweise dich an den Ruinen: Vernichte 6 Verdorbene dort. Danach bist du bereit für die Expedition.", kind: "kill", target: "verdorben", count: 6, xp: 320, gold: 150, tokens: 30, x: -84, z: -84, recommendedLevel: 9 },
   // Rebenhain – Hügelland mit Weinbergen (ab Lv. 7)
-  { id: "sq_reben1", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Willkommen in Rebenhain", desc: "Reise ins Hügelland westlich von Salzhafen und sieh dir das Winzerdorf Rebenhain an. Der Weg führt von Salzhafen nach Westen.", kind: "visit", target: "rebenhain", count: 1, xp: 260, gold: 120, x: -258, z: 52, recommendedLevel: 7 },
-  { id: "sq_reben2", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Traubenlese", desc: "Die Weinlese steht an! Ernte 6× Rebenhain-Trauben an den Weinbergen rund ums Dorf (Taste E).", kind: "gather", target: "trauben", count: 6, xp: 340, gold: 170, item: "wein", itemCount: 1, x: -272, z: 34, recommendedLevel: 7 },
-  { id: "sq_reben3", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Räuber in den Reben", desc: "Rebenräuber stehlen unsere Ernte und überfallen Karren auf dem Hügelweg. Vertreibe 4 von ihnen.", kind: "kill", target: "rebenraeuber", count: 4, xp: 480, gold: 240, tokens: 30, x: -246, z: 20, recommendedLevel: 8 },
-  { id: "sq_reben4", chain: "rebenhain", chainName: "Rebenhain", giver: "Imkerin Sanna", title: "Honig fürs Erntefest", desc: "Sammle 4× Hügelhonig an den Bienenstöcken südlich von Rebenhain. Vorsicht, die Bienen sind fleißig – und stolz.", kind: "gather", target: "honig", count: 4, xp: 420, gold: 260, item: "festmahl", itemCount: 2, x: -266, z: 84, recommendedLevel: 8 },
-  { id: "sq_reben5", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Der beste Jahrgang", desc: "Koche und keltere für das Dorffest: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben).", kind: "craft", target: "kochen", count: 3, xp: 520, gold: 340, gearQuality: 0.35, rewardTitle: "Freund von Rebenhain", x: -258, z: 52, recommendedLevel: 9 },
-  { id: "sq_reben6", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Die Katakomben unter dem Keller", desc: "Unter dem alten Weinkeller von Rebenhain regt sich etwas Uraltes. Betritt die Weinkeller-Katakomben und besiege den Kellerfürsten.", kind: "dungeon", target: "weinkeller", count: 1, xp: 1100, gold: 620, item: "kellerrelikt", itemCount: 1, gearQuality: 0.5, rewardTitle: "Retter von Rebenhain", x: -248, z: 30, recommendedLevel: 12 },
+  { id: "sq_reben1", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Willkommen in Rebenhain", desc: "Reise ins Hügelland westlich von Salzhafen und sieh dir das Winzerdorf Rebenhain an. Der Weg führt von Salzhafen nach Westen.", kind: "visit", target: "rebenhain", count: 1, xp: 155, gold: 120, x: -258, z: 52, recommendedLevel: 7 },
+  { id: "sq_reben2", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Traubenlese", desc: "Die Weinlese steht an! Ernte 6× Rebenhain-Trauben an den Weinbergen rund ums Dorf (Taste E).", kind: "gather", target: "trauben", count: 6, xp: 205, gold: 170, item: "wein", itemCount: 1, x: -272, z: 34, recommendedLevel: 7 },
+  { id: "sq_reben3", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Räuber in den Reben", desc: "Rebenräuber stehlen unsere Ernte und überfallen Karren auf dem Hügelweg. Vertreibe 4 von ihnen.", kind: "kill", target: "rebenraeuber", count: 4, xp: 290, gold: 240, tokens: 30, x: -246, z: 20, recommendedLevel: 8 },
+  { id: "sq_reben4", chain: "rebenhain", chainName: "Rebenhain", giver: "Imkerin Sanna", title: "Honig fürs Erntefest", desc: "Sammle 4× Hügelhonig an den Bienenstöcken südlich von Rebenhain. Vorsicht, die Bienen sind fleißig – und stolz.", kind: "gather", target: "honig", count: 4, xp: 250, gold: 260, item: "festmahl", itemCount: 2, x: -266, z: 84, recommendedLevel: 8 },
+  { id: "sq_reben5", chain: "rebenhain", chainName: "Rebenhain", giver: "Winzerin Liese", title: "Der beste Jahrgang", desc: "Koche und keltere für das Dorffest: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben).", kind: "craft", target: "kochen", count: 3, xp: 310, gold: 340, gearQuality: 0.35, rewardTitle: "Freund von Rebenhain", x: -258, z: 52, recommendedLevel: 9 },
+  // Stufe 43: Rebenhain-Erweiterung (Dungeon erst danach)
+  { id: "sq_reben7", chain: "rebenhain", chainName: "Rebenhain", giver: "Bauer Joris", title: "Hügelwölfe im Weinberg", desc: "Hügelwölfe reißen unsere Ziegen zwischen den Reben. Erlege 6 von ihnen.", kind: "kill", target: "huegelwolf", count: 6, xp: 340, gold: 180, x: -240, z: 40, recommendedLevel: 9 },
+  { id: "sq_reben8", chain: "rebenhain", chainName: "Rebenhain", giver: "Weinwache Lina", title: "Fässer für die Ernte", desc: "Die Ernte braucht Fässer: Fälle 8× Grünholz oder Hartholz in den Hügeln (Taste E).", kind: "gather", target: "holz", count: 8, xp: 360, gold: 190, x: -250, z: 70, recommendedLevel: 10 },
+  { id: "sq_reben9", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Der Räuberhauptmann", desc: "Bevor du in die Katakomben steigst (Level 13), vertreibe noch 6 Rebenräuber aus den Weinbergen.", kind: "kill", target: "rebenraeuber", count: 6, xp: 430, gold: 240, tokens: 45, x: -270, z: 30, recommendedLevel: 11 },
+  { id: "sq_reben10", chain: "rebenhain", chainName: "Rebenhain", giver: "Bauer Joris", title: "Hirsche in den Weinbergen", desc: "Brünftige Hirsche trampeln die Reben nieder. Vertreibe 4 Hirsche rund um Rebenhain – Vorsicht vor dem Geweih!", kind: "kill", target: "hirsch", count: 4, xp: 400, gold: 210, x: -258, z: 40, recommendedLevel: 10 },
+  { id: "sq_reben6", chain: "rebenhain", chainName: "Rebenhain", giver: "Dorfschulze Brambert", title: "Die Katakomben unter dem Keller", desc: "Unter dem alten Weinkeller von Rebenhain regt sich etwas Uraltes. Betritt die Weinkeller-Katakomben und besiege den Kellerfürsten.", kind: "dungeon", target: "weinkeller", count: 1, xp: 660, gold: 620, item: "kellerrelikt", itemCount: 1, gearQuality: 0.5, rewardTitle: "Retter von Rebenhain", x: -248, z: 30, recommendedLevel: 12 },
+  // ── Stufe 43: Windhöhe & Eisenzähne – eigene Reihe (Level 10–14) ──
+  { id: "sq_wind1", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Willkommen auf der Windhöhe", desc: "Reise aufs Hochland nordwestlich von Grauwacht und sieh dich auf der Windhöhe um. Der Wind pfeift hier oben!", kind: "visit", target: "hochland", count: 1, xp: 280, gold: 140, x: -198, z: -32, recommendedLevel: 10 },
+  { id: "sq_wind2", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Hochlandwölfe", desc: "Hochlandwölfe jagen die Sammler auf den Pfaden. Erlege 8 von ihnen.", kind: "kill", target: "hochlandwolf", count: 8, xp: 360, gold: 190, x: -200, z: -40, recommendedLevel: 11 },
+  { id: "sq_wind3", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Eber der Hochweiden", desc: "Hochlandeber versperren den Weg zu den Silberadern. Erlege 6 von ihnen.", kind: "kill", target: "eber", count: 6, xp: 380, gold: 200, x: -190, z: -45, recommendedLevel: 11 },
+  { id: "sq_wind4", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Schmiedin Edda", title: "Silber für die Schmiede", desc: "Auf der Windhöhe und in den Eisenzähnen glitzern Silberadern: Baue 5× Silbererz ab (silbern glänzende Felsen, Taste E).", kind: "gather", target: "silbererz", count: 5, xp: 420, gold: 240, x: -198, z: -32, recommendedLevel: 12 },
+  { id: "sq_wind5", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Erz aus den Eisenzähnen", desc: "Die Bergleute brauchen Hilfe: Baue 10× Eisenerz an den Felsadern der Eisenzähne ab.", kind: "gather", target: "erz", count: 10, xp: 430, gold: 230, x: 80, z: -80, recommendedLevel: 12 },
+  { id: "sq_wind6", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Bergwölfe der Eisenzähne", desc: "Bergwölfe machen die Minenwege unsicher. Erlege 6 Wölfe in den Eisenzähnen nordöstlich von Grauwacht.", kind: "kill", target: "wolf", count: 6, xp: 470, gold: 260, x: 65, z: -70, recommendedLevel: 13 },
+  { id: "sq_wind8", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Felsgolems der Eisenzähne", desc: "Felsgolems sind auf der Windhöhe erwacht und blockieren die Pässe. Zertrümmere 3 Golems – sie sind langsam, aber ihre Schläge sitzen.", kind: "kill", target: "golem", count: 3, xp: 540, gold: 300, x: -214, z: -58, recommendedLevel: 13 },
+  { id: "sq_wind7", chain: "windhoehe", chainName: "Windhöhe & Eisenzähne", giver: "Bergführer Dorn", title: "Der Wächter der Windhöhe", desc: "Ein Elite-Wächter versperrt den Gipfelpfad. Besiege 1 Elitegegner auf der Windhöhe – nimm Tränke mit!", kind: "kill", target: "elite", count: 1, xp: 620, gold: 380, tokens: 60, gearQuality: 0.4, x: -204, z: -58, recommendedLevel: 14 },
   // Aschenlande – Vulkanland (ab Lv. 15)
-  { id: "sq_asche1", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Der Weg in die Asche", desc: "Nördlich des Sandmeers glüht der Vulkan. Reise nach Aschenwacht, dem Außenposten am Fuß des Berges – und pass auf die Lavaflüsse auf!", kind: "visit", target: "aschenlande", count: 1, xp: 700, gold: 350, x: 208, z: -188, recommendedLevel: 15 },
-  { id: "sq_asche2", chain: "aschenlande", chainName: "Aschenlande", giver: "Schmied Rurik", title: "Schwarzes Glas", desc: "Baue 5× Obsidian an den schwarzen Felsen der Aschenlande ab. Daraus schmiede ich die Aschenwacht-Rüstung.", kind: "gather", target: "obsidian", count: 5, xp: 800, gold: 420, item: "schwefel", itemCount: 3, x: 196, z: -206, recommendedLevel: 15 },
-  { id: "sq_asche3", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Glutwölfe", desc: "Glutwölfe mit brennendem Fell jagen unsere Sammler. Erlege 4 von ihnen in den Lavafeldern.", kind: "kill", target: "glutwolf", count: 4, xp: 950, gold: 480, tokens: 60, x: 214, z: -220, recommendedLevel: 16 },
-  { id: "sq_asche4", chain: "aschenlande", chainName: "Aschenlande", giver: "Seherin Ylva", title: "Der Glutkult", desc: "Ein Kult betet das Herz des Vulkans an und opfert ihm Reisende. Beende das Treiben von 3 Glutkultisten.", kind: "kill", target: "glutkultist", count: 3, xp: 1150, gold: 600, tokens: 80, x: 232, z: -234, recommendedLevel: 17 },
-  { id: "sq_asche5", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Herz des Vulkans", desc: "Pyrothar, das Herz des Vulkans, erwacht am Lavafluss. Stelle dich dem Weltboss der Aschenlande – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "pyrothar", count: 1, xp: 1800, gold: 1000, tokens: 160, gearQuality: 0.65, rewardTitle: "Aschenwächter", x: 242, z: -220, recommendedLevel: 19 },
-  { id: "sq_asche6", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Die Glutkammer", desc: "Tief im Vulkan hat der Glutkult eine Kammer in den Fels geschlagen. Betritt die Glutkammer und lösche die Flamme ihres Hohepriesters.", kind: "dungeon", target: "glutkammer", count: 1, xp: 1700, gold: 950, item: "glutkern", itemCount: 1, gearQuality: 0.65, rewardTitle: "Flammenlöscher", x: 226, z: -206, recommendedLevel: 18 },
+  { id: "sq_asche1", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Der Weg in die Asche", desc: "Nördlich des Sandmeers glüht der Vulkan. Reise nach Aschenwacht, dem Außenposten am Fuß des Berges – und pass auf die Lavaflüsse auf!", kind: "visit", target: "aschenlande", count: 1, xp: 420, gold: 350, x: 208, z: -188, recommendedLevel: 15 },
+  { id: "sq_asche2", chain: "aschenlande", chainName: "Aschenlande", giver: "Schmied Rurik", title: "Schwarzes Glas", desc: "Baue 5× Obsidian an den schwarzen Felsen der Aschenlande ab. Daraus schmiede ich die Aschenwacht-Rüstung.", kind: "gather", target: "obsidian", count: 5, xp: 480, gold: 420, item: "schwefel", itemCount: 3, x: 196, z: -206, recommendedLevel: 15 },
+  { id: "sq_asche3", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Glutwölfe", desc: "Glutwölfe mit brennendem Fell jagen unsere Sammler. Erlege 4 von ihnen in den Lavafeldern.", kind: "kill", target: "glutwolf", count: 4, xp: 570, gold: 480, tokens: 60, x: 214, z: -220, recommendedLevel: 16 },
+  { id: "sq_asche4", chain: "aschenlande", chainName: "Aschenlande", giver: "Seherin Ylva", title: "Der Glutkult", desc: "Ein Kult betet das Herz des Vulkans an und opfert ihm Reisende. Beende das Treiben von 3 Glutkultisten.", kind: "kill", target: "glutkultist", count: 3, xp: 690, gold: 600, tokens: 80, x: 232, z: -234, recommendedLevel: 17 },
+  // Stufe 43: Aschenlande-Erweiterung (Boss/Dungeon erst danach)
+  { id: "sq_asche7", chain: "aschenlande", chainName: "Aschenlande", giver: "Schmied Rurik", title: "Schwefel für die Schmiede", desc: "Für meine Esse brauche ich Schwefel: Baue 6× Schwefel an den gelben Felsen der Aschenlande ab (Taste E).", kind: "gather", target: "schwefel", count: 6, xp: 620, gold: 360, x: 220, z: -215, recommendedLevel: 17 },
+  { id: "sq_asche8", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Aschenskelette", desc: "Aschenskelette wandeln zwischen den Lavaflüssen. Zerschlage 6 von ihnen.", kind: "kill", target: "aschenskelett", count: 6, xp: 700, gold: 410, tokens: 65, x: 240, z: -205, recommendedLevel: 18 },
+  { id: "sq_asche9", chain: "aschenlande", chainName: "Aschenlande", giver: "Schmied Rurik", title: "Glutwölfe vor der Schmiede", desc: "Glutwölfe umkreisen Aschenwacht. Erlege 6 von ihnen, bevor du dich an Pyrothar und die Glutkammer wagst (Level 20).", kind: "kill", target: "glutwolf", count: 6, xp: 760, gold: 450, x: 210, z: -225, recommendedLevel: 19 },
+  { id: "sq_asche10", chain: "aschenlande", chainName: "Aschenlande", giver: "Schmied Rurik", title: "Lavagolems", desc: "Lavagolems steigen aus den Lavaflüssen und bedrohen die Schmiede. Zertrümmere 3 Lavagolems in den Aschenlanden.", kind: "kill", target: "lavagolem", count: 3, xp: 820, gold: 460, x: 226, z: -234, recommendedLevel: 19 },
+  { id: "sq_asche5", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Herz des Vulkans", desc: "Pyrothar, das Herz des Vulkans, erwacht am Lavafluss. Stelle dich dem Weltboss der Aschenlande – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "pyrothar", count: 1, xp: 1080, gold: 1000, tokens: 160, gearQuality: 0.65, rewardTitle: "Aschenwächter", x: 242, z: -220, recommendedLevel: 19 },
+  { id: "sq_asche6", chain: "aschenlande", chainName: "Aschenlande", giver: "Aschenwächterin Kaia", title: "Die Glutkammer", desc: "Tief im Vulkan hat der Glutkult eine Kammer in den Fels geschlagen. Betritt die Glutkammer und lösche die Flamme ihres Hohepriesters.", kind: "dungeon", target: "glutkammer", count: 1, xp: 1020, gold: 950, item: "glutkern", itemCount: 1, gearQuality: 0.65, rewardTitle: "Flammenlöscher", x: 226, z: -206, recommendedLevel: 18 },
   // Frostmark – Zusatzreihe
-  { id: "sq_frost1", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Knochen im Schnee", desc: "Frostskelette erheben sich nördlich des Lagers. Zerschlage 4 von ihnen, bevor der Schneesturm sie verbirgt.", kind: "kill", target: "frostskelett", count: 4, xp: 620, gold: 320, tokens: 40, x: -146, z: -224, recommendedLevel: 13 },
-  { id: "sq_frost2", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Kristalle für die Wache", desc: "Sammle 6 Frostkristalle für die Laternen des Lagers – im Schneesturm leuchten sie am hellsten.", kind: "gather", target: "frostkristall", count: 6, xp: 680, gold: 380, item: "frostessenz", itemCount: 1, x: -144, z: -208, recommendedLevel: 13 },
+  { id: "sq_frost1", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Knochen im Schnee", desc: "Frostskelette erheben sich nördlich des Lagers. Zerschlage 4 von ihnen, bevor der Schneesturm sie verbirgt.", kind: "kill", target: "frostskelett", count: 4, xp: 370, gold: 320, tokens: 40, x: -146, z: -224, recommendedLevel: 13 },
+  { id: "sq_frost2", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Kristalle für die Wache", desc: "Sammle 6 Frostkristalle für die Laternen des Lagers – im Schneesturm leuchten sie am hellsten.", kind: "gather", target: "frostkristall", count: 6, xp: 410, gold: 380, item: "frostessenz", itemCount: 1, x: -144, z: -208, recommendedLevel: 13 },
+  // Stufe 43: Frostmark-Erweiterung (Frosthöhle erst am Ende, Level 15)
+  { id: "sq_frost3", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Holz für die Lagerfeuer", desc: "Ohne Feuer erfriert das Lager: Fälle 10× Grünholz oder Hartholz für unsere Vorräte (Taste E).", kind: "gather", target: "holz", count: 10, xp: 420, gold: 220, x: -150, z: -170, recommendedLevel: 13 },
+  { id: "sq_frost4", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Frostwölfe im Schneesturm", desc: "Die Frostwölfe werden dreister. Erlege 8 von ihnen rund um das Lager.", kind: "kill", target: "frostwolf", count: 8, xp: 500, gold: 280, x: -160, z: -200, recommendedLevel: 14 },
+  { id: "sq_frost5", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Knochenwache", desc: "Immer mehr Frostskelette erheben sich nördlich des Lagers. Zerschlage 6 von ihnen.", kind: "kill", target: "frostskelett", count: 6, xp: 540, gold: 300, tokens: 50, x: -150, z: -225, recommendedLevel: 14 },
+  { id: "sq_frost7", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Eisbären der Frostmark", desc: "Eisbären jagen unsere Sammler im Schnee. Erlege 3 Eisbären in der Frostmark.", kind: "kill", target: "eisbaer", count: 3, xp: 620, gold: 340, x: -160, z: -214, recommendedLevel: 14 },
+  { id: "sq_frost8", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Frostgeister im Schneesturm", desc: "Frostgeister heulen um die alten Ruinen und schießen mit Eis. Banne 4 Frostgeister, bevor wir in die Frosthöhle gehen.", kind: "kill", target: "frostgeist", count: 4, xp: 660, gold: 360, x: -150, z: -228, recommendedLevel: 15 },
+  { id: "sq_frost6", chain: "frostmark", chainName: "Frostmark", giver: "Eiswächterin Freya", title: "Expedition: Frosthöhle", desc: "Jetzt bist du bereit (Level 15): Betritt die Frosthöhle südwestlich des Lagers und besiege Skarn, den Frostriesen.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 780, gold: 450, tokens: 80, gearQuality: 0.45, x: -168, z: -210, recommendedLevel: 15 },
   // Salzhafen – Zusatzreihe
-  { id: "sq_hafen1", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenmeisterin Runa", title: "Fisch für die Flotte", desc: "Die Schiffe brauchen Proviant: Fange oder sammle 4× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y).", kind: "gather", target: "makrele", count: 4, xp: 420, gold: 260, x: -165, z: 100, recommendedLevel: 8 },
-  { id: "sq_hafen2", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenmeisterin Runa", title: "Piraten an der Küste", desc: "Küstenbanditen überfallen unsere Salzkarren östlich von Grauwacht. Vertreibe 5 von ihnen.", kind: "kill", target: "bandit", count: 5, xp: 560, gold: 340, tokens: 45, gearQuality: 0.3, x: 46, z: 92, recommendedLevel: 9 },
+  { id: "sq_hafen1", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenmeisterin Runa", title: "Fisch für die Flotte", desc: "Die Schiffe brauchen Proviant: Fange oder sammle 4× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y).", kind: "gather", target: "makrele", count: 4, xp: 250, gold: 260, x: -165, z: 100, recommendedLevel: 8 },
+  { id: "sq_hafen2", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenmeisterin Runa", title: "Piraten an der Küste", desc: "Küstenbanditen überfallen unsere Salzkarren östlich von Grauwacht. Vertreibe 5 von ihnen.", kind: "kill", target: "bandit", count: 5, xp: 335, gold: 340, tokens: 45, gearQuality: 0.3, x: 46, z: 92, recommendedLevel: 9 },
+  // Stufe 43: Salzhafen-Erweiterung
+  { id: "sq_hafen3", chain: "salzhafen", chainName: "Salzhafen", giver: "Salzsiederin Alba", title: "Salz für den Winter", desc: "Die Salzpfannen müssen laufen: Sammle 10× Heilkraut für die Arbeiter und bringe Ordnung in die Vorräte (Taste E).", kind: "gather", target: "kraut", count: 10, xp: 260, gold: 130, x: -148, z: 70, recommendedLevel: 9 },
+  { id: "sq_hafen4", chain: "salzhafen", chainName: "Salzhafen", giver: "Stallmeister Jorek", title: "Wölfe auf der Küstenstraße", desc: "Grauwölfe bedrohen die Karren auf der Straße nach Grünau. Erlege 6 Wölfe.", kind: "kill", target: "wolf", count: 6, xp: 300, gold: 150, x: -110, z: 60, recommendedLevel: 9 },
+  { id: "sq_hafen5", chain: "salzhafen", chainName: "Salzhafen", giver: "Wirtin Grete", title: "Fischsuppe für die Salzgischt", desc: "Meine Gäste wollen Fischsuppe: Fange 5 Silberfische oder Makrelen am Kai von Salzhafen (Angeln mit Y).", kind: "gather", target: "fisch", count: 5, xp: 320, gold: 170, x: -165, z: 100, recommendedLevel: 10 },
+  { id: "sq_hafen6", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenwache Piet", title: "Schmuggler an der Küste", desc: "Küstenbanditen schmuggeln Waren an unseren Wachen vorbei. Vertreibe 8 Banditen an der Küste.", kind: "kill", target: "bandit", count: 8, xp: 380, gold: 210, tokens: 40, x: 46, z: 92, recommendedLevel: 11 },
+  { id: "sq_hafen7", chain: "salzhafen", chainName: "Salzhafen", giver: "Hafenwache Piet", title: "Krabben an der Küste", desc: "Sandkrabben zwicken die Fischer an der Küste östlich von Grauwacht. Erlege 6 Sandkrabben am Strand.", kind: "kill", target: "krabbe", count: 6, xp: 360, gold: 190, x: 52, z: 104, recommendedLevel: 10 },
+  // ── Stufe 43: Nebelmoor – eigene Reihe (Level 13–17, Dungeon am Ende) ──
+  { id: "sq_moor1", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Willkommen im Moor", desc: "Reise ins Nebelmoor östlich der Festung Sturmwacht und sieh dich um. Der Nebel versteckt uns … hihihi.", kind: "visit", target: "moor", count: 1, xp: 340, gold: 170, x: 175, z: 70, recommendedLevel: 13 },
+  { id: "sq_moor2", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Mondblumen für Morla", desc: "Für meinen Trank brauche ich Mondblumen: Ernte 4× Mondblumen an den leuchtenden Kräuter-Knoten im Moor (Taste E).", kind: "gather", target: "mondblume", count: 4, xp: 460, gold: 250, x: 190, z: 80, recommendedLevel: 14 },
+  { id: "sq_moor3", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Moorspinnen", desc: "Moorspinnen lauern im Nebel und fressen unsere Sammler. Erlege 8 von ihnen.", kind: "kill", target: "moorspinne", count: 8, xp: 520, gold: 290, x: 185, z: 75, recommendedLevel: 14 },
+  { id: "sq_moor4", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Der Moorschamane", desc: "Ein Schamane der Verdorbenen wirkt Rituale im Moor. Beende sein Treiben (2 Schamanen).", kind: "kill", target: "schamane", count: 2, xp: 600, gold: 340, tokens: 55, x: 188, z: 96, recommendedLevel: 15 },
+  { id: "sq_moor5", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Kräuter aus dem Sumpf", desc: "Sammle 12× Heilkraut für die Heiler der Festung (Taste E). Pass auf die Spinnen auf!", kind: "gather", target: "kraut", count: 12, xp: 560, gold: 300, x: 170, z: 85, recommendedLevel: 15 },
+  { id: "sq_moor7", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Moorschlangen", desc: "Moorschlangen lauern im Schilf und ihr Biss vergiftet. Erlege 6 Moorschlangen im Nebelmoor.", kind: "kill", target: "schlange", count: 6, xp: 620, gold: 330, x: 186, z: 82, recommendedLevel: 15 },
+  { id: "sq_moor8", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Moorgeister", desc: "Moorgeister locken Wanderer ins tiefe Wasser. Banne 4 Moorgeister, dann wagen wir uns in die Versunkene Ruine.", kind: "kill", target: "moorgeist", count: 4, xp: 660, gold: 360, x: 192, z: 94, recommendedLevel: 15 },
+  { id: "sq_moor6", chain: "nebelmoor", chainName: "Nebelmoor", giver: "Sumpfhexe Morla", title: "Expedition: Versunkene Ruine", desc: "Jetzt bist du bereit (Level 16): In der versunkenen Ruine wartet Vess, die Moorkönigin. Besiege sie in ihrer Tiefe.", kind: "dungeon", target: "moorruine", count: 1, xp: 820, gold: 480, tokens: 80, gearQuality: 0.45, x: 204, z: 92, recommendedLevel: 16 },
+  // ── Stufe 43: Sandmeer – eigene Reihe (Level 13–17, Weltboss am Ende) ──
+  { id: "sq_sand1", chain: "sandmeer", chainName: "Sandmeer", giver: "Karawanenhändlerin Samira", title: "Willkommen im Sandmeer", desc: "Reise zur Oase im Sandmeer östlich des Nebelmoors und sieh dich um. Wasser und Waren, Reisender!", kind: "visit", target: "wueste", count: 1, xp: 340, gold: 170, x: 232, z: -58, recommendedLevel: 13 },
+  { id: "sq_sand2", chain: "sandmeer", chainName: "Sandmeer", giver: "Karawanenhändlerin Samira", title: "Wüstenräuber", desc: "Wüstenräuber überfallen unsere Karawanen. Vertreibe 8 Banditen rund um die Oase.", kind: "kill", target: "bandit", count: 8, xp: 520, gold: 290, x: 250, z: -50, recommendedLevel: 14 },
+  { id: "sq_sand3", chain: "sandmeer", chainName: "Sandmeer", giver: "Kapitänin Runa", title: "Skelette im Sand", desc: "Wüstenskelette erheben sich aus den Dünen. Zerschlage 6 von ihnen.", kind: "kill", target: "skelett", count: 6, xp: 560, gold: 310, tokens: 50, x: 245, z: -75, recommendedLevel: 15 },
+  { id: "sq_sand4", chain: "sandmeer", chainName: "Sandmeer", giver: "Karawanenhändlerin Samira", title: "Erz für die Karawane", desc: "Die Schmiede der Karawane braucht Erz: Baue 10× Eisenerz an den Felsen am Rand der Wüste ab (Taste E).", kind: "gather", target: "erz", count: 10, xp: 540, gold: 300, x: 240, z: -40, recommendedLevel: 15 },
+  { id: "sq_sand5", chain: "sandmeer", chainName: "Sandmeer", giver: "Kapitänin Runa", title: "Fisch aus der Oase", desc: "An der Oase beißen die Fische: Fange 5 Fische im Oasenwasser (Angeln mit Y).", kind: "gather", target: "fisch", count: 5, xp: 580, gold: 330, x: 221, z: -38, recommendedLevel: 16 },
+  { id: "sq_sand7", chain: "sandmeer", chainName: "Sandmeer", giver: "Karawanenhändlerin Samira", title: "Skorpione im Sand", desc: "Sandskorpione graben sich an der Karawanenroute ein, ihr Stich vergiftet. Erlege 6 Skorpione im Sandmeer.", kind: "kill", target: "skorpion", count: 6, xp: 640, gold: 350, x: 242, z: -62, recommendedLevel: 16 },
+  { id: "sq_sand6", chain: "sandmeer", chainName: "Sandmeer", giver: "Kapitänin Runa", title: "Kharun, der Sandmeer-Tyrann", desc: "Jetzt bist du bereit (Level 17): Kharun, Weltboss des Sandmeers, tyrannisiert die Dünen. Stelle dich ihm – nimm eine Gruppe mit (simuliert)!", kind: "boss", target: "kharun", count: 1, xp: 900, gold: 600, tokens: 120, gearQuality: 0.55, x: 262, z: -86, recommendedLevel: 17 },
   // ── Stufe 10: Sturmhafen (Pirateninsel, ab Lv. 16, Schiff ab Salzhafen) ──
-  { id: "sq_pirat1", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Hafenmeisterin Runa", title: "Überfahrt nach Sturmhafen", desc: "Am Kai von Salzhafen wartet das Schiff zur Pirateninsel (Taste E, Überfahrt kostet Gold). Reise nach Sturmhafen und sieh dich um.", kind: "visit", target: "pirateninsel", count: 1, xp: 700, gold: 350, x: -285, z: 228, recommendedLevel: 16 },
-  { id: "sq_pirat2", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Wirtin Coco", title: "Kokosnüsse für die Taverne", desc: "Die Taverne „Zum goldenen Anker“ braucht Nachschub: Sammle 6 Kokosnüsse an den Palmen der Insel (Taste E).", kind: "gather", target: "kokosnuss", count: 6, xp: 800, gold: 420, item: "rum", itemCount: 1, x: -300, z: 200, recommendedLevel: 16 },
-  { id: "sq_pirat3", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Kapitänin Sable", title: "Meuterer vertreiben", desc: "Meuterer des Krakenkapitäns lagern westlich von Sturmhafen und plündern die Stadt. Vertreibe 5 Piraten.", kind: "kill", target: "pirat", count: 5, xp: 1100, gold: 580, tokens: 70, item: "piratengold", itemCount: 2, x: -330, z: 215, recommendedLevel: 17 },
-  { id: "sq_pirat4", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Tierhändlerin Marla", title: "Perlenbänke", desc: "Sammle 3 Südseeperlen an den Perlenbänken rund um die Insel (Taste E am Ufer). Vorsicht vor den Piraten!", kind: "gather", target: "perle", count: 3, xp: 1000, gold: 650, x: -262, z: 196, recommendedLevel: 17 },
-  { id: "sq_pirat5", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Wirtin Coco", title: "Rum für die Mannschaft", desc: "Brenne oder koche 3× für die Mannschaft (z. B. Piratenrum aus Kokosnüssen und Honig).", kind: "craft", target: "kochen", count: 3, xp: 950, gold: 520, gearQuality: 0.5, rewardTitle: "Freund von Sturmhafen", x: -285, z: 228, recommendedLevel: 18 },
-  { id: "sq_pirat6", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Kapitänin Sable", title: "Der Krakenkapitän", desc: "Der Krakenkapitän, Weltboss der Pirateninsel, haust in der Arena östlich von Sturmhafen. Besiege ihn – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "kraken", count: 1, xp: 2400, gold: 1400, tokens: 200, gearQuality: 0.8, rewardTitle: "Krakenbezwinger", x: -238, z: 248, recommendedLevel: 20 },
+  { id: "sq_pirat1", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Hafenmeisterin Runa", title: "Überfahrt nach Sturmhafen", desc: "Am Kai von Salzhafen wartet das Schiff zur Pirateninsel (Taste E, Überfahrt kostet Gold). Reise nach Sturmhafen und sieh dich um.", kind: "visit", target: "pirateninsel", count: 1, xp: 420, gold: 350, x: -285, z: 228, recommendedLevel: 16 },
+  { id: "sq_pirat2", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Wirtin Coco", title: "Kokosnüsse für die Taverne", desc: "Die Taverne „Zum goldenen Anker“ braucht Nachschub: Sammle 6 Kokosnüsse an den Palmen der Insel (Taste E).", kind: "gather", target: "kokosnuss", count: 6, xp: 480, gold: 420, item: "rum", itemCount: 1, x: -300, z: 200, recommendedLevel: 16 },
+  { id: "sq_pirat3", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Kapitänin Sable", title: "Meuterer vertreiben", desc: "Meuterer des Krakenkapitäns lagern westlich von Sturmhafen und plündern die Stadt. Vertreibe 5 Piraten.", kind: "kill", target: "pirat", count: 5, xp: 660, gold: 580, tokens: 70, item: "piratengold", itemCount: 2, x: -330, z: 215, recommendedLevel: 17 },
+  { id: "sq_pirat4", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Tierhändlerin Marla", title: "Perlenbänke", desc: "Sammle 3 Südseeperlen an den Perlenbänken rund um die Insel (Taste E am Ufer). Vorsicht vor den Piraten!", kind: "gather", target: "perle", count: 3, xp: 600, gold: 650, x: -262, z: 196, recommendedLevel: 17 },
+  { id: "sq_pirat5", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Wirtin Coco", title: "Rum für die Mannschaft", desc: "Brenne oder koche 3× für die Mannschaft (z. B. Piratenrum aus Kokosnüssen und Honig).", kind: "craft", target: "kochen", count: 3, xp: 570, gold: 520, gearQuality: 0.5, rewardTitle: "Freund von Sturmhafen", x: -285, z: 228, recommendedLevel: 18 },
+  // Stufe 43: Sturmhafen-Erweiterung (Krakenkapitän erst danach)
+  { id: "sq_pirat7", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Pirat Finnbart", title: "Inselspinnen", desc: "Inselspinnen nisten in den Palmenhainen. Erlege 6 von ihnen, Landratte!", kind: "kill", target: "inselspinne", count: 6, xp: 680, gold: 400, x: -290, z: 255, recommendedLevel: 18 },
+  { id: "sq_pirat8", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Piratin Runa die Rote", title: "Ananas für die Mannschaft", desc: "Die Mannschaft braucht Vitamine: Ernte 6 Insel-Ananas an den Sträuchern der Insel (Taste E).", kind: "gather", target: "ananas", count: 6, xp: 700, gold: 420, x: -285, z: 245, recommendedLevel: 19 },
+  { id: "sq_pirat9", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Hafenwache Joris", title: "Strandpiraten", desc: "Strandpiraten plündern die Küsten. Vertreibe 8 Piraten, bevor du dich dem Krakenkapitän stellst (Level 22).", kind: "kill", target: "pirat", count: 8, xp: 800, gold: 500, tokens: 80, x: -270, z: 260, recommendedLevel: 20 },
+  { id: "sq_pirat10", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Tierhändlerin Marla", title: "Riesenkrabben am Strand", desc: "Riesenkrabben knacken unsere Boote am Strand von Sturmhafen. Erlege 5 Riesenkrabben – pass auf ihre Scheren auf!", kind: "kill", target: "riesenkrabbe", count: 5, xp: 820, gold: 440, x: -282, z: 250, recommendedLevel: 19 },
+  { id: "sq_pirat6", chain: "pirateninsel", chainName: "Sturmhafen", giver: "Kapitänin Sable", title: "Der Krakenkapitän", desc: "Der Krakenkapitän, Weltboss der Pirateninsel, haust in der Arena östlich von Sturmhafen. Besiege ihn – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "kraken", count: 1, xp: 1440, gold: 1400, tokens: 200, gearQuality: 0.8, rewardTitle: "Krakenbezwinger", x: -238, z: 248, recommendedLevel: 20 },
   // ── Stufe 11: Yumara (Dschungelinsel, ab Lv. 20, Schiff ab Salzhafen) ────
-  { id: "sq_dschungel1", chain: "dschungel", chainName: "Yumara", giver: "Hafenmeisterin Runa", title: "Überfahrt nach Yumara", desc: "Am Kai von Salzhafen wartet das Schiff zur Dschungelinsel (Taste E, Überfahrt 60 Gold). Reise nach Yumara und sieh dich in der Tempelstadt um.", kind: "visit", target: "dschungel", count: 1, xp: 850, gold: 420, x: 235, z: 222, recommendedLevel: 20 },
-  { id: "sq_dschungel2", chain: "dschungel", chainName: "Yumara", giver: "Händler Tavo", title: "Bananen für den Markt", desc: "Der Markt von Yumara braucht Nachschub: Ernte 6 Bananen an den Stauden rund um die Stadt (Taste E).", kind: "gather", target: "banane", count: 6, xp: 950, gold: 500, item: "kakao", itemCount: 2, x: 248, z: 238, recommendedLevel: 20 },
-  { id: "sq_dschungel3", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Jaguare vor den Toren", desc: "Dschungeljaguare jagen unsere Sammler südlich der Stadt. Erlege 4 von ihnen.", kind: "kill", target: "jaguar", count: 4, xp: 1250, gold: 650, tokens: 80, item: "pantherfell", itemCount: 1, x: 235, z: 258, recommendedLevel: 21 },
-  { id: "sq_dschungel4", chain: "dschungel", chainName: "Yumara", giver: "Händler Tavo", title: "Jade aus den Ruinen", desc: "Sammle 3× Yumara-Jade an den Jadesteinen bei den Tempelruinen im Westen (Taste E). Vorsicht vor den Tempelwächtern!", kind: "gather", target: "jade", count: 3, xp: 1200, gold: 780, x: 204, z: 232, recommendedLevel: 22 },
-  { id: "sq_dschungel5", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Opfer für die Sonne", desc: "Bereite ein Opfermahl für das Sonnenfest: Stelle 3 Gegenstände der Kochkunst her (z. B. heiße Schokolade aus Kakao).", kind: "craft", target: "kochen", count: 3, xp: 1100, gold: 620, gearQuality: 0.55, rewardTitle: "Freund von Yumara", x: 235, z: 222, recommendedLevel: 22 },
-  { id: "sq_dschungel6", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Der Sonnentempel", desc: "Tief in den Ruinen wartet die Expedition „Sonnentempel von Yumara“. Besiege den Hohepriester der Sonne und bringe das Tempelrelikt zurück.", kind: "dungeon", target: "sonnentempel", count: 1, xp: 2100, gold: 1200, item: "tempelrelikt", itemCount: 1, gearQuality: 0.7, rewardTitle: "Tempelwächter von Yumara", x: 196, z: 252, recommendedLevel: 24 },
+  { id: "sq_dschungel1", chain: "dschungel", chainName: "Yumara", giver: "Hafenmeisterin Runa", title: "Überfahrt nach Yumara", desc: "Am Kai von Salzhafen wartet das Schiff zur Dschungelinsel (Taste E, Überfahrt 60 Gold). Reise nach Yumara und sieh dich in der Tempelstadt um.", kind: "visit", target: "dschungel", count: 1, xp: 510, gold: 420, x: 235, z: 222, recommendedLevel: 20 },
+  { id: "sq_dschungel2", chain: "dschungel", chainName: "Yumara", giver: "Händler Tavo", title: "Bananen für den Markt", desc: "Der Markt von Yumara braucht Nachschub: Ernte 6 Bananen an den Stauden rund um die Stadt (Taste E).", kind: "gather", target: "banane", count: 6, xp: 570, gold: 500, item: "kakao", itemCount: 2, x: 248, z: 238, recommendedLevel: 20 },
+  { id: "sq_dschungel3", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Jaguare vor den Toren", desc: "Dschungeljaguare jagen unsere Sammler südlich der Stadt. Erlege 4 von ihnen.", kind: "kill", target: "jaguar", count: 4, xp: 750, gold: 650, tokens: 80, item: "pantherfell", itemCount: 1, x: 235, z: 258, recommendedLevel: 21 },
+  { id: "sq_dschungel4", chain: "dschungel", chainName: "Yumara", giver: "Händler Tavo", title: "Jade aus den Ruinen", desc: "Sammle 3× Yumara-Jade an den Jadesteinen bei den Tempelruinen im Westen (Taste E). Vorsicht vor den Tempelwächtern!", kind: "gather", target: "jade", count: 3, xp: 720, gold: 780, x: 204, z: 232, recommendedLevel: 22 },
+  { id: "sq_dschungel5", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Opfer für die Sonne", desc: "Bereite ein Opfermahl für das Sonnenfest: Stelle 3 Gegenstände der Kochkunst her (z. B. heiße Schokolade aus Kakao).", kind: "craft", target: "kochen", count: 3, xp: 660, gold: 620, gearQuality: 0.55, rewardTitle: "Freund von Yumara", x: 235, z: 222, recommendedLevel: 22 },
+  // Stufe 43: Yumara-Erweiterung (Sonnentempel erst danach)
+  { id: "sq_dschungel7", chain: "dschungel", chainName: "Yumara", giver: "Bäuerin Luma", title: "Kakao für Blattheim", desc: "Unser Dorf braucht Kakao: Ernte 6× Kakao an den Sträuchern rund um Yumara (Taste E).", kind: "gather", target: "kakao", count: 6, xp: 820, gold: 480, x: 250, z: 235, recommendedLevel: 23 },
+  { id: "sq_dschungel8", chain: "dschungel", chainName: "Yumara", giver: "Tempelwache Kito", title: "Dschungelspinnen", desc: "Dschungelspinnen lauern auf den Tempelpfaden. Erlege 6 von ihnen.", kind: "kill", target: "dschungelspinne", count: 6, xp: 900, gold: 540, tokens: 80, x: 240, z: 275, recommendedLevel: 24 },
+  { id: "sq_dschungel9", chain: "dschungel", chainName: "Yumara", giver: "Fischer Ranu", title: "Orchideen für das Fest", desc: "Für das Sonnenfest brauchen wir Orchideen: Ernte 5 Dschungel-Orchideen (Taste E), bevor du den Sonnentempel betrittst (Level 26).", kind: "gather", target: "orchidee", count: 5, xp: 950, gold: 580, x: 235, z: 260, recommendedLevel: 25 },
+  { id: "sq_dschungel10", chain: "dschungel", chainName: "Yumara", giver: "Bäuerin Luma", title: "Affen im Dschungel", desc: "Dschungelaffen stehlen die Ernte von Blattheim. Vertreibe 6 Affen rund um die Plantagen von Yumara.", kind: "kill", target: "affe", count: 6, xp: 980, gold: 520, x: 252, z: 256, recommendedLevel: 24 },
+  { id: "sq_dschungel11", chain: "dschungel", chainName: "Yumara", giver: "Tempelwache Kito", title: "Riesenschlangen von Yumara", desc: "Riesenschlangen würgen die Wege zum Sonnentempel. Erlege 4 Riesenschlangen im Dschungel – ihr Biss vergiftet.", kind: "kill", target: "riesenschlange", count: 4, xp: 1020, gold: 560, x: 242, z: 268, recommendedLevel: 25 },
+  { id: "sq_dschungel6", chain: "dschungel", chainName: "Yumara", giver: "Priesterin Amara", title: "Der Sonnentempel", desc: "Tief in den Ruinen wartet die Expedition „Sonnentempel von Yumara“. Besiege den Hohepriester der Sonne und bringe das Tempelrelikt zurück.", kind: "dungeon", target: "sonnentempel", count: 1, xp: 1260, gold: 1200, item: "tempelrelikt", itemCount: 1, gearQuality: 0.7, rewardTitle: "Tempelwächter von Yumara", x: 196, z: 252, recommendedLevel: 24 },
   // Stufe 13: Krieg der Fraktionen (PvP/Krieg-Nebenquests)
-  { id: "sq_krieg1", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Arena-Ruf", desc: "Mara sucht Kämpfer für die Arena: Gewinne 2 PvP-Kämpfe (Arena/Duell/Rush, Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 1400, gold: 700, tokens: 120, item: "ehrenmarke", itemCount: 8, x: 4, z: 84, recommendedLevel: 20 },
-  { id: "sq_krieg2", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Material für die Belagerung", desc: "Brann braucht Holz für Katapulte und Palisaden: Sammle 12× Grünholz oder Hartholz.", kind: "gather", target: "holz", count: 12, xp: 1500, gold: 750, item: "belagerungsmaterial", itemCount: 6, x: 88, z: 14, recommendedLevel: 22 },
-  { id: "sq_krieg3", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Kopfgeld der Fraktion", desc: "Ein geflaggter Rivale terrorisiert die Wege: Gewinne 3 PvP-Kämpfe und schließe ein Kopfgeld ab (Fraktions-Menü → PvP & Krieg).", kind: "pvp", target: "any", count: 3, xp: 1900, gold: 1000, tokens: 180, item: "ehrenmarke", itemCount: 12, x: 0, z: 72, recommendedLevel: 24 },
-  { id: "sq_krieg4", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Sturm auf die Festung", desc: "Der große Schlag: Gewinne 2 PvP-Kämpfe im Gebietskrieg oder Außenposten-Rush um Sturmwacht (simuliert).", kind: "pvp", target: "any", count: 2, xp: 2400, gold: 1400, tokens: 240, item: "kriegssiegel", itemCount: 1, gearQuality: 0.7, rewardTitle: "Kriegsheld von Sturmwacht", x: 88, z: 14, recommendedLevel: 26 },
-  // ── Stufe 27: Abenteuer von Auralis (Abwechslungs-Kette, ab Lv. 5) ─────
-  { id: "sq_abenteuer_eskorte", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hauptmannin Mara", title: "Sicherer Weg für den Karren", desc: "Ein Holzkarren muss von Grauwacht sicher Richtung Salzhafen kommen. Begleite den Karren auf dem Weg nach Südwesten und halte Banditen und Wölfe von ihm fern, bis er sein Ziel erreicht.", kind: "escort", target: "karren", count: 1, xp: 300, gold: 150, item: "heiltrank", itemCount: 2, x: -36, z: 92, recommendedLevel: 5 },
-  { id: "sq_abenteuer_raetsel", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Die Runen von Karath", desc: "Drei alte Runensteine stehen zwischen den Ruinen von Karath. Finde alle drei und lies ihre Zeichen – sie verraten, was die Erbauer einst beschützen wollten.", kind: "riddle", target: "runenstein", count: 3, xp: 380, gold: 180, item: "edelstein", itemCount: 1, x: -84, z: -84, recommendedLevel: 6 },
-  { id: "sq_abenteuer_erkunden", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Baumeister Tobin", title: "Stillsee entdecken", desc: "Tobin plant einen neuen Steg und braucht einen Blick vom Ufer: Reise zum Stillsee nördlich von Grauwacht und sieh dir den See und sein Ufer an.", kind: "explore", target: "stillsee", count: 1, xp: 420, gold: 200, item: "mahlzeit", itemCount: 2, x: -20, z: -58, recommendedLevel: 7 },
-  { id: "sq_abenteuer_wettrennen", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Schmiedin Edda", title: "Eddas Hufeisen-Test", desc: "Edda hat neue Hufeisen geschmiedet und will wissen, ob sie im Galopp halten: Gewinne ein Reitrennen südlich von Grauwacht – die schnellste Runde zählt!", kind: "race", target: "reitrennen", count: 1, xp: 520, gold: 280, item: "lederriemen", itemCount: 2, x: 36, z: 104, recommendedLevel: 8 },
-  { id: "sq_abenteuer_verteidigen", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hauptmannin Mara", title: "Grauwacht hält stand", desc: "Die Verderbnis schickt ihre Scharen gegen die Stadt: Verteidige Grauwacht und überstehe 3 Angriffswellen am Marktplatz, ohne dass die Stadt fällt.", kind: "defend", target: "grauwacht", count: 3, xp: 750, gold: 420, tokens: 60, item: "trophaee", itemCount: 1, x: 0, z: 72, recommendedLevel: 10 },
-  { id: "sq_abenteuer_schatzsuche", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Gold unter Wurzeln", desc: "Ylvas Karten zeigen einen vergessenen Schatz im Grünwald westlich von Grauwacht, wo die Wölfe heulen und Moos die Steine küsst. Finde und öffne die Schatztruhe.", kind: "treasure", target: "schatz", count: 1, xp: 850, gold: 500, item: "edelstein", itemCount: 2, x: -88, z: 22, recommendedLevel: 11 },
-  { id: "sq_abenteuer_angeln", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hafenmeisterin Runa", title: "Makrelen für die Kombüse", desc: "Runas Köche brauchen frischen Fisch: Angle 5× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y) und bringe den Fang zu Runa.", kind: "gather", target: "makrele", count: 5, xp: 900, gold: 520, item: "festmahl", itemCount: 2, x: -165, z: 100, recommendedLevel: 12 },
-  { id: "sq_abenteuer_handwerk", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Winzerin Liese", title: "Festtafel in Rebenhain", desc: "Zum Abschluss deiner Abenteuer lädt Liese zum Fest in Rebenhain: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben) und decke die Festtafel.", kind: "craft", target: "kochen", count: 3, xp: 1100, gold: 650, item: "wein", itemCount: 2, gearQuality: 0.4, rewardTitle: "Abenteurer von Auralis", x: -258, z: 52, recommendedLevel: 14 },
-  // ── Stufe 41: Gebietsreise – der Levelweg durch alle Gebiete ──────────
-  // Start Grauwacht/Grauwald Lv. 1–10, danach schickt dich jede Quest
-  // ins nächste Gebiet. Ziele sind echte POI-IDs (visit), Geber sind die
-  // vorhandenen NPCs des jeweils vorherigen Gebiets.
-  { id: "sq_gebiet_salzhafen", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Hauptmannin Mara", title: "Der Weg nach Salzhafen", desc: "Grauwacht und der Grauwald (Lv. 1–10) haben dich stark gemacht. Jetzt ruft die Küste: Reise in die Hafenstadt Salzhafen (Lv. 10–14) im Südwesten und melde dich bei Hafenmeisterin Runa.", kind: "visit", target: "salzhafen", count: 1, xp: 650, gold: 320, x: -165, z: 92, recommendedLevel: 10, levelMin: 10, levelMax: 14 },
-  { id: "sq_gebiet_rebenhain", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Hafenmeisterin Runa", title: "Weinberge von Rebenhain", desc: "Runa schickt dich weiter ins Hügelland: Reise nach Rebenhain (Lv. 12–16) westlich von Salzhafen und sprich mit Winzerin Liese.", kind: "visit", target: "rebenhain", count: 1, xp: 800, gold: 400, x: -258, z: 52, recommendedLevel: 12, levelMin: 12, levelMax: 16 },
-  { id: "sq_gebiet_windhoehe", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Winzerin Liese", title: "Auf die Windhöhe", desc: "Liese kennt den Pass nach Norden: Steige zur Windhöhe (Lv. 14–18) hinauf und melde dich bei Bergführer Dorn am Hochland-Lager.", kind: "visit", target: "hochland", count: 1, xp: 1000, gold: 500, x: -198, z: -32, recommendedLevel: 14, levelMin: 14, levelMax: 18 },
-  { id: "sq_gebiet_frostmark", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Bergführer Dorn", title: "In die Frostmark", desc: "Dorn warnt vor dem Eis, aber der Weg führt weiter: Reise in die verschneite Frostmark (Lv. 16–21) im Nordwesten und suche Eiswächterin Freya.", kind: "visit", target: "frostmark", count: 1, xp: 1250, gold: 620, x: -150, z: -185, recommendedLevel: 16, levelMin: 16, levelMax: 21 },
-  { id: "sq_gebiet_sturmwacht", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Eiswächterin Freya", title: "Festung Sturmwacht", desc: "Freya schickt dich zurück in die Mitte des Landes: Die Festung Sturmwacht (Lv. 18–24) braucht jeden Kämpfer. Melde dich bei Festungshauptmann Brann.", kind: "visit", target: "festung", count: 1, xp: 1450, gold: 720, x: 88, z: 14, recommendedLevel: 18, levelMin: 18, levelMax: 24 },
-  { id: "sq_gebiet_nebelmoor", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Festungshauptmann Brann", title: "Ins Nebelmoor", desc: "Brann hat einen Auftrag im Osten: Reise ins Nebelmoor (Lv. 20–25) und finde Sumpfhexe Morla – pass auf die Irrlichter auf.", kind: "visit", target: "moor", count: 1, xp: 1700, gold: 850, x: 175, z: 70, recommendedLevel: 20, levelMin: 20, levelMax: 25 },
-  { id: "sq_gebiet_sandmeer", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Sumpfhexe Morla", title: "Durchs Sandmeer", desc: "Morlas Kräuter wachsen nur in der Hitze: Durchquere das Sandmeer (Lv. 22–27) im Südosten und melde dich bei Kapitänin Runa an der Oase.", kind: "visit", target: "wueste", count: 1, xp: 2000, gold: 1000, x: 232, z: -58, recommendedLevel: 22, levelMin: 22, levelMax: 27 },
-  { id: "sq_gebiet_aschenlande", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Runa", title: "Die Aschenlande", desc: "Kapitänin Runa zeigt nach Norden, wo der Himmel glüht: Reise in die Aschenlande (Lv. 25–30) mit ihren Lavafeldern und suche Aschenwächterin Kaia.", kind: "visit", target: "aschenlande", count: 1, xp: 2400, gold: 1200, x: 208, z: -188, recommendedLevel: 25, levelMin: 25, levelMax: 30 },
-  { id: "sq_gebiet_pirateninsel", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Aschenwächterin Kaia", title: "Zur Pirateninsel", desc: "Kaia kennt ein Schiff: Fahre ab Salzhafen zur Pirateninsel Sturmhafen (Lv. 28–34) und melde dich bei Kapitänin Sable.", kind: "visit", target: "pirateninsel", count: 1, xp: 2900, gold: 1450, x: -285, z: 228, recommendedLevel: 28, levelMin: 28, levelMax: 34 },
-  { id: "sq_gebiet_yumara", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Sable", title: "Yumara, die Dschungelinsel", desc: "Sables letztes Ziel für dich: Segle nach Yumara (Lv. 32–40), die grüne Dschungelinsel im Südosten, und sprich mit Priesterin Amara. Damit hast du ganz Auralis bereist!", kind: "visit", target: "dschungel", count: 1, xp: 3600, gold: 1800, gearQuality: 0.6, rewardTitle: "Weltreisender von Auralis", x: 235, z: 222, recommendedLevel: 32, levelMin: 32, levelMax: 40 },
-  // ── Stufe 45: 47 Gebiets-Quests (eigene Ketten je Gebiet, RAW-Positionen) ──
-  { id: "sq45_gebiet_grauwacht_1", chain: "gebiet45_grauwacht", chainName: "🗺️ Grauwacht · Stufe 45", giver: "Hauptmannin Mara", title: "Wölfe vor dem Westtor", desc: "Grauwölfe streunen westlich von Grauwacht und reißen die Schafe der Bauern. Erlege 4 von ihnen im Grünwald.", kind: "kill", target: "wolf", count: 4, xp: 340, gold: 170, tokens: 14, x: -66, z: 2, recommendedLevel: 2, levelMin: 1, levelMax: 10 },
-  { id: "sq45_gebiet_grauwacht_2", chain: "gebiet45_grauwacht", chainName: "🗺️ Grauwacht · Stufe 45", giver: "Schmiedin Edda", title: "Erz für die Schmiede", desc: "Eddas Vorräte sind leer: Baue 6× Eisenerz an den Adern nördlich der Stadt ab.", kind: "gather", target: "erz", count: 6, xp: 380, gold: 190, item: "eisenbarren", itemCount: 1, x: 40, z: -30, recommendedLevel: 3, levelMin: 1, levelMax: 10 },
-  { id: "sq45_gebiet_grauwacht_3", chain: "gebiet45_grauwacht", chainName: "🗺️ Grauwacht · Stufe 45", giver: "Händler Bero", title: "Kräuter für den Markt", desc: "Bero braucht frische Ware für seinen Stand: Sammle 6× Heilkraut auf den Wiesen rund um Grauwacht.", kind: "gather", target: "kraut", count: 6, xp: 380, gold: 190, item: "heiltrank", itemCount: 2, x: -30, z: 40, recommendedLevel: 3, levelMin: 1, levelMax: 10 },
-  { id: "sq45_gebiet_grauwacht_4", chain: "gebiet45_grauwacht", chainName: "🗺️ Grauwacht · Stufe 45", giver: "Baumeister Tobin", title: "Holz für die Palisade", desc: "Tobin verstärkt die Palisade: Schlage 8× Grünholz im Grünwald westlich der Stadt.", kind: "gather", target: "holz", count: 8, xp: 460, gold: 230, item: "holzbrett", itemCount: 2, x: -72, z: 6, recommendedLevel: 4, levelMin: 1, levelMax: 10 },
-  { id: "sq45_gebiet_grauwacht_5", chain: "gebiet45_grauwacht", chainName: "🗺️ Grauwacht · Stufe 45", giver: "Seherin Ylva", title: "Spinnen im Südwald", desc: "Giftspinnen haben sich im südlichen Grünwald eingenistet. Vertreibe 3 von ihnen, bevor sie den Weg nach Salzhafen unsicher machen.", kind: "kill", target: "spinne", count: 3, xp: 590, gold: 295, tokens: 20, x: -70, z: 38, recommendedLevel: 5, levelMin: 1, levelMax: 10 },
-  { id: "sq45_gebiet_grauwacht_6", chain: "gebiet45_grauwacht", chainName: "🗺️ Grauwacht · Stufe 45", giver: "Hauptmannin Mara", title: "Banditen an der Küstenstraße", desc: "Banditen überfallen Karren östlich von Grauwacht. Vertreibe 4 von ihnen und sichere die Küstenstraße.", kind: "kill", target: "bandit", count: 4, xp: 750, gold: 375, tokens: 24, item: "heiltrank", itemCount: 2, x: 46, z: 92, recommendedLevel: 7, levelMin: 1, levelMax: 10 },
-  { id: "sq45_gebiet_salzhafen_1", chain: "gebiet45_salzhafen", chainName: "🗺️ Salzhafen · Stufe 45", giver: "Hafenmeisterin Runa", title: "Makrelen für die Kombüse", desc: "Die Schiffe brauchen Proviant: Fange 5× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y).", kind: "gather", target: "makrele", count: 5, xp: 910, gold: 455, item: "festmahl", itemCount: 1, x: -165, z: 100, recommendedLevel: 10, levelMin: 10, levelMax: 14 },
-  { id: "sq45_gebiet_salzhafen_2", chain: "gebiet45_salzhafen", chainName: "🗺️ Salzhafen · Stufe 45", giver: "Fischhändlerin Nia", title: "Fang des Tages", desc: "Nias Fischmarkt ist leer gekauft: Bringe ihr 6× Silberfisch oder Makrelen vom Kai.", kind: "gather", target: "fisch", count: 6, xp: 910, gold: 455, x: -158, z: 94, recommendedLevel: 10, levelMin: 10, levelMax: 14 },
-  { id: "sq45_gebiet_salzhafen_3", chain: "gebiet45_salzhafen", chainName: "🗺️ Salzhafen · Stufe 45", giver: "Wirtin Grete", title: "Vorrat für die Salzgischt", desc: "Gretes Gasthaus braucht Nachschub: Sammle 5× Heilkraut für ihre Küche und die Tees der Seeleute.", kind: "gather", target: "kraut", count: 5, xp: 980, gold: 490, item: "mahlzeit", itemCount: 2, x: -184, z: 78, recommendedLevel: 11, levelMin: 10, levelMax: 14 },
-  { id: "sq45_gebiet_salzhafen_4", chain: "gebiet45_salzhafen", chainName: "🗺️ Salzhafen · Stufe 45", giver: "Stallmeister Jorek", title: "Leder für Sättel", desc: "Jorek fertigt neue Sättel: Häute 5× Rohleder von Tieren rund um Salzhafen.", kind: "gather", target: "leder", count: 5, xp: 1060, gold: 530, item: "lederriemen", itemCount: 2, x: -133, z: 82, recommendedLevel: 12, levelMin: 10, levelMax: 14 },
-  { id: "sq45_gebiet_salzhafen_5", chain: "gebiet45_salzhafen", chainName: "🗺️ Salzhafen · Stufe 45", giver: "Hafenwache Piet", title: "Ruhe am Kai", desc: "Küstenbanditen lungern am Kai und erpressen Matrosen. Vertreibe 4 von ihnen.", kind: "kill", target: "bandit", count: 4, xp: 1250, gold: 625, tokens: 36, item: "heiltrank", itemCount: 2, x: -150, z: 110, recommendedLevel: 13, levelMin: 10, levelMax: 14 },
-  { id: "sq45_gebiet_rebenhain_1", chain: "gebiet45_rebenhain", chainName: "🗺️ Rebenhain · Stufe 45", giver: "Winzerin Liese", title: "Spätlese", desc: "Die letzten Trauben hängen noch: Ernte 8× Rebenhain-Trauben an den Weinbergen.", kind: "gather", target: "trauben", count: 8, xp: 1060, gold: 530, item: "wein", itemCount: 2, x: -272, z: 34, recommendedLevel: 12, levelMin: 12, levelMax: 16 },
-  { id: "sq45_gebiet_rebenhain_2", chain: "gebiet45_rebenhain", chainName: "🗺️ Rebenhain · Stufe 45", giver: "Imkerin Sanna", title: "Honigernte", desc: "Sannas Bienenstöcke sind voll: Sammle 5× Hügelhonig südlich von Rebenhain.", kind: "gather", target: "honig", count: 5, xp: 1060, gold: 530, item: "festmahl", itemCount: 1, x: -266, z: 84, recommendedLevel: 12, levelMin: 12, levelMax: 16 },
-  { id: "sq45_gebiet_rebenhain_3", chain: "gebiet45_rebenhain", chainName: "🗺️ Rebenhain · Stufe 45", giver: "Weinwache Lina", title: "Hügelwölfe in den Reben", desc: "Hügelwölfe jagen zwischen den Weinbergen. Erlege 3 von ihnen.", kind: "kill", target: "huegelwolf", count: 3, xp: 1250, gold: 625, tokens: 36, x: -238, z: 28, recommendedLevel: 13, levelMin: 12, levelMax: 16 },
-  { id: "sq45_gebiet_rebenhain_4", chain: "gebiet45_rebenhain", chainName: "🗺️ Rebenhain · Stufe 45", giver: "Dorfschulze Brambert", title: "Rebenräuber stellen", desc: "Rebenräuber stehlen die Ernte und überfallen Karren. Vertreibe 5 von ihnen rund ums Dorf.", kind: "kill", target: "rebenraeuber", count: 5, xp: 1330, gold: 665, tokens: 38, item: "wein", itemCount: 1, x: -246, z: 20, recommendedLevel: 14, levelMin: 12, levelMax: 16 },
-  { id: "sq45_gebiet_rebenhain_5", chain: "gebiet45_rebenhain", chainName: "🗺️ Rebenhain · Stufe 45", giver: "Bauer Joris", title: "Hartholz für Fässer", desc: "Joris braucht dichtes Holz für neue Weinfässer: Schlage 6× Hartholz in den Hügeln.", kind: "gather", target: "hartholz", count: 6, xp: 1280, gold: 640, item: "holzbrett", itemCount: 3, x: -230, z: 48, recommendedLevel: 15, levelMin: 12, levelMax: 16 },
-  { id: "sq45_gebiet_windhoehe_1", chain: "gebiet45_windhoehe", chainName: "🗺️ Windhöhe · Stufe 45", giver: "Bergführer Dorn", title: "Silber der Windhöhe", desc: "In den Adern der Windhöhe glänzt Silber: Baue 4× Silbererz ab.", kind: "gather", target: "silbererz", count: 4, xp: 1210, gold: 605, item: "silberbarren", itemCount: 1, x: -210, z: -46, recommendedLevel: 14, levelMin: 14, levelMax: 18 },
-  { id: "sq45_gebiet_windhoehe_2", chain: "gebiet45_windhoehe", chainName: "🗺️ Windhöhe · Stufe 45", giver: "Bergführer Dorn", title: "Hochlandwölfe", desc: "Hochlandwölfe umkreisen das Lager auf der Windhöhe. Erlege 4 von ihnen.", kind: "kill", target: "wolf", count: 4, xp: 1410, gold: 705, tokens: 40, x: -186, z: -18, recommendedLevel: 15, levelMin: 14, levelMax: 18 },
-  { id: "sq45_gebiet_windhoehe_3", chain: "gebiet45_windhoehe", chainName: "🗺️ Windhöhe · Stufe 45", giver: "Bergführer Dorn", title: "Eber am Pass", desc: "Hochlandeber blockieren den Passweg. Vertreibe 3 von ihnen.", kind: "kill", target: "eber", count: 3, xp: 1500, gold: 750, tokens: 42, item: "fleisch", itemCount: 3, x: -176, z: -40, recommendedLevel: 16, levelMin: 14, levelMax: 18 },
-  { id: "sq45_gebiet_windhoehe_4", chain: "gebiet45_windhoehe", chainName: "🗺️ Windhöhe · Stufe 45", giver: "Bergführer Dorn", title: "Der Wächter der Windhöhe", desc: "Ein Elite-Wächter versperrt den Gipfelpfad. Besiege 1 Elitegegner auf der Windhöhe.", kind: "kill", target: "elite", count: 1, xp: 1660, gold: 830, tokens: 46, item: "edelstein", itemCount: 1, x: -204, z: -58, recommendedLevel: 18, levelMin: 14, levelMax: 18 },
-  { id: "sq45_gebiet_frostmark_1", chain: "gebiet45_frostmark", chainName: "🗺️ Frostmark · Stufe 45", giver: "Eiswächterin Freya", title: "Frostwölfe vor dem Lager", desc: "Frostwölfe umkreisen das Lager in der Frostmark. Erlege 4 von ihnen.", kind: "kill", target: "frostwolf", count: 4, xp: 1500, gold: 750, tokens: 42, item: "frostessenz", itemCount: 1, x: -162, z: -196, recommendedLevel: 16, levelMin: 16, levelMax: 21 },
-  { id: "sq45_gebiet_frostmark_2", chain: "gebiet45_frostmark", chainName: "🗺️ Frostmark · Stufe 45", giver: "Eiswächterin Freya", title: "Kristalle für die Laternen", desc: "Sammle 6 Frostkristalle für die Laternen des Lagers – sie leuchten selbst im Schneesturm.", kind: "gather", target: "frostkristall", count: 6, xp: 1440, gold: 720, x: -144, z: -208, recommendedLevel: 17, levelMin: 16, levelMax: 21 },
-  { id: "sq45_gebiet_frostmark_3", chain: "gebiet45_frostmark", chainName: "🗺️ Frostmark · Stufe 45", giver: "Eiswächterin Freya", title: "Frostskelette im Schnee", desc: "Frostskelette erheben sich nördlich des Lagers. Zerschlage 5 von ihnen.", kind: "kill", target: "frostskelett", count: 5, xp: 1660, gold: 830, tokens: 46, x: -146, z: -224, recommendedLevel: 18, levelMin: 16, levelMax: 21 },
-  { id: "sq45_gebiet_frostmark_4", chain: "gebiet45_frostmark", chainName: "🗺️ Frostmark · Stufe 45", giver: "Eiswächterin Freya", title: "Die Frosthöhle", desc: "Betritt die Expedition „Frosthöhle“ und besiege Skarn, den Frostriesen.", kind: "dungeon", target: "frosthoehle", count: 1, xp: 3650, gold: 1825, tokens: 50, item: "frostessenz", itemCount: 2, x: -168, z: -218, recommendedLevel: 20, levelMin: 16, levelMax: 21 },
-  { id: "sq45_gebiet_frostmark_5", chain: "gebiet45_frostmark", chainName: "🗺️ Frostmark · Stufe 45", giver: "Eiswächterin Freya", title: "Hüter der Frostmark", desc: "Der Elite-Hüter im Westen der Frostmark bedroht die Patrouillen. Besiege 1 Elitegegner.", kind: "kill", target: "elite", count: 1, xp: 1910, gold: 955, tokens: 52, item: "edelstein", itemCount: 2, x: -216, z: -196, recommendedLevel: 21, levelMin: 16, levelMax: 21 },
-  { id: "sq45_gebiet_sturmwacht_1", chain: "gebiet45_sturmwacht", chainName: "🗺️ Festung Sturmwacht · Stufe 45", giver: "Festungshauptmann Brann", title: "Holz für die Festung", desc: "Brann braucht Bauholz für Palisaden und Katapulte: Sammle 12× Grünholz.", kind: "gather", target: "holz", count: 12, xp: 1510, gold: 755, item: "belagerungsmaterial", itemCount: 4, x: 88, z: 14, recommendedLevel: 18, levelMin: 18, levelMax: 24 },
-  { id: "sq45_gebiet_sturmwacht_2", chain: "gebiet45_sturmwacht", chainName: "🗺️ Festung Sturmwacht · Stufe 45", giver: "Festungshauptmann Brann", title: "Der Festungswächter", desc: "Ein Elite-Wächter hält die Ostmauer besetzt. Besiege 1 Elitegegner bei der Festung.", kind: "kill", target: "elite", count: 1, xp: 1830, gold: 915, tokens: 50, item: "edelstein", itemCount: 1, x: 96, z: 24, recommendedLevel: 20, levelMin: 18, levelMax: 24 },
-  { id: "sq45_gebiet_sturmwacht_3", chain: "gebiet45_sturmwacht", chainName: "🗺️ Festung Sturmwacht · Stufe 45", giver: "Hauptmann Falk", title: "Patrouille von Sturmblick", desc: "Vom Außenposten Sturmblick aus: Vertreibe 5 Banditen auf den Wegen östlich der Festung.", kind: "kill", target: "bandit", count: 5, xp: 1910, gold: 955, tokens: 52, item: "heiltrank", itemCount: 3, x: 128, z: 22, recommendedLevel: 21, levelMin: 18, levelMax: 24 },
-  { id: "sq45_gebiet_sturmwacht_4", chain: "gebiet45_sturmwacht", chainName: "🗺️ Festung Sturmwacht · Stufe 45", giver: "Festungshauptmann Brann", title: "Ehre in der Arena", desc: "Beweise dich für deine Fraktion: Gewinne 2 PvP-Kämpfe (Arena/Duell/Rush, Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 3020, gold: 1510, tokens: 56, item: "ehrenmarke", itemCount: 8, x: 88, z: 14, recommendedLevel: 23, levelMin: 18, levelMax: 24 },
-  { id: "sq45_gebiet_nebelmoor_1", chain: "gebiet45_nebelmoor", chainName: "🗺️ Nebelmoor · Stufe 45", giver: "Sumpfhexe Morla", title: "Mondblumen sammeln", desc: "Morla braucht Mondblumen für ihre Tränke: Sammle 4 Stück im Nebelmoor.", kind: "gather", target: "mondblume", count: 4, xp: 1660, gold: 830, item: "manatrank", itemCount: 2, x: 175, z: 70, recommendedLevel: 20, levelMin: 20, levelMax: 25 },
-  { id: "sq45_gebiet_nebelmoor_2", chain: "gebiet45_nebelmoor", chainName: "🗺️ Nebelmoor · Stufe 45", giver: "Sumpfhexe Morla", title: "Moorspinnen vertreiben", desc: "Moorspinnen lauern an den Stegen. Erlege 4 von ihnen.", kind: "kill", target: "moorspinne", count: 4, xp: 1910, gold: 955, tokens: 52, x: 186, z: 82, recommendedLevel: 21, levelMin: 20, levelMax: 25 },
-  { id: "sq45_gebiet_nebelmoor_3", chain: "gebiet45_nebelmoor", chainName: "🗺️ Nebelmoor · Stufe 45", giver: "Sumpfhexe Morla", title: "Der Moorschamane", desc: "Ein Schamane ruft die Irrlichter des Moores. Besiege 2 Schamanen im Nebelmoor.", kind: "kill", target: "schamane", count: 2, xp: 2070, gold: 1035, tokens: 56, item: "arkanessenz", itemCount: 1, x: 188, z: 96, recommendedLevel: 23, levelMin: 20, levelMax: 25 },
-  { id: "sq45_gebiet_nebelmoor_4", chain: "gebiet45_nebelmoor", chainName: "🗺️ Nebelmoor · Stufe 45", giver: "Sumpfhexe Morla", title: "Die Versunkene Ruine", desc: "Betritt die Expedition „Versunkene Ruine“ und besiege Vess, die Moorkönigin.", kind: "dungeon", target: "moorruine", count: 1, xp: 4480, gold: 2240, tokens: 60, item: "moorherz", itemCount: 1, x: 204, z: 92, recommendedLevel: 25, levelMin: 20, levelMax: 25 },
-  { id: "sq45_gebiet_sandmeer_1", chain: "gebiet45_sandmeer", chainName: "🗺️ Sandmeer · Stufe 45", giver: "Kapitänin Runa", title: "Wüstenräuber der Oase", desc: "Wüstenräuber überfallen Karawanen an der Oase. Vertreibe 5 Banditen im Sandmeer.", kind: "kill", target: "bandit", count: 5, xp: 1990, gold: 995, tokens: 54, x: 246, z: -44, recommendedLevel: 22, levelMin: 22, levelMax: 27 },
-  { id: "sq45_gebiet_sandmeer_2", chain: "gebiet45_sandmeer", chainName: "🗺️ Sandmeer · Stufe 45", giver: "Karawanenhändlerin Samira", title: "Ware für die Karawane", desc: "Samira stellt eine Karawane zusammen: Sammle 6× Flachsfaser für Säcke und Seile.", kind: "gather", target: "faser", count: 6, xp: 1880, gold: 940, item: "stoff", itemCount: 2, x: 231, z: -45, recommendedLevel: 23, levelMin: 22, levelMax: 27 },
-  { id: "sq45_gebiet_sandmeer_3", chain: "gebiet45_sandmeer", chainName: "🗺️ Sandmeer · Stufe 45", giver: "Kapitänin Runa", title: "Skelette im Sand", desc: "Wüstenskelette erheben sich aus den Dünen. Zerschlage 5 von ihnen.", kind: "kill", target: "skelett", count: 5, xp: 2160, gold: 1080, tokens: 58, x: 240, z: -84, recommendedLevel: 24, levelMin: 22, levelMax: 27 },
-  { id: "sq45_gebiet_sandmeer_4", chain: "gebiet45_sandmeer", chainName: "🗺️ Sandmeer · Stufe 45", giver: "Karawanenhändlerin Samira", title: "Der Sandmeer-Hüter", desc: "Ein Elite-Hüter bewacht die alte Handelsstraße. Besiege 1 Elitegegner im Sandmeer.", kind: "kill", target: "elite", count: 1, xp: 2320, gold: 1160, tokens: 62, item: "edelstein", itemCount: 2, x: 244, z: -96, recommendedLevel: 26, levelMin: 22, levelMax: 27 },
-  { id: "sq45_gebiet_aschenlande_1", chain: "gebiet45_aschenlande", chainName: "🗺️ Aschenlande · Stufe 45", giver: "Aschenwächterin Kaia", title: "Obsidian für Aschenwacht", desc: "Baue 6× Obsidian an den schwarzen Felsen der Aschenlande ab.", kind: "gather", target: "obsidian", count: 6, xp: 2040, gold: 1020, item: "schwefel", itemCount: 3, x: 196, z: -206, recommendedLevel: 25, levelMin: 25, levelMax: 30 },
-  { id: "sq45_gebiet_aschenlande_2", chain: "gebiet45_aschenlande", chainName: "🗺️ Aschenlande · Stufe 45", giver: "Schmied Rurik", title: "Glutwölfe löschen", desc: "Glutwölfe mit brennendem Fell jagen die Sammler. Erlege 4 von ihnen.", kind: "kill", target: "glutwolf", count: 4, xp: 2320, gold: 1160, tokens: 62, x: 214, z: -220, recommendedLevel: 26, levelMin: 25, levelMax: 30 },
-  { id: "sq45_gebiet_aschenlande_3", chain: "gebiet45_aschenlande", chainName: "🗺️ Aschenlande · Stufe 45", giver: "Aschenwächterin Kaia", title: "Aschenskelette", desc: "Aschenskelette wandern durch die Lavafelder. Zerschlage 5 von ihnen.", kind: "kill", target: "aschenskelett", count: 5, xp: 2400, gold: 1200, tokens: 64, item: "glutkern", itemCount: 1, x: 236, z: -206, recommendedLevel: 27, levelMin: 25, levelMax: 30 },
-  { id: "sq45_gebiet_aschenlande_4", chain: "gebiet45_aschenlande", chainName: "🗺️ Aschenlande · Stufe 45", giver: "Aschenwächterin Kaia", title: "Die Glutkammer", desc: "Betritt die Expedition „Glutkammer“ tief im Vulkan und lösche die Flamme des Hohepriesters.", kind: "dungeon", target: "glutkammer", count: 1, xp: 5140, gold: 2570, tokens: 68, item: "glutkern", itemCount: 2, x: 226, z: -206, recommendedLevel: 29, levelMin: 25, levelMax: 30 },
-  { id: "sq45_gebiet_pirateninsel_1", chain: "gebiet45_pirateninsel", chainName: "🗺️ Sturmhafen · Stufe 45", giver: "Kapitänin Sable", title: "Meuterer von Sturmhafen", desc: "Meuterer plündern Sturmhafen von ihrem Lager im Westen. Vertreibe 6 Piraten.", kind: "kill", target: "pirat", count: 6, xp: 2490, gold: 1245, tokens: 66, item: "piratengold", itemCount: 3, x: -330, z: 215, recommendedLevel: 28, levelMin: 28, levelMax: 34 },
-  { id: "sq45_gebiet_pirateninsel_2", chain: "gebiet45_pirateninsel", chainName: "🗺️ Sturmhafen · Stufe 45", giver: "Wirtin Coco", title: "Kokosnüsse und Rum", desc: "Cocos Taverne braucht Nachschub: Sammle 8 Kokosnüsse an den Palmen der Insel.", kind: "gather", target: "kokosnuss", count: 8, xp: 2410, gold: 1205, item: "rum", itemCount: 2, x: -300, z: 200, recommendedLevel: 30, levelMin: 28, levelMax: 34 },
-  { id: "sq45_gebiet_pirateninsel_3", chain: "gebiet45_pirateninsel", chainName: "🗺️ Sturmhafen · Stufe 45", giver: "Tierhändlerin Marla", title: "Perlen der Südsee", desc: "Sammle 4 Südseeperlen an den Perlenbänken vor der Insel.", kind: "gather", target: "perle", count: 4, xp: 2560, gold: 1280, item: "koralle", itemCount: 2, x: -262, z: 196, recommendedLevel: 32, levelMin: 28, levelMax: 34 },
-  { id: "sq45_gebiet_dschungel_1", chain: "gebiet45_dschungel", chainName: "🗺️ Yumara · Stufe 45", giver: "Priesterin Amara", title: "Jaguare von Yumara", desc: "Dschungeljaguare jagen die Sammler südlich von Yumara. Erlege 5 von ihnen.", kind: "kill", target: "jaguar", count: 5, xp: 2820, gold: 1410, tokens: 74, item: "pantherfell", itemCount: 2, x: 252, z: 248, recommendedLevel: 32, levelMin: 32, levelMax: 40 },
-  { id: "sq45_gebiet_dschungel_2", chain: "gebiet45_dschungel", chainName: "🗺️ Yumara · Stufe 45", giver: "Händler Tavo", title: "Jade und Kakao", desc: "Tavo braucht Ware für den Markt: Sammle 4× Yumara-Jade bei den Tempelruinen.", kind: "gather", target: "jade", count: 4, xp: 2780, gold: 1390, item: "kakao", itemCount: 3, x: 204, z: 232, recommendedLevel: 35, levelMin: 32, levelMax: 40 },
-  { id: "sq45_gebiet_dschungel_3", chain: "gebiet45_dschungel", chainName: "🗺️ Yumara · Stufe 45", giver: "Priesterin Amara", title: "Der Sonnentempel", desc: "Betritt die Expedition „Sonnentempel von Yumara“ und besiege den Hohepriester der Sonne.", kind: "dungeon", target: "sonnentempel", count: 1, xp: 6620, gold: 3310, tokens: 86, item: "tempelrelikt", itemCount: 1, x: 196, z: 252, recommendedLevel: 38, levelMin: 32, levelMax: 40 },
-  // ── Stufe 45: 13 Kreaturen-Quests (Kette kreaturen45, Level aufsteigend) ──
-  { id: "sq45_kreatur_01_wolf", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Hauptmannin Mara", title: "Kreaturen: Grauwölfe", desc: "Erlege 6 Grauwölfe im Grünwald westlich von Grauwacht.", kind: "kill", target: "wolf", count: 6, xp: 340, gold: 170, tokens: 14, item: "leder", itemCount: 3, x: -66, z: 2, recommendedLevel: 2, levelMin: 1, levelMax: 10 },
-  { id: "sq45_kreatur_02_eber", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Hirte Jost", title: "Kreaturen: Wilde Eber", desc: "Eber verwüsten die Felder bei Grünau. Erlege 4 Eber.", kind: "kill", target: "eber", count: 4, xp: 510, gold: 255, tokens: 18, item: "fleisch", itemCount: 3, x: 22, z: 12, recommendedLevel: 4, levelMin: 1, levelMax: 10 },
-  { id: "sq45_kreatur_03_spinne", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Seherin Ylva", title: "Kreaturen: Giftspinnen", desc: "Giftspinnen im südlichen Grünwald bedrohen die Wege. Erlege 4 Spinnen.", kind: "kill", target: "spinne", count: 4, xp: 670, gold: 335, tokens: 22, x: -70, z: 38, recommendedLevel: 6, levelMin: 1, levelMax: 10 },
-  { id: "sq45_kreatur_04_bandit", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Hauptmannin Mara", title: "Kreaturen: Wegelagerer", desc: "Banditen lauern an der Küstenstraße. Vertreibe 6 Banditen.", kind: "kill", target: "bandit", count: 6, xp: 840, gold: 420, tokens: 26, item: "heiltrank", itemCount: 2, x: 46, z: 92, recommendedLevel: 8, levelMin: 1, levelMax: 14 },
-  { id: "sq45_kreatur_05_verdorben", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Seherin Ylva", title: "Kreaturen: Verdorbene von Karath", desc: "Verdorbene streifen durch die Ruinen von Karath. Vernichte 6 von ihnen.", kind: "kill", target: "verdorben", count: 6, xp: 920, gold: 460, tokens: 28, item: "umbralsplitter", itemCount: 4, x: -84, z: -84, recommendedLevel: 9, levelMin: 1, levelMax: 14 },
-  { id: "sq45_kreatur_06_huegelwolf", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Weinwache Lina", title: "Kreaturen: Hügelwölfe", desc: "Hügelwölfe jagen in den Weinbergen von Rebenhain. Erlege 5 von ihnen.", kind: "kill", target: "huegelwolf", count: 5, xp: 1250, gold: 625, tokens: 36, item: "leder", itemCount: 4, x: -238, z: 28, recommendedLevel: 13, levelMin: 12, levelMax: 16 },
-  { id: "sq45_kreatur_07_moorspinne", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Sumpfhexe Morla", title: "Kreaturen: Moorspinnen", desc: "Moorspinnen lauern an den Stegen des Nebelmoores. Erlege 5 von ihnen.", kind: "kill", target: "moorspinne", count: 5, xp: 1410, gold: 705, tokens: 40, x: 186, z: 82, recommendedLevel: 15, levelMin: 14, levelMax: 20 },
-  { id: "sq45_kreatur_08_frostwolf", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Eiswächterin Freya", title: "Kreaturen: Frostwölfe", desc: "Frostwölfe umkreisen die Frostmark. Erlege 6 von ihnen.", kind: "kill", target: "frostwolf", count: 6, xp: 1580, gold: 790, tokens: 44, item: "frostessenz", itemCount: 1, x: -162, z: -196, recommendedLevel: 17, levelMin: 16, levelMax: 21 },
-  { id: "sq45_kreatur_09_schamane", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Seherin Ylva", title: "Kreaturen: Schamanen der Leere", desc: "Schamanen öffnen Risse in die Leere. Besiege 3 Schamanen.", kind: "kill", target: "schamane", count: 3, xp: 1740, gold: 870, tokens: 48, item: "arkanessenz", itemCount: 2, x: -88, z: -102, recommendedLevel: 19, levelMin: 16, levelMax: 24 },
-  { id: "sq45_kreatur_10_elite", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Festungshauptmann Brann", title: "Kreaturen: Elite-Wächter", desc: "Elitegegner halten die Pässe und Mauern. Besiege 3 Elitegegner.", kind: "kill", target: "elite", count: 3, xp: 1910, gold: 955, tokens: 52, item: "edelstein", itemCount: 2, x: 96, z: 24, recommendedLevel: 21, levelMin: 18, levelMax: 27 },
-  { id: "sq45_kreatur_11_glutwolf", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Schmied Rurik", title: "Kreaturen: Glutwölfe", desc: "Glutwölfe brennen in den Lavafeldern der Aschenlande. Erlege 5 von ihnen.", kind: "kill", target: "glutwolf", count: 5, xp: 2320, gold: 1160, tokens: 62, item: "glutkern", itemCount: 1, x: 214, z: -220, recommendedLevel: 26, levelMin: 25, levelMax: 30 },
-  { id: "sq45_kreatur_12_pirat", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Kapitänin Sable", title: "Kreaturen: Piraten der Südsee", desc: "Piraten plündern die Küsten von Sturmhafen. Vertreibe 8 Piraten.", kind: "kill", target: "pirat", count: 8, xp: 2650, gold: 1325, tokens: 70, item: "piratengold", itemCount: 4, x: -330, z: 215, recommendedLevel: 30, levelMin: 28, levelMax: 34 },
-  { id: "sq45_kreatur_13_tempelwaechter", chain: "kreaturen45", chainName: "🐺 Kreaturen von Auralis · Stufe 45", giver: "Priesterin Amara", title: "Kreaturen: Tempelwächter", desc: "Tempelwächter bewachen die Ruinen von Yumara. Besiege 8 von ihnen.", kind: "kill", target: "tempelwaechter", count: 8, xp: 2980, gold: 1490, tokens: 78, item: "jade", itemCount: 2, x: 208, z: 240, recommendedLevel: 34, levelMin: 32, levelMax: 40 },
-  // ── Stufe 45: 19 Hauptgeschichts-Zwischenquests (Side-Kette hauptzwischen,
-  //    STORY_QUESTS bleibt die strikt lineare 28er-Hauptkette ohne Einfügungen) ──
-  { id: "sq45_haupt_01", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Seherin Ylva", title: "Zwischen: Gerüchte in Grauwacht", desc: "Sprich mit Hauptmannin Mara in Grauwacht – die Wachen flüstern von einer Stimme.", kind: "visit", target: "stadt", count: 1, xp: 310, gold: 155, x: 0, z: 72, recommendedLevel: 3, levelMin: 1, levelMax: 10 },
-  { id: "sq45_haupt_02", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hauptmannin Mara", title: "Zwischen: Siegel der Verdorbenen", desc: "Vernichte 4 Verdorbene in den Ruinen von Karath.", kind: "kill", target: "verdorben", count: 4, xp: 670, gold: 335, tokens: 22, item: "umbralsplitter", itemCount: 3, x: -84, z: -84, recommendedLevel: 6, levelMin: 1, levelMax: 10 },
-  { id: "sq45_haupt_03", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hauptmannin Mara", title: "Zwischen: Vorräte für die Wache", desc: "Sammle 6× Heilkraut für die Lazarett-Vorräte von Grauwacht.", kind: "gather", target: "kraut", count: 6, xp: 680, gold: 340, item: "heiltrank", itemCount: 2, x: -30, z: 40, recommendedLevel: 7, levelMin: 1, levelMax: 10 },
-  { id: "sq45_haupt_04", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Eiswächterin Freya", title: "Zwischen: Eis für das Siegel", desc: "Sammle 3 Frostkristalle in der Frostmark für Ylvas Siegel.", kind: "gather", target: "frostkristall", count: 3, xp: 910, gold: 455, x: -144, z: -208, recommendedLevel: 10, levelMin: 10, levelMax: 16 },
-  { id: "sq45_haupt_05", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Sumpfhexe Morla", title: "Zwischen: Morlas Trank", desc: "Sammle 2 Mondblumen im Nebelmoor für Morlas Trank gegen die Stimme.", kind: "gather", target: "mondblume", count: 2, xp: 980, gold: 490, item: "manatrank", itemCount: 2, x: 175, z: 70, recommendedLevel: 11, levelMin: 14, levelMax: 20 },
-  { id: "sq45_haupt_06", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Kapitänin Runa", title: "Zwischen: Karawanen sichern", desc: "Vertreibe 4 Banditen, die im Sandmeer die Karawanen stoppen.", kind: "kill", target: "bandit", count: 4, xp: 1330, gold: 665, tokens: 38, x: 246, z: -44, recommendedLevel: 14, levelMin: 18, levelMax: 24 },
-  { id: "sq45_haupt_07", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Seherin Ylva", title: "Zwischen: Risse schließen", desc: "Besiege 2 Schamanen der Leere, deren Rituale Risse öffnen.", kind: "kill", target: "schamane", count: 2, xp: 1410, gold: 705, tokens: 40, item: "arkanessenz", itemCount: 1, x: -198, z: -32, recommendedLevel: 15, levelMin: 14, levelMax: 20 },
-  { id: "sq45_haupt_08", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hauptmannin Mara", title: "Zwischen: Beweis vor den Wächtern", desc: "Besiege 1 Weltboss – Malachar nährt sich von ihrem Zorn.", kind: "boss", target: "any", count: 1, xp: 3540, gold: 1770, tokens: 42, item: "umbralsplitter", itemCount: 8, x: 34, z: -118, recommendedLevel: 16, levelMin: 16, levelMax: 24 },
-  { id: "sq45_haupt_09", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Seherin Ylva", title: "Zwischen: Das Siegel weben", desc: "Stelle 4 Gegenstände her – Ylva webt daraus das Siegel gegen Malachar.", kind: "craft", target: "any", count: 4, xp: 1440, gold: 720, x: 0, z: 72, recommendedLevel: 17, levelMin: 16, levelMax: 24 },
-  { id: "sq45_haupt_10", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hafenmeisterin Runa", title: "Zwischen: Segel nach Sturmhafen", desc: "Nimm das Schiff ab Salzhafen und sieh dir die Pirateninsel Sturmhafen an.", kind: "visit", target: "pirateninsel", count: 1, xp: 1270, gold: 635, x: -285, z: 228, recommendedLevel: 19, levelMin: 18, levelMax: 28 },
-  { id: "sq45_haupt_11", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Kapitänin Sable", title: "Zwischen: Dublonen zurückholen", desc: "Vertreibe 5 Piraten im Lager westlich von Sturmhafen.", kind: "kill", target: "pirat", count: 5, xp: 1830, gold: 915, tokens: 50, item: "piratengold", itemCount: 2, x: -330, z: 215, recommendedLevel: 20, levelMin: 20, levelMax: 30 },
-  { id: "sq45_haupt_12", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Tierhändlerin Marla", title: "Zwischen: Perlen für den Frieden", desc: "Sammle 3 Südseeperlen an den Perlenbänken vor Sturmhafen.", kind: "gather", target: "perle", count: 3, xp: 1660, gold: 830, x: -262, z: 196, recommendedLevel: 20, levelMin: 20, levelMax: 30 },
-  { id: "sq45_haupt_13", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hafenmeisterin Runa", title: "Zwischen: Segel nach Yumara", desc: "Nimm das Schiff ab Salzhafen und sieh dir die Dschungelinsel Yumara an.", kind: "visit", target: "dschungel", count: 1, xp: 1510, gold: 755, x: 235, z: 222, recommendedLevel: 23, levelMin: 22, levelMax: 34 },
-  { id: "sq45_haupt_14", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Priesterin Amara", title: "Zwischen: Wächter der Ruinen", desc: "Besiege 5 Tempelwächter westlich von Yumara.", kind: "kill", target: "tempelwaechter", count: 5, xp: 2160, gold: 1080, tokens: 58, item: "jade", itemCount: 1, x: 208, z: 240, recommendedLevel: 24, levelMin: 24, levelMax: 36 },
-  { id: "sq45_haupt_15", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hauptmannin Mara", title: "Zwischen: Kriegsrat", desc: "Reise zur Festung Sturmwacht und nimm am Kriegsrat der Fraktionen teil.", kind: "visit", target: "festung", count: 1, xp: 1810, gold: 905, x: 88, z: 14, recommendedLevel: 28, levelMin: 24, levelMax: 34 },
-  { id: "sq45_haupt_16", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Festungshauptmann Brann", title: "Zwischen: Banner beweisen", desc: "Gewinne 2 PvP-Kämpfe für deine Fraktion (Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 3740, gold: 1870, tokens: 68, item: "ehrenmarke", itemCount: 6, x: 88, z: 14, recommendedLevel: 29, levelMin: 26, levelMax: 36 },
-  { id: "sq45_haupt_17", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Seherin Ylva", title: "Zwischen: Herz der Leere", desc: "Schließe 1 mutierte Expedition ab – der Weg zum Herz der Leere.", kind: "dungeon", target: "mutiert", count: 1, xp: 5630, gold: 2815, tokens: 74, item: "leerenessenz", itemCount: 1, x: -84, z: -84, recommendedLevel: 32, levelMin: 30, levelMax: 40 },
-  { id: "sq45_haupt_18", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Hauptmannin Mara", title: "Zwischen: Wächter des Tors", desc: "Besiege 1 Weltboss als Beweis vor den Wächtern des Tors von Auralis.", kind: "boss", target: "any", count: 1, xp: 7440, gold: 3720, tokens: 82, item: "leerenessenz", itemCount: 1, x: 34, z: -118, recommendedLevel: 36, levelMin: 32, levelMax: 44 },
-  { id: "sq45_haupt_19", chain: "hauptzwischen", chainName: "📖 Hauptgeschichte · Zwischenquests", giver: "Seherin Ylva", title: "Zwischen: Der letzte Beweis", desc: "Gewinne 3 PvP-Kämpfe als letzter Beweis vor den Wächtern des Tors.", kind: "pvp", target: "any", count: 3, xp: 5060, gold: 2530, tokens: 90, item: "leerenessenz", itemCount: 2, x: 0, z: 72, recommendedLevel: 40, levelMin: 36, levelMax: 48 },
+  { id: "sq_krieg1", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Arena-Ruf", desc: "Mara sucht Kämpfer für die Arena: Gewinne 2 PvP-Kämpfe (Arena/Duell/Rush, Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 840, gold: 700, tokens: 120, item: "ehrenmarke", itemCount: 8, x: 4, z: 84, recommendedLevel: 20 },
+  { id: "sq_krieg2", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Material für die Belagerung", desc: "Brann braucht Holz für Katapulte und Palisaden: Sammle 12× Grünholz oder Hartholz.", kind: "gather", target: "holz", count: 12, xp: 900, gold: 750, item: "belagerungsmaterial", itemCount: 6, x: 88, z: 14, recommendedLevel: 22 },
+  { id: "sq_krieg3", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Hauptmannin Mara", title: "Kopfgeld der Fraktion", desc: "Ein geflaggter Rivale terrorisiert die Wege: Gewinne 3 PvP-Kämpfe und schließe ein Kopfgeld ab (Fraktions-Menü → PvP & Krieg).", kind: "pvp", target: "any", count: 3, xp: 1140, gold: 1000, tokens: 180, item: "ehrenmarke", itemCount: 12, x: 0, z: 72, recommendedLevel: 24 },
+  { id: "sq_krieg4", chain: "krieg", chainName: "Krieg der Fraktionen", giver: "Festungshauptmann Brann", title: "Sturm auf die Festung", desc: "Der große Schlag: Gewinne 2 PvP-Kämpfe im Gebietskrieg oder Außenposten-Rush um Sturmwacht (simuliert).", kind: "pvp", target: "any", count: 2, xp: 1440, gold: 1400, tokens: 240, item: "kriegssiegel", itemCount: 1, gearQuality: 0.7, rewardTitle: "Kriegsheld von Sturmwacht", x: 88, z: 14, recommendedLevel: 26 },
+  // ── Stufe 27/41 (Ronny): Abenteuer- + Gebietsreise-Quests bleiben erhalten
+  { id: "sq_abenteuer_eskorte", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hauptmannin Mara", title: "Sicherer Weg für den Karren", desc: "Ein Holzkarren muss von Grauwacht sicher Richtung Salzhafen kommen. Begleite den Karren auf dem Weg nach Südwesten und halte Banditen und Wölfe von ihm fern, bis er sein Ziel erreicht.", kind: "escort", target: "karren", count: 1, xp: 180, gold: 150, item: "heiltrank", itemCount: 2, x: -36, z: 92, recommendedLevel: 5 },
+  { id: "sq_abenteuer_raetsel", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Die Runen von Karath", desc: "Drei alte Runensteine stehen zwischen den Ruinen von Karath. Finde alle drei und lies ihre Zeichen – sie verraten, was die Erbauer einst beschützen wollten.", kind: "riddle", target: "runenstein", count: 3, xp: 228, gold: 180, item: "edelstein", itemCount: 1, x: -84, z: -84, recommendedLevel: 6 },
+  { id: "sq_abenteuer_erkunden", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Baumeister Tobin", title: "Stillsee entdecken", desc: "Tobin plant einen neuen Steg und braucht einen Blick vom Ufer: Reise zum Stillsee nördlich von Grauwacht und sieh dir den See und sein Ufer an.", kind: "explore", target: "stillsee", count: 1, xp: 252, gold: 200, item: "mahlzeit", itemCount: 2, x: -20, z: -58, recommendedLevel: 7 },
+  { id: "sq_abenteuer_wettrennen", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Schmiedin Edda", title: "Eddas Hufeisen-Test", desc: "Edda hat neue Hufeisen geschmiedet und will wissen, ob sie im Galopp halten: Gewinne ein Reitrennen südlich von Grauwacht – die schnellste Runde zählt!", kind: "race", target: "reitrennen", count: 1, xp: 312, gold: 280, item: "lederriemen", itemCount: 2, x: 36, z: 104, recommendedLevel: 8 },
+  { id: "sq_abenteuer_verteidigen", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hauptmannin Mara", title: "Grauwacht hält stand", desc: "Die Verderbnis schickt ihre Scharen gegen die Stadt: Verteidige Grauwacht und überstehe 3 Angriffswellen am Marktplatz, ohne dass die Stadt fällt.", kind: "defend", target: "grauwacht", count: 3, xp: 450, gold: 420, tokens: 60, item: "trophaee", itemCount: 1, x: 0, z: 72, recommendedLevel: 10 },
+  { id: "sq_abenteuer_schatzsuche", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Seherin Ylva", title: "Gold unter Wurzeln", desc: "Ylvas Karten zeigen einen vergessenen Schatz im Grünwald westlich von Grauwacht, wo die Wölfe heulen und Moos die Steine küsst. Finde und öffne die Schatztruhe.", kind: "treasure", target: "schatz", count: 1, xp: 510, gold: 500, item: "edelstein", itemCount: 2, x: -88, z: 22, recommendedLevel: 11 },
+  { id: "sq_abenteuer_angeln", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Hafenmeisterin Runa", title: "Makrelen für die Kombüse", desc: "Runas Köche brauchen frischen Fisch: Angle 5× Südmeer-Makrelen am Kai von Salzhafen (Angeln mit Y) und bringe den Fang zu Runa.", kind: "gather", target: "makrele", count: 5, xp: 540, gold: 520, item: "festmahl", itemCount: 2, x: -165, z: 100, recommendedLevel: 12 },
+  { id: "sq_abenteuer_handwerk", chain: "abenteuer", chainName: "Abenteuer von Auralis", giver: "Winzerin Liese", title: "Festtafel in Rebenhain", desc: "Zum Abschluss deiner Abenteuer lädt Liese zum Fest in Rebenhain: Stelle 3 Gegenstände der Kochkunst her (z. B. Rebenhain-Wein aus Trauben) und decke die Festtafel.", kind: "craft", target: "kochen", count: 3, xp: 660, gold: 650, item: "wein", itemCount: 2, gearQuality: 0.4, rewardTitle: "Abenteurer von Auralis", x: -258, z: 52, recommendedLevel: 14 },
+  { id: "sq_gebiet_salzhafen", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Hauptmannin Mara", title: "Der Weg nach Salzhafen", desc: "Grauwacht und der Grauwald (Lv. 1–10) haben dich stark gemacht. Jetzt ruft die Küste: Reise in die Hafenstadt Salzhafen (Lv. 10–14) im Südwesten und melde dich bei Hafenmeisterin Runa.", kind: "visit", target: "salzhafen", count: 1, xp: 390, gold: 320, x: -165, z: 92, recommendedLevel: 10, levelMin: 10, levelMax: 14 },
+  { id: "sq_gebiet_rebenhain", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Hafenmeisterin Runa", title: "Weinberge von Rebenhain", desc: "Runa schickt dich weiter ins Hügelland: Reise nach Rebenhain (Lv. 12–16) westlich von Salzhafen und sprich mit Winzerin Liese.", kind: "visit", target: "rebenhain", count: 1, xp: 480, gold: 400, x: -258, z: 52, recommendedLevel: 12, levelMin: 12, levelMax: 16 },
+  { id: "sq_gebiet_windhoehe", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Winzerin Liese", title: "Auf die Windhöhe", desc: "Liese kennt den Pass nach Norden: Steige zur Windhöhe (Lv. 14–18) hinauf und melde dich bei Bergführer Dorn am Hochland-Lager.", kind: "visit", target: "hochland", count: 1, xp: 600, gold: 500, x: -198, z: -32, recommendedLevel: 14, levelMin: 14, levelMax: 18 },
+  { id: "sq_gebiet_frostmark", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Bergführer Dorn", title: "In die Frostmark", desc: "Dorn warnt vor dem Eis, aber der Weg führt weiter: Reise in die verschneite Frostmark (Lv. 16–21) im Nordwesten und suche Eiswächterin Freya.", kind: "visit", target: "frostmark", count: 1, xp: 750, gold: 620, x: -150, z: -185, recommendedLevel: 16, levelMin: 16, levelMax: 21 },
+  { id: "sq_gebiet_sturmwacht", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Eiswächterin Freya", title: "Festung Sturmwacht", desc: "Freya schickt dich zurück in die Mitte des Landes: Die Festung Sturmwacht (Lv. 18–24) braucht jeden Kämpfer. Melde dich bei Festungshauptmann Brann.", kind: "visit", target: "festung", count: 1, xp: 870, gold: 720, x: 88, z: 14, recommendedLevel: 18, levelMin: 18, levelMax: 24 },
+  { id: "sq_gebiet_nebelmoor", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Festungshauptmann Brann", title: "Ins Nebelmoor", desc: "Brann hat einen Auftrag im Osten: Reise ins Nebelmoor (Lv. 20–25) und finde Sumpfhexe Morla – pass auf die Irrlichter auf.", kind: "visit", target: "moor", count: 1, xp: 1020, gold: 850, x: 175, z: 70, recommendedLevel: 20, levelMin: 20, levelMax: 25 },
+  { id: "sq_gebiet_sandmeer", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Sumpfhexe Morla", title: "Durchs Sandmeer", desc: "Morlas Kräuter wachsen nur in der Hitze: Durchquere das Sandmeer (Lv. 22–27) im Südosten und melde dich bei Kapitänin Runa an der Oase.", kind: "visit", target: "wueste", count: 1, xp: 1200, gold: 1000, x: 232, z: -58, recommendedLevel: 22, levelMin: 22, levelMax: 27 },
+  { id: "sq_gebiet_aschenlande", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Runa", title: "Die Aschenlande", desc: "Kapitänin Runa zeigt nach Norden, wo der Himmel glüht: Reise in die Aschenlande (Lv. 25–30) mit ihren Lavafeldern und suche Aschenwächterin Kaia.", kind: "visit", target: "aschenlande", count: 1, xp: 1440, gold: 1200, x: 208, z: -188, recommendedLevel: 25, levelMin: 25, levelMax: 30 },
+  { id: "sq_gebiet_pirateninsel", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Aschenwächterin Kaia", title: "Zur Pirateninsel", desc: "Kaia kennt ein Schiff: Fahre ab Salzhafen zur Pirateninsel Sturmhafen (Lv. 28–34) und melde dich bei Kapitänin Sable.", kind: "visit", target: "pirateninsel", count: 1, xp: 1740, gold: 1450, x: -285, z: 228, recommendedLevel: 28, levelMin: 28, levelMax: 34 },
+  { id: "sq_gebiet_yumara", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Sable", title: "Yumara, die Dschungelinsel", desc: "Sables letztes Ziel für dich: Segle nach Yumara (Lv. 32–40), die grüne Dschungelinsel im Südosten, und sprich mit Priesterin Amara. Damit hast du ganz Auralis bereist!", kind: "visit", target: "dschungel", count: 1, xp: 2160, gold: 1800, gearQuality: 0.6, rewardTitle: "Weltreisender von Auralis", x: 235, z: 222, recommendedLevel: 32, levelMin: 32, levelMax: 40 },
 ];
 
 
@@ -3711,145 +4249,6 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
 // Regions-Reihen parallel, legendäre Quest) – nichts wird vorgespammt.
 // ─────────────────────────────────────────────────────────────────────────────
 export const SIDE_QUESTS: SideQuestDef[] = scaleXZ(SIDE_QUESTS_RAW);
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Stufe 45 (Teil A, nur Daten): Kreaturen, Haus/Lager, Markt/Basar,
-// Fährstege/Kapitäne, Gasthaus-Wirtinnen. Positionen RAW (unskaliert) wie im
-// Bestand; die exportierten Listen ohne _RAW sind per scaleXZ welt-skaliert.
-// Kreaturen-Typen sind in state.ts sonst nicht definiert (Engine: EnemyType +
-// questTag) – daher hier als Liste: baseType = Engine-Typ, questTag = Ziel-ID
-// der sq45_kreatur_*-Quests (Kill-Event meldet questTag ?? type).
-// ─────────────────────────────────────────────────────────────────────────────
-
-export interface Stufe45KreaturDef {
-  /** Ziel-ID für Quests (questTag bzw. Engine-Typ). */
-  id: string;
-  name: string;
-  /** Engine-EnemyType, auf dem die Kreatur aufbaut. */
-  baseType: "wolf" | "eber" | "spinne" | "bandit" | "skelett" | "verdorben" | "schamane" | "elite";
-  regionId: string;
-  levelMin: number;
-  levelMax: number;
-  hpMult: number;
-  dmgMult: number;
-  xpMult: number;
-  /** Beute-Item-ID aus ITEMS. */
-  lootItem: string;
-  /** RAW-Spawn-Schwerpunkt (unskaliert). */
-  x: number;
-  z: number;
-}
-
-export const STUFE45_KREATUREN_RAW: Stufe45KreaturDef[] = [
-  { id: "wolf", name: "Grauwolf", baseType: "wolf", regionId: "grauwacht", levelMin: 1, levelMax: 10, hpMult: 1, dmgMult: 1, xpMult: 1, lootItem: "leder", x: -66, z: 2 },
-  { id: "eber", name: "Wilder Eber", baseType: "eber", regionId: "grauwacht", levelMin: 1, levelMax: 10, hpMult: 1.15, dmgMult: 1, xpMult: 1, lootItem: "fleisch", x: 22, z: 12 },
-  { id: "spinne", name: "Giftspinne", baseType: "spinne", regionId: "grauwacht", levelMin: 1, levelMax: 10, hpMult: 1, dmgMult: 1.1, xpMult: 1.1, lootItem: "kraut", x: -70, z: 38 },
-  { id: "bandit", name: "Wegelagerer", baseType: "bandit", regionId: "grauwacht", levelMin: 1, levelMax: 14, hpMult: 1.2, dmgMult: 1.1, xpMult: 1.2, lootItem: "heiltrank", x: 46, z: 92 },
-  { id: "verdorben", name: "Verdorbener von Karath", baseType: "verdorben", regionId: "grauwacht", levelMin: 1, levelMax: 14, hpMult: 1.4, dmgMult: 1.2, xpMult: 1.4, lootItem: "umbralsplitter", x: -84, z: -84 },
-  { id: "huegelwolf", name: "Hügelwolf", baseType: "wolf", regionId: "rebenhain", levelMin: 12, levelMax: 16, hpMult: 1.7, dmgMult: 1.2, xpMult: 1.5, lootItem: "leder", x: -238, z: 28 },
-  { id: "moorspinne", name: "Moorspinne", baseType: "spinne", regionId: "nebelmoor", levelMin: 14, levelMax: 20, hpMult: 1.9, dmgMult: 1.3, xpMult: 1.7, lootItem: "mondblume", x: 186, z: 82 },
-  { id: "frostwolf", name: "Frostwolf", baseType: "wolf", regionId: "frostmark", levelMin: 16, levelMax: 21, hpMult: 2.6, dmgMult: 1.35, xpMult: 2, lootItem: "frostessenz", x: -162, z: -196 },
-  { id: "schamane", name: "Schamane der Leere", baseType: "schamane", regionId: "grauwacht", levelMin: 16, levelMax: 24, hpMult: 1.8, dmgMult: 1.5, xpMult: 2.2, lootItem: "arkanessenz", x: -88, z: -102 },
-  { id: "elite", name: "Elite-Wächter", baseType: "elite", regionId: "sturmwacht", levelMin: 18, levelMax: 27, hpMult: 2.4, dmgMult: 1.5, xpMult: 2.5, lootItem: "edelstein", x: 96, z: 24 },
-  { id: "glutwolf", name: "Glutwolf", baseType: "wolf", regionId: "aschenlande", levelMin: 25, levelMax: 30, hpMult: 3.4, dmgMult: 1.5, xpMult: 2.2, lootItem: "glutkern", x: 196, z: -216 },
-  { id: "pirat", name: "Meuterer-Pirat", baseType: "bandit", regionId: "pirateninsel", levelMin: 28, levelMax: 34, hpMult: 2.6, dmgMult: 1.5, xpMult: 2.4, lootItem: "piratengold", x: -330, z: 215 },
-  { id: "tempelwaechter", name: "Tempelwächter", baseType: "bandit", regionId: "dschungel", levelMin: 32, levelMax: 40, hpMult: 3.4, dmgMult: 1.7, xpMult: 3, lootItem: "jade", x: 208, z: 240 },
-];
-export const STUFE45_KREATUREN: Stufe45KreaturDef[] = scaleXZ(STUFE45_KREATUREN_RAW);
-
-/** Haus/Lager-Ausbaustufen (Stufe 45): 4 Stufen, Werte an HOUSES angelehnt. */
-export interface Stufe45HausLagerStufeDef {
-  stufe: 1 | 2 | 3 | 4;
-  name: string;
-  desc: string;
-  /** Kauf-/Ausbaupreis in Gold. */
-  price: number;
-  taxPerWeek: number;
-  comfort: number;
-  furnitureSlots: number;
-  trophySlots: number;
-  /** Lager-Truhenkapazität. */
-  chestCapacity: number;
-  gardenSlots: number;
-  requiredLevel: number;
-}
-
-export const STUFE45_HAUS_LAGER_STUFEN: Stufe45HausLagerStufeDef[] = [
-  { stufe: 1, name: "Kleines Stadthaus mit Lager", desc: "Wohnraum mit Kamin, Küche und kleiner Lagertruhe – der Einstieg ins eigene Heim.", price: 500, taxPerWeek: 25, comfort: 10, furnitureSlots: 14, trophySlots: 3, chestCapacity: 200, gardenSlots: 2, requiredLevel: 5 },
-  { stufe: 2, name: "Bürgerhaus mit Lagerraum", desc: "Mehr Platz für Möbel und Trophäen, eigener Lagerraum für Handelswaren.", price: 1800, taxPerWeek: 70, comfort: 26, furnitureSlots: 26, trophySlots: 6, chestCapacity: 500, gardenSlots: 4, requiredLevel: 12 },
-  { stufe: 3, name: "Kaufmannshaus mit Lagerhalle", desc: "Großes Haus mit Lagerhalle, Garten und Trophäenwand für erfahrene Händler.", price: 4500, taxPerWeek: 180, comfort: 50, furnitureSlots: 44, trophySlots: 9, chestCapacity: 1000, gardenSlots: 6, requiredLevel: 20 },
-  { stufe: 4, name: "Anwesen mit Großlager", desc: "Herrenhaus mit Trophäensaal, riesigem Garten und Großlager für alles.", price: 12000, taxPerWeek: 450, comfort: 85, furnitureSlots: 64, trophySlots: 14, chestCapacity: 2000, gardenSlots: 10, requiredLevel: 30 },
-];
-
-/** Markt/Basar: 8 Stände mit echten Händlern und Waren aus ITEMS/TRADABLE. */
-export interface Stufe45MarktStandDef {
-  id: string;
-  name: string;
-  regionId: string;
-  haendler: string;
-  kategorie: ItemCategory;
-  /** Angebots-Item-IDs aus ITEMS. */
-  waren: string[];
-  x: number;
-  z: number;
-}
-
-export const STUFE45_MARKT_STAENDE_RAW: Stufe45MarktStandDef[] = [
-  { id: "markt_grauwacht_bero", name: "Marktstand von Grauwacht", regionId: "grauwacht", haendler: "Händler Bero", kategorie: "rohstoffe", waren: ["holz", "erz", "kraut", "leder"], x: -6, z: 66 },
-  { id: "markt_salzhafen_fisch", name: "Fischmarkt Salzhafen", regionId: "salzhafen", haendler: "Fischhändlerin Nia", kategorie: "essen", waren: ["makrele", "fisch", "karpfen", "seebarsch"], x: -158, z: 94 },
-  { id: "markt_rebenhain_wein", name: "Weinstand Rebenhain", regionId: "rebenhain", haendler: "Winzerin Liese", kategorie: "essen", waren: ["trauben", "wein", "honig", "festmahl"], x: -255, z: 48 },
-  { id: "markt_windhoehe_erz", name: "Erzstand Windhöhe", regionId: "windhoehe", haendler: "Bergführer Dorn", kategorie: "rohstoffe", waren: ["erz", "silbererz", "hartholz", "eisenbarren"], x: -195, z: -25 },
-  { id: "markt_frostmark_kristall", name: "Kristallstand Frostmark", regionId: "frostmark", haendler: "Eiswächterin Freya", kategorie: "selten", waren: ["frostkristall", "frostessenz", "edelstein"], x: -147, z: -181 },
-  { id: "basar_sandmeer_samira", name: "Basar des Sandmeers", regionId: "sandmeer", haendler: "Karawanenhändlerin Samira", kategorie: "veredelung", waren: ["faser", "stoff", "seidenstoff", "lederriemen"], x: 231, z: -45 },
-  { id: "basar_sturmhafen_marla", name: "Basar von Sturmhafen", regionId: "pirateninsel", haendler: "Tierhändlerin Marla", kategorie: "selten", waren: ["perle", "koralle", "piratengold", "kokosnuss", "rum"], x: -276, z: 216 },
-  { id: "markt_yumara_tavo", name: "Markt von Yumara", regionId: "dschungel", haendler: "Händler Tavo", kategorie: "essen", waren: ["banane", "kakao", "orchidee", "jade"], x: 226, z: 218 },
-];
-export const STUFE45_MARKT_STAENDE: Stufe45MarktStandDef[] = scaleXZ(STUFE45_MARKT_STAENDE_RAW);
-
-/** Fährstege mit Kapitänen (Schiffsrouten des Bestands, RAW-Positionen). */
-export interface Stufe45FaehrstegDef {
-  id: string;
-  name: string;
-  regionId: string;
-  kapitaen: string;
-  /** Ziel-Region (REGIONS-ID) der Überfahrt. */
-  zielRegionId: string;
-  /** Überfahrtspreis in Gold. */
-  preis: number;
-  x: number;
-  z: number;
-}
-
-export const STUFE45_FAEHRSTEGE_RAW: Stufe45FaehrstegDef[] = [
-  { id: "faehre_salzhafen_sturmhafen", name: "Fährsteg Salzhafen → Sturmhafen", regionId: "salzhafen", kapitaen: "Hafenmeisterin Runa", zielRegionId: "pirateninsel", preis: 40, x: -165, z: 100 },
-  { id: "faehre_salzhafen_yumara", name: "Fährsteg Salzhafen → Yumara", regionId: "salzhafen", kapitaen: "Hafenmeisterin Runa", zielRegionId: "dschungel", preis: 60, x: -172, z: 102 },
-  { id: "faehre_sturmhafen_salzhafen", name: "Fährsteg Sturmhafen → Salzhafen", regionId: "pirateninsel", kapitaen: "Kapitänin Sable", zielRegionId: "salzhafen", preis: 40, x: -285, z: 228 },
-  { id: "faehre_yumara_salzhafen", name: "Fährsteg Yumara → Salzhafen", regionId: "dschungel", kapitaen: "Händler Tavo", zielRegionId: "salzhafen", preis: 60, x: 235, z: 222 },
-];
-export const STUFE45_FAEHRSTEGE: Stufe45FaehrstegDef[] = scaleXZ(STUFE45_FAEHRSTEGE_RAW);
-
-/** Gasthäuser mit Wirtinnen (Gebäude/NPCs des Bestands, RAW-Positionen). */
-export interface Stufe45GasthausDef {
-  id: string;
-  name: string;
-  regionId: string;
-  wirtin: string;
-  /** Preis für Übernachtung/Ausruhen in Gold. */
-  uebernachtungPreis: number;
-  /** Angebots-Item-IDs aus ITEMS (Speisen/Getränke). */
-  speisekarte: string[];
-  x: number;
-  z: number;
-}
-
-export const STUFE45_GASTHAEUSER_RAW: Stufe45GasthausDef[] = [
-  { id: "gasthaus_grauwacht_krug", name: "Gasthaus „Zum Goldenen Krug“", regionId: "grauwacht", wirtin: "Wirtin Greta", uebernachtungPreis: 15, speisekarte: ["mahlzeit", "festmahl", "heiltrank"], x: -30, z: 44 },
-  { id: "gasthaus_salzhafen_salzgischt", name: "Gasthaus „Zur Salzgischt“", regionId: "salzhafen", wirtin: "Wirtin Grete", uebernachtungPreis: 18, speisekarte: ["makrele", "mahlzeit", "festmahl"], x: -191, z: 70 },
-  { id: "gasthaus_rebenhain_rebenkrug", name: "Gasthaus Rebenkrug", regionId: "rebenhain", wirtin: "Winzerin Liese", uebernachtungPreis: 20, speisekarte: ["wein", "trauben", "honig", "festmahl"], x: -258, z: 38 },
-  { id: "gasthaus_sturmhafen_anker", name: "Taverne „Zum goldenen Anker“", regionId: "pirateninsel", wirtin: "Wirtin Coco", uebernachtungPreis: 25, speisekarte: ["rum", "kokosnuss", "ananas", "festmahl"], x: -294, z: 216 },
-  { id: "gasthaus_yumara_orchidee", name: "Gasthaus „Zur Orchidee“", regionId: "dschungel", wirtin: "Priesterin Amara", uebernachtungPreis: 30, speisekarte: ["banane", "kakao", "festmahl", "manatrank"], x: 252, z: 210 },
-];
-export const STUFE45_GASTHAEUSER: Stufe45GasthausDef[] = scaleXZ(STUFE45_GASTHAEUSER_RAW);
 
 export type QuestMarkerState = "available" | "ready" | "active";
 export interface QuestMarker {
@@ -3874,6 +4273,8 @@ export interface QuestMarker {
   itemCount?: number;
   gearQuality?: number;
   rewardTitle?: string;
+  /** Stufe 43/46: empfohlenes Level (Dialog warnt, wenn man darunter ist). */
+  recommendedLevel?: number;
 }
 
 export function questMarkersFor(s: GameState): Map<string, QuestMarker> {
@@ -3897,6 +4298,7 @@ export function questMarkersFor(s: GameState): Map<string, QuestMarker> {
     influence: def.influence, regionId: def.regionId, item: def.item,
     itemCount: def.itemCount, gearQuality: def.gearQuality,
     rewardTitle: def.rewardTitle,
+    recommendedLevel: def.recommendedLevel,
   });
   // Stufe 19: Quests nur beim NPC annehmen/abgeben; Questlog (J) ist reine Übersicht.
   const story = STORY_QUESTS.find((q) => !s.storyProgress[q.id]?.claimed);
@@ -4163,6 +4565,10 @@ export function createCharacter(init: {
     quests,
     pos: { x: 0, z: 79 * WORLD_SCALE },
     shrines: ["stadt"],
+    innRespawn: "",
+    houseMarked: false,
+    houseTeleportAt: 0,
+    innTeleportAt: 0,
     discoveredCells: seedDiscoveryCells([{ x: 0, z: 72 * WORLD_SCALE }]),
     discoveredPois: ["stadt"],
     house: false,
@@ -4175,6 +4581,7 @@ export function createCharacter(init: {
     houseChest: {},
     ownedHouses: [],
     activeHouse: "westtor",
+    houseStage: 0,
     placedFurniture: [],
     houseTaxPaidUntil: 0,
     goldEarned: 0,
@@ -4324,6 +4731,7 @@ export function createCharacter(init: {
     caravanProfit: 0,
     shopStall: null,
     shopStallSales: 0,
+    bazaarBought: { day: "", counts: {} },
     arenaStats: {},
     arenaSeasonPoints: 0,
     pvpSeasonKey: "",
@@ -4404,6 +4812,10 @@ export function normalizeState(raw: unknown): GameState | null {
   s.outpostLosses ??= 0;
   s.pvpRating ??= 1000;
   s.shrines ??= ["stadt"];
+  s.innRespawn ??= "";
+  s.houseMarked ??= false;
+  s.houseTeleportAt = Math.max(0, Math.floor(s.houseTeleportAt ?? 0));
+  s.innTeleportAt = Math.max(0, Math.floor(s.innTeleportAt ?? 0));
   s.buffSeconds ??= 0;
   s.fireplaceBuffSeconds ??= 0; // Stufe 27: Kamin-Buff getrennt vom Mahlzeit-Buff
   s.houseOpen ??= false;
@@ -4425,6 +4837,15 @@ export function normalizeState(raw: unknown): GameState | null {
   if (s.house && s.ownedHouses.length === 0) s.ownedHouses = ["westtor"];
   s.activeHouse = s.ownedHouses.includes(s.activeHouse) ? s.activeHouse : (s.ownedHouses[0] ?? "westtor");
   s.house = s.ownedHouses.length > 0;
+  // Stufe-42/46-Migration: Ausbaustufe von Haus & Lager aus den besessenen
+  // Häusern ableiten (größtes Haus = Grundstufe), damit niemand durch das
+  // neue System zurückgestuft wird. Lagerinhalt bleibt vollständig erhalten.
+  if (typeof s.houseStage !== "number" || !(s.houseStage >= 1)) {
+    s.houseStage = s.house
+      ? Math.max(...s.ownedHouses.map((id) => houseDef(id).stage))
+      : 0;
+  }
+  s.houseStage = s.house ? Math.max(1, Math.min(4, Math.round(s.houseStage))) : 0;
   // Stufe-5-Migration: Fraktionen/Gilden/Story/Endgame defensiv ergänzen.
   // Bestehender Fortschritt (Level, Ruf, Marken, Gilde, Gebiet) bleibt erhalten.
   if (typeof s.factionRankLevel !== "number") {
@@ -4533,6 +4954,7 @@ export function normalizeState(raw: unknown): GameState | null {
   s.settings.showFps = !!s.settings.showFps;
   s.settings.invertY = !!s.settings.invertY;
   s.settings.minimapRotate = !!s.settings.minimapRotate;
+  s.settings.showOwnName = s.settings.showOwnName !== false; // Stufe 48: Standard an, abschaltbar
   s.settings.keybinds = sanitizeKeybinds(s.settings.keybinds);
   s.settings.hudLayout = sanitizeHudLayout(s.settings.hudLayout);
   s.tutorialStep = Math.max(0, Math.min(5, Math.floor(s.tutorialStep ?? (s.level > 3 ? 5 : 0))));
@@ -4725,6 +5147,10 @@ export function normalizeState(raw: unknown): GameState | null {
     s.shopStall.price = Math.min(99999, Math.floor(s.shopStall.price));
   }
   s.shopStallSales = Math.max(0, Math.floor(s.shopStallSales ?? 0));
+  if (!s.bazaarBought || typeof s.bazaarBought !== "object" || typeof s.bazaarBought.day !== "string"
+    || !s.bazaarBought.counts || typeof s.bazaarBought.counts !== "object") {
+    s.bazaarBought = { day: "", counts: {} };
+  }
   // Stufe-13-Migration: PvP/Krieg/Endgame defensiv ergänzen, Fortschritt bleibt.
   if (!s.arenaStats || typeof s.arenaStats !== "object") s.arenaStats = {};
   for (const mode of ARENA_MODES) {

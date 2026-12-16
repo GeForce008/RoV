@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 Award,
@@ -63,12 +64,13 @@ firestoreSet,
 onFirebaseStatusChange,
 } from "./game/firebase";
 import { FIELDS } from "./fields";
-import { DUNGEONS, Engine, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
+import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
-import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, LIVE_EDITOR_URL, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
+import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
+import { EditorDockPanel, EDITOR_PRESET_LABELS, useEditorLayout, type EditorLayoutPreset, type EditorPanelId } from "./EditorDock";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
-import { germanVoices, speakGerman, speechSupported, stopSpeaking } from "./game/speech";
+import { germanVoices, pickGermanVoice, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
@@ -145,13 +147,10 @@ HOUSES,
 newCraftHouse,
 ITEMS,
 PROFESSIONS,
-PROFESSION_GROUPS,
-STATIONS,
-TRADABLE,
+PROFESSION_GROUPS, TRADABLE,
 WAREHOUSES,
 activeTrophies,
 HOUSE_RECIPES,
-houseTrophyBonuses,
 houseComfort,
 houseDef,
 priceHistory,
@@ -171,7 +170,6 @@ guildHallDef,
 REGION_MARKETS,
 regionTax,
 regionalPriceFor,
-itemCategory,
 CATEGORY_NAMES,
 CARAVAN_ROUTES,
 caravanRouteDef,
@@ -193,6 +191,12 @@ pvpSeasonKey,
 pvpSeasonRank,
 weeklyRaidChallenge,
 stationBonusAt,
+STATION_MASTERS,
+nearestStationFor,
+nearestServiceNpc,
+STALL_NPC_IDS,
+COMPANION_NPC_IDS,
+serviceNpc,
 QUESTS,
 RARITY,
 SIDE_QUESTS,
@@ -244,7 +248,25 @@ type HudElementId,
 type HudElementLayout,
 RESERVED_KEYS,
 type KeybindId,
-WORLD_SCALE
+WORLD_SCALE,
+BAZAAR_STALLS,
+NPC_SHOP_RADIUS,
+NPC_STANDARD_ITEMS,
+NPC_STANDARD_WEAPONS,
+npcPotionOffers,
+npcPotionTier,
+npcShopById,
+npcShopDistance,
+nearbyNpcShop,
+HOUSE_STAGES,
+houseStageDef,
+houseStageOf,
+houseChestUsage,
+canStoreInHouseChest,
+houseTaxPerWeek,
+houseFurnitureSlots,
+itemWeightKg,
+POTION_EFFECTS,
 } from "./game/state";
 
 /** Stufe 22: HUD-Editor – gespeicherte Position/Größe/Sichtbarkeit anwenden. */
@@ -814,6 +836,7 @@ type Panel =
   | "crafting"
   | "quests"
   | "markt"
+  | "npcshop"
   | "expeditionen"
   | "online"
   | "angeln"
@@ -830,6 +853,15 @@ type Panel =
   | "hilfe"
   | null;
 
+/**
+ * Stufe 47 (Rainer): Menü = nur Info. Dienste (Craften, Markt/Lager,
+ * Reittier-Kauf/Rennen, Begleiter, Barbier, Makler) gibt es nur in der
+ * Welt bei NPCs/Gebäuden. Engine öffnet Panels mit Kontext:
+ * "crafting|Sägewerk", "markt|Händler Bero", "reittier|Stallmeisterin
+ * Frieda" … – alles andere (Menü/Tastatur) ist Info-Modus.
+ */
+interface PanelService { via: "menu" | "world"; context?: string }
+
 interface Toast { id: number; msg: string; color?: string }
 interface FloatT { id: number; x: number; y: number; text: string; color: string; big: boolean }
 interface ChatMsg { id: number; from: string; text: string; channel: string }
@@ -841,6 +873,40 @@ const CHAT_COLORS: Record<string, string> = {
   Alle: "#e8dcc0", Allgemein: "#a8e6ff", Stadt: "#ffe9b0", Handel: "#ffd54f",
   Fraktion: "#ffab91", Gilde: "#a5d6a7", Gruppe: "#81d4fa", Hilfe: "#ce93d8", System: "#ffb74d",
 };
+
+/**
+ * Stufe 46 (Rainer): NPC-Kaufen/-Verkaufen NUR beim NPC, nicht über
+ * Menü von überall. Standorte in Rohkoordinaten (780-m-Welt), Spieler-
+ * position ist skaliert (WORLD_SCALE) – Vergleich deshalb skaliert.
+ * Der Dialog eines Händlers öffnet dieses Panel; fern vom Händler
+ * sind Kauf/Verkauf/Waffen/Schnellverkauf gesperrt und ausgeblendet.
+ */
+const NPC_MERCHANTS: { name: string; x: number; z: number }[] = [
+  { name: "Händler Bero", x: -6, z: 66 },
+  { name: "Trankhändlerin Mila", x: -56, z: 105.1 },
+  { name: "Holzhändler Tam", x: -51, z: 105.1 },
+  { name: "Erzhändlerin Sella", x: -46, z: 105.1 },
+  { name: "Kräuterfrau Juna", x: -42, z: 105.1 },
+  { name: "Fischhändler Oren", x: -34, z: 105.1 },
+  { name: "Lederhändlerin Rika", x: -30, z: 105.1 },
+  { name: "Vorratshändlerin Bea", x: -25, z: 105.1 },
+  { name: "Möbelhändler Kolm", x: -20, z: 105.1 },
+  { name: "Karawanenhändlerin Samira", x: 231, z: -45 },
+  { name: "Hafenmeisterin Runa", x: -162, z: 78 },
+  { name: "Fischhändlerin Nia", x: -158, z: 94 },
+  { name: "Pirat Finnbart", x: -288, z: 226 },
+  { name: "Händler Tavo", x: 226, z: 218 },
+];
+function nearbyNpcMerchant(pos: { x: number; z: number }): string | undefined {
+  const radius = 14 * WORLD_SCALE;
+  let best: string | undefined;
+  let bestDist = radius;
+  for (const m of NPC_MERCHANTS) {
+    const dist = Math.hypot(pos.x - m.x * WORLD_SCALE, pos.z - m.z * WORLD_SCALE);
+    if (dist <= bestDist) { best = m.name; bestDist = dist; }
+  }
+  return best;
+}
 
 const ATTR_NAMES: Record<AttrId, string> = {
   str: "Stärke",
@@ -900,7 +966,15 @@ export function App() {
     return () => { window.removeEventListener("auralis-load-progress", onP); window.removeEventListener("auralis-world-ready", onR); window.removeEventListener("auralis-world-error", onE); };
   }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanelRaw] = useState<Panel>(null);
+  const [panelService, setPanelService] = useState<PanelService>({ via: "menu" });
+  // Menü/Tastatur öffnen immer als Info (Stufe 47); nur die Engine
+  // (NPC/Station/Gebäude) darf den Dienst-Modus setzen.
+  const setPanel = useCallback((next: Panel | ((prev: Panel) => Panel)) => {
+    setPanelService({ via: "menu" });
+    setPanelRaw(next as Panel);
+  }, []);
+  const [npcShopId, setNpcShopId] = useState<string>("bero");
   // Stufe 34: Voll-Editor im Spiel (ESC → Editor)
   const [editorActive, setEditorActive] = useState(false);
   // Stufe 39: sichtbarer Editor-Boot-Status + Live-Daten-Stand.
@@ -929,7 +1003,23 @@ export function App() {
   const [eigenName, setEigenName] = useState("");
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
+  const [editorHelpSettingsOpen, setEditorHelpSettingsOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
+  // Editor v1.5: modulares Docking-Layout (Panels ziehen/resizen/Presets,
+  // gespeichert in localStorage – siehe EditorDock.tsx).
+  const editorLayout = useEditorLayout();
+  const [editorMenu, setEditorMenu] = useState<string | null>(null);
+  // Editor v1.6.1: Dropdown-Menüs schließen per Esc / Klick daneben.
+  useEffect(() => {
+    if (!editorMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setEditorMenu(null); };
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-editor-menu]")) setEditorMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown); };
+  }, [editorMenu]);
   const [editorListQuery, setEditorListQuery] = useState("");
   const [editorListTyp, setEditorListTyp] = useState("alle");
   // Stufe 41: Verwaiste Kollision (Liste/Filter/Mehrfachauswahl)
@@ -938,6 +1028,7 @@ export function App() {
   const [bauplanOpen, setBauplanOpen] = useState(false);
   const [bauplanKategorie, setBauplanKategorie] = useState<string>("Häuser");
   const [bauplanSuche, setBauplanSuche] = useState("");
+  const [bauplanSeite, setBauplanSeite] = useState(0);
   const [bauplanThumbs, setBauplanThumbs] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!bauplanOpen) return;
@@ -967,6 +1058,8 @@ export function App() {
   // Stufe 35: Veröffentlichen-Dialog (Token nur lokal in localStorage)
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishToken, setPublishToken] = useState("");
+  const [liveEmail, setLiveEmail] = useState(() => { try { return localStorage.getItem("auralis-live-email") ?? ""; } catch { return ""; } });
+  const [livePass, setLivePass] = useState("");
   const [publishBusy, setPublishBusy] = useState(false);
   const [publishStatus, setPublishStatus] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
   const [tokenGespeichert, setTokenGespeichert] = useState(() => {
@@ -1429,7 +1522,23 @@ export function App() {
         lootTimerRef.current = window.setTimeout(() => setLootWindow(null), 8000);
       },
       chat: (from, text, channel) => addChat(from, text, channel),
-      openPanel: (p) => { if (!IS_EDITOR_APP) setPanel(p as Panel); },
+      openPanel: (p) => {
+        if (IS_EDITOR_APP) return;
+        // Stufe 46/47: "npcshop:<id>" nur aus dem Händler-Dialog;
+        // "<panel>|<Station/NPC>" = Dienst in der Welt, sonst Info.
+        if (p.startsWith("npcshop:")) {
+          setNpcShopId(p.slice("npcshop:".length));
+          setPanelService({ via: "world", context: "Händler" });
+          setPanelRaw("npcshop");
+        } else if (p.includes("|")) {
+          const [id, context] = p.split("|", 2);
+          setPanelService({ via: "world", context });
+          setPanelRaw(id as Panel);
+        } else {
+          setPanelService({ via: "menu" });
+          setPanelRaw(p as Panel);
+        }
+      },
       onDeath: () => {
         setDead(true);
         setTimeout(() => setDead(false), 1700);
@@ -1447,7 +1556,7 @@ export function App() {
         }
         // Stufe 11: NPC-Dialog auf Deutsch vorlesen (nur bei Dialogstart /
         // neuer Zeile, kein Chat-/Toast-Spam). Schließen stoppt sofort.
-        if (d && eng) speakGerman(d.text, eng.state.settings);
+        if (d && eng && !d.voiceSkip) speakDialog(d.npcName, d.voiceText ?? d.text, eng.state.settings);
         else stopSpeaking();
       },
       });
@@ -1613,11 +1722,8 @@ export function App() {
   // Fehler werden sichtbar (editorBoot), nie still geschluckt.
   const startEditor = useCallback((): boolean => {
     if (!IS_EDITOR_APP) {
-      const url = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" || window.location.protocol === "file:"
-        ? LIVE_EDITOR_URL
-        : new URL("editor.html", window.location.href).href;
-      window.open(url, "_blank");
-      addToast(`🛠️ Welt-Editor ${EDITOR_VERSION} geöffnet (neuer Tab, unabhängig vom Spiel). Dort bauen, dann Speichern & Veröffentlichen.`, "#ffe082");
+      // Stufe 46.2 (Ronny): Kein Editor im Spiel – Welt bearbeiten nur
+      // über die Desktop-Editor-App, sonst kann jeder die Map ändern.
       return false;
     }
     const eng = engineRef.current;
@@ -1805,6 +1911,13 @@ export function App() {
       else if (k === "n") setPanel((p) => (p === "endgame" ? null : "endgame"));
       else if (k === "u") setPanel((p) => (p === "reittier" ? null : "reittier"));
       else if (k === "k") setPanel((p) => (p === "begleiter" ? null : "begleiter"));
+      else if (k === "z") {
+        // Stufe 42: Z = Haus & Hauslager (Lager selbst nur im Haus drinnen).
+        setPanel((p) => (p === "haus" ? null : "haus"));
+        if (panel !== "haus") {
+          window.setTimeout(() => document.getElementById("hauslager-bereich")?.scrollIntoView({ block: "start" }), 60);
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -2207,18 +2320,57 @@ export function App() {
       g.fillStyle = "#1a1408";
       g.fillText("⚔", x, y + 9);
     }
-    // Eigenes Haus: Tür offen = grüner Ring, geschlossen = roter Ring
+    // Eigenes Haus: Tür offen = grüner Ring, geschlossen = roter Ring.
+    // Stufe 43/46: Markiert = goldenes 🏠 mit Puls-Ring + Beschriftung,
+    // am Minimap-Rand sichtbar, wenn das Haus weiter weg ist.
     {
-      const [x, y] = P(data.house.x, data.house.z);
+      let [x, y] = P(data.house.x, data.house.z);
+      const marked = data.house.owned && data.house.marked;
+      if (marked && !inside(x, y, 30)) {
+        const dx = x - C; const dy = y - C;
+        const dist = Math.hypot(dx, dy) || 1;
+        const maxR = C - 38;
+        x = C + (dx / dist) * maxR;
+        y = C + (dy / dist) * maxR;
+      }
       if (inside(x, y, 16)) {
-        g.font = "28px sans-serif";
-        g.fillText("🏠", x, y + 10);
-        if (data.house.owned) {
-          g.strokeStyle = data.house.open ? "#66bb6a" : "#ef5350";
-          g.lineWidth = 4;
-          g.beginPath();
-          g.arc(x, y, 21, 0, Math.PI * 2);
-          g.stroke();
+        if (marked) {
+          const pulse = 24 + Math.sin(Date.now() / 280) * 4;
+          g.fillStyle = "#ffd54f"; g.strokeStyle = "#ffffff"; g.lineWidth = 3.5;
+          g.beginPath(); g.arc(x, y, pulse, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.font = "30px sans-serif"; g.textAlign = "center";
+          g.fillText("🏠", x, y + 11);
+          g.font = "bold 16px Georgia, serif"; g.lineWidth = 4;
+          g.strokeStyle = "rgba(0,0,0,0.85)";
+          g.strokeText("Dein Haus", x, y - 32);
+          g.fillStyle = "#ffe082"; g.fillText("Dein Haus", x, y - 32);
+        } else {
+          g.font = "28px sans-serif"; g.textAlign = "center";
+          g.fillText("🏠", x, y + 10);
+          if (data.house.owned) {
+            g.strokeStyle = data.house.open ? "#66bb6a" : "#ef5350";
+            g.lineWidth = 4;
+            g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.stroke();
+          }
+        }
+      }
+    }
+    // Stufe 43/46: Fährstege auf der Minimap (⛵ + Ziel, wenn nah genug)
+    {
+      g.textAlign = "center";
+      for (const pier of FERRY_PIERS) {
+        const [x, y] = P(pier.x, pier.z);
+        if (!inside(x, y, 16)) continue;
+        g.fillStyle = "#2471a3"; g.strokeStyle = "#ffffff"; g.lineWidth = 3;
+        g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.font = "24px sans-serif";
+        g.fillText("⛵", x, y + 8);
+        if (range <= 80) {
+          g.font = "bold 15px Georgia, serif"; g.lineWidth = 4;
+          g.strokeStyle = "rgba(0,0,0,0.85)";
+          const label = `nach ${pier.to}`;
+          g.strokeText(label, x, y + 34);
+          g.fillStyle = "#a8e6ff"; g.fillText(label, x, y + 34);
         }
       }
     }
@@ -2236,7 +2388,7 @@ export function App() {
           g.font = "bold 15px Georgia, serif";
           g.lineWidth = 4;
           g.strokeStyle = "rgba(0,0,0,0.8)";
-          const label = `${spot.name} Lv.${spot.reqLevel}`;
+          const label = `${spot.name} ★${spot.tier}`;
           g.strokeText(label, x, y + 28);
           g.fillStyle = fishLvl >= spot.reqLevel ? "#a8e6ff" : "#ffcc80";
           g.fillText(label, x, y + 28);
@@ -2267,11 +2419,13 @@ export function App() {
     for (const n of data.npcs) {
       const [x, y] = P(n.x, n.z);
       if (!inside(x, y, 5)) continue;
-      g.fillStyle = n.sim ? "#a8e6ff" : "#e8dcc0";
+      // Stufe 47: Dienst-NPCs gold & größer auf der Minimap
+      const isService = ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel);
+      g.fillStyle = n.sim ? "#a8e6ff" : isService ? "#ffd54f" : "#e8dcc0";
       g.strokeStyle = "rgba(0,0,0,0.7)";
       g.lineWidth = 1.6;
       g.beginPath();
-      g.arc(x, y, 5, 0, Math.PI * 2);
+      g.arc(x, y, isService ? 6.5 : 5, 0, Math.PI * 2);
       g.fill();
       g.stroke();
       if (n.markerState) {
@@ -2364,6 +2518,7 @@ export function App() {
     if (Math.abs(state.pos.x - 1500) < 20 && Math.abs(state.pos.z - 1260) < 20) {
       state.pos = { x: 0, z: 79 * WORLD_SCALE };
     }
+    applyDeviceMenuSettings(state as unknown as { settings: Record<string, unknown> });
     eng.state = state;
     eng.setPreviewMode(false);
     eng.menuMode = true; // während des Ladebildschirms noch Menü-Kamera
@@ -2772,6 +2927,19 @@ export function App() {
     if (!eng || !s) return;
     const recipe = RECIPES.find((r) => r.id === recipeId);
     if (!recipe) return;
+    // Stufe 47 (Rainer): Craften nur an der passenden Station beim
+    // Meister (Holz → Sägewerk, Edelsteine → Juwelierin …), nicht im
+    // Menü. Außenposten-Werkbank zählt für alle Rezepte.
+    if (stationBonusAt(s.pos.x, s.pos.z, recipe.station).bonus <= 0) {
+      const near = nearestStationFor(s.pos.x, s.pos.z, recipe.station);
+      addToast(
+        `🔨 „${recipe.name}“ stellst du an der Station her: ${recipe.station} bei ${STATION_MASTERS[recipe.station] ?? recipe.station}` +
+        (near ? ` – nächste Station: ${near.station.place}, ${Math.round(near.dist)} m entfernt.` : ".") +
+        " Im Menü steht nur die Info.",
+        "#ffb74d",
+      );
+      return;
+    }
     const profLevel = s.professions[recipe.profession]?.level ?? 1;
     if (!rareRecipeUnlocked(s, recipe)) {
       addToast(`⭐ Seltenes Rezept „${recipe.name}“ ist noch nicht erlernt: ${recipe.rareUnlock?.label}.`, "#ef9a9a");
@@ -2908,6 +3076,13 @@ export function App() {
 
   function buyItem(item: string, qty = 1) {
     if (!s || !engine) return;
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Kaufen geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
+    // Stufe 43/46: NPCs verkaufen nur Standard-Sachen – Gutes über
+    // Spieler/Auktionshaus/Crafting.
+    if (!(NPC_STANDARD_ITEMS as readonly string[]).includes(item)) {
+      addToast(`🏛️ ${ITEMS[item]?.name ?? item} gibt es nicht beim NPC – nur über Spielerhandel, Auktionshaus oder Crafting.`, "#ffb74d");
+      return;
+    }
     const unit = buyUnitPrice(item);
     const total = unit * qty;
     if (s.gold < total) {
@@ -2928,6 +3103,7 @@ export function App() {
 
   function sellItem(item: string, qty = 1) {
     if (!s || !engine) return;
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Verkaufen geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
     const have = s.inventory[item] ?? 0;
     const n = Math.min(qty, have);
     if (n <= 0) return;
@@ -2947,7 +3123,12 @@ export function App() {
 
   function buyWeapon(id: WeaponId) {
     if (!s || !engine) return;
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Kein Händler in der Nähe – Waffen-Kauf geht nur direkt beim NPC (E am Stand), nicht über Menü.", "#ffb74d"); return; }
     const def = WEAPONS[id];
+    if (!(NPC_STANDARD_WEAPONS as readonly string[]).includes(id)) {
+      addToast(`🏛️ ${def.name} ist keine Standard-Waffe – stelle sie per Crafting her, finde sie als Drop oder kaufe sie von Spielern im Auktionshaus.`, "#ffb74d");
+      return;
+    }
     if (s.ownedWeapons.includes(id)) {
       addToast(`${def.name} besitzt du bereits.`, "#ef9a9a");
       return;
@@ -3135,7 +3316,11 @@ export function App() {
                 className="btn-dark flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-bold"
                 onClick={() => {
                   const eng = engineRef.current;
-                  if (eng) speakGerman(dialog.text, { ...eng.state.settings, voiceEnabled: true }, { force: true });
+                  if (!eng) return;
+                  // Stufe 48: Bei einer Quest die Quest vorlesen,
+                  // nicht denselben Begrüßungsspruch nochmal.
+                  if (dialog.voiceQuest) speakQuest(dialog.voiceQuest.giver, dialog.voiceQuest.title, dialog.voiceQuest.desc);
+                  else speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
                 }}
               >
                 <Volume2 size={14} /> 🔊 Vorlesen
@@ -3310,6 +3495,7 @@ export function App() {
             mouseActive={mouseActive}
             onSaveTutorial={() => void saveNow()}
             onLeaveGame={(logout) => void leaveGame(logout)}
+            onResetCharacter={() => { if (engine.resetCharacter()) void saveNow(); }}
           />
           )}
           {/* Stufe 21: Besichtigungs-Banner (Maklerhaus) – Kauf/Abbruch
@@ -3422,112 +3608,145 @@ export function App() {
               links Werkzeuge/Pinsel/Palette, rechts Liste + Auswahl */}
           {editorActive && (
             <>
-              <div className="absolute inset-x-0 top-0 z-[70] flex flex-wrap items-center gap-2 border-b border-[#c9a24b]/50 bg-black/85 px-3 py-2 backdrop-blur-sm">
-                <span className="game-font text-base font-bold text-[#ffe082]" title={`Eigene Editor-Version: ${EDITOR_VERSION}`}>🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
-                <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-[11px] font-bold text-[#9db3a8]" title="Editor- und Spiel-Version sind getrennt. Der Editor lädt nur Live-Weltdaten und veröffentlicht nur welt-overrides.json.">
-                  Spiel: {GAME_VERSION}
+              {/* Editor v1.6.1: KEIN overflow-hidden/backdrop-blur hier –
+                  beides klemmte die Dropdowns ein (fixed wurde relativ zur
+                  Leiste + weggeschnitten, Klick änderte nur die Farbe). */}
+              <div className="absolute inset-x-0 top-0 z-[80] flex h-[52px] items-center gap-1.5 whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214] px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
+                <span className="game-font shrink-0 text-base font-bold text-[#ffe082]">🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
+                {([["datei","Datei"],["ansicht","Ansicht"],["werkzeuge","Werkzeuge"],["layout","Layout"],["hilfe","Hilfe"]] as [string,string][]).map(([id,label]) => (
+                  <div key={id} className="relative shrink-0" data-editor-menu={id}>
+                    <button type="button" aria-haspopup="menu" aria-expanded={editorMenu===id} className={`min-h-9 rounded-lg px-3 text-sm font-bold ${editorMenu===id?"btn-gold":"btn-dark"}`}
+                      onClick={() => setEditorMenu(editorMenu===id?null:id)}>{label} ▾</button>
+                    {editorMenu===id && (
+                      <div className="absolute left-0 top-[calc(100%+6px)] z-[95] max-h-[calc(100vh-70px)] w-[300px] overflow-y-auto whitespace-normal rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-2 shadow-2xl" role="menu" aria-label={`Editor-Menü ${label}`}>
+                        {id==="datei" && (<>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={liveBusy} onClick={() => { setEditorMenu(null); void reloadLiveData(); }}>{liveBusy?"⏳ Live-Daten laden …":"🔄 Live-Daten neu laden"}</button>
+                          <label className="btn-dark mb-1 flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 text-sm font-bold">📂 Import (JSON)
+                            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => {
+                              const file=e.target.files?.[0]; e.target.value=""; setEditorMenu(null); if(!file) return;
+                              void file.text().then((text)=>{ const res=engine.importEditorExport(text);
+                                addToast(res.ok?`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain, ${res.wege} Wege, ${res.kollision} Kollision.`:`⚠️ Import fehlgeschlagen: ${res.fehler[0]??"unbekannt"}`,res.ok?"#a5d6a7":"#ef9a9a"); });
+                            }} /></label>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); engine.downloadEditorExport(); }}>💾 Nur Export (Backup)</button>
+                          <button type="button" className="btn-gold mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-black" onClick={() => { setEditorMenu(null); setPublishStatus(null); setPublishOpen(true); }}>🚀 Speichern &amp; Veröffentlichen</button>
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={reloadEditorPage}>🔄 Editor neu starten</button>
+                        </>)}
+                        {id==="ansicht" && (<>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => engine.editorToggleColliders?.()}>🧱 Kollision {(editorInfo as any).showColliders===false?"aus":"an"}</button>
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>{editorPanelsOpen?"Module ausblenden":"Module einblenden"}</button>
+                          <div className="mt-2 px-1 text-[11px] leading-snug text-[#9db3a8]">Spiel: {GAME_VERSION}<br/>🌍 {weltOverridesInfoText(liveStand)}</div>
+                        </>)}
+                        {id==="werkzeuge" && (<>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); setColliderFixVerwaisteLoeschen(false); setColliderFixDoppelteLoeschen(false); setColliderFixBericht(engine.editorAnalyzeColliderFix()); }}>🔧 Kollision automatisch reparieren</button>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={!editorInfo.canUndo} onClick={() => engine.editorUndoAction()}>↩ Rückgängig</button>
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={!editorInfo.canRedo} onClick={() => engine.editorRedoAction()}>↪ Wiederholen</button>
+                        </>)}
+                        {id==="layout" && (<>
+                          <div className="mb-2 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Layout-Preset</div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(Object.keys(EDITOR_PRESET_LABELS) as EditorLayoutPreset[]).map((name) => (
+                              <button key={name} type="button" className={`min-h-9 rounded-lg px-2 text-xs font-bold ${editorLayout.preset===name?"btn-gold":"btn-dark"}`}
+                                onClick={() => { editorLayout.applyPreset(name); setEditorPanelsOpen(true); }}>{EDITOR_PRESET_LABELS[name]}</button>
+                            ))}
+                          </div>
+                          <div className="mb-1 mt-3 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Module anzeigen</div>
+                          {([["werkzeuge","🛠️ Werkzeuge"],["bauen","📐 Bauen & Terrain"],["bearbeiten","🎨 Bearbeiten"],["objekte","📋 Objekte & Kollision"]] as [EditorPanelId,string][]).map(([pid,label2]) => (
+                            <label key={pid} className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-bold">
+                              <input type="checkbox" checked={!editorLayout.layout[pid].hidden}
+                                onChange={(e) => { editorLayout.update(pid,{hidden:!e.target.checked}); if(e.target.checked) setEditorPanelsOpen(true); }} />
+                              {label2}<span className="ml-auto text-[10px] font-normal text-[#9db3a8]">{editorLayout.layout[pid].dock==="left"?"links":editorLayout.layout[pid].dock==="right"?"rechts":"frei"}</span>
+                            </label>
+                          ))}
+                          <p className="mt-2 text-[11px] leading-snug text-[#9db3a8]">Panels an Kopfzeile ziehen: Rand = andocken, Mitte = frei. Kanten = Größe. Layout wird gespeichert.</p>
+                          <button type="button" className="btn-dark mt-2 min-h-9 w-full rounded-lg text-xs font-bold" onClick={() => { editorLayout.resetLayout(); setEditorPanelsOpen(true); }}>↺ Layout zurücksetzen</button>
+                        </>)}
+                        {id==="hilfe" && (
+                          <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); setEditorHelpOpen(true); }}>❓ Editor-Hilfe öffnen</button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#cfe0d4]">
+                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
                 </span>
-                <span className="rounded-full border border-[#3a4a42] bg-black/50 px-2.5 py-1 text-xs font-bold text-[#cfe0d4]">
-                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.colliderChangeCount > 0 ? ` (davon ${editorInfo.colliderChangeCount} Kollision)` : ""}
-                  {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""}
-                </span>
-                {editorInfo.selectedName && (
-                  <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-1 text-xs font-bold text-[#ffe082]">
-                    {editorInfo.selectedCount > 1 ? `${editorInfo.selectedCount} ausgewählt · ` : ""}{editorInfo.selectedName}
-                  </span>
-                )}
-                <span className="rounded-full border border-[#66bb6a]/50 bg-[#66bb6a]/10 px-2.5 py-1 text-[11px] font-bold text-[#c8e6c9]" title={liveStand?.sourceUrl ?? ""}>
-                  🌍 {weltOverridesInfoText(liveStand)}
-                </span>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
-                  disabled={liveBusy}
-                  onClick={() => void reloadLiveData()}
-                  title="welt-overrides.json frisch von GitHub Pages laden (Cache-Bust) und erneut anwenden – Änderungen anderer werden sichtbar"
-                >{liveBusy ? "⏳ Live-Daten laden …" : "🔄 Live-Daten neu laden"}</button>
-                <span className="flex-1" />
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => engine.editorToggleColliders?.()} title="Kollisions-Boxen anzeigen/verstecken">
-                  🧱 Kollision {(editorInfo as any).showColliders === false ? "aus" : "an"}
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
-                  title="Kollision prüfen: falsch sitzende Collider ans Objekt zurück, fehlende Haus-/Mauer-/Tor-Kollision ergänzen, verwaiste/doppelte nur mit Häkchen löschen. Erst Vorschau, dann Bestätigung – ein Undo-Schritt."
-                  onClick={() => {
-                    setColliderFixVerwaisteLoeschen(false);
-                    setColliderFixDoppelteLoeschen(false);
-                    setColliderFixBericht(engine.editorAnalyzeColliderFix());
-                  }}
-                >
-                  🔧 Kollision automatisch reparieren
-                </button>
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>
-                  {editorPanelsOpen ? "◀ Panels" : "▶ Panels"}
-                </button>
-                <button type="button" className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold" onClick={() => setEditorHelpOpen(true)}>❓ Hilfe</button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
-                  disabled={!editorInfo.canUndo}
-                  onClick={() => engine.editorUndoAction()}
-                >↩ Rückgängig</button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold disabled:opacity-40"
-                  disabled={!editorInfo.canRedo}
-                  onClick={() => engine.editorRedoAction()}
-                >↪ Wiederholen</button>
-                <label className="btn-dark flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm font-bold">
-                  📂 Import
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      void file.text().then((text) => {
-                        const res = engine.importEditorExport(text);
-                        if (res.ok) {
-                          addToast(`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain-Zellen, ${res.wege} Wege, ${res.kollision} Collider-Änderungen${res.fehler.length ? `, ${res.fehler.length} unbekannte IDs übersprungen` : ""}.`, "#a5d6a7");
-                        } else {
-                          addToast(`⚠️ Import fehlgeschlagen: ${res.fehler[0] ?? "unbekannter Fehler"}`, "#ef9a9a");
-                        }
-                      });
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-3 text-sm font-bold"
-                  onClick={() => engine.downloadEditorExport()}
-                >
-                  💾 Nur Export
-                </button>
-                <button
-                  type="button"
-                  className="btn-gold min-h-11 rounded-lg px-4 text-sm font-black"
-                  onClick={() => { setPublishStatus(null); setPublishOpen(true); }}
-                >
-                  🚀 Speichern &amp; Veröffentlichen
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark min-h-11 rounded-lg px-4 text-sm font-bold"
-                  onClick={IS_EDITOR_APP ? reloadEditorPage : stopEditor}
-                >
-                  {IS_EDITOR_APP ? "🔄 Editor neu starten" : "Editor verlassen (Esc)"}
-                </button>
+                <button type="button" data-bauplan-button="kopfleiste" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
+                  onClick={() => { setEditorMenu(null); setBauplanSeite(0); setBauplanOpen(true); }}>📐 Baupläne</button>
+                <button type="button" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
+                  onClick={() => { setPublishStatus(null); setPublishOpen(true); }}>🚀 Veröffentlichen</button>
               </div>
 
+                {/* Editor v1.8.2: Bauplan-Fenster auf oberster Ebene + Portal an document.body – das Dock-Panel hat
+                    overflow-hidden + backdrop-blur und wuerde ein fixed-Fenster
+                    sonst auf Panelbreite quetschen/abschneiden (Ronnys Screenshot). */}
+                {bauplanOpen && createPortal(
+                  <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Bauplan-Katalog" data-bauplan-fenster="portal">
+                    <div className="flex max-h-[92dvh] w-[min(1100px,94vw)] min-w-[min(900px,94vw)] flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-5 shadow-2xl">
+                      <div className="mb-2 flex items-center gap-2">
+                        <span className="game-font text-xl font-black text-[#ffe082]">📐 Bauplan-Katalog</span>
+                        <span className="text-xs text-[#9db3a8]">Vorschau wie im Spiel – erst nach Klick in die Welt wird gebaut.</span>
+                        <button type="button" className="btn-dark ml-auto min-h-9 rounded-lg px-3 text-xs font-bold"
+                          onClick={() => setBauplanOpen(false)}>✕ Schließen</button>
+                      </div>
+                      <input
+                        type="search" value={bauplanSuche} placeholder="🔎 Bauplan suchen (z. B. Fischerhaus, Tanne, Brunnen) …"
+                        className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
+                        onChange={(e) => { setBauplanSuche(e.target.value); setBauplanSeite(0); }}
+                      />
+                      <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
+                        {BAUPLAN_KATEGORIEN.map((kat) => (
+                          <button key={kat} type="button"
+                            className={`min-h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
+                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); setBauplanSeite(0); }}
+                          >{kat}</button>
+                        ))}
+                      </div>
+                      {(() => {
+                        const gefiltert = BAUPLAENE.filter((plan) => bauplanSuche.trim()
+                          ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
+                          : plan.kategorie === bauplanKategorie);
+                        const seiten = Math.max(1, Math.ceil(gefiltert.length / 4));
+                        const seite = Math.min(bauplanSeite, seiten - 1);
+                        return (<>
+                      <div className="grid grid-cols-4 gap-3" data-bauplan-seite={seite}>
+                        {gefiltert.slice(seite * 4, seite * 4 + 4)
+                          .map((plan) => (
+                            <button key={plan.id} type="button"
+                              className={`overflow-hidden rounded-xl border text-left ${editorInfo.placeTyp === plan.id ? "border-[#ffd54f] bg-[#2a2410]" : "border-[#3a4a42] bg-black/50"}`}
+                              onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
+                            >
+                              {bauplanThumbs[plan.id]
+                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-44 w-full object-cover" />
+                                : <div className="flex h-44 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
+                              <div className="p-2">
+                                <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
+                                <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
+                                <div className="text-[11px] leading-snug text-[#9db3a8]">{plan.beschreibung}</div>
+                              </div>
+                            </button>
+                          ))}
+                      </div>
+                      <div className="mt-3 flex items-center gap-2">
+                        <button type="button" className="btn-dark min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={seite <= 0} onClick={() => setBauplanSeite(seite - 1)}>← Zurück</button>
+                        <span className="flex-1 text-center text-xs font-bold text-[#9db3a8]">Seite {seite + 1} von {seiten} · {gefiltert.length} Baupläne</span>
+                        <button type="button" className="btn-gold min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={seite >= seiten - 1} onClick={() => setBauplanSeite(seite + 1)}>Weiter →</button>
+                      </div>
+                      </>); })()}
+                      <p className="mt-2 text-[11px] text-[#9db3a8]">
+                        Nach der Wahl folgt ein halbtransparenter Bauplan (Ghost) der Maus: grün = frei, rot = Kollision/Wasser.
+                        R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.
+                      </p>
+                    </div>
+                  </div>, document.body)}
               {editorHelpOpen && (
                 <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" onClick={() => setEditorHelpOpen(false)}>
                   <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#c9a24b]/50 bg-[#101812] p-5 text-[#e8dcc0]" onClick={(e)=>e.stopPropagation()}>
                     <div className="mb-3 text-xl font-black text-[#ffe082]">❓ Editor-Hilfe</div>
                     <ul className="space-y-2 text-sm leading-relaxed">
-                      <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Tempo ({editorInfo.speed} m/s)</li>
+                      <li><b>Layout (Editor v1.5):</b> Jedes Modul (Werkzeuge/Bauen/Bearbeiten/Objekte) an der Kopfzeile ziehen – linker/rechter Rand dockt an, Mitte schwebt frei. Kanten unten/rechts ziehen die Größe, ▾ klappt ein, ✕ blendet aus. Oben „🧩 Layout“: Presets Standard/Mapping/Kollision/Bauen, Module ein-/ausblenden, Reset. Dein Layout wird gespeichert.</li>
+                      <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Zoom rein/raus · Numpad +/− Kamera-Tempo ({editorInfo.speed} m/s)</li>
                       <li><b>Objekte:</b> anklicken, linke Maustaste gedrückt halten und schieben. R drehen, +/− Größe, Entf löschen, Strg+D duplizieren.</li>
                       <li><b>Kollision ({EDITOR_VERSION}):</b> 🧱-Knopf oben zeigt Kollisions-Boxen/Zylinder (rot = gehört zu Objekt, orange = Auswahl, gelb = aktiv, hellorange = verwaist). Werkzeug <b>🧱 Kollision (7)</b> wählen, dann Collider anklicken und ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Entf löschen, Strg+D duplizieren. Maße auch links im Kollision-Panel per Regler.</li>
                       <li><b>Verankerung:</b> Haus-/Mauer-/Tor-Collider wandern beim Schieben/Drehen/Skalieren des Objekts mit. Feinjustierung bleibt relativ zum Objekt, „Kollision ans Objekt zurücksetzen“ stellt den Standard wieder her.</li>
@@ -3540,13 +3759,34 @@ export function App() {
                       <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> 📐 Bauplan-Katalog öffnen, Haus/Baum/Felsen mit 3D-Vorschau wählen, Ghost folgt der Maus (grün = frei, rot = Kollision/Wasser), R drehen, +/− Größe, Klick setzt, Esc bricht ab.</li>
                       <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
                     </ul>
-                    <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
+                    <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpSettingsOpen(!editorHelpSettingsOpen)}>⚙️ Einstellungen – Steuerung anpassen</button>
+                    {editorHelpSettingsOpen && (
+                      <div className="mt-3 rounded-xl border border-[#c9a24b]/50 bg-black/50 p-3 text-sm leading-relaxed">
+                        <label className="block font-bold">Kamera-Tempo: {editorInfo.speed} m/s
+                          <input type="range" min={4} max={160} step={1} className="w-full" value={editorInfo.speed} onChange={(ev) => engine.setEditorSpeed(Number(ev.target.value))} />
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button type="button" className="btn-dark min-h-10 rounded-lg font-bold" onClick={() => engine.setEditorSpeed(Math.max(4, editorInfo.speed * 0.8))}>Numpad − langsamer</button>
+                          <button type="button" className="btn-dark min-h-10 rounded-lg font-bold" onClick={() => engine.setEditorSpeed(Math.min(160, editorInfo.speed * 1.25))}>Numpad + schneller</button>
+                        </div>
+                        <p className="mt-2 text-[#9db3a8]">Mausrad: rein-/rauszoomen · WASD fliegen · Leertaste hoch · Strg runter · Shift schnell · rechte Maus umsehen · F anspringen · 7 Kollision-Werkzeug · R drehen · Entf löschen · Strg+D duplizieren · Strg+Z rückgängig.</p>
+                      </div>
+                    )}
+                    <button type="button" className="btn-dark mt-2 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
                   </div>
                 </div>
               )}
-              {/* Links: Werkzeuge, Pinsel, Palette */}
-              <div className={`absolute bottom-3 left-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[240px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
-                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Werkzeuge (1–8)</div>
+              {/* Editor v1.5: Dock-Spalten + freie Ebene. Gedockte Module
+                  stehen in eigenen Spalten zwischen Kopf- (52px) und
+                  Statusleiste (34px) – nichts lappt mehr übereinander. */}
+              <div className={`pointer-events-none absolute inset-x-0 bottom-[34px] top-[52px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} items-stretch justify-between gap-2 p-2`}>
+                <div id="editor-dock-left" className="flex min-h-0 max-w-[46vw] flex-col items-start gap-2 overflow-y-auto overscroll-contain pr-0.5" />
+                <div id="editor-dock-right" className="flex min-h-0 max-w-[46vw] flex-col items-end gap-2 overflow-y-auto overscroll-contain pl-0.5" />
+              </div>
+              <div id="editor-dock-float" className={`pointer-events-none absolute inset-0 z-[75] ${editorPanelsOpen ? "" : "hidden"}`} />
+              {/* Modul: Werkzeuge */}
+              <EditorDockPanel id="werkzeuge" title="Werkzeuge" icon="🛠️" layout={editorLayout.layout.werkzeuge} onChange={(patch) => editorLayout.update("werkzeuge", patch)}>
+                <div className="text-[11px] font-bold text-[#9db3a8]">Werkzeug wählen – Tasten 1–8 gehen auch.</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([
                     ["auswahl", "🖱️ Auswahl"], ["verschieben", "✋ Schieben"],
@@ -3581,7 +3821,10 @@ export function App() {
                   </select>
                 </label>
 
-                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Terrain-Pinsel</div>
+              </EditorDockPanel>
+              {/* Modul: Bauen & Terrain */}
+              <EditorDockPanel id="bauen" title="Bauen" icon="📐" layout={editorLayout.layout.bauen} onChange={(patch) => editorLayout.update("bauen", patch)}>
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">⛰️ Terrain-Pinsel</div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {([
                     ["heben", "⬆ Heben"], ["senken", "⬇ Senken"], ["glaetten", "〰 Glätten"],
@@ -3616,11 +3859,7 @@ export function App() {
                 </p>
 
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Neu setzen (Bauplan-Katalog)</div>
-                <button
-                  type="button"
-                  className="btn-gold min-h-11 w-full rounded-lg text-sm font-black"
-                  onClick={() => setBauplanOpen(true)}
-                >📐 Bauplan wählen …</button>
+                <p className="text-[11px] leading-snug text-[#9db3a8]">Baupläne oben in der Kopfleiste: <b className="text-[#ffe082]">📐 Baupläne</b> öffnet das große Fenster.</p>
                 {(() => {
                   const plan = bauplanFuerPaletteTyp(editorInfo.placeTyp);
                   return plan && editorInfo.tool === "setzen" ? (
@@ -3631,56 +3870,6 @@ export function App() {
                     </div>
                   ) : null;
                 })()}
-                {bauplanOpen && (
-                  <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-label="Bauplan-Katalog">
-                    <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-4 shadow-2xl">
-                      <div className="mb-2 flex items-center gap-2">
-                        <span className="game-font text-xl font-black text-[#ffe082]">📐 Bauplan-Katalog</span>
-                        <span className="text-xs text-[#9db3a8]">Vorschau wie im Spiel – erst nach Klick in die Welt wird gebaut.</span>
-                        <button type="button" className="btn-dark ml-auto min-h-9 rounded-lg px-3 text-xs font-bold"
-                          onClick={() => setBauplanOpen(false)}>✕ Schließen</button>
-                      </div>
-                      <input
-                        type="search" value={bauplanSuche} placeholder="🔎 Bauplan suchen (z. B. Fischerhaus, Tanne, Brunnen) …"
-                        className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
-                        onChange={(e) => setBauplanSuche(e.target.value)}
-                      />
-                      <div className="mb-2 flex flex-wrap gap-1.5">
-                        {BAUPLAN_KATEGORIEN.map((kat) => (
-                          <button key={kat} type="button"
-                            className={`min-h-9 rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
-                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); }}
-                          >{kat}</button>
-                        ))}
-                      </div>
-                      <div className="grid flex-1 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
-                        {BAUPLAENE
-                          .filter((plan) => bauplanSuche.trim()
-                            ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
-                            : plan.kategorie === bauplanKategorie)
-                          .map((plan) => (
-                            <button key={plan.id} type="button"
-                              className={`overflow-hidden rounded-xl border text-left ${editorInfo.placeTyp === plan.id ? "border-[#ffd54f] bg-[#2a2410]" : "border-[#3a4a42] bg-black/50"}`}
-                              onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
-                            >
-                              {bauplanThumbs[plan.id]
-                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-28 w-full object-cover" />
-                                : <div className="flex h-28 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
-                              <div className="p-2">
-                                <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
-                                <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
-                                <div className="text-[11px] leading-snug text-[#9db3a8]">{plan.beschreibung}</div>
-                              </div>
-                            </button>
-                          ))}
-                      </div>
-                      <p className="mt-2 text-[11px] text-[#9db3a8]">
-                        Nach der Wahl folgt ein halbtransparenter Bauplan (Ghost) der Maus: grün = frei, rot = Kollision/Wasser.
-                        R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.
-                      </p>
-                    </div>
-                  </div>
-                )}
                 {editorInfo.roadDraftPoints > 0 && (
                   <div className="flex gap-1.5">
                     <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>
@@ -3697,8 +3886,11 @@ export function App() {
                 </p>
 
 
+              </EditorDockPanel>
+              {/* Modul: Bearbeiten (Texturen, Polygon, Kollision, Auswahl) */}
+              <EditorDockPanel id="bearbeiten" title="Bearbeiten" icon="🎨" layout={editorLayout.layout.bearbeiten} onChange={(patch) => editorLayout.update("bearbeiten", patch)}>
                 {/* Editor v1.4: eigene Texturen */}
-                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🖼️ Eigene Texturen</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🖼️ Eigene Texturen</div>
                 <label className="btn-dark flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-bold">
                   📁 Bild importieren …
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden"
@@ -3812,6 +4004,11 @@ export function App() {
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">
                   🧱 Kollision{editorInfo.selectedCollider ? ` · ${editorInfo.selectedCollider.kind === "box" ? "Box" : "Zylinder"}` : ""}
                 </div>
+                <div className="mb-1 grid grid-cols-2 gap-1.5">
+                  <button type="button" className="btn-gold min-h-10 rounded-lg text-[11px] font-black" onClick={() => engine.editorCreateCollider("box")}>➕ Box-Kollision erstellen</button>
+                  <button type="button" className="btn-gold min-h-10 rounded-lg text-[11px] font-black" onClick={() => engine.editorCreateCollider("circle")}>➕ Zylinder-Kollision erstellen</button>
+                </div>
+                <p className="mb-1 text-[11px] leading-snug text-[#9db3a8]">Neue Kollision erscheint vor der Kamera und ist sofort ausgewählt: ziehen, R drehen, Länge/Breite/Höhe unten per Slider oder Zahl, Entf löschen, Strg+D duplizieren.</p>
                 {editorInfo.selectedCollider ? (
                   <div className="rounded-lg border border-[#c9a24b]/50 bg-black/50 p-2 text-[11px] leading-relaxed">
                     <div className="font-black text-[#ffe082]">
@@ -3849,7 +4046,7 @@ export function App() {
                           {label} (m)
                           <input
                             type="number" step={0.5}
-                            defaultValue={editorInfo.selectedCollider![field]}
+                            defaultValue={editorInfo.selectedCollider![field] ?? 1}
                             key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
                             className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
                             onBlur={(e) => {
@@ -3869,11 +4066,20 @@ export function App() {
                             onChange={(e) => engine.editorSetSelectedCollider({ breite: Number(e.target.value) })} />
                         </label>
                         <label className="block font-bold">
-                          Tiefe: {editorInfo.selectedCollider.tiefe} m
+                          Länge: {editorInfo.selectedCollider.tiefe} m
                           <input type="range" min={0.2} max={30} step={0.1} className="w-full"
                             value={editorInfo.selectedCollider.tiefe ?? 1}
                             onChange={(e) => engine.editorSetSelectedCollider({ tiefe: Number(e.target.value) })} />
                         </label>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([["breite","Breite"],["tiefe","Länge"],["hoehe","Höhe"]] as const).map(([field,label]) => (
+                            <label key={field} className="font-bold">{label} (m)
+                              <input type="number" min={0.2} max={60} step={0.1} className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
+                                defaultValue={editorInfo.selectedCollider![field] ?? 1} key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
+                                onBlur={(ev) => { const v = Number(ev.target.value); if (Number.isFinite(v) && v > 0) engine.editorSetSelectedCollider({ [field]: v }); }} />
+                            </label>
+                          ))}
+                        </div>
                         <label className="block font-bold">
                           Rotation: {editorInfo.selectedCollider.rotationDeg}°
                           <input type="range" min={-180} max={180} step={1} className="w-full"
@@ -3889,6 +4095,17 @@ export function App() {
                           value={editorInfo.selectedCollider.radius ?? 1}
                           onChange={(e) => engine.editorSetSelectedCollider({ radius: Number(e.target.value) })} />
                       </label>
+                    )}
+                    {editorInfo.selectedCollider.kind === "circle" && (
+                      <div className="grid grid-cols-2 gap-1">
+                        {([["radius","Radius"],["hoehe","Höhe"]] as const).map(([field,label]) => (
+                          <label key={field} className="font-bold">{label} (m)
+                            <input type="number" min={0.1} max={60} step={0.1} className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
+                              defaultValue={editorInfo.selectedCollider![field] ?? 1} key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
+                              onBlur={(ev) => { const v = Number(ev.target.value); if (Number.isFinite(v) && v > 0) engine.editorSetSelectedCollider({ [field]: v }); }} />
+                          </label>
+                        ))}
+                      </div>
                     )}
                     <label className="block font-bold">
                       Höhe: {editorInfo.selectedCollider.hoehe} m
@@ -4000,10 +4217,10 @@ export function App() {
                     )}
                   </div>
                 )}
-              </div>
+              </EditorDockPanel>
 
-              {/* Rechts: Objektliste mit Suche/Filter/Ansprung */}
-              <div className={`absolute bottom-3 right-3 top-[64px] z-[70] ${editorPanelsOpen ? "flex" : "hidden"} w-[252px] flex-col gap-2 rounded-xl border border-[#c9a24b]/40 bg-black/85 p-2.5 text-[#cfe0d4] backdrop-blur-sm`}>
+              {/* Modul: Objekte & Kollision (Liste, Suche, Verwaiste) */}
+              <EditorDockPanel id="objekte" title="Objekte" icon="📋" layout={editorLayout.layout.objekte} onChange={(patch) => editorLayout.update("objekte", patch)}>
                 <button
                   type="button"
                   className="btn-dark min-h-9 rounded-lg text-xs font-black"
@@ -4133,6 +4350,15 @@ export function App() {
                   Kollision: Werkzeug 🧱 Kollision (7), Collider anklicken/ziehen, Maße links, Verwaiste oben in der Liste.
                   Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
+              </EditorDockPanel>
+              {/* Editor v1.5: Statusleiste unten – Werkzeug, Auswahl, Hilfe */}
+              <div className="absolute inset-x-0 bottom-0 z-[70] flex h-[34px] items-center gap-3 overflow-hidden whitespace-nowrap border-t border-[#8a743f]/60 bg-[#0d1214]/95 px-3 text-[11px] font-bold text-[#9db3a8] backdrop-blur-md [&>*]:shrink-0">
+                <span className="text-[#ffe082]">🛠️ {editorInfo.tool}</span>
+                <span>{editorInfo.selectedName ? `Auswahl: ${editorInfo.selectedName}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}` : "Keine Auswahl"}</span>
+                <span>{editorInfo.changeCount} Änderungen</span>
+                <span>Tempo {editorInfo.speed} m/s</span>
+                <span className="hidden md:inline">WASD fliegen · Leertaste hoch · Strg runter · rechte Maustaste umsehen · R drehen · Entf löschen · Strg+Z rückgängig</span>
+                <span className="ml-auto hidden lg:inline">Module an der Kopfzeile ziehen · 🧩 Layout = Presets/Reset</span>
               </div>
 
               {/* Editor v1.2: Auto-Kollision-Fix – Analyse/Vorschau.
@@ -4294,6 +4520,22 @@ export function App() {
                 <div className="absolute inset-0 z-[80] flex items-center justify-center bg-black/70 p-3">
                   <div className="max-h-[92dvh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-[#c9a24b]/60 bg-[#101711] p-5 text-[#e6f0e8] shadow-2xl">
                     <div className="game-font text-xl font-black text-[#ffe082]">🚀 Welt veröffentlichen</div>
+                    <div className="mt-3 rounded-xl border border-[#8a743f]/60 bg-black/50 p-3 text-sm leading-relaxed">
+                      <b className="text-[#ffe082]">Stand:</b> {editorInfo.changeCount} Objekt-Änderungen
+                      {editorInfo.colliderChangeCount > 0 ? ` (davon ${editorInfo.colliderChangeCount} Kollision)` : ""}
+                      {editorInfo.terrainCells > 0 ? ` · ${editorInfo.terrainCells} Terrain-Zellen` : ""} in dieser Editor-Sitzung.<br />
+                      <b className="text-[#ffe082]">Live-Basis:</b> {weltOverridesInfoText(liveStand)}
+                      {(!liveStand || liveStand.fehler || !liveStand.live) && (
+                        <div className="mt-1 font-bold text-[#ef9a9a]">
+                          ⚠️ Achtung: Live-Daten nicht frisch von GitHub Pages geladen – Basis könnte veraltet sein.
+                          Beim Veröffentlichen wird trotzdem mit der aktuellen Live-Datei gemerged (nichts wird überschrieben),
+                          besser vorher „🔄 Live-Daten neu laden“ drücken.
+                        </div>
+                      )}
+                      <div className="mt-1 text-[#9db3a8]">
+                        Veröffentlichen merged objektweise mit dem aktuellen Live-Stand – ihr könnt parallel an verschiedenen Dörfern arbeiten, beide Änderungen bleiben drin. Nur dasselbe Objekt von beiden geändert = deine Version gewinnt mit Warnung.
+                      </div>
+                    </div>
                     <p className="mt-2 text-sm leading-relaxed">
                       Deine Änderungen werden als <b>welt-overrides.json</b> direkt ins GitHub-Repo
                       <b> GeForce008/RoV</b> hochgeladen und sind dann für <b>alle Spieler</b> sichtbar –
@@ -4302,6 +4544,28 @@ export function App() {
                       unabhängig vom Spiel ({GAME_VERSION}), ohne Login/Cloud/HUD.
                       Zusätzlich wird die Exportdatei als Backup auf deinem PC gespeichert.
                     </p>
+                    <div className="mt-3 rounded-xl border border-[#66bb6a]/60 bg-[#66bb6a]/10 p-3 text-sm leading-relaxed">
+                      <b className="text-[#a5d6a7]">⚡ Sofort live – ohne GitHub-Token</b>
+                      <p className="mt-1 text-[#cfe3d4]">Einmalig mit deinem Auralis-Account anmelden (E-Mail + Passwort wie im Spiel). Danach bleibt die Anmeldung auf diesem Gerät – Veröffentlichen geht dann mit einem Klick und Spieler laden die Map automatisch neu.</p>
+                      <label className="mt-2 block font-bold">E-Mail
+                        <input type="email" autoComplete="username" value={liveEmail} onChange={(e) => setLiveEmail(e.target.value)} placeholder="deine@email.de" className="mt-1 min-h-11 w-full rounded-lg bg-[#1c2620] px-3 text-sm" />
+                      </label>
+                      <label className="mt-2 block font-bold">Passwort (leer lassen, wenn schon angemeldet)
+                        <input type="password" autoComplete="current-password" value={livePass} onChange={(e) => setLivePass(e.target.value)} placeholder="••••••••" className="mt-1 min-h-11 w-full rounded-lg bg-[#1c2620] px-3 text-sm" />
+                      </label>
+                      <button type="button" disabled={publishBusy} className="btn-gold mt-3 min-h-11 w-full rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                        onClick={() => {
+                          try { localStorage.setItem("auralis-live-email", liveEmail.trim()); } catch { /* ignore */ }
+                          setPublishBusy(true); setPublishStatus(null);
+                          void engine.publishEditorLive(liveEmail, livePass).then((res) => {
+                            setPublishBusy(false); setLivePass("");
+                            setPublishStatus({ ok: res.ok, text: res.message });
+                          });
+                        }}>
+                        {publishBusy ? "⏳ Wird veröffentlicht …" : "⚡ Sofort live veröffentlichen"}
+                      </button>
+                    </div>
+                    <p className="mt-3 text-xs text-[#9db3a8]">Alternativ weiter per GitHub-Token (Backup-Datei im Repo):</p>
                     {!tokenGespeichert && (
                       <div className="mt-3 rounded-xl border border-[#3a4a42] bg-black/50 p-3 text-sm leading-relaxed">
                         <b className="text-[#ffe082]">Einmalig: GitHub-Token erstellen</b>
@@ -4388,6 +4652,8 @@ export function App() {
           {!IS_EDITOR_APP && panel && (
             <PanelSheet
               panel={panel}
+              service={panelService}
+              npcShopId={npcShopId}
               close={() => setPanel(null)}
               setPanel={setPanel}
               onLeaveGame={(logout) => void leaveGame(logout)}
@@ -4443,7 +4709,6 @@ export function App() {
               refresh={() => setTick((t) => t + 1)}
               adminLog={(text) => addChat("System", text, "System")}
               onStartViewing={startViewing}
-              onStartEditor={startEditor}
             />
           )}
           {!IS_EDITOR_APP && dead && (
@@ -4934,6 +5199,185 @@ function PasswordInput(props: {
   );
 }
 
+// ── Hauptmenü neu (v4.7.2, Ronny): Account → Charakter → Server ──────────
+// Kein Account = erst Anmelde-Maske. Serverauswahl erst NACH Charakter.
+// Hilfe / Einstellungen (inkl. Steuerung + Account) / Über uns als Fenster.
+const DEVICE_KEYBINDS_KEY = "auralis-hauptmenue-keybinds-v1";
+const DEVICE_SETTINGS_KEY = "auralis-hauptmenue-settings-v1";
+function readDeviceKeybinds(): Record<KeybindId, string> | null {
+  try {
+    const raw = localStorage.getItem(DEVICE_KEYBINDS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    const out = { ...DEFAULT_KEYBINDS };
+    for (const id of Object.keys(DEFAULT_KEYBINDS) as KeybindId[]) {
+      const k = (parsed[id] ?? "").toLowerCase();
+      if (/^[a-z0-9]$/.test(k) && !RESERVED_KEYS.has(k)) out[id] = k;
+    }
+    return out;
+  } catch { return null; }
+}
+function readDeviceSettings(): { muted?: boolean; sensitivity?: number; uiScale?: number } | null {
+  try {
+    const raw = localStorage.getItem(DEVICE_SETTINGS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+/** Im Hauptmenü gesetzte Steuerung/Einstellungen einmalig auf den Charakter anwenden. */
+function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
+  const kb = readDeviceKeybinds();
+  if (kb) { state.settings.keybinds = kb; try { localStorage.removeItem(DEVICE_KEYBINDS_KEY); } catch { /* egal */ } }
+  const ds = readDeviceSettings();
+  if (ds) {
+    if (typeof ds.muted === "boolean") state.settings.muted = ds.muted;
+    if (typeof ds.sensitivity === "number") state.settings.sensitivity = ds.sensitivity;
+    if (typeof ds.uiScale === "number") state.settings.uiScale = ds.uiScale;
+    try { localStorage.removeItem(DEVICE_SETTINGS_KEY); } catch { /* egal */ }
+  }
+}
+
+const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 48 / v4.8 – Rainers 9 Fixes",
+    punkte: [
+      "Zeitrennen im Stall startet auch ohne vorheriges Aufsitzen – du wirst automatisch aufs Reittier gesetzt. Tasche im Charakter-Fenster vollständig sichtbar, nichts mehr abgeschnitten.",
+      "Eigenen Namen in den Einstellungen abschaltbar. Haus-Erweiterung komplett: Decke, Licht in jedem Raum, keine schwarzen/unsichtbaren Wände. Karten-Pfeile auf Minimap und M-Karte deutlich kleiner.",
+      "NPCs grüßen nur einmal bei 10 m (5 Min. Pause), Quest-Annahme liest die Quest vor. Basar-Schild genau mittig bei den Basar-NPCs, beidseitig lesbar.",
+      "Angeln wie in New World: Schwimmer antäuschen, verschwindet beim Biss, ziehen, Linksklick halten/einholen, Spannung beachten. Deutsche Sprachausgabe: automatisch beste Stimme, „Stimme testen“ immer hörbar.",
+    ],
+  },
+  {
+    titel: "Stufe 47 / v4.7 – Dienste in der Welt, Menü nur Info",
+    punkte: [
+      "Craften nur an Stationen bei den Meistern, Markt & Lager bei Händler Bero / Lagerverwalterin Greta, Reittiere & Rennen im Stall (Frieda, Grauwacht), Begleiter bei Jäger Wulfhart, Barbierhaus mit Lotta, Häuser nur bei Maklerin Freya.",
+      "Kein Kauf-Cap beim NPC-Händler (×1/×10/×50), Rennen-Spawn behoben, „Charakter zurücksetzen“ (10 m) im Menü, NPCs grüßen nur beim Näherkommen und sind besser sichtbar.",
+      "Sprachausgabe (499 Zeilen) und Cloud-Konten bleiben erhalten; neue NPCs sind noch nicht eigens vertont.",
+    ],
+  },
+  {
+    titel: "v4.7.1 – Menüoberfläche Medieval",
+    punkte: ["ESC-Menü mit Kategorien-Spalte links statt Scroll-Leisten, dunkler Medieval-Look mit Messing-Rahmen."],
+  },
+  {
+    titel: "v4.7.2 – Hauptmenü & Login neu",
+    punkte: ["Ablauf Account → Charakter → Server, Hilfe-/Einstellungen-/Über-uns-Fenster, Steuerung mit Tastatur-Grafik direkt im Hauptmenü einstellbar."],
+  },
+];
+
+function MenuModal(props: { titel: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label={props.titel} onClick={props.onClose}>
+      <div className={`plate max-h-[92dvh] w-full overflow-y-auto rounded-2xl p-5 ${props.wide ? "max-w-3xl" : "max-w-xl"}`} onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="game-font text-xl font-bold text-[#ffe082]">◆ {props.titel} ◆</div>
+          <button type="button" aria-label="Fenster schließen" className="btn-dark flex min-h-10 w-10 items-center justify-center rounded-lg" onClick={props.onClose}><X size={18} /></button>
+        </div>
+        {props.children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function HilfeFenster({ onClose }: { onClose: () => void }) {
+  return (
+    <MenuModal titel="Hilfe" onClose={onClose} wide>
+      <div className="text-sm leading-relaxed text-[#cfe0d4]">
+        <p><b className="text-[#ffe082]">{GAME_VERSION}</b> · {PRODUCTION_LABEL}</p>
+        <p className="mt-2">Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen (auch mutiert), 2 Raids, Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt pro Account.</p>
+        <div className="game-font mt-4 font-bold text-[#c9a24b]">So geht es los (Tutorial)</div>
+        <ol className="mt-1 list-decimal space-y-1 pl-5">
+          <li>Account anmelden oder registrieren – Charaktere gehören zu deinem Account.</li>
+          <li>Charakter auswählen oder neu erstellen, danach Server wählen und starten.</li>
+          <li>Quests nur beim NPC annehmen/abgeben: goldenes ! / ? über dem Kopf, <b>E</b> drücken. Questlog auf <b>J</b> ist nur Übersicht.</li>
+          <li>Dienste gibt es in der Welt bei den NPCs (Stall, Barbier, Maklerin, Händler, Meister) – das ESC-Menü ist nur Info.</li>
+          <li>Steuerung jederzeit unter <b>Einstellungen → Steuerung</b> hier im Hauptmenü oder im Spiel ändern.</li>
+        </ol>
+        <div className="game-font mt-4 font-bold text-[#c9a24b]">Was du aktuell machen kannst</div>
+        <p className="mt-1">Hauptstory & Gebiets-Quests, Dungeons/Expeditionen/Raids, Angeln ★1–★5, Haus & Lager in 4 Stufen, Reiten ab Level 20 + Reitrennen, Fährstege, Basar mit 8 Ständen, Gilden, Fraktionskrieg und Endgame. Ehrlich: Mitspieler/Kampf sind simuliert, echtes Echtzeit-Multiplayer kommt mit dem Dedicated Server.</p>
+        <div className="game-font mt-4 font-bold text-[#c9a24b]">Aktueller Changelog</div>
+        {CHANGELOG_AKTUELL.map((c) => (
+          <div key={c.titel} className="mt-2 rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-2">
+            <b className="text-[#ffe082]">{c.titel}</b>
+            <ul className="mt-1 list-disc space-y-1 pl-5">{c.punkte.map((p) => <li key={p}>{p}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </MenuModal>
+  );
+}
+
+const KEYBOARD_ROWS = ["1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm"];
+function SteuerungEditor() {
+  const [kb, setKb] = useState<Record<KeybindId, string>>(() => readDeviceKeybinds() ?? { ...DEFAULT_KEYBINDS });
+  const [capturing, setCapturing] = useState<KeybindId | null>(null);
+  const [msg, setMsg] = useState("");
+  function assign(id: KeybindId, key: string) {
+    if (!/^[a-z0-9]$/.test(key) || RESERVED_KEYS.has(key)) { setMsg(`Taste „${key.toUpperCase()}“ ist reserviert (Bewegung/Menüs).`); return; }
+    const clash = (Object.keys(kb) as KeybindId[]).find((x) => x !== id && kb[x] === key);
+    if (clash) { setMsg(`Taste „${key.toUpperCase()}“ ist schon für „${KEYBIND_LABELS[clash]}“ belegt.`); return; }
+    const next = { ...kb, [id]: key };
+    setKb(next); setCapturing(null);
+    try { localStorage.setItem(DEVICE_KEYBINDS_KEY, JSON.stringify(next)); } catch { /* egal */ }
+    setMsg(`„${KEYBIND_LABELS[id]}“ liegt jetzt auf ${key.toUpperCase()} – wird beim Spielstart übernommen.`);
+  }
+  useEffect(() => {
+    if (!capturing) return undefined;
+    const onKey = (e: KeyboardEvent) => { e.preventDefault(); if (e.key !== "Escape") assign(capturing, e.key.toLowerCase()); else setCapturing(null); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capturing, kb]);
+  const boundBy = new Map(Object.entries(kb).map(([id, k]) => [k, id as KeybindId]));
+  return (
+    <div>
+      <p className="text-sm text-[#cfe0d4]">Aktion anklicken, dann Taste drücken – oder direkt auf eine Taste in der Tastatur-Grafik klicken. Gold = belegt, grau = reserviert (WASD/Menüs).</p>
+      <div className="mt-3 space-y-1.5" aria-label="Tastatur-Grafik">
+        {KEYBOARD_ROWS.map((row, ri) => (
+          <div key={row} className="flex justify-center gap-1.5" style={{ paddingLeft: ri * 14 }}>
+            {row.split("").map((k) => {
+              const bound = boundBy.get(k);
+              const reserved = RESERVED_KEYS.has(k);
+              return (
+                <button key={k} type="button" disabled={!capturing || reserved}
+                  aria-label={`Taste ${k.toUpperCase()}${bound ? `, belegt für ${KEYBIND_LABELS[bound]}` : reserved ? ", reserviert" : ""}`}
+                  title={bound ? KEYBIND_LABELS[bound] : reserved ? "Reserviert" : k.toUpperCase()}
+                  className={`flex h-11 w-10 items-center justify-center rounded-md border text-sm font-bold ${bound ? "border-[#c9a24b] bg-[#c9a24b]/25 text-[#ffe082]" : reserved ? "border-[#2a3a33] bg-black/40 text-[#5f7268]" : "border-[#3a4a42] bg-black/30 text-[#cfe0d4]"} ${capturing && !reserved ? "cursor-pointer hover:border-[#ffe082]" : ""}`}
+                  onClick={() => capturing && assign(capturing, k)}>
+                  {k.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <div className="flex justify-center gap-1.5 pt-1 text-[11px] text-[#9db3a8]">
+          <span className="rounded-md border border-[#2a3a33] bg-black/40 px-6 py-2">Leertaste = Ausweichen</span>
+          <span className="rounded-md border border-[#2a3a33] bg-black/40 px-4 py-2">Esc = Menü</span>
+          <span className="rounded-md border border-[#2a3a33] bg-black/40 px-4 py-2">Maus = Kamera</span>
+        </div>
+      </div>
+      <div className="mt-4 space-y-1.5">
+        {(Object.keys(KEYBIND_LABELS) as KeybindId[]).map((id) => (
+          <div key={id} className="flex items-center justify-between gap-3 rounded-md bg-black/30 px-3 py-1.5 text-sm">
+            <span className="text-[#cfe0d4]">{KEYBIND_LABELS[id]}</span>
+            <button type="button" aria-pressed={capturing === id}
+              className={`${capturing === id ? "btn-gold" : "btn-dark"} min-h-9 min-w-24 rounded-md px-3 text-xs font-bold`}
+              onClick={() => { setCapturing(capturing === id ? null : id); setMsg(""); }}>
+              {capturing === id ? "Taste drücken …" : `Taste ${kb[id].toUpperCase()} ändern`}
+            </button>
+          </div>
+        ))}
+      </div>
+      {msg && <div className="mt-2 rounded-md bg-black/40 px-3 py-2 text-sm font-bold text-[#ffe0b2]" role="status">{msg}</div>}
+      <button type="button" className="btn-dark mt-3 min-h-10 rounded-md px-4 text-sm font-bold"
+        onClick={() => { setKb({ ...DEFAULT_KEYBINDS }); try { localStorage.setItem(DEVICE_KEYBINDS_KEY, JSON.stringify(DEFAULT_KEYBINDS)); } catch { /* egal */ } setMsg("Standard-Belegung wiederhergestellt."); }}>
+        Standard-Belegung
+      </button>
+      <p className="mt-3 text-xs leading-relaxed text-[#9db3a8]">Feste Tasten: WASD bewegen · Maus Kamera · Linksklick Angriff · rechte Maustaste Blocken · Leertaste Ausweichen · Shift Sprint · 1–3 Fähigkeiten · I Inventar · J Questlog · M Karte · C Charakter · Esc Menü. Handy: Joystick + Buttons.</p>
+    </div>
+  );
+}
+
 function MenuScreen(props: {
   characters: { id: string; name: string; level: number; faction: string; updated_at: string }[];
   loading: boolean;
@@ -4949,10 +5393,15 @@ function MenuScreen(props: {
   onDelete: (id: string) => void;
   onCreate: (server: string) => void;
 }) {
+  const account = props.account;
+  const [step, setStep] = useState<"account" | "charakter" | "server">(account ? "charakter" : "account");
+  const [selectedChar, setSelectedChar] = useState<string | null>(null);
+  const [pendingCreate, setPendingCreate] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [fenster, setFenster] = useState<"hilfe" | "einstellungen" | "ueber" | null>(null);
+  const [settingsTab, setSettingsTab] = useState<"allgemein" | "steuerung" | "account">("allgemein");
   const [showCredits, setShowCredits] = useState(false);
   const [showInstall, setShowInstall] = useState(false);
-  // Stufe 10: echtes lokales Account-System mit Prüfung
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
@@ -4964,7 +5413,6 @@ function MenuScreen(props: {
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
   const [serverId, setServerId] = useState("grauwacht");
-  // Account-Verwaltung
   const [showPwChange, setShowPwChange] = useState(false);
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -4972,692 +5420,308 @@ function MenuScreen(props: {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [deletePw, setDeletePw] = useState("");
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [devSettings, setDevSettings] = useState(() => readDeviceSettings() ?? {});
   const selectedServer = serverDef(serverId);
   const selectedLoad = serverLoad(selectedServer);
-  const account = props.account;
+  const char = props.characters.find((c) => c.id === selectedChar) ?? null;
+
+  useEffect(() => { if (!account) { setStep("account"); setSelectedChar(null); setPendingCreate(false); } }, [account]);
 
   async function submitAuth() {
     if (authBusy) return;
-    setAuthError("");
-    setAuthNotice("");
-    if (authMode === "register" && password.trim() !== password2.trim()) {
-      setAuthError("Die beiden Passwörter stimmen nicht überein – bitte gleich eingeben.");
-      return;
-    }
+    setAuthError(""); setAuthNotice("");
+    if (authMode === "register" && password.trim() !== password2.trim()) { setAuthError("Die beiden Passwörter stimmen nicht überein – bitte gleich eingeben."); return; }
     setAuthBusy(true);
     try {
-      const result = authMode === "register"
-        ? await registerAccount(username, email, password)
-        : await loginAccount(identifier, password);
-      if (!result.ok) {
-        setAuthError(result.error);
-        return;
-      }
-      // Stufe 18: Firebase-Account mit denselben Daten anlegen/anmelden
-      // (Spiegel; Spiel-Login bleibt maßgeblich, Fallback inklusive).
+      const result = authMode === "register" ? await registerAccount(username, email, password) : await loginAccount(identifier, password);
+      if (!result.ok) { setAuthError(result.error); return; }
       void firebaseEnsureAccount(result.account.email, password, result.account.username);
-      setPassword("");
-      setPassword2("");
+      setPassword(""); setPassword2("");
       props.onAuth(result.account, remember);
-      setAuthNotice(
-        authMode === "register"
-          ? `Account „${result.account.username}“ erstellt und eingeloggt.${result.claimed > 0 ? ` ${result.claimed} vorhandene(r) Charakter(e) wurde(n) deinem Account zugeordnet.` : ""}`
-          : `Willkommen zurück, ${result.account.username}!${result.claimed > 0 ? ` ${result.claimed} vorhandene(r) Charakter(e) wurde(n) deinem Account zugeordnet.` : ""}`,
-      );
-    } catch {
-      setAuthError("Anmeldung fehlgeschlagen – bitte erneut versuchen.");
-    } finally {
-      setAuthBusy(false);
-    }
+      setAuthNotice(authMode === "register" ? `Account „${result.account.username}“ erstellt und eingeloggt.` : `Willkommen zurück, ${result.account.username}!`);
+      setStep("charakter");
+    } catch { setAuthError("Anmeldung fehlgeschlagen – bitte erneut versuchen."); }
+    finally { setAuthBusy(false); }
   }
-
   async function submitPasswordChange() {
     if (!account || authBusy) return;
-    setAuthError("");
-    setAuthNotice("");
-    if (newPw.trim() !== newPw2.trim()) {
-      setAuthError("Die beiden neuen Passwörter stimmen nicht überein.");
-      return;
-    }
+    setAuthError(""); setAuthNotice("");
+    if (newPw.trim() !== newPw2.trim()) { setAuthError("Die beiden neuen Passwörter stimmen nicht überein."); return; }
     setAuthBusy(true);
     try {
       const result = await changeAccountPassword(account, currentPw, newPw);
-      if (!result.ok) {
-        setAuthError(result.error);
-        return;
-      }
+      if (!result.ok) { setAuthError(result.error); return; }
       props.onAuth(result.account, remember);
-      setCurrentPw("");
-      setNewPw("");
-      setNewPw2("");
-      setShowPwChange(false);
+      setCurrentPw(""); setNewPw(""); setNewPw2(""); setShowPwChange(false);
       setAuthNotice("Passwort geändert. Ab jetzt gilt nur noch das neue Passwort.");
-    } finally {
-      setAuthBusy(false);
-    }
+    } finally { setAuthBusy(false); }
   }
-
   async function submitDeleteAccount() {
     if (!account || authBusy) return;
-    setAuthError("");
-    setAuthNotice("");
-    if (!deleteConfirmed) {
-      setAuthError("Bitte bestätige mit dem Häkchen, dass Account und Charaktere gelöscht werden sollen.");
-      return;
-    }
+    setAuthError(""); setAuthNotice("");
+    if (!deleteConfirmed) { setAuthError("Bitte bestätige mit dem Häkchen, dass Account und Charaktere gelöscht werden sollen."); return; }
     setAuthBusy(true);
     try {
       const deletion = await deleteAccountAny(account, deletePw);
-      if (!deletion.ok) {
-        setAuthError(deletion.error);
-        return;
-      }
+      if (!deletion.ok) { setAuthError(deletion.error); return; }
       await props.onDeleteAccount(account);
-      setDeletePw("");
-      setDeleteConfirmed(false);
-      setShowDeleteAccount(false);
+      setDeletePw(""); setDeleteConfirmed(false); setShowDeleteAccount(false); setFenster(null);
       setAuthNotice("Account gelöscht. Du kannst dich jederzeit neu registrieren.");
-    } finally {
-      setAuthBusy(false);
-    }
+    } finally { setAuthBusy(false); }
+  }
+  function saveDevSettings(patch: Record<string, unknown>) {
+    const next = { ...devSettings, ...patch };
+    setDevSettings(next);
+    try { localStorage.setItem(DEVICE_SETTINGS_KEY, JSON.stringify(next)); } catch { /* egal */ }
   }
 
-  const inputClass =
-    "mt-1 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-base text-[#e8dcc0] outline-none focus:border-[#c9a24b]";
+  const inputClass = "mt-1 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-base text-[#e8dcc0] outline-none focus:border-[#c9a24b]";
+  const steps: { id: typeof step; label: string }[] = [
+    { id: "account", label: "1 · Account" },
+    { id: "charakter", label: "2 · Charakter" },
+    { id: "server", label: "3 · Server" },
+  ];
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-gradient-to-t from-black/85 via-black/25 to-transparent pb-safe">
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col justify-end px-3 pb-6 pt-14 sm:px-4">
-        <div className="text-center">
-          <div className="game-font text-5xl font-bold tracking-[0.14em] text-[#e8dcc0] sm:text-6xl sm:tracking-[0.18em]" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.9)" }}>
-            AURALIS
+      <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 pb-6 pt-6 sm:px-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="game-font text-5xl font-bold tracking-[0.14em] text-[#e8dcc0] sm:text-6xl" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.9)" }}>AURALIS</div>
+            <div className="game-font mt-1 text-lg italic text-[#c9a24b]">Eine neue Welt wartet auf deine Klinge</div>
+            <div className="mt-1 text-sm font-bold text-[#ffe082]">{GAME_VERSION} · {PRODUCTION_LABEL}</div>
           </div>
-          <div className="game-font mt-1 text-lg italic text-[#c9a24b]">Eine neue Welt wartet auf deine Klinge</div>
-          <div className="mt-1 text-sm font-bold text-[#ffe082]">{PRODUCTION_LABEL}</div>
-          <p className="mx-auto mt-3 max-w-xl text-sm text-[#cfe0d4]">
-            Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit
-            Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen
-            (auch mutiert), 2 Raids, Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt.
-          </p>
+          <nav className="flex flex-wrap gap-2" aria-label="Hauptmenü">
+            <button type="button" className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-4 font-bold" onClick={() => setFenster("hilfe")}><HelpCircle size={18} /> Hilfe</button>
+            <button type="button" className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-4 font-bold" onClick={() => setFenster("einstellungen")}><Settings size={18} /> Einstellungen</button>
+            <button type="button" className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-4 font-bold" onClick={() => setFenster("ueber")}><Info size={18} /> Über uns</button>
+          </nav>
         </div>
 
-        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="plate rounded-xl p-4 text-left">
-            {/* Stufe 10: Account mit echter Prüfung (lokal auf dem Gerät) */}
-            <div className="game-font mb-2 flex flex-wrap items-center gap-2 text-base font-bold text-[#c9a24b]">
-              <User size={18} /> Account
-              <span className="rounded-full bg-[#2a3a33] px-2 py-0.5 text-[11px] font-bold text-[#a8e6ff]">
-                Passwort nur als Hash · Charaktere pro Account
-              </span>
-            </div>
-            {authError && (
-              <div className="mb-2 rounded-md bg-red-900/50 px-3 py-2 text-sm font-bold text-red-100" role="alert">
-                {authError}
-              </div>
-            )}
-            {authNotice && (
-              <div className="mb-2 rounded-md bg-green-900/50 px-3 py-2 text-sm font-bold text-green-100" role="status">
-                {authNotice}
-              </div>
-            )}
-            {!account ? (
-              <div>
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Login oder Registrierung">
-                  <button
-                    type="button"
-                    aria-pressed={authMode === "login"}
-                    className={`${authMode === "login" ? "btn-gold" : "btn-dark"} min-h-10 rounded-md text-sm font-bold`}
-                    onClick={() => { setAuthMode("login"); setAuthError(""); }}
-                  >
-                    Einloggen
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={authMode === "register"}
-                    className={`${authMode === "register" ? "btn-gold" : "btn-dark"} min-h-10 rounded-md text-sm font-bold`}
-                    onClick={() => { setAuthMode("register"); setAuthError(""); }}
-                  >
-                    Registrieren
-                  </button>
-                </div>
-                {authMode === "register" ? (
-                  <>
-                    <label className="mt-3 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Benutzername</span>
-                      <input
-                        aria-label="Benutzername"
-                        value={username}
-                        {...FIELDS.registerAccount.username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        className={inputClass}
-                        autoComplete="username"
-                        placeholder="z. B. Rainer"
-                      />
-                    </label>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">E-Mail-Adresse</span>
-                      <input
-                        aria-label="E-Mail-Adresse"
-                        type="email"
-                        value={email}
-                        {...FIELDS.registerAccount.email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className={inputClass}
-                        autoComplete="email"
-                        placeholder="name@beispiel.de"
-                      />
-                    </label>
-                  </>
-                ) : (
-                  <label className="mt-3 block text-sm">
-                    <span className="font-bold text-[#cfe0d4]">E-Mail-Adresse oder Benutzername</span>
-                    <input
-                      aria-label="E-Mail-Adresse oder Benutzername"
-                      value={identifier}
-                      {...FIELDS.loginAccount.identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      className={inputClass}
-                      autoComplete="username"
-                      placeholder="name@beispiel.de oder Benutzername"
-                    />
-                  </label>
-                )}
-                <label className="mt-2 block text-sm">
-                  <span className="font-bold text-[#cfe0d4]">Passwort</span>
-                  <PasswordInput
-                    label="Passwort"
-                    value={password}
-                    fieldProps={{ ...FIELDS.registerAccount.password }}
-                    onChange={setPassword}
-                    onEnter={() => { if (authMode === "login") void submitAuth(); }}
-                    className={inputClass}
-                    autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                  />
-                </label>
-                {authMode === "register" && (
-                  <label className="mt-2 block text-sm">
-                    <span className="font-bold text-[#cfe0d4]">Passwort wiederholen</span>
-                    <PasswordInput
-                      label="Passwort wiederholen"
-                      value={password2}
-                      fieldProps={{ ...FIELDS.registerAccount.password }}
-                      onChange={setPassword2}
-                      onEnter={() => void submitAuth()}
-                      className={inputClass}
-                      autoComplete="new-password"
-                    />
-                  </label>
-                )}
-                <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[#cfe0d4]">
-                  <input
-                    type="checkbox"
-                    aria-label="Eingeloggt bleiben"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                    className="h-5 w-5 accent-[#c9a24b]"
-                  />
-                  Eingeloggt bleiben (30 Tage auf diesem Gerät)
-                </label>
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  className="btn-gold game-font mt-1 min-h-12 w-full rounded-lg text-lg disabled:opacity-50"
-                  onClick={() => void submitAuth()}
-                >
-                  {authBusy
-                    ? "Bitte warten …"
-                    : authMode === "login"
-                      ? "Einloggen & Server wählen"
-                      : "Account erstellen & einloggen"}
-                </button>
-                <div className="mt-2 text-xs leading-relaxed text-[#9db3a8]">
-                  Dein Account wird <b>dauerhaft gespeichert</b> – in dieser Version auf dem
-                  Server, in der Download-Version lokal auf deinem Gerät. Das Passwort liegt
-                  nur als gesalzener Hash vor, nie im Klartext. Falsches Passwort oder
-                  unbekannte E-Mail werden abgelehnt. Groß-/Kleinschreibung und Leerzeichen
-                  bei E-Mail/Benutzername sind egal; mit dem Auge-Symbol siehst du dein
-                  Passwort. Charaktere gehören zu deinem Account –
-                  ein anderer Account sieht andere Charaktere. Dein vorhandener Charakter
-                  von vor Stufe 10 wird deinem Account zugeordnet, wenn du dich als
-                  <b> Rainer</b> auf dem Gerät/Browser registrierst, auf dem er
-                  gespeichert ist (Besitz-Nachweis aus deinem Browser-Speicher).
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-                  <div className="text-sm">
-                    Eingeloggt als <b className="text-[#ffe082]">{account.username}</b>
-                    <span className="block text-xs text-[#9db3a8]">
-                      {account.email} · {account.source === "server" ? "Server-Account" : "Account lokal auf diesem Gerät"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-dark min-h-9 rounded-md px-3 text-xs font-bold"
-                    onClick={() => {
-                      props.onLogout();
-                      setAuthNotice("Abgemeldet. Melde dich mit E-Mail/Benutzername und Passwort wieder an.");
-                      setAuthError("");
-                    }}
-                  >
-                    Abmelden
-                  </button>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={showPwChange}
-                    className="btn-dark min-h-10 flex-1 rounded-md px-3 text-xs font-bold"
-                    onClick={() => { setShowPwChange((v) => !v); setShowDeleteAccount(false); }}
-                  >
-                    Passwort ändern
-                  </button>
-                  <button
-                    type="button"
-                    aria-expanded={showDeleteAccount}
-                    className="min-h-10 flex-1 rounded-md border border-red-900 bg-red-950/60 px-3 text-xs font-bold text-red-200"
-                    onClick={() => { setShowDeleteAccount((v) => !v); setShowPwChange(false); }}
-                  >
-                    Account löschen
-                  </button>
-                </div>
-                {showPwChange && (
-                  <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
-                    <label className="block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Aktuelles Passwort</span>
-                      <PasswordInput label="Aktuelles Passwort" value={currentPw}
-                        fieldProps={{ ...FIELDS.changePassword.currentPassword }}
-                        onChange={setCurrentPw} className={inputClass} autoComplete="current-password" />
-                    </label>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Neues Passwort</span>
-                      <PasswordInput label="Neues Passwort" value={newPw}
-                        fieldProps={{ ...FIELDS.changePassword.newPassword }}
-                        onChange={setNewPw} className={inputClass} autoComplete="new-password" />
-                    </label>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Neues Passwort wiederholen</span>
-                      <PasswordInput label="Neues Passwort wiederholen" value={newPw2}
-                        fieldProps={{ ...FIELDS.changePassword.newPassword }}
-                        onChange={setNewPw2} className={inputClass} autoComplete="new-password" />
-                    </label>
-                    <button type="button" disabled={authBusy} className="btn-gold mt-3 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-50"
-                      onClick={() => void submitPasswordChange()}>
-                      {authBusy ? "Bitte warten …" : "Passwort ändern"}
-                    </button>
-                  </div>
-                )}
-                {showDeleteAccount && (
-                  <div className="mt-2 rounded-lg border border-red-900 bg-red-950/40 p-3">
-                    <div className="text-sm font-bold text-red-200">
-                      Account „{account.username}“ wirklich löschen?
-                    </div>
-                    <div className="mt-1 text-xs leading-relaxed text-red-200/80">
-                      Damit werden auch alle Charaktere dieses Accounts endgültig gelöscht.
-                      Das kann nicht rückgängig gemacht werden.
-                    </div>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Passwort zur Bestätigung</span>
-                      <PasswordInput label="Passwort zur Löschbestätigung" value={deletePw}
-                        fieldProps={{ ...FIELDS.deleteAccount.password }}
-                        onChange={setDeletePw} className={inputClass} autoComplete="current-password" />
-                    </label>
-                    <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-red-100">
-                      <input type="checkbox" aria-label="Löschung von Account und Charakteren bestätigen"
-                        checked={deleteConfirmed} onChange={(e) => setDeleteConfirmed(e.target.checked)}
-                        className="h-5 w-5 accent-red-500" />
-                      Ja, Account und alle seine Charaktere endgültig löschen
-                    </label>
-                    <button type="button" disabled={authBusy} className="mt-1 min-h-11 w-full rounded-md bg-red-900 text-sm font-bold text-red-100 disabled:opacity-50"
-                      onClick={() => void submitDeleteAccount()}>
-                      {authBusy ? "Bitte warten …" : "Account endgültig löschen"}
-                    </button>
-                  </div>
-                )}
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 47">
+          <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
+          <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
+          <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
+        </div>
 
-                {/* Serverauswahl mit simulierter Auslastung & Warteschlange */}
-                <div className="game-font mb-2 mt-4 flex items-center gap-2 text-base font-bold text-[#c9a24b]">
-                  <Server size={18} /> Serverauswahl
-                  <span className="text-xs font-normal text-[#9db3a8]">Auslastung & Warteschlange simuliert</span>
-                </div>
-                <div className="flex flex-col gap-2" role="radiogroup" aria-label="Server wählen">
-                  {GAME_SERVERS.map((srv) => {
-                    const st = serverLoad(srv);
-                    const active = srv.id === serverId;
-                    return (
-                      <button
-                        key={srv.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-label={`Server ${srv.name}, ${srv.kind}, Auslastung ${st.label} ${st.load} Prozent${st.queue > 0 ? `, Warteschlange ${st.queue}` : ""}`}
-                        className={`rounded-lg border px-3 py-2 text-left ${active ? "border-[#c9a24b] bg-[#c9a24b]/10" : "border-[#3a4a42] bg-black/30"}`}
-                        onClick={() => setServerId(srv.id)}
-                      >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-bold text-[#e8dcc0]">
-                            {srv.name}{" "}
-                            <span className="rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] font-bold text-[#a8e6ff]">{srv.kind}</span>
-                          </span>
-                          <span className="text-xs text-[#9db3a8]">
-                            {srv.region} · {st.label} ({st.load} %)
-                            {st.queue > 0 ? <span className="font-bold text-[#ffb74d]"> · Warteschlange: {st.queue}</span> : ""}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-black/60" aria-hidden="true">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${st.load}%`,
-                              background: st.load >= 90 ? "#e53935" : st.load >= 70 ? "#ffb74d" : "#66bb6a",
-                            }}
-                          />
-                        </div>
-                        <div className="mt-1 text-xs text-[#9db3a8]">{srv.desc}</div>
+        <div className="mt-4 flex flex-wrap gap-2" aria-label="Ablauf">
+          {steps.map((s) => {
+            const erreichbar = s.id === "account" || (s.id === "charakter" && !!account) || (s.id === "server" && !!account && (!!char || pendingCreate));
+            return (
+              <button key={s.id} type="button" disabled={!erreichbar} aria-current={step === s.id ? "step" : undefined}
+                className={`${step === s.id ? "btn-gold" : "btn-dark"} min-h-11 flex-1 rounded-lg px-3 font-bold disabled:opacity-40`}
+                onClick={() => erreichbar && setStep(s.id)}>{s.label}</button>
+            );
+          })}
+        </div>
+
+        {authError && <div className="mt-3 rounded-md bg-red-900/50 px-3 py-2 text-sm font-bold text-red-100" role="alert">{authError}</div>}
+        {authNotice && <div className="mt-3 rounded-md bg-green-900/50 px-3 py-2 text-sm font-bold text-green-100" role="status">{authNotice}</div>}
+
+        <div className="plate mx-auto mt-4 w-full max-w-2xl rounded-xl p-5">
+          {step === "account" && !account && (
+            <div>
+              <div className="game-font mb-3 flex items-center gap-2 text-lg font-bold text-[#c9a24b]"><User size={20} /> Erst Account anmelden</div>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Login oder Registrierung">
+                <button type="button" aria-pressed={authMode === "login"} className={`${authMode === "login" ? "btn-gold" : "btn-dark"} min-h-11 rounded-md font-bold`} onClick={() => { setAuthMode("login"); setAuthError(""); }}>Einloggen</button>
+                <button type="button" aria-pressed={authMode === "register"} className={`${authMode === "register" ? "btn-gold" : "btn-dark"} min-h-11 rounded-md font-bold`} onClick={() => { setAuthMode("register"); setAuthError(""); }}>Registrieren</button>
+              </div>
+              {authMode === "register" ? (
+                <>
+                  <label className="mt-3 block text-sm"><span className="font-bold text-[#cfe0d4]">Benutzername</span>
+                    <input aria-label="Benutzername" value={username} {...FIELDS.registerAccount.username} onChange={(e) => setUsername(e.target.value)} className={inputClass} autoComplete="username" placeholder="z. B. Rainer" /></label>
+                  <label className="mt-2 block text-sm"><span className="font-bold text-[#cfe0d4]">E-Mail-Adresse</span>
+                    <input aria-label="E-Mail-Adresse" type="email" value={email} {...FIELDS.registerAccount.email} onChange={(e) => setEmail(e.target.value)} className={inputClass} autoComplete="email" placeholder="name@beispiel.de" /></label>
+                </>
+              ) : (
+                <label className="mt-3 block text-sm"><span className="font-bold text-[#cfe0d4]">E-Mail-Adresse oder Benutzername</span>
+                  <input aria-label="E-Mail-Adresse oder Benutzername" value={identifier} {...FIELDS.loginAccount.identifier} onChange={(e) => setIdentifier(e.target.value)} className={inputClass} autoComplete="username" placeholder="name@beispiel.de oder Benutzername" /></label>
+              )}
+              <label className="mt-2 block text-sm"><span className="font-bold text-[#cfe0d4]">Passwort</span>
+                <PasswordInput label="Passwort" value={password} fieldProps={{ ...FIELDS.registerAccount.password }} onChange={setPassword} onEnter={() => { if (authMode === "login") void submitAuth(); }} className={inputClass} autoComplete={authMode === "register" ? "new-password" : "current-password"} /></label>
+              {authMode === "register" && (
+                <label className="mt-2 block text-sm"><span className="font-bold text-[#cfe0d4]">Passwort wiederholen</span>
+                  <PasswordInput label="Passwort wiederholen" value={password2} fieldProps={{ ...FIELDS.registerAccount.password }} onChange={setPassword2} onEnter={() => void submitAuth()} className={inputClass} autoComplete="new-password" /></label>
+              )}
+              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[#cfe0d4]">
+                <input type="checkbox" aria-label="Eingeloggt bleiben" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-5 w-5 accent-[#c9a24b]" />
+                Eingeloggt bleiben (30 Tage auf diesem Gerät)
+              </label>
+              <button type="button" disabled={authBusy} className="btn-gold game-font mt-1 min-h-12 w-full rounded-lg text-lg disabled:opacity-50" onClick={() => void submitAuth()}>
+                {authBusy ? "Bitte warten …" : authMode === "login" ? "Einloggen & Charakter wählen" : "Account erstellen & Charakter wählen"}
+              </button>
+              <p className="mt-2 text-xs leading-relaxed text-[#9db3a8]">Passwort nur als gesalzener Hash, nie Klartext. Charaktere gehören zu deinem Account – ein anderer Account sieht andere Charaktere. Danach geht es zur Charakterauswahl, erst dann zur Serverauswahl.</p>
+            </div>
+          )}
+
+          {step === "account" && account && (
+            <div className="text-center">
+              <div className="game-font text-lg font-bold text-[#c9a24b]">Eingeloggt als {account.username}</div>
+              <p className="mt-1 text-sm text-[#9db3a8]">{account.email} · {account.source === "server" ? "Server-Account" : "Account lokal auf diesem Gerät"} · Account-Einstellungen findest du unter Einstellungen → Account.</p>
+              <button type="button" className="btn-gold game-font mt-4 min-h-12 w-full rounded-lg text-lg" onClick={() => setStep("charakter")}>Weiter zur Charakterauswahl</button>
+            </div>
+          )}
+
+          {step === "charakter" && account && (
+            <div>
+              <div className="game-font mb-1 text-lg font-bold text-[#c9a24b]">Charakter auswählen ({props.characters.length}/{CHARACTER_SLOTS})</div>
+              <p className="mb-3 text-sm text-[#9db3a8]">Erst Charakter, danach Server – so wie es sich gehört, {account.username}.</p>
+              {props.loading && <div className="py-3 text-sm text-[#9db3a8]">Spielstände werden geladen …</div>}
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: CHARACTER_SLOTS }, (_, slot) => {
+                  const c = props.characters[slot];
+                  if (!c) return (
+                    <button key={`empty-${slot}`} type="button" aria-pressed={pendingCreate}
+                      aria-label={`Freier Charakterplatz ${slot + 1}: neuen Charakter erstellen`}
+                      className={`${pendingCreate ? "btn-gold" : "btn-dark"} flex min-h-14 items-center gap-2 rounded-lg border-dashed px-3 text-left`}
+                      onClick={() => { setPendingCreate(true); setSelectedChar(null); }}>
+                      <UserPlus size={20} /><span><b>Freier Platz {slot + 1} – neuer Charakter</b><span className="block text-xs opacity-80">Erstellen, danach Server wählen</span></span>
+                    </button>
+                  );
+                  const active = selectedChar === c.id;
+                  return (
+                    <div key={c.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${active ? "border-[#c9a24b] bg-[#c9a24b]/15" : "border-[#3a4a42] bg-black/30"}`}>
+                      <button type="button" aria-pressed={active} aria-label={`Charakter ${c.name} auswählen`} className="min-w-0 flex-1 text-left"
+                        onClick={() => { setSelectedChar(c.id); setPendingCreate(false); }}>
+                        <span className="block truncate font-bold text-[#e8dcc0]"><span className="mr-1.5 rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Platz {slot + 1}</span>{c.name} {active ? "◆ ausgewählt" : ""}</span>
+                        <span className="block text-xs text-[#9db3a8]">Level {c.level} · {FACTIONS[c.faction as FactionId]?.name ?? c.faction} · {new Date(c.updated_at).toLocaleDateString("de-DE")}</span>
                       </button>
-                    );
-                  })}
-                </div>
-                {selectedLoad.queue > 0 && (
-                  <div className="mt-2 rounded-md bg-[#ffb74d]/15 px-3 py-2 text-xs leading-relaxed text-[#ffe0b2]">
-                    Server {selectedServer.name} ist voll – simulierte Warteschlange: {selectedLoad.queue} Spieler.
-                    In der Vorschau darfst du trotzdem direkt spielen; mit dem echten Backend zählt die Schlange.
-                  </div>
-                )}
+                      {confirmDelete === c.id ? (
+                        <>
+                          <button type="button" className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => setConfirmDelete(null)}>Abbrechen</button>
+                          <button type="button" className="min-h-9 rounded-md bg-red-900 px-2 text-xs font-bold text-red-100" onClick={() => { props.onDelete(c.id); setConfirmDelete(null); if (selectedChar === c.id) setSelectedChar(null); }}>Wirklich löschen</button>
+                        </>
+                      ) : (
+                        <button type="button" aria-label={`${c.name} löschen`} className="btn-dark flex min-h-10 w-10 items-center justify-center rounded-md" onClick={() => setConfirmDelete(c.id)}><Trash2 size={16} /></button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <button type="button" disabled={!char && !pendingCreate} className="btn-gold game-font mt-4 min-h-12 w-full rounded-lg text-lg disabled:opacity-40" onClick={() => setStep("server")}>
+                {char ? `Mit ${char.name} weiter zur Serverauswahl` : pendingCreate ? "Neuen Charakter erstellen – weiter zur Serverauswahl" : "Bitte erst Charakter auswählen"}
+              </button>
+            </div>
+          )}
 
-                {/* Charakterplätze dieses Accounts */}
-                <div className="game-font mb-2 mt-4 text-base font-bold text-[#c9a24b]">
-                  Deine Charaktere auf {selectedServer.name} ({props.characters.length}/{CHARACTER_SLOTS})
-                </div>
-                {props.loading && <div className="py-3 text-sm text-[#9db3a8]">Spielstände werden geladen …</div>}
-                {!props.loading && props.characters.length === 0 && (
-                  <div className="mb-2 rounded-md bg-black/30 px-3 py-2 text-sm text-[#cfe0d4]">
-                    Dieser Account hat noch keine Charaktere – erstelle unten deinen ersten Helden.
-                  </div>
-                )}
-                <div className="flex flex-col gap-2">
-                  {Array.from({ length: CHARACTER_SLOTS }, (_, slot) => {
-                    const c = props.characters[slot];
-                    if (!c) {
-                      return (
-                        <button
-                          key={`empty-${slot}`}
-                          type="button"
-                          aria-label={`Freier Charakterplatz ${slot + 1}: neuen Charakter erstellen`}
-                          className="btn-dark flex min-h-12 items-center gap-2 rounded-lg border-dashed px-3 text-left text-sm"
-                          onClick={() => props.onCreate(serverId)}
-                        >
-                          <UserPlus size={18} className="text-[#c9a24b]" />
-                          <span>
-                            <b>Freier Platz {slot + 1}</b>
-                            <span className="block text-xs text-[#9db3a8]">Neuen Charakter erstellen</span>
-                          </span>
-                        </button>
-                      );
-                    }
-                    return (
-                      <div key={c.id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-bold">
-                            <span className="mr-1.5 rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Platz {slot + 1}</span>
-                            {c.name}
-                          </div>
-                          <div className="text-xs text-[#9db3a8]">
-                            Level {c.level} · {FACTIONS[c.faction as FactionId]?.name ?? c.faction} ·{" "}
-                            {new Date(c.updated_at).toLocaleDateString("de-DE")}
-                          </div>
-                        </div>
-                        {confirmDelete === c.id ? (
-                          <>
-                            <button type="button" className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => setConfirmDelete(null)}>
-                              Abbrechen
-                            </button>
-                            <button
-                              type="button"
-                              className="min-h-9 rounded-md bg-red-900 px-2 text-xs font-bold text-red-100"
-                              onClick={() => props.onDelete(c.id)}
-                            >
-                              Wirklich löschen
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={`${c.name} spielen`}
-                              disabled={props.playLoading}
-                              className="btn-gold flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm disabled:opacity-50"
-                              onClick={() => props.onPlay(c.id, serverId)}
-                            >
-                              <Play size={16} /> {props.playLoading ? "Lädt …" : "Spielen"}
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`${c.name} löschen`}
-                              className="btn-dark flex min-h-10 w-10 items-center justify-center rounded-md"
-                              onClick={() => setConfirmDelete(c.id)}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {props.characters.length >= CHARACTER_SLOTS && (
-                  <div className="mt-2 text-xs text-[#ffb74d]">
-                    Alle {CHARACTER_SLOTS} Charakterplätze sind belegt – lösche einen Charakter, um einen neuen zu erstellen.
-                  </div>
-                )}
+          {step === "server" && account && (char || pendingCreate) && (
+            <div>
+              <div className="game-font mb-1 flex items-center gap-2 text-lg font-bold text-[#c9a24b]"><Server size={20} /> Serverauswahl</div>
+              <p className="mb-3 text-sm text-[#9db3a8]">{char ? `Charakter: ${char.name} (Level ${char.level})` : "Neuer Charakter wird erstellt"} · Auslastung & Warteschlange simuliert.</p>
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Server wählen">
+                {GAME_SERVERS.map((srv) => {
+                  const st = serverLoad(srv);
+                  const active = srv.id === serverId;
+                  return (
+                    <button key={srv.id} type="button" role="radio" aria-checked={active}
+                      aria-label={`Server ${srv.name}, ${srv.kind}, Auslastung ${st.label} ${st.load} Prozent${st.queue > 0 ? `, Warteschlange ${st.queue}` : ""}`}
+                      className={`rounded-lg border px-3 py-2 text-left ${active ? "border-[#c9a24b] bg-[#c9a24b]/10" : "border-[#3a4a42] bg-black/30"}`}
+                      onClick={() => setServerId(srv.id)}>
+                      <span className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="font-bold text-[#e8dcc0]">{srv.name} <span className="rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] font-bold text-[#a8e6ff]">{srv.kind}</span></span>
+                        <span className="text-xs text-[#9db3a8]">{srv.region} · {st.label} ({st.load} %){st.queue > 0 ? <span className="font-bold text-[#ffb74d]"> · Warteschlange: {st.queue}</span> : ""}</span>
+                      </span>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-black/60" aria-hidden="true">
+                        <span className="block h-full rounded-full" style={{ width: `${st.load}%`, background: st.load >= 90 ? "#e53935" : st.load >= 70 ? "#ffb74d" : "#66bb6a" }} />
+                      </span>
+                      <span className="mt-1 block text-xs text-[#9db3a8]">{srv.desc}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-            <div className="mt-3 text-center text-xs leading-relaxed text-[#9db3a8]">
-              Steuerung: WASD bewegen · Maus bewegt die Kamera (keine Taste nötig) · F7/Esc = Cursor frei ·
-              Linksklick = Angriff · R = schwerer Angriff ·
-              Leertaste = Ausweichen · rechte Maustaste gehalten = Blocken · Aktionsleiste unten mittig: 1–3 Fähigkeiten, 4 schwer, 7 Heil, 8 Mana, 9 Reiten · X Waffenwechsel · E Interagieren (auch Haustür) · J Questlog (nur Übersicht, Quests nur beim NPC !/?) ·
-              T = aufs Reittier auf-/absteigen (Ställe in Grauwacht, Salzhafen & Yumara) · K = Begleiter.
-              Alles Weitere steckt im Menü-Button oben rechts. Auf dem Handy: Joystick + Buttons.
-            </div>
-            <div className="mt-2 text-center text-[11px] text-[#7d9489]">
-              Stufe 22 (v2.3): 🛣️ Wege überlappen sich nicht mehr (saubere
-              Kreuzungen, Bordsteine enden vor der Kreuzung, Schotter-Übergang
-              ins Gras) und brechen nicht mehr an Böschungen ab – Stadtgelände
-              geglättet, Wege folgen als Rampe dem Gelände und schließen bündig
-              an Plätze und Haustüren an. 🏠 Häuser berühren sich nirgends mehr:
-              Grauwacht und Handwerksviertel größer, alle Häuser weiter
-              auseinander. 🔤 Schrift größer, schärfer und kontrastreicher
-              (Namensschilder, HUD, Sprechblasen), Bild schärfer (höhere
-              Auflösung),
-              UI-Größe bis 145 % einstellbar. ⌨️ Taste 6 (Dodge) und Taste 5
-              (Block) aus der Aktionsleiste entfernt: Ausweichen geht
-              automatisch mit Leertaste, Blocken mit gehaltener rechter
-              Maustaste. 🧪 Neue klare Icons: roter Heilflakon mit Kreuz,
-              blauer Manaflakon mit Stern. 🧍 Kein NPC mehr in der Hauswand:
-              Standplätze und Patrouillen werden auf freie Plätze gelegt,
-              Wege führen nicht mehr durch Wände (Wachen laufen um das
-              Rathaus statt hindurch). ⚔️ Raid-/Gruppen-Mates finden jetzt
-              per Wegfindung um Wände und durch Türen zum Ziel und
-              teleportieren zum Spieler, wenn sie doch festhängen. 🎛️ Neuer
-              Inventar-Fenster wie in New World (Taste I): Ausrüstung und
-              Werte links, alle Taschen als Raster rechts, Suche/Filter/
-              Sortierung, Gewicht und Traglast, Ziehen zum Anlegen,
-              Verkaufen oder Wegwerfen. 🎛️ HUD-Editor in Hilfe →
-              Einstellungen: Minimap, Chat,
-              Questanzeige, Aktionsleiste und mehr per Ziehen verschieben,
-              größer/kleiner machen, ein-/ausblenden und zurücksetzen –
-              wird gespeichert.
-              Stufe 21 (v2.2): 🏙️ Grauwacht noch größer – Häuser weiter auseinander
-              (Gasthaus, Markthalle, Wohnhaus Bram, Lina und Bäckerei nach außen
-              versetzt, größere Palisade, größere sichere Zone), alles schöner und
-              detaillierter: Balkone mit Blumen über den Eingängen, Dachgauben,
-              Fensterläden und Blumenkästen an allen großen Gebäuden, Balkon und
-              Gaube an Wohnhäusern, mehr Laternen, Bänke, Beete, Bäume, Gärten und
-              Banner in der Stadt. 🏠 Neues Maklerhaus am Marktplatz mit großem
-              Schild „HÄUSER KAUFEN“ und Maklerin Freya (vertont): alle freien
-              Häuser und Grundstücke mit Preis, Größe und Lage auf der Karte
-              ansehen, Besichtigung per Hinzoomen oder Hinlaufen (goldener
-              Lichtstrahl, Marker auf Minimap und Weltkarte), vor Ort kaufen oder
-              abbrechen – danach wirst du sauber zurück zum Maklerhaus teleportiert,
-              genau dorthin, wo du gestartet bist. Kein Festhängen, kein Goldverlust
-              bei Fehlern; Grundstücks-Besitz bleibt serverseitig einmalig.
-              Stufe 20 (v2.1): 🗼 Turm vor dem Haus repariert – Tortürme flankieren
-              jetzt das Handwerksviertel-Tor, Ecktürme stehen nur an Mauerecken und
-              der Rathausturm an der Rathaus-Ecke; alle Türme mit Abstandsprüfung zu
-              Häusern/Türen, Verkaufshäuser aus Mauer/Fluss auf freie Plätze versetzt.
-              🖥️ Leben, Mana, Ausdauer und XP unten mittig über der Aktionsleiste wie
-              WoW, oben links nur noch Name/Level klein, Attributpunkte im Menü unter
-              „Charakter &amp; Attribute“ statt auf dem Bildschirm. 🦘 Sprung/Landung
-              richtig repariert: Physik nutzt die sichtbare Geländeoberfläche, harte
-              Boden-Klemme in jedem Schritt, Sprungpose und Ausweich-Hechtsprung
-              statt Rolle durch den Boden – nie mehr kurz unter der Map. 🛣️ Stadtwege
-              strukturiert: Hauptstraße durchs Tor, Alleen vom Marktplatz zu jeder
-              Haustür mit Vorplatz, Nordring um das Rathaus, Südstraße mit Abzweigen,
-              Bordsteine und Straßenböden folgen dem Gelände; Statue, Zäune, Laternen
-              und Stationen stehen nicht mehr auf den Straßen.
-              🧍 Neue Charakteransicht im Menü (Charakter &amp; Attribute):
-              eigene Figur in der Mitte, Ausrüstungsplätze für Helm, Brust,
-              Handschuhe, Beine, Stiefel, Ring, Amulett und beide Waffen zum
-              Reinziehen oder Antippen, jedes Teil mit eigenem Icon, Sets mit
-              gleicher Farbe/Emblem, Set-Fortschritt und Wertevergleich.
-              Stufe 19 (v2.0): 🐛 Bugfixes & Struktur – Ufer ohne Löcher, Fluss/Quelle/Wasserfall
-              korrekt im Flussbett, Stege/Kais mit Rampen ans Land angeschlossen, Weizen auf
-              Geländehöhe statt unter Erde/Terrassen, keine Bäume in Häusern, NPCs an Land statt
-              im Wasser, Sprung/Landung ohne Einsinken, Kamera über dem Boden. 📜 Quests nur noch
-              beim NPC annehmen/abgeben (!/? über dem Kopf, E drücken); Questlog auf J ist nur
-              Übersicht (Ziele, Fortschritt, Belohnungen), Aufträge/Meisterquests werden
-              automatisch gutgeschrieben. 🏠 Häuser deutlich größer, klar getrennt, große Türen
-              und begehbare Innenräume; jeder Beruf eigenes erkennbares Haus mit Sachen drinnen
-              und draußen (Schmied mit Esse/Amboss/Erz, Bäcker & Koch mit Öfen, Sägewerk,
-              Gerberei, Alchemie, Schneiderei, Juwelier, Waffenbauer), Dekoration vor den
-              Häusern, Straßen/Plätze/Viertel-Schilder in Grauwacht und Handwerksviertel.
-              🖥️ UI wie WoW: Aktionsleiste unten mittig mit großen Symbolen und Tasten 1–9,
-              kompakte Spielerbalken, Minimap oben rechts, Chat unten links einklappbar,
-              Questanzeige rechts einklappbar, mehr freier Bildschirm. 👑 Admin-Modus klar
-              einrichten: Menü → „Admin-Modus einrichten“, eigenen Code zweimal eingeben,
-              danach nur mit diesem Code öffnen, Code im Admin-Modus änderbar.
-              Stufe 18 (v1.9): 🏭 Persönliches Berufshaus-System vertieft – 12 Grundstücke in
-              Grauwacht, Grünau, Salzhafen, Rebenhain, Yumara, Blattheim und Sturmhafen, jedes
-              serverseitig nur einmal vergeben (kein Doppelbesitz, ein Grundstück pro Account).
-              8 Berufe (Schmied, Waffenbauer, Holz-/Lederverarbeiter, Alchemist, Koch,
-              Schneider, Juwelier) mit eigener Station, Werkzeugen und Produktionsketten aus
-              echten Rohstoffen, 4 Ausbaustufen (kleine Werkstatt → Meisterwerkstatt) mit
-              sichtbarem Gebäudewachstum, Mitarbeiter mit Lohn und Auto-Produktion, Lager,
-              Verkaufsstand mit Tages-Nachfrage, Haus-Shop und Auftragsbrett für echte Spieler,
-              Zugangsrechte (privat/Besucher/Mitarbeiter + persönliche Rechte), Besuche bei
-              anderen Berufshäusern, Name/Dach-/Bannerfarben und Grundstücksverkauf mit
-              Rückzahlung. Ehrlich: NPC-Kundschaft/Mitarbeiter simuliert, Echtzeit-Besucher im
-              Haus braucht den Dedicated Server. 🏰 Raid-UI aufgeräumt: Gruppenliste
-              kompakt/einklappbar, Quest- und Welt-Event-Anzeigen im Dungeon/Raid
-              ausgeblendet, Boss-Balken mit Prozent. 🧭 Gruppen-Mates finden Wege um
-              Wände und durch Türen, greifen nur mit Sichtlinie an und teleportieren
-              notfalls zum Spieler, statt an Wänden zu kleben. 🔐 Login repariert
-              (kein Neu-Registrieren, Auge-Symbol am Passwort) und 🤝 erster Sponsor
-              GeForce008 mit Logo auf Partner-Seite und im Hauptmenü. ⚖️ Balance:
-              Mindestlevel für Dungeons/Raids, Leveldifferenz zählt (Lv. 1 macht gegen
-              Lv. 19 kaum Schaden und bekommt viel mehr), Heilung reduziert (Mate-Heilung,
-              Tränke mit Abklingzeit). 🔥 Firebase vorbereitet (Authentication + Firestore-Spiegel für Profil,
-              Charakter, Präsenz, Chat, Freunde, Gilden, Markt, Berufshäuser) – im
-              Firebase-Projekt muss noch Authentication (E-Mail/Passwort) + Firestore
-              aktiviert werden, bis dahin läuft ehrlich der Auralis-Server-Fallback
-              (Status + Anleitung im Online-Menü).
-              Stufe 17 (v1.8): ❗ Quest-NPCs mit goldenem ! über dem Kopf – Quest direkt beim NPC per Dialog (E) annehmen/abgeben mit Belohnungsvorschau und Belohnungs-Fenster (? = abgabebereit,
-              graues ? = läuft, auch auf Minimap & Weltkarte), 🧭 Minimap-Pfeil zeigt jetzt exakt
-              in Laufrichtung (optional rotierende Karte in den Einstellungen), 🗺️ neue Live-Weltkarte
-              (M) mit echtem Gelände, Wegen, Fluss und Küsten statt Farb-Ovalen, Filtern für Quests/
-              Städte/Dungeons/Angelstellen/Händler/Schnellreise und Live-Positionen von dir, Gruppe,
-              echten Spielern und Welt-Events. 🌊 Silberfluss als Kanal mit Ufern und Brücken, kein
-              Streifen-Wasser mehr, Häuser/Straßen trocken. 🌿 Realistischere Vegetation (Grashalme,
-              Blumen mit Stiel, Blatt-Texturen), Tiere bleiben an Land. 🦘 Sprung-Physik repariert
-              (kein Einsinken unter die Map). ⚔️ Gruppen-Mates kämpfen jetzt aktiv mit: Tank spottet
-              und hält Aggro, Heilerin heilt, DPS fokussiert – in Dungeon, Raid, Außenposten-Rush
-              und bei Weltbossen. Ehrlich: echte Spieler weiterhin per Abruf alle 2,5 s statt
-              Echtzeit-Server, Browser-Grafik bleibt unter UE5.
-              Stufe 16 (v1.7): 🌊 Überschwemmungen repariert (Häuser/Straßen/Plätze trocken,
-              Wasser nur in Flussbett, See, Meer und Hafenbecken), 🚪 „Spiel verlassen“-Button
-              im Menü (speichert + meldet ab, PC & Handy), 🎣 Angelstellen mit Levelsystem
-              (bessere Stelle = besserer Loot, legendärer Loot ab Angel-Level 200),
-              🏰 Dungeon-Fixes (kein endloses Nachspawnen, keine Schüsse durch Wände/Etagen,
-              sichtbare Angriffe deiner Mates) und 🌐 Multiplayer: andere echte Spieler sind
-              jetzt in der Welt sichtbar (Position über den Server, Namen über den Köpfen,
-              gemeinsamer Chat). Ehrlich: Position per Abruf alle paar Sekunden statt
-              Echtzeit-Server; Kampf/Gegner/Mates bleiben lokal simuliert, bis der Dedicated
-              Server kommt. Stufe 15: 🌐 Online-Backend & Finale – Freunde, Gilden,
-              Gruppen-Anmeldungen, Markt-Angebote, Chat und Rangliste echt über den Server,
-              Story-Kapitel 8 „Das Tor von Auralis“. Stufe 14: ✨ Feinschliff, Balance & Performance – alle Feedbackpunkte geprüft
-              (Charaktervorschau, Wasser/Fluss, Schiffe, Renn-Animation, Angeln nur am Wasser,
-              kein Meldungs-Spam, Loot-Fenster & echte Truhen, Portal nach Grauwacht, Accounts,
-              Wachen ohne Moonwalk, Maus F7/Esc, Sprachausgabe), Balance für XP/Gold/Loot
-              (legendär ab Stufe 50), FPS-Anzeige, Tastenbelegung,
-              UI-Skalierung, Barrierefreiheit und Tutorial. Stufe 13: ⚔ PvP, Kriege & Endgame – Arenen 1v1/3v3/5v5, PvP-Saison mit
-              Rangliste und Belohnungen, Duell-Turnier, Kopfgeld-System für geflaggte Rivalen und
-              erweiterter Außenposten-Rush mit Versorgungslager. Gebietskrieg mit Belagerungsgeräten
-              (Katapult, Rammbock, Balliste, Palisade), Festungs-Upgrades bis zur Zitadelle,
-              Kriegserklärungen mit Zeitfenster und Fraktions-Strategiekarte. Mutierte Expeditionen
-              in 3 Stufen mit Affixen, wöchentliche Raid-Herausforderung, Expertise-Meilensteine,
-              legendäre Waffenquests und Endgame-Händler (Ehrenmarken, Leerenessenz, Kriegssiegel).
-              Dazu Story-Kapitel 7 „Krieg der Fraktionen“ und neue Nebenquests. Gegner und
-              Mitspieler sind ehrlich simuliert.
-              Accounts, Freunde, Gilden, Markt, Chat, Rangliste und andere Spieler in der
-              Welt (Position per Server-Abruf) sind echt; Kampf, Gegner, Mates,
-              Serverauslastung und Raidgruppe sind simuliert – Echtzeit-Multiplayer kommt
-              mit dem Dedicated Server.
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            <SponsorWindow />
-            <div className="plate rounded-xl p-3.5">
-              <div className="game-font mb-2.5 flex items-center gap-2 text-base font-bold text-[#c9a24b]">
-                <Info size={18} /> Anwendung
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-pressed={props.isFullscreen}
-                  className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={props.onToggleFullscreen}
-                >
-                  {props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
-                  {props.isFullscreen ? "Fenster" : "Vollbild"}
+              {selectedLoad.queue > 0 && <div className="mt-2 rounded-md bg-[#ffb74d]/15 px-3 py-2 text-xs text-[#ffe0b2]">Server {selectedServer.name} ist voll – simulierte Warteschlange: {selectedLoad.queue}. In der Vorschau darfst du trotzdem direkt spielen.</div>}
+              <div className="mt-4 flex gap-2">
+                <button type="button" className="btn-dark min-h-12 flex-1 rounded-lg font-bold" onClick={() => setStep("charakter")}>Zurück zum Charakter</button>
+                <button type="button" disabled={props.playLoading} className="btn-gold game-font flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-lg text-lg disabled:opacity-50"
+                  onClick={() => char ? props.onPlay(char.id, serverId) : props.onCreate(serverId)}>
+                  <Play size={19} /> {props.playLoading ? "Lädt …" : char ? `Auf ${selectedServer.name} spielen` : `Charakter auf ${selectedServer.name} erstellen`}
                 </button>
-                <button
-                  type="button"
-                  className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={() => setShowCredits(true)}
-                >
-                  <Award size={17} /> Credits
-                </button>
-                <button
-                  type="button"
-                  className="btn-gold col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={() => setShowInstall(true)}
-                >
-                  ⬇ Als Anwendung installieren
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={props.onShowPartners}
-                >
-                  <Handshake size={17} /> Unsere Partner ansehen
-                </button>
-              </div>
-              <div className="mt-3 border-t border-[#3a4a42] pt-2.5 text-center text-xs leading-relaxed text-[#9db3a8]">
-                <span className="font-bold text-[#ffe082]">{GAME_VERSION}</span>
-                <br />
-                {PRODUCTION_LABEL}
               </div>
             </div>
-          </div>
+          )}
         </div>
+        <div className="mt-3 text-center text-xs text-[#7d9489]">{GAME_VERSION} · {PRODUCTION_LABEL} · Hilfe, Einstellungen & Über uns oben rechts</div>
       </div>
+
+      {fenster === "hilfe" && <HilfeFenster onClose={() => setFenster(null)} />}
+      {fenster === "einstellungen" && (
+        <MenuModal titel="Einstellungen" onClose={() => setFenster(null)} wide>
+          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Einstellungen Bereiche">
+            {([["allgemein", "Allgemein"], ["steuerung", "Steuerung"], ...(account ? [["account", "Account"] as const] : [])] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={settingsTab === id}
+                className={`${settingsTab === id ? "btn-gold" : "btn-dark"} min-h-11 flex-1 rounded-lg px-3 font-bold`}
+                onClick={() => setSettingsTab(id)}>{label}</button>
+            ))}
+          </div>
+          {settingsTab === "allgemein" && (
+            <div className="space-y-3 text-sm text-[#cfe0d4]">
+              <p>Diese Einstellungen werden beim Spielstart auf deinen Charakter übernommen. Grafik, Audio und mehr gibt es zusätzlich im Spiel unter ESC → Einstellungen.</p>
+              <button type="button" aria-pressed={!!devSettings.muted} className="btn-dark flex min-h-11 w-full items-center justify-center gap-2 rounded-lg font-bold" onClick={() => saveDevSettings({ muted: !devSettings.muted })}>
+                {devSettings.muted ? <VolumeX size={17} /> : <Volume2 size={17} />} Ton: {devSettings.muted ? "Stumm" : "An"}
+              </button>
+              <label className="block font-bold">Mausempfindlichkeit: {(devSettings.sensitivity ?? 1).toFixed(1)}
+                <input aria-label="Mausempfindlichkeit" type="range" min={0.4} max={2} step={0.1} value={devSettings.sensitivity ?? 1} onChange={(e) => saveDevSettings({ sensitivity: Number(e.target.value) })} className="mt-1 w-full accent-[#c9a24b]" /></label>
+              <label className="block font-bold">UI-Größe: {Math.round((devSettings.uiScale ?? 1) * 100)} %
+                <input aria-label="UI-Größe" type="range" min={0.85} max={1.45} step={0.05} value={devSettings.uiScale ?? 1} onChange={(e) => saveDevSettings({ uiScale: Number(e.target.value) })} className="mt-1 w-full accent-[#c9a24b]" /></label>
+              <button type="button" aria-pressed={props.isFullscreen} className="btn-dark flex min-h-11 w-full items-center justify-center gap-2 rounded-lg font-bold" onClick={props.onToggleFullscreen}>
+                {props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {props.isFullscreen ? "Fenster" : "Vollbild"}
+              </button>
+            </div>
+          )}
+          {settingsTab === "steuerung" && <SteuerungEditor />}
+          {settingsTab === "account" && account && (
+            <div className="text-sm text-[#cfe0d4]">
+              <p>Eingeloggt als <b className="text-[#ffe082]">{account.username}</b> · {account.email} · {account.source === "server" ? "Server-Account" : "Account lokal auf diesem Gerät"}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className="btn-dark min-h-11 flex-1 rounded-lg font-bold" onClick={() => { props.onLogout(); setFenster(null); setAuthNotice("Abgemeldet. Melde dich mit E-Mail/Benutzername und Passwort wieder an."); }}>Abmelden</button>
+                <button type="button" aria-expanded={showPwChange} className="btn-dark min-h-11 flex-1 rounded-lg font-bold" onClick={() => { setShowPwChange((v) => !v); setShowDeleteAccount(false); }}>Passwort ändern</button>
+                <button type="button" aria-expanded={showDeleteAccount} className="min-h-11 flex-1 rounded-lg border border-red-900 bg-red-950/60 font-bold text-red-200" onClick={() => { setShowDeleteAccount((v) => !v); setShowPwChange(false); }}>Account löschen</button>
+              </div>
+              {showPwChange && (
+                <div className="mt-3 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
+                  <label className="block"><span className="font-bold">Aktuelles Passwort</span>
+                    <PasswordInput label="Aktuelles Passwort" value={currentPw} fieldProps={{ ...FIELDS.changePassword.currentPassword }} onChange={setCurrentPw} className={inputClass} autoComplete="current-password" /></label>
+                  <label className="mt-2 block"><span className="font-bold">Neues Passwort</span>
+                    <PasswordInput label="Neues Passwort" value={newPw} fieldProps={{ ...FIELDS.changePassword.newPassword }} onChange={setNewPw} className={inputClass} autoComplete="new-password" /></label>
+                  <label className="mt-2 block"><span className="font-bold">Neues Passwort wiederholen</span>
+                    <PasswordInput label="Neues Passwort wiederholen" value={newPw2} fieldProps={{ ...FIELDS.changePassword.newPassword }} onChange={setNewPw2} className={inputClass} autoComplete="new-password" /></label>
+                  <button type="button" disabled={authBusy} className="btn-gold mt-3 min-h-11 w-full rounded-md font-bold disabled:opacity-50" onClick={() => void submitPasswordChange()}>{authBusy ? "Bitte warten …" : "Passwort ändern"}</button>
+                </div>
+              )}
+              {showDeleteAccount && (
+                <div className="mt-3 rounded-lg border border-red-900 bg-red-950/40 p-3">
+                  <div className="font-bold text-red-200">Account „{account.username}“ wirklich löschen? Alle Charaktere werden endgültig gelöscht.</div>
+                  <label className="mt-2 block"><span className="font-bold">Passwort zur Bestätigung</span>
+                    <PasswordInput label="Passwort zur Löschbestätigung" value={deletePw} fieldProps={{ ...FIELDS.deleteAccount.password }} onChange={setDeletePw} className={inputClass} autoComplete="current-password" /></label>
+                  <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-red-100">
+                    <input type="checkbox" aria-label="Löschung von Account und Charakteren bestätigen" checked={deleteConfirmed} onChange={(e) => setDeleteConfirmed(e.target.checked)} className="h-5 w-5 accent-red-500" />
+                    Ja, Account und alle seine Charaktere endgültig löschen
+                  </label>
+                  <button type="button" disabled={authBusy} className="mt-1 min-h-11 w-full rounded-md bg-red-900 font-bold text-red-100 disabled:opacity-50" onClick={() => void submitDeleteAccount()}>{authBusy ? "Bitte warten …" : "Account endgültig löschen"}</button>
+                </div>
+              )}
+            </div>
+          )}
+        </MenuModal>
+      )}
+      {fenster === "ueber" && (
+        <MenuModal titel="Über uns" onClose={() => setFenster(null)} wide>
+          <p className="text-sm leading-relaxed text-[#cfe0d4]"><b className="text-[#ffe082]">{PRODUCTION_LABEL}</b> · {GAME_VERSION}. Alle Namen, Karten und Inhalte von Auralis sind eigenständig. Danke an alle Spieler und Partner.</p>
+          <div className="mt-4"><SponsorWindow /></div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" className="btn-gold col-span-2 min-h-12 rounded-lg font-bold" onClick={() => setShowInstall(true)}>⬇ Als Anwendung installieren</button>
+            <button type="button" className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={() => { setFenster(null); props.onShowPartners(); }}><Handshake size={17} /> Unsere Partner</button>
+            <button type="button" aria-pressed={props.isFullscreen} className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={props.onToggleFullscreen}>{props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {props.isFullscreen ? "Fenster" : "Vollbild"}</button>
+            <button type="button" className="btn-dark col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={() => setShowCredits(true)}><Award size={17} /> Credits</button>
+          </div>
+        </MenuModal>
+      )}
       {showCredits && <CreditsModal onClose={() => setShowCredits(false)} />}
       {showInstall && <InstallModal onClose={() => setShowInstall(false)} />}
     </div>
   );
 }
+
 
 const EYE_SWATCHES = ["#4a3220", "#2e5a3c", "#2a4a7a", "#6a7a7a", "#7a4a1a", "#3a3a3a"];
 const OUTFIT_SWATCHES = ["#3d4a42", "#5a2e2e", "#2e3a5a", "#4a3a1a", "#2e4a3a", "#3a2a4a"];
@@ -5977,6 +6041,7 @@ function Hud(props: {
   mouseActive: boolean;
   onSaveTutorial: () => void;
   onLeaveGame: (logout: boolean) => void;
+  onResetCharacter: () => void;
 }) {
   // Raid/Dungeon: Gruppenliste kompakt, per Knopf einklappbar (Standard: zu,
   // damit das Spielfeld frei bleibt – nur Zusammenfassung sichtbar).
@@ -6010,7 +6075,7 @@ function Hud(props: {
     "Willkommen in Auralis! Bewege dich mit WASD (Handy: Joystick), die Kamera folgt der Maus. Esc öffnet das Menü (Pause), F7 gibt den Cursor frei.",
     "Klicke ins Spiel, um die Maus zu fixieren. Linksklick = Angriff, rechte Maustaste gehalten = Blocken, Leertaste = Ausweichen, Aktionsleiste unten: 1–4 Kampf, 7 Heil, 8 Mana, 9 Reiten. J = Questlog (nur Übersicht).",
     "Mit E sprichst du mit NPCs, sammelst Rohstoffe, öffnest Truhen und angelst – Angeln geht nur direkt am Wasser.",
-    "Esc (oder der Menü-Button oben rechts) öffnet das Menü mit Tabs: Charakter, Inventar (I), Fähigkeiten, Quests (J), Karte (M) und Einstellungen.",
+    "Esc (oder der Menü-Button oben rechts) öffnet das Menü mit Tabs: Charakter, Inventar (I), Fähigkeiten, Quests (J), Karte (M) und Einstellungen. Kaufen, Craften, Markt & Lager gibt es nur bei NPCs/Gebäuden in der Welt – goldener Ring = Dienst. Festgesteckt? Menü → Charakter zurücksetzen.",
     "Quests nimmst du nur bei NPCs mit ! über dem Kopf an und gibst sie bei ? ab. Questlog (J) ist nur Übersicht. Viel Erfolg!",
   ];
   const tutorialStep = s.tutorialStep ?? 5;
@@ -6181,14 +6246,49 @@ function Hud(props: {
         {engine.fishingHud && (
           <div className="plate-soft pointer-events-auto mx-auto mt-2 w-[min(84vw,420px)] rounded-lg p-2.5">
             <div className="game-font mb-1.5 text-sm font-bold text-[#a8e6ff]">{engine.fishingHud.label}</div>
-            <div className="relative h-4 overflow-hidden rounded bg-black/60">
-              {engine.fishingHud.zoneHi > engine.fishingHud.zoneLo && (
-                <div className="absolute inset-y-0 bg-[#66bb6a]/70" style={{ left: `${engine.fishingHud.zoneLo * 100}%`, width: `${(engine.fishingHud.zoneHi - engine.fishingHud.zoneLo) * 100}%` }} />
-              )}
-              <div className="absolute inset-y-0 w-1.5 rounded bg-[#ffe082] shadow" style={{ left: `calc(${engine.fishingHud.meter * 100}% - 3px)` }} />
-            </div>
-            <button type="button" className="btn-gold mt-2 min-h-10 w-full rounded-md text-sm" onClick={() => engine.interact()}>
-              🎣 E – jetzt!
+            {engine.fishingHud.phase === "reel" ? (
+              <>
+                <div className="mb-0.5 flex justify-between text-[11px] font-bold text-[#a5d6a7]">
+                  <span>🐟 Einholen</span><span>{Math.round((engine.fishingHud.progress ?? 0) * 100)} %</span>
+                </div>
+                <div className="relative h-4 overflow-hidden rounded bg-black/60">
+                  <div className="absolute inset-y-0 left-0 bg-[#66bb6a]" style={{ width: `${(engine.fishingHud.progress ?? 0) * 100}%` }} />
+                </div>
+                <div className="mb-0.5 mt-1.5 flex justify-between text-[11px] font-bold text-[#ffcc80]">
+                  <span>🧵 Schnur-Spannung</span>
+                  <span>{(engine.fishingHud.tension ?? 0) > 0.82 ? "⚠ fast gerissen – loslassen!" : engine.fishingHud.fighting ? "💢 Fisch kämpft!" : "ok"}</span>
+                </div>
+                <div className="relative h-3 overflow-hidden rounded bg-black/60">
+                  <div className="absolute inset-y-0 right-0 bg-[#c62828]/80" style={{ width: "18%" }} />
+                  <div className="absolute inset-y-0 left-0 bg-[#ffb74d]" style={{ width: `${Math.min(100, (engine.fishingHud.tension ?? 0) * 100)}%` }} />
+                </div>
+              </>
+            ) : engine.fishingHud.phase === "bite" ? (
+              <div className="relative h-3 overflow-hidden rounded bg-black/60">
+                <div className="absolute inset-y-0 left-0 bg-[#ffe082]" style={{ width: `${engine.fishingHud.meter * 100}%` }} />
+              </div>
+            ) : (
+              <div className="text-xs text-[#9db3a8]">👀 Zucken = Fisch täuscht an · Schwimmer verschwindet = BISS</div>
+            )}
+            <button
+              type="button"
+              className="btn-gold mt-2 min-h-11 w-full touch-none rounded-md text-sm select-none"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                if (engine.fishingHud?.phase === "reel") engine.reelHeld = true;
+                else engine.interact();
+                if (engine.fishingHud?.phase === "bite") engine.reelHeld = true;
+              }}
+              onPointerUp={() => { engine.reelHeld = false; }}
+              onPointerLeave={() => { engine.reelHeld = false; }}
+              onPointerCancel={() => { engine.reelHeld = false; }}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {engine.fishingHud.phase === "bite"
+                ? "🎣 Ziehen! (oder Linksklick)"
+                : engine.fishingHud.phase === "reel"
+                  ? "🎣 Halten zum Einholen – bei Kampf loslassen"
+                  : "🎣 Einholen (abbrechen)"}
             </button>
           </div>
         )}
@@ -6245,7 +6345,7 @@ function Hud(props: {
               <span className="text-xs font-bold text-[#a5d6a7]">⏱ {engine.raceHud.seconds.toFixed(1)} s</span>
             </div>
             <div className="text-xs leading-snug text-[#cfe0d4]">
-              Kontrollpunkt {engine.raceHud.checkpoint}/{engine.raceHud.total - 1} · Nächster Ring: <b>{engine.raceHud.label}</b> · Shift = Galopp
+              Ring {engine.raceHud.checkpoint}/{engine.raceHud.total - 1} · Platz <b>{engine.raceHud.place ?? "–"}/4</b> · Nächster Ring: <b>{engine.raceHud.label}</b> · Shift = Galopp
             </div>
           </div>
         )}
@@ -6505,7 +6605,7 @@ function Hud(props: {
               type="button"
               aria-label={`Waffe wechseln (aktuell ${weapon.name}, Zweitwaffe ${WEAPONS[s.secondaryWeapon].name}, Taste X)`}
               title="Waffenwechsel (X)"
-              className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center rounded-lg sm:h-16 sm:w-16"
+              className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center overflow-hidden rounded-lg sm:h-16 sm:w-16"
               onClick={() => engine.swapWeapon()}
             >
               <span className="absolute left-1 top-0.5 text-[11px] font-black text-[#ffe082]" style={{ textShadow: "0 1px 3px #000" }}>X</span>
@@ -6534,24 +6634,38 @@ function Hud(props: {
                 </button>
               );
             })}
+            {engine.inHouseInstance && s.house && (
+              <button type="button" aria-label="Hauslager öffnen (Taste Z)"
+                className="plate-soft absolute bottom-[300px] left-1/2 z-20 min-h-11 -translate-x-1/2 rounded-full px-4 text-sm font-bold text-[#ffe082] sm:bottom-[220px]"
+                onClick={() => { props.setPanel("haus"); window.setTimeout(() => document.getElementById("hauslager-bereich")?.scrollIntoView({ behavior: "smooth", block: "start" }), 90); }}>
+                🧰 Taste <span className="rounded border border-[#c9a24b] bg-black/50 px-1.5 py-0.5">Z</span> = Hauslager öffnen
+              </button>
+            )}
             {/* Stufe 22: Kein Block-Slot (Taste 5) und kein Dodge-Slot
                 (Taste 6) mehr – Blocken = rechte Maustaste gehalten,
                 Ausweichen = Leertaste. Heil/Mana mit neuen Icons. */}
             {([
-              { key: "4", icon: <span className="text-xl leading-none sm:text-2xl">⚔️</span>, label: "Schwer", aria: "Schwerer Angriff (Taste 4)", fn: () => engine.attack(true) },
-              { key: "7", icon: <PotionIcon kind="heal" size={34} />, label: `Heil ×${s.inventory.heiltrank ?? 0}`, aria: `Heiltrank trinken, ${s.inventory.heiltrank ?? 0} vorhanden (Taste 7 oder H)`, fn: () => engine.usePotion("heiltrank") },
-              { key: "8", icon: <PotionIcon kind="mana" size={34} />, label: `Mana ×${s.inventory.manatrank ?? 0}`, aria: `Manatrank trinken, ${s.inventory.manatrank ?? 0} vorhanden (Taste 8 oder G)`, fn: () => engine.usePotion("manatrank") },
-              { key: "9", icon: <span className="text-xl leading-none sm:text-2xl">🐴</span>, label: engine.mounted ? "Ab" : "Reiten", aria: engine.mounted ? "Absteigen (Taste 9)" : "Aufsteigen (Taste 9)", fn: () => engine.toggleMount() },
+              { key: "4", icon: <span className="text-xl leading-none sm:text-2xl">⚔️</span>, label: "Schwer", aria: "Schwerer Angriff (Taste 4)", cd: 0, fn: () => engine.attack(true) },
+              { key: "7", icon: <PotionIcon kind="heal" size={34} />, label: `Heil ×${Object.entries(POTION_EFFECTS).filter(([, e]) => e.kind === "heal").reduce((a, [id]) => a + (s.inventory[id] ?? 0), 0)}`, aria: "Stärksten Heiltrank trinken (Taste 7 oder H), Abklingzeit 12 Sekunden", cd: Math.max(0, engine.healPotionCdUntil - engine.now), fn: () => engine.useBestPotion("heal") },
+              { key: "8", icon: <PotionIcon kind="mana" size={34} />, label: `Mana ×${Object.entries(POTION_EFFECTS).filter(([, e]) => e.kind === "mana").reduce((a, [id]) => a + (s.inventory[id] ?? 0), 0)}`, aria: "Stärksten Manatrank trinken (Taste 8 oder G), Abklingzeit 12 Sekunden", cd: Math.max(0, engine.manaPotionCdUntil - engine.now), fn: () => engine.useBestPotion("mana") },
+              { key: "9", icon: <span className="text-xl leading-none sm:text-2xl">🐴</span>, label: engine.mounted ? "Ab" : "Reiten", aria: engine.mounted ? "Absteigen (Taste 9)" : "Aufsteigen (Taste 9, Reiten ab Level 20)", cd: 0, fn: () => engine.toggleMount() },
             ] as const).map((slot) => (
               <button
                 key={slot.key}
                 type="button"
-                aria-label={slot.aria}
-                title={slot.aria}
-                className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center rounded-lg sm:h-16 sm:w-16"
+                aria-label={(slot.cd ?? 0) > 0 ? `${slot.aria}. Abklingzeit noch ${Math.ceil(slot.cd ?? 0)} Sekunden.` : slot.aria}
+                title={(slot.cd ?? 0) > 0 ? `Abklingzeit: noch ${Math.ceil(slot.cd ?? 0)} s` : slot.aria}
+                className="btn-dark relative flex h-12 w-12 flex-col items-center justify-center overflow-hidden rounded-lg sm:h-16 sm:w-16"
                 onClick={slot.fn}
               >
-                <span className="absolute left-1 top-0.5 text-[11px] font-black text-[#ffe082]" style={{ textShadow: "0 1px 3px #000" }}>{slot.key}</span>
+                <span className="absolute left-1 top-0.5 z-10 text-[11px] font-black text-[#ffe082]" style={{ textShadow: "0 1px 3px #000" }}>{slot.key}</span>
+                {/* Stufe 43/46: Trank-Abklingzeit sichtbar – dunkler Balken + Sekunden. */}
+                {(slot.cd ?? 0) > 0 && (
+                  <>
+                    <span className="absolute inset-x-0 top-0 bg-black/75" style={{ height: `${Math.min(100, ((slot.cd ?? 0) / 12) * 100)}%` }} aria-hidden="true" />
+                    <span className="absolute inset-0 flex items-center justify-center text-xl font-black text-white" style={{ textShadow: "0 2px 5px #000" }}>{Math.ceil(slot.cd ?? 0)}</span>
+                  </>
+                )}
                 {slot.icon}
                 <span className="mt-0.5 text-[11px] font-bold leading-tight">{slot.label}</span>
               </button>
@@ -6693,6 +6807,7 @@ const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
   crafting: "Berufe & Crafting",
   quests: "Questlog",
   markt: "Handelsstation & Lagerhäuser",
+  npcshop: "🛒 Händler-Shop (nur hier beim NPC)",
   expeditionen: "Expeditionen, Raid, Bosse & Elitegebiete",
   online: "Online – Gruppenfinder, Freunde & Gilden",
   angeln: "🎣 Angeln & Schwimmen",
@@ -6732,21 +6847,22 @@ const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
     ],
   },
   {
-    title: "Welt & Leben",
+    // Stufe 47 (Rainer): Menü = nur Info, Dienste bei NPCs/Gebäuden in
+    // der Welt. Maklerhaus und Barbier sind aus dem Menü raus – die
+    // gibt es nur als Haus mit NPC (Freya bzw. Lotta).
+    title: "Berufe & Dienste",
     items: [
-      { id: "crafting", label: "Berufe & Crafting", desc: "Rezepte, Stationen & Werkstatt", key: "B", icon: <Hammer size={19} /> },
-      { id: "markt", label: "Markt & Lager", desc: "Handelsstation, Preise & Lagerhäuser", icon: <ShoppingBag size={19} /> },
-      { id: "haus", label: "Haus & Wohnen", desc: "Eigenes Haus, Möbel & Lagertruhe", icon: <Home size={19} /> },
-      { id: "makler", label: "Maklerhaus", desc: "Häuser kaufen & besichtigen (Freya)", icon: <span className="text-[17px] leading-none">🔑</span> },
-      { id: "reittier", label: "Reittiere", desc: "Pferde, Stall & Sattel", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
-      { id: "begleiter", label: "Begleiter", desc: "Haustiere & Begleiter-Boni", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
-      { id: "angeln", label: "Angeln", desc: "Angelstellen, Level & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
-      { id: "barbier", label: "Spiegel & Barbier", desc: "Aussehen ändern mit 3D-Vorschau", icon: <span className="text-[17px] leading-none">🪞</span> },
+      { id: "crafting", label: "Berufe", desc: "Rezepte ansehen – Craften nur an Stationen bei den Meistern", key: "B", icon: <Hammer size={19} /> },
+      { id: "markt", label: "Markt & Lager", desc: "Preise ansehen – Markt & Lager nur bei Bero/Greta (Lagerhaus)", icon: <ShoppingBag size={19} /> },
+      { id: "haus", label: "Haus & Wohnen", desc: "Eigenes Haus, Möbel & Lagertruhe – Kauf bei Maklerin Freya", icon: <Home size={19} /> },
+      { id: "reittier", label: "Reittiere", desc: "Ansehen – Kauf & Rennen nur im Stall (Frieda)", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
+      { id: "begleiter", label: "Begleiter", desc: "Ansehen – Begleiter bei Jäger Wulfhart im Jägerhaus", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
     ],
   },
   {
-    title: "Gemeinschaft & Endgame",
+    title: "Welt & Leute",
     items: [
+      { id: "angeln", label: "Angeln", desc: "Angelstellen, Level & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
       { id: "online", label: "Online", desc: "Gruppenfinder, Freunde & Gilden", key: "O", icon: <Users size={19} /> },
       { id: "fraktion", label: "Fraktion & PvP", desc: "Fraktionen, Gilden, Krieg & Duelle", icon: <Flag size={19} /> },
       { id: "expeditionen", label: "Expeditionen", desc: "Dungeons, Raid & Weltbosse", key: "L", icon: <Skull size={19} /> },
@@ -6762,13 +6878,32 @@ const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
     ],
   },
 ];
-const MENU_ITEMS: MenuItem[] = MENU_GROUPS.flatMap((g) => g.items);
 const MENU_MAIN_IDS: Exclude<Panel, null>[] = [
   "menu", "charakter", "inventar", "waffen", "quests", "karte", "einstellungen", "hilfe",
 ];
 
+/** Stufe 47: Wegweiser, wenn ein Dienst ohne NPC geöffnet wurde. */
+function ServiceInfoPanel(props: { s: GameState; serviceId: string; text: string }) {
+  const npc = serviceNpc(props.serviceId);
+  const dist = npc ? Math.round(Math.hypot(props.s.pos.x - npc.x, props.s.pos.z - npc.z)) : null;
+  return (
+    <div className="plate-soft rounded-xl p-4" role="note">
+      <div className="game-font text-base font-bold text-[#ffe082]">{npc?.title ?? "Dienst in der Welt"}</div>
+      <p className="mt-1.5 text-sm leading-relaxed text-[#e8dcc0]">{props.text}</p>
+      {npc && (
+        <p className="mt-2 text-sm text-[#cfe0d4]">
+          📍 <b>{npc.npc}</b> · {npc.place}
+          {dist !== null ? ` · ${dist} m von dir entfernt` : ""} – geh hin und sprich mit E.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PanelSheet(props: {
   panel: Exclude<Panel, null>;
+  service: PanelService;
+  npcShopId: string;
   close: () => void;
   setPanel: (p: Panel) => void;
   onLeaveGame: (logout: boolean) => void;
@@ -6796,7 +6931,6 @@ function PanelSheet(props: {
   refresh: () => void;
   adminLog: (text: string) => void;
   onStartViewing: (v: Omit<Viewing, "returnX" | "returnZ">) => void;
-  onStartEditor: () => void;
 }) {
   const { s, engine } = props;
   const isMap = props.panel === "karte";
@@ -6815,17 +6949,17 @@ function PanelSheet(props: {
         aria-label={item.key ? `${item.label} (Taste ${item.key})` : item.label}
         title={item.desc}
         onClick={() => props.setPanel(item.id)}
-        className={`menu-tab ${active ? "menu-tab-active" : ""} ${main ? "menu-tab-main" : ""}`}
+        className={`menu-side-btn ${active ? "menu-side-btn-active" : ""} ${main ? "menu-side-btn-main" : ""}`}
       >
-        <span className={active ? "" : "text-[#c9a24b]"}>{item.icon}</span>
-        <span className="whitespace-nowrap">{item.label}</span>
+        <span className={`menu-side-icon ${active ? "" : "text-[#c9a24b]"}`}>{item.icon}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
         {item.id === "charakter" && s.attrPoints > 0 && (
           <span className="rounded-full bg-[#c9a24b] px-1.5 py-0.5 text-[10px] font-black text-[#1a1408]">
             {s.attrPoints}
           </span>
         )}
-        {item.key && main && (
-          <span className={`hidden rounded border px-1 py-0.5 text-[10px] lg:inline ${active ? "border-black/30 text-black/70" : "border-[#3a4a42] bg-black/40 text-[#9db3a8]"}`}>
+        {item.key && (
+          <span className={`menu-key ${active ? "menu-key-active" : ""}`}>
             {item.key}
           </span>
         )}
@@ -6847,7 +6981,7 @@ function PanelSheet(props: {
         <div className="flex items-center gap-3 border-b border-[#c9a24b]/30 px-3 py-2.5 sm:px-5">
           <div className="min-w-0 flex-1">
             <div className="text-[10px] font-black uppercase tracking-[0.22em] text-[#9db3a8]">
-              ⏸ Pause · Auralis-Menü
+              ◆ Pause · Auralis-Menü ◆
             </div>
             <div className="game-font truncate text-xl font-bold leading-tight text-[#ffe082] sm:text-2xl">
               {PANEL_TITLES[props.panel]}
@@ -6866,15 +7000,6 @@ function PanelSheet(props: {
           </div>
           <button
             type="button"
-            aria-label="Voll-Editor öffnen: Terrain, Mauern, Wege, Palette, Export speichern"
-            title="Voll-Editor Stufe 34: Terrain-Pinsel, Mauern/Tore/Wege, Palette, Objektliste, Export an Muse schicken"
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#c9a24b] bg-[#c9a24b]/20 px-3 text-sm font-black text-[#ffe082] hover:bg-[#c9a24b]/35 sm:px-4"
-            onClick={props.onStartEditor}
-          >
-            🛠️ <span className="hidden sm:inline">Editor</span>
-          </button>
-          <button
-            type="button"
             aria-label="Menü schließen und weiterspielen (Esc)"
             className="btn-gold flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm sm:px-4"
             onClick={props.close}
@@ -6885,29 +7010,24 @@ function PanelSheet(props: {
           </button>
         </div>
 
-        {/* Haupt-Tabs oben */}
-        <nav className="menu-tabbar" role="tablist" aria-label="Menü-Bereiche">
-          {MENU_MAIN_IDS.map((id) => tabBtn(MENU_ITEMS.find((i) => i.id === id)!, true))}
-        </nav>
-        {/* Kategorien: alle übrigen Bereiche, nichts versteckt */}
-        <nav className="menu-catbar" aria-label="Weitere Menü-Kategorien">
-          {MENU_GROUPS.slice(1).map((group) => (
-            <span key={group.title} className="flex shrink-0 items-center gap-1.5">
-              <span className="whitespace-nowrap px-1 text-[10px] font-black uppercase tracking-[0.14em] text-[#7d9489]">
-                {group.title}
-              </span>
-              {group.items
-                .filter((item) => !MENU_MAIN_IDS.includes(item.id))
-                .map((item) => tabBtn(item, false))}
-              <span className="mx-1 h-5 w-px shrink-0 bg-[#3a4a42]" aria-hidden="true" />
-            </span>
+        {/* v4.7.1: Kategorien-Spalte links statt zwei Scroll-Leisten. */}
+        <div className="menu-body">
+        {!isBarber && (<nav className="menu-side" role="tablist" aria-label="Menü-Kategorien">
+          {MENU_GROUPS.map((group) => (
+            <div key={group.title} className="menu-group">
+              <div className="menu-group-title"><span aria-hidden="true">◆</span> {group.title} <span aria-hidden="true">◆</span></div>
+              <div className="menu-group-items">
+                {group.items.map((item) => tabBtn(item, MENU_MAIN_IDS.includes(item.id)))}
+              </div>
+            </div>
           ))}
-        </nav>
+          <div className="menu-side-note">Dienste wie Kaufen &amp; Craften gibt es bei den NPCs in der Welt.</div>
+        </nav>)}
 
         {/* Inhalt */}
         <div className={isMap
-          ? "flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5"
-          : "scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
+          ? "menu-content flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5"
+          : "menu-content scroll-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
           <div className={wide || isMap ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-[920px]"}>
             {props.panel === "menu" && <MenuHomePanel {...props} />}
             {props.panel === "charakter" && <CharacterPanel {...props} />}
@@ -6916,13 +7036,18 @@ function PanelSheet(props: {
             {props.panel === "crafting" && <CraftingPanel {...props} />}
             {props.panel === "quests" && <QuestsPanel {...props} />}
             {props.panel === "markt" && <MarketPanel {...props} />}
+            {props.panel === "npcshop" && <NpcShopPanel {...props} />}
             {props.panel === "expeditionen" && <ExpeditionsPanel {...props} />}
             {props.panel === "online" && <OnlinePanel {...props} />}
             {props.panel === "angeln" && <FishingPanel {...props} />}
             {props.panel === "fraktion" && <FactionPanel {...props} />}
             {props.panel === "endgame" && <EndgamePanel {...props} />}
             {props.panel === "haus" && <HousePanel {...props} />}
-            {props.panel === "makler" && (
+            {props.panel === "makler" && props.service.via !== "world" && (
+              <ServiceInfoPanel s={props.s} serviceId="makler-grauwacht"
+                text="Häuser und Grundstücke kaufst du nicht im Menü, sondern bei Maklerin Freya im Maklerhaus – mit Besichtigung und Rücktransport." />
+            )}
+            {props.panel === "makler" && props.service.via === "world" && (
               <MaklerPanel
                 s={props.s}
                 engine={props.engine}
@@ -6938,8 +7063,13 @@ function PanelSheet(props: {
             {props.panel === "einstellungen" && <SettingsPanel {...props} />}
             {props.panel === "hilfe" && <HelpPanel {...props} />}
             {props.panel === "admin" && <AdminPanel {...props} />}
-            {props.panel === "barbier" && <BarberPanel {...props} />}
+            {props.panel === "barbier" && props.service.via === "world" && <BarberPanel {...props} />}
+            {props.panel === "barbier" && props.service.via !== "world" && (
+              <ServiceInfoPanel s={props.s} serviceId="barbier-grauwacht"
+                text="Aussehen ändern geht nur im Barbierhaus bei Barbierin Lotta vor dem Spiegel – nicht im Menü." />
+            )}
           </div>
+        </div>
         </div>
 
         {/* Fuß: Speichern / Hauptmenü, immer erreichbar */}
@@ -7016,6 +7146,21 @@ function MenuHomePanel(props: PanelProps) {
           </div>
         </div>
       ))}
+
+      {/* Stufe 47 (Rainer): Festgesteckt? 10 m zurück auf freien Boden */}
+      <div className="mt-6 rounded-xl border border-[#c9a24b]/50 bg-black/30 px-4 py-3 text-sm leading-relaxed text-[#cfe0d4]">
+        ℹ️ Im Menü steht nur Info. Kaufen, Craften, Markt &amp; Lager,
+        Reittiere, Begleiter, Barbier und Makler gibt es bei den NPCs und
+        Gebäuden in der Welt (goldener Ring = Dienst).
+        <button
+          type="button"
+          aria-label="Charakter zurücksetzen – 10 Meter zurück auf freien Boden, falls du feststeckst"
+          className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#c9a24b]/70 bg-[#3a2f14]/80 px-3 text-sm font-bold text-[#ffe082] active:bg-[#4a3d1a] sm:w-auto sm:px-6"
+          onClick={() => { if (props.engine.resetCharacter()) { props.saveNow(); props.refresh(); props.close(); } }}
+        >
+          ↩️ Charakter zurücksetzen (10 m)
+        </button>
+      </div>
 
       {/* Spiel verlassen (aus dem alten HUD-Dropdown hierher gezogen) */}
       <div className="mt-6 border-t border-[#3a4a42] pt-4">
@@ -7483,12 +7628,14 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
     <div className="mt-3 rounded-xl border border-[#c9a24b]/40 bg-black/25 p-3">
       <div className="game-font font-bold text-[#c9a24b]">Charakteransicht · Ausrüstung (AW {gearScore(s)})</div>
       <div className="mt-1 text-[11px] text-[#9db3a8]">Klick auf ein Teil in der Tasche legt es sofort an – Darüberfahren vergleicht mit dem angelegten Teil, Ziehen auf einen Platz geht auch. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
-      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 xl:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
-        <div className="flex min-w-0 flex-col gap-2">
+      {/* Stufe 46 (Rainer): Handy = Figur oben, Plätze breit darunter statt schmalem 3-Spalten-Grid mit senkrechtem Text. */}
+      {/* Stufe 48 (Rainer): Tasche nie abgeschnitten – 4 Spalten erst ab 1500px, sonst Tasche volle Breite darunter. */}
+      <div className="mt-3 flex min-w-0 max-w-full flex-col gap-3 min-[640px]:grid min-[640px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[640px]:items-start min-[1500px]:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
+        <div className="order-2 flex min-w-0 flex-col gap-2 min-[640px]:order-1">
           {slotBox("kopf")}{slotBox("brust")}{slotBox("haende")}{slotBox("ring")}
         </div>
-        <div className="menu-hero-stage flex flex-col items-center rounded-2xl px-2 py-3">
-          <svg viewBox="0 0 120 240" className="h-[min(52dvh,440px)] w-auto max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
+        <div className="menu-hero-stage order-1 flex flex-col items-center rounded-2xl px-2 py-3 min-[640px]:order-2">
+          <svg viewBox="0 0 120 240" className="h-52 w-auto max-w-[60vw] min-[640px]:h-[min(52dvh,440px)] min-[640px]:max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
             <ellipse cx="60" cy="228" rx="34" ry="7" fill="#000" opacity="0.45" />
             {/* Beine & Stiefel */}
             <path d="M46 128 L56 128 L54 200 L44 200 Z" fill={worn("beine", "#4a4238")} stroke="#141a17" />
@@ -7519,16 +7666,16 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           <div className="game-font text-center text-sm font-bold text-[#e8dcc0]">{s.name}</div>
           <div className="text-center text-[11px] text-[#9db3a8]">Level {s.level} · {FACTIONS[s.faction].name}</div>
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="order-3 flex min-w-0 flex-col gap-2">
           {slotBox("amulett")}{slotBox("beine")}{slotBox("fuesse")}
           {weaponBox("active")}{weaponBox("secondary")}
         </div>
         {/* Tasche daneben: Klick rüstet aus, Hover/Fokus vergleicht */}
-        <div className="col-span-3 min-w-0 rounded-xl border border-[#3a4a42] bg-black/25 p-3 xl:col-span-1">
-          <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length})</div>
-          <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil</div>
+        <div className="order-4 col-span-3 min-w-0 max-w-full rounded-xl border border-[#3a4a42] bg-black/25 p-3 min-[1500px]:col-span-1">
+          <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length} Teile)</div>
+          <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil · alle Teile vollständig sichtbar, nichts abgeschnitten</div>
       {bagGear.length === 0 && <div className="mt-1 text-sm text-[#9db3a8]">Keine weiteren Teile. Beute von Gegnern oder selbst geschmiedete Teile erscheinen hier mit eigenem Icon.</div>}
-      <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
+      <div className="mt-3 grid max-w-full grid-cols-4 gap-x-2 gap-y-3 min-[520px]:grid-cols-6 min-[900px]:grid-cols-10 min-[1500px]:grid-cols-5">
         {bagGear.map((gear) => {
           const wornGear = s.gear.find((g) => g.id === s.equipped[gear.slot]);
           const delta = wornGear ? gear.score - wornGear.score : null;
@@ -7814,6 +7961,7 @@ function InventoryPanel({ s, engine, addToast, refresh, sellItem }: PanelProps) 
     refresh();
   };
   const sellGear = (gear: GearItem) => {
+    if (!nearbyNpcMerchant(s.pos)) { addToast("🛒 Verkaufen geht nur beim Händler-NPC – geh an einen Stand und sprich ihn mit E an.", "#ffb74d"); return; }
     if (s.equipped[gear.slot] === gear.id) { addToast("Angelegte Ausrüstung erst ablegen, dann verkaufen.", "#ef9a9a"); return; }
     const price = Math.round(gear.score * 0.22);
     s.gold += price;
@@ -8390,7 +8538,13 @@ function WeaponsPanel({ s, engine, addToast, refresh, buyWeapon }: PanelProps) {
   );
 }
 
-function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelProps) {
+function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine, service }: PanelProps) {
+  // Stufe 47 (Rainer): Menü = nur Info. Craften nur an der Station
+  // beim Meister (Holz → Sägewerk, Edelsteine/Erz → Juwelierin …).
+  const stationContext = service.via === "world" ? service.context : undefined;
+  const [showAllRecipes, setShowAllRecipes] = useState(false);
+  const atStation = (recipe: (typeof RECIPES)[number]) =>
+    stationBonusAt(s.pos.x, s.pos.z, recipe.station).bonus > 0;
   const [search, setSearch] = useState("");
   const [onlyCraftable, setOnlyCraftable] = useState(false);
   const [profFilter, setProfFilter] = useState("alle");
@@ -8407,6 +8561,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
       ...Object.entries(recipe.needs).map(([item, n]) => Math.floor((s.inventory[item] ?? 0) / n)),
     );
   const visible = RECIPES.filter((recipe) => {
+    if (stationContext && !showAllRecipes && stationContext !== "Außenposten-Werkbank" && recipe.station !== stationContext) return false;
     if (profFilter !== "alle" && recipe.profession !== profFilter) return false;
     if (onlyCraftable && !canMake(recipe)) return false;
     if (search && !`${recipe.name} ${PROFESSIONS[recipe.profession]} ${recipe.station}`.toLowerCase().includes(search.toLowerCase())) return false;
@@ -8414,6 +8569,23 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
   });
   return (
     <div>
+      <div className="mb-2 rounded-lg border border-[#c9a24b]/60 bg-black/35 px-3 py-2 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        {stationContext ? (
+          <>🔨 <b>Du bist an der Station: {stationContext}</b> bei {STATION_MASTERS[stationContext] ?? stationContext}.
+          Hier kannst du die Rezepte dieser Station herstellen.</>
+        ) : (
+          <>ℹ️ <b>Berufe &amp; Crafting ist im Menü nur Info.</b> Hergestellt wird wie in New World
+          an den Stationen bei den Meistern: Holz beim Sägemeister, Edelsteine &amp; Erz-Schmuck bei der
+          Juwelierin, Eisen am Schmelzofen/Schmiede, Leder bei der Gerberin … Geh zur Station und drücke E.</>
+        )}
+      </div>
+      {stationContext && (
+        <button type="button" aria-pressed={showAllRecipes}
+          className={`${showAllRecipes ? "btn-gold" : "btn-dark"} mb-2 min-h-10 w-full rounded-md px-3 text-sm font-bold`}
+          onClick={() => setShowAllRecipes((v) => !v)}>
+          {showAllRecipes ? `Nur Rezepte von ${stationContext} zeigen` : "Alle Rezepte anzeigen (andere Stationen nur Info)"}
+        </button>
+      )}
       <div className="text-sm leading-relaxed text-[#cfe0d4]">
         Sammle Rohstoffe in der Welt (Bergbau, Holzfällen, Ernten, Häuten, Angeln mit Timing-Minispiel),
         veredle sie und stelle Ausrüstung, Tränke, Buff-Food und Möbel her. An der passenden Station in
@@ -8444,6 +8616,11 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                 </span>
               ))}
             </div>
+            {service.via !== "world" ? (
+              <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                ℹ️ Ausbau nur an einer Handwerks-Station beim Meister – im Menü nur Info.
+              </div>
+            ) : (
             <button
               type="button"
               aria-label={`Werkstatt auf ${next.name} ausbauen`}
@@ -8473,6 +8650,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
             >
               Auf {next.name} ausbauen ({next.gold} Gold + Material)
             </button>
+            )}
           </div>
         ))}
         {(s.workshopLevel ?? 0) >= 3 && (
@@ -8501,6 +8679,11 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                 Beruf: {PROFESSIONS[order.profession]} · Belohnung: {order.gold} Gold + {order.xp} Berufs-XP ·
                 Bestand: <span style={{ color: have >= order.qty ? "#a5d6a7" : "#ef9a9a" }}>{have}/{order.qty}</span>
               </div>
+              {service.via !== "world" ? (
+                <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                  ℹ️ Liefern nur an einer Handwerks-Station beim Meister – im Menü nur Info.
+                </div>
+              ) : (
               <button
                 type="button"
                 aria-label={`Auftrag liefern: ${order.qty} mal ${ITEMS[order.item]?.name} an ${order.npc}`}
@@ -8525,6 +8708,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
               >
                 {delivered ? "✓ Geliefert – morgen gibt es neue Aufträge" : `Liefern (${order.qty}× ${ITEMS[order.item]?.name} → ${order.gold} Gold)`}
               </button>
+              )}
             </div>
           );
         })}
@@ -8554,7 +8738,12 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                     <div className="mt-1.5 text-[11px] text-[#9db3a8]">
                       Werkzeug: <span className="text-[#e8dcc0]">{tools[toolTier]?.name}</span> (Stufe {toolTier}/3)
                       <div>Ertrag & seltene Funde steigen mit Level und Werkzeug.</div>
-                      {nextTool && (
+                      {nextTool && service.via !== "world" && (
+                        <div className="mt-1.5 rounded-md bg-black/35 px-2 py-1.5 text-[11px] font-bold text-[#ffe082]">
+                          ℹ️ {nextTool.name} ({nextTool.price} Gold) kaufst du beim Meister an der Station.
+                        </div>
+                      )}
+                      {nextTool && service.via === "world" && (
                         <button
                           type="button"
                           aria-label={`${nextTool.name} kaufen für ${nextTool.price} Gold`}
@@ -8708,6 +8897,13 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                   </div>
                 </div>
               </div>
+              {!atStation(recipe) ? (
+                <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs leading-relaxed text-[#ffe082]">
+                  🔨 Herstellen an: <b>{recipe.station}</b> bei {STATION_MASTERS[recipe.station] ?? recipe.station}
+                  {(() => { const n = nearestStationFor(s.pos.x, s.pos.z, recipe.station); return n ? ` · nächste Station: ${n.station.place}, ${Math.round(n.dist)} m` : ""; })()}
+                  {" "}– hingehen und E drücken. Im Menü nur Info.
+                </div>
+              ) : (
               <div className="mt-2 flex gap-1.5">
                 <button
                   type="button"
@@ -8741,6 +8937,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                   </>
                 )}
               </div>
+              )}
             </div>
           );
         })}
@@ -8751,9 +8948,17 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
         )}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Stationen</div>
-      <div className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
-        {STATIONS.map((st) => `${st.name} (${st.place}, +${Math.round(st.bonus * 100)} %)`).join(" · ")}
+      <div className="game-font mt-5 font-bold text-[#c9a24b]">Stationen & Meister (hier wird gecraftet)</div>
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        {Object.entries(STATION_MASTERS).map(([name, master]) => {
+          const n = nearestStationFor(s.pos.x, s.pos.z, name);
+          return (
+            <div key={name} className="rounded-md border border-[#3a4a42] bg-black/30 px-2.5 py-1.5 text-xs leading-relaxed">
+              <b className="text-[#ffe082]">🔨 {name}</b> · {master}
+              {n ? <span className="text-[#9db3a8]"> · nächste: {n.station.place}, {Math.round(n.dist)} m</span> : null}
+            </div>
+          );
+        })}
       </div>
       <div className="mt-2 text-xs leading-relaxed text-[#9db3a8]">
         Seltene Rohstoffe: Silbererz (silberne Adern in Eisenzähnen/Windhöhe), Hartholz (alte Eichen),
@@ -8843,9 +9048,7 @@ function QuestsPanel(props: PanelProps) {
                         type="button"
                         aria-label={`Story-Dialog „${q.title}“ auf Deutsch vorlesen`}
                         className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold not-italic"
-                        onClick={() =>
-                          speakGerman(q.dialogue.join(" "), { ...s.settings, voiceEnabled: true }, { force: true })
-                        }
+                        onClick={() => speakQuest(q.giver, q.title, q.desc, q.dialogue)}
                       >
                         <Volume2 size={13} /> 🔊 Dialog vorlesen
                       </button>
@@ -9009,7 +9212,9 @@ function QuestsPanel(props: PanelProps) {
         <div className="mt-3 flex flex-col gap-3">
           <div className="text-sm leading-relaxed text-[#cfe0d4]">
             Nebenquest-Reihen je Region – jede Reihe läuft nacheinander, die Regionen kannst du
-            parallel spielen. Mit <b className="text-[#ffe082]">◆ Verfolgen</b> setzt du einen
+            parallel spielen. Mache erst die Quests in einem Gebiet fertig, bis du das Level für
+            Dungeon und nächstes Gebiet hast – Leveln dauert jetzt länger, dafür gibt es mehr
+            Quests pro Gebiet und weniger Erfahrung pro Quest. Mit <b className="text-[#ffe082]">◆ Verfolgen</b> setzt du einen
             goldenen Wegpunkt auf Minimap und Weltkarte.
           </div>
           {/* Stufe 41: Gebiets-Levelweg auf einen Blick */}
@@ -9206,6 +9411,9 @@ function QuestsPanel(props: PanelProps) {
 // ── Stufe 15: Markt-Angebote echter Spieler ────────────────────────────────
 function ServerMarketSection(props: PanelProps) {
   const { s, engine, addToast, saveNow, refresh, marketPrice } = props;
+  // Stufe 47 (Rainer): Im Menü nur ansehen – kaufen/einstellen nur
+  // beim Händler/Lager-NPC. Stornieren/Auszahlung bleibt Rückabwicklung.
+  const infoMode = props.service.via !== "world";
   const queryClient = useQueryClient();
   const account = readSessionAccount();
   const token =
@@ -9242,6 +9450,7 @@ function ServerMarketSection(props: PanelProps) {
   }
 
   const createListing = async () => {
+    if (infoMode) { addToast("ℹ️ Angebote einstellen geht nur beim Händler/Lager-NPC – im Menü nur Info.", "#ffb74d"); return; }
     if (busy || !effectiveItem) return;
     const count = Math.max(1, Math.min(999, Math.floor(qty) || 1));
     const unit = Math.max(1, Math.min(1_000_000, Math.floor(effectivePrice) || 1));
@@ -9285,6 +9494,7 @@ function ServerMarketSection(props: PanelProps) {
   };
 
   const buyListing = async (id: string, total: number) => {
+    if (infoMode) { addToast("ℹ️ Kaufen geht nur beim Händler/Lager-NPC – im Menü nur Info.", "#ffb74d"); return; }
     if (busy) return;
     if (s.gold < total) {
       addToast(`Dafür brauchst du ${total} Gold – du hast ${s.gold}.`, "#ef9a9a");
@@ -9439,6 +9649,10 @@ function ServerMarketSection(props: PanelProps) {
                   >
                     Zurücknehmen
                   </button>
+                ) : infoMode ? (
+                  <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                    ℹ️ Kauf beim Händler/Lager-NPC
+                  </span>
                 ) : (
                   <button
                     type="button"
@@ -9455,6 +9669,12 @@ function ServerMarketSection(props: PanelProps) {
 
           <div className="mt-4 border-t border-[#3a4a42] pt-3">
             <div className="text-sm font-bold text-[#e8dcc0]">Eigenes Angebot einstellen</div>
+            {infoMode ? (
+              <div className="mt-1 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                ℹ️ Einstellen nur beim Händler Bero (Marktplatz) oder bei Lagerverwalterin Greta
+                (Lagerhaus Grauwacht) – im Menü siehst du nur die Angebote.
+              </div>
+            ) : (<>
             {owned.length === 0 ? (
               <div className="mt-1 text-sm text-[#9db3a8]">
                 Du hast keine Waren im Inventar – sammle oder stelle erst etwas her.
@@ -9516,6 +9736,7 @@ function ServerMarketSection(props: PanelProps) {
                 </div>
               </div>
             )}
+            </>)}
           </div>
         </>
       )}
@@ -9526,12 +9747,284 @@ function ServerMarketSection(props: PanelProps) {
   );
 }
 
-function MarketPanel(props: PanelProps) {
-  const { s, marketPrice, buyItem, sellItem, buyWeapon, addToast, saveNow, refresh, engine } = props;
+function NpcShopPanel(props: PanelProps) {
+  const { s, marketPrice, buyItem, sellItem, buyWeapon, addToast, saveNow, refresh, engine, close } = props;
+  const shop = npcShopById(props.npcShopId);
   const [search, setSearch] = useState("");
+  const [confirmQuickSell, setConfirmQuickSell] = useState(false);
+  const now = Date.now();
+  const currentRegion = regionAt(s.pos.x, s.pos.z);
+  const taxHere = regionTax(currentRegion.id);
+  void now;
+  if (!shop) {
+    return (
+      <div className="text-sm leading-relaxed text-[#ffb74d]">
+        Kein Händler ausgewählt. Geh zu einem Händler oder Basarstand und
+        sprich ihn mit <b>E</b> an – nur dort kannst du kaufen und verkaufen.
+      </div>
+    );
+  }
+  const dist = npcShopDistance(shop, s.pos);
+  const near = dist <= NPC_SHOP_RADIUS;
+  const stall = shop.stallId ? BAZAAR_STALLS.find((b) => b.id === shop.stallId) : undefined;
+  const tradable = TRADABLE.filter((id) =>
+    !search || (ITEMS[id]?.name ?? id).toLowerCase().includes(search.toLowerCase()),
+  );
+  const tooFar = () => {
+    addToast(`🛒 Du bist zu weit weg von ${shop.npc} (${Math.round(dist)} m) – geh zurück an den Stand, dann geht der Handel wieder.`, "#ffb74d");
+  };
+  return (
+    <div>
+      <div className="rounded-xl border border-[#c9a24b]/60 bg-black/30 p-3">
+        <div className="game-font text-base font-bold text-[#ffe082]">🛒 {shop.npc}</div>
+        <div className="mt-0.5 text-xs text-[#9db3a8]">
+          {shop.title} · {near ? `Du stehst am Stand (${Math.max(1, Math.round(dist))} m)` : `Zu weit weg (${Math.round(dist)} m) – Handel gesperrt`}
+          {" "}· Dein Gold: <b className="text-[#ffe082]">🪙 {s.gold}</b> · Steuer {Math.round(taxHere * 100)} %
+        </div>
+        <div className="mt-1 text-xs leading-relaxed text-[#cfe0d4]">
+          Nur Standard-Sachen, <b className="text-[#ffe082]">ohne Kauf-Cap – so viel du willst</b>,
+          nur dein Gold begrenzt dich. Etwas teurer als bei Spielern
+          oder per Crafting. Gute und seltene Sachen gibt es über{" "}
+          <b className="text-[#a5d6a7]">Spielerhandel / Auktionshaus</b> oder{" "}
+          <b className="text-[#a5d6a7]">Crafting</b>, nicht beim NPC.
+        </div>
+        {!near && (
+          <button type="button" className="btn-dark mt-2 min-h-11 w-full rounded-md text-sm font-bold" onClick={close}>
+            Shop schließen – zurück zum Händler laufen
+          </button>
+        )}
+      </div>
+
+      {stall && (
+        <>
+          <div className="game-font mt-4 font-bold text-[#c9a24b]">
+            {stall.icon} {stall.title} · kein Kauf-Cap (+{Math.round((stall.markup - 1) * 100)} % Basar)
+          </div>
+          {stall.id === "traenke" && (
+            <div className="mt-1 text-xs text-[#9db3a8]">
+              Trank-Stufe {npcPotionTier(currentRegion.id)}/4 für {currentRegion.name} – höheres Gebiet = bessere NPC-Tränke, Crafting bleibt am stärksten.
+            </div>
+          )}
+          <div className="mt-2 flex flex-col gap-1.5">
+            {(stall.id === "traenke" ? npcPotionOffers(currentRegion.id) : stall.offers).map((offer) => {
+              const item = ITEMS[offer.item];
+              const price = Math.ceil(marketPrice(offer.item) * stall.markup * (1 + taxHere));
+              const buy = (qty: number) => {
+                if (!near) { tooFar(); return; }
+                const total = price * qty;
+                if (s.gold < total) {
+                  addToast(`Nicht genug Gold! ${qty}× ${item?.name} kosten ${total} Gold (du hast ${s.gold}).`, "#ef9a9a");
+                  return;
+                }
+                s.gold -= total;
+                s.goldSpent += total;
+                s.tradesDone++;
+                engine.addItem(offer.item, qty);
+                engine.sound("pickup");
+                addToast(`🏺 Kauf bei ${stall.npc}: ${qty}× ${item?.name} für ${total} Gold. Kein Cap – kauf so viel du willst!`);
+                saveNow();
+                refresh();
+              };
+              return (
+                <div key={offer.item} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 font-bold">{item?.icon} {item?.name}</span>
+                    <span className="shrink-0 text-[11px] text-[#9db3a8]">{price} Gold/Stück · du hast {s.inventory[offer.item] ?? 0}</span>
+                  </div>
+                  <div className="mt-1.5 flex gap-1.5">
+                    {[1, 10, 50].map((qty) => (
+                      <button
+                        key={qty}
+                        type="button"
+                        aria-label={`${qty} mal ${item?.name} bei ${stall.npc} kaufen für ${price * qty} Gold, ohne Kauf-Cap`}
+                        disabled={!near || s.gold < price * qty}
+                        className={`${qty === 1 ? "btn-gold" : "btn-dark"} min-h-10 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35`}
+                        onClick={() => buy(qty)}
+                      >
+                        Kaufen ×{qty} ({price * qty})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {!stall && (
+        <>
+          <div className="game-font mt-4 font-bold text-[#c9a24b]">🛒 Standardwaren von {shop.npc}</div>
+          <input
+            aria-label="Waren suchen"
+            className="mt-2 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-sm text-[#e8dcc0]"
+            placeholder="Ware suchen …"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="mt-2 flex flex-col gap-2">
+            {tradable.map((id) => {
+              const item = ITEMS[id]!;
+              const price = marketPrice(id);
+              const have = s.inventory[id] ?? 0;
+              const npcStandard = (NPC_STANDARD_ITEMS as readonly string[]).includes(id);
+              return (
+                <div key={id} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
+                  <div className="text-sm font-bold">{item.icon} {item.name} <span className="text-[#9db3a8]">× {have}</span></div>
+                  <div className="text-[11px] text-[#9db3a8]">
+                    Kurs {price} Gold · {npcStandard ? `Kauf ${Math.ceil(price * 1.13 * (1 + taxHere))}` : "🏛️ nur Spieler/Auktionshaus/Crafting"} · Verkauf {Math.max(1, Math.floor(price * 0.88 * (1 - taxHere)))}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {npcStandard ? (<>
+                      <button type="button" aria-label={`${item.name} bei ${shop.npc} kaufen`} disabled={!near} className="btn-dark min-h-9 flex-1 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 1) : tooFar())}>
+                        Kaufen ×1
+                      </button>
+                      <button type="button" aria-label={`${item.name} zehnmal bei ${shop.npc} kaufen`} disabled={!near} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 10) : tooFar())}>
+                        ×10
+                      </button>
+                      <button type="button" aria-label={`${item.name} fünfzigmal bei ${shop.npc} kaufen, ohne Kauf-Cap`} disabled={!near} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 50) : tooFar())}>
+                        ×50
+                      </button>
+                    </>) : (
+                      <span className="flex min-h-9 flex-1 items-center rounded-md border border-[#ffb74d]/40 px-2 text-[11px] text-[#ffcc80]">
+                        🏛️ Kein NPC-Verkauf – Spieler / Auktionshaus / Crafting
+                      </span>
+                    )}
+                    <button type="button" aria-label={`${item.name} an ${shop.npc} verkaufen`} disabled={!near || have <= 0} className="btn-gold min-h-9 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35" onClick={() => (near ? sellItem(id, 1) : tooFar())}>
+                      Verkaufen ×1
+                    </button>
+                    <button type="button" aria-label={`Alle ${item.name} an ${shop.npc} verkaufen`} disabled={!near || have <= 0} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? sellItem(id, have) : tooFar())}>
+                      Alle
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="game-font mt-5 font-bold text-[#c9a24b]">
+            ⚔️ Standard-Waffen bei {shop.npc} ({s.ownedWeapons.length} von 14 im Besitz)
+          </div>
+          <div className="mt-2 flex flex-col gap-2">
+            {WEAPON_IDS.map((wid) => {
+              const def = WEAPONS[wid];
+              const has = s.ownedWeapons.includes(wid);
+              return (
+                <div key={wid} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold" style={{ color: def.color }}>{def.name}</div>
+                    <div className="text-[11px] text-[#9db3a8]">
+                      Schaden {def.damage} · Reichweite {def.range} m{has ? " · im Besitz" : ""}
+                    </div>
+                  </div>
+                  {(NPC_STANDARD_WEAPONS as readonly string[]).includes(wid) ? (
+                    <button
+                      type="button"
+                      aria-label={`${def.name} bei ${shop.npc} kaufen für ${def.price} Gold`}
+                      disabled={!near || has}
+                      className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
+                      onClick={() => (near ? buyWeapon(wid) : tooFar())}
+                    >
+                      {has ? "Im Besitz" : `Kaufen ${def.price}`}
+                    </button>
+                  ) : (
+                    <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2 py-2 text-[11px] text-[#ffcc80]">
+                      {has ? "Im Besitz" : "🏛️ Crafting / Auktionshaus"}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Verkaufen an diesen NPC (auch am Basarstand) */}
+      <div className="game-font mt-5 font-bold text-[#c9a24b]">⚡ An {shop.npc} verkaufen (Kleinkram)</div>
+      <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
+        {(() => {
+          const candidates = Object.entries(s.inventory).filter(([id, n]) =>
+            n > 0 && TRADABLE.includes(id) && (ITEMS[id]?.value ?? 99) <= 7 && (ITEMS[id]?.value ?? 0) > 0 && !id.startsWith("koeder_"),
+          );
+          const totalUnits = candidates.reduce((a, [, n]) => a + n, 0);
+          const proceeds = candidates.reduce(
+            (a, [id, n]) => a + Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere))) * n, 0,
+          );
+          if (candidates.length === 0) {
+            return <div className="text-xs text-[#9db3a8]">Kein Kleinkram im Inventar (Rohstoffe mit Wert ≤ 7 Gold).</div>;
+          }
+          return (
+            <>
+              <div className="text-xs leading-relaxed text-[#cfe0d4]">
+                {candidates.map(([id, n]) => `${n}× ${ITEMS[id]?.icon} ${ITEMS[id]?.name}`).join(" · ")}
+              </div>
+              <div className="mt-1 text-xs text-[#9db3a8]">
+                {totalUnits} Stück für ca. <b className="text-[#ffe082]">{proceeds} Gold</b> nach Gebühr. Wertvolleres bleibt im Inventar.
+              </div>
+              {confirmQuickSell ? (
+                <div className="mt-2 flex gap-2">
+                  <button type="button" className="btn-dark min-h-11 flex-1 rounded-md text-sm" onClick={() => setConfirmQuickSell(false)}>
+                    Abbrechen
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!near}
+                    className="btn-gold min-h-11 flex-1 rounded-md text-sm font-bold disabled:opacity-35"
+                    onClick={() => {
+                      if (!near) { tooFar(); return; }
+                      let earned = 0;
+                      let units = 0;
+                      for (const [id, n] of candidates) {
+                        const unit = Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere)));
+                        s.inventory[id] = 0;
+                        earned += unit * n;
+                        units += n;
+                      }
+                      s.gold += earned;
+                      s.goldEarned += earned;
+                      s.tradesDone++;
+                      engine.sound("pickup");
+                      setConfirmQuickSell(false);
+                      addToast(`⚡ Verkauf an ${shop.npc}: ${units} Stück Kleinkram für ${earned} Gold.`, "#a5d6a7");
+                      saveNow();
+                      refresh();
+                    }}
+                  >
+                    Wirklich alles verkaufen ({proceeds} Gold)
+                  </button>
+                </div>
+              ) : (
+                <button type="button" disabled={!near} className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-35" onClick={() => (near ? setConfirmQuickSell(true) : tooFar())}>
+                  ⚡ Kleinkram an {shop.npc} verkaufen (ca. {proceeds} Gold)
+                </button>
+              )}
+            </>
+          );
+        })()}
+      </div>
+      {stall && (
+        <div className="mt-3 text-xs leading-relaxed text-[#9db3a8]">
+          Andere Waren gibt es an den anderen Basarständen vor der Markthalle –
+          jeder Stand hat seinen eigenen Händler, einfach hingehen und mit E ansprechen.
+          Standardwaren und Waffen verkauft Händler Bero am Marktplatz.
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+function MarketPanel(props: PanelProps) {
+  const { s, marketPrice, addToast, saveNow, refresh, engine } = props;
+  // Stufe 47 (Rainer): Markt & Lager nur beim NPC (Händler Bero /
+  // Lagerverwalterin Greta u. a.). Im Menü: Preise, Statistik, eigene
+  // Aufträge/Angebote und Lagerinhalte nur ansehen.
+  const infoMode = props.service.via !== "world";
+  const [tab, setTab] = useState<"spieler" | "statistik" | "lager">(
+    props.service.context?.includes("Greta") ? "lager" : "spieler",
+  );
   const [watchPick, setWatchPick] = useState("erz");
   const [alertDrafts, setAlertDrafts] = useState<Record<string, string>>({});
-  const [confirmQuickSell, setConfirmQuickSell] = useState(false);
   const [warehouse, setWarehouse] = useState("grauwacht");
   const [orderItem, setOrderItem] = useState("erz");
   const [orderKind, setOrderKind] = useState<"buy" | "sell">("sell");
@@ -9569,14 +10062,12 @@ function MarketPanel(props: PanelProps) {
       return { id: `${dayKey}-${i}`, seller: names[Math.floor(rnd() * names.length)] ?? "Kaelith", item, qty, unit };
     });
   })();
-  const tradable = TRADABLE.filter((id) =>
-    !search || (ITEMS[id]?.name ?? id).toLowerCase().includes(search.toLowerCase()),
-  );
   const storageHere = s.storage[warehouse] ?? {};
   const depositable = Object.entries(s.inventory).filter(([, n]) => n > 0);
   const storedItems = Object.entries(storageHere).filter(([, n]) => n > 0);
 
   function createOrder() {
+    if (infoMode) { addToast("ℹ️ Aufträge erstellen geht nur beim Händler/Lager-NPC – im Menü nur Info.", "#ffb74d"); return; }
     const qty = Math.max(1, Math.min(999, Math.floor(orderQty) || 1));
     const price = Math.max(1, Math.floor(orderPrice) || marketPrice(orderItem));
     if (orderKind === "sell") {
@@ -9627,14 +10118,52 @@ function MarketPanel(props: PanelProps) {
 
   return (
     <div>
-      <div className="text-sm leading-relaxed text-[#cfe0d4]">
-        Handelsstation: Kurse schwanken durch simulierte Angebot/Nachfrage und unterscheiden
-        sich je Region – Steuern und Preise stehen unten beim regionalen Markt. Mit Aufträgen verkaufst/kaufst du
-        automatisch zum Wunschpreis – bei Kursen und Aufträgen ist die Gegenpartei{" "}
-        <span className="font-bold text-[#a8e6ff]">simuliert</span>, die Angebote
-        echter Spieler stehen gleich darunter (Stufe 15).
+      {/* Stufe 46 (Rainer): Kein NPC-Kauf im Menü – Händler nur am Stand (E beim NPC). */}
+      <div className="rounded-lg border border-[#ffb74d]/50 bg-black/30 px-3 py-2 text-xs leading-relaxed text-[#ffcc80]">
+        {infoMode ? (
+          <>ℹ️ <b>Markt &amp; Lager ist im Menü nur Info.</b> Kaufen, Verkaufen, Aufträge,
+          Karawanen, Ladenstand und Ein-/Auslagern gibt es nur bei den NPCs:{" "}
+          <b>Händler Bero</b> am Marktplatz und <b>Lagerverwalterin Greta</b> im Lagerhaus
+          (Grauwacht Ostseite) – hingehen und mit <b>E</b> ansprechen. NPC-Waren ohne Kauf-Cap
+          gibt es direkt an den Ständen.</>
+        ) : (
+          <>🛒 <b>Du bist bei {props.service.context ?? "einem Händler"}.</b> Hier geht der ganze
+          Handel: Spielermarkt, Aufträge, Karawanen, Ladenstand und Lagerhäuser.</>
+        )}
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Markt-Bereiche">
+        {([
+          ["spieler", "🤝 Spielermarkt"],
+          ["statistik", "📊 Statistik"],
+          ["lager", "🧰 Lager"],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-label={`Markt-Bereich ${label}`}
+            className={`min-h-11 rounded-lg px-1 text-xs font-bold ${tab === id ? "btn-gold" : "btn-dark"}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center justify-between rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+        <span className="text-[#9db3a8]">Dein Gold</span>
+        <span className="font-bold text-[#ffe082]">🪙 {s.gold}</span>
+        <span className="text-[#9db3a8]">{currentRegion.name} · Steuer {Math.round(taxHere * 100)} %</span>
+      </div>
+      {tab === "spieler" && (<>
+      <div className="mt-3 text-sm leading-relaxed text-[#cfe0d4]">
+        Angebote <span className="font-bold text-[#a8e6ff]">echter Spieler</span>, Aufträge,
+        Karawanen und dein Ladenstand. Bei Aufträgen und simulierten Angeboten ist die
+        Gegenpartei ehrlich <span className="font-bold text-[#a8e6ff]">simuliert</span>.
       </div>
       <ServerMarketSection {...props} />
+      </>)}
+      {tab === "statistik" && (<>
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
         {[
           ["Dein Gold", `${s.gold}`],
@@ -9650,10 +10179,7 @@ function MarketPanel(props: PanelProps) {
           </div>
         ))}
       </div>
-
-
-
-      {/* Stufe 12: Regionaler Markt, Statistiken, Karawanen, Ladenstand */}
+      {/* Stufe 12: Regionaler Markt + Statistiken (Statistik-Tab) */}
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🗺️ Regionaler Markt: {currentRegion.name}</div>
       <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
         <div className="text-xs leading-relaxed text-[#cfe0d4]">
@@ -9706,6 +10232,8 @@ function MarketPanel(props: PanelProps) {
         </div>
       </div>
 
+      </>)}
+      {tab === "spieler" && (<>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🐴 Karawanen-Handelsrouten</div>
       <div className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
         Stelle eine Ladung zusammen und schicke sie auf die Route: Einsatz und Ware werden
@@ -9730,6 +10258,10 @@ function MarketPanel(props: PanelProps) {
                   <div className="mt-1 text-xs text-[#9db3a8]">
                     Unterwegs … Ankunft in ca. {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")} Minuten.
                     Du kannst derweil normal weiterspielen – ich melde mich bei Ankunft.
+                  </div>
+                ) : infoMode ? (
+                  <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                    ℹ️ Erlös abholen bei Händler Bero oder Lagerverwalterin Greta.
                   </div>
                 ) : (
                   <button
@@ -9779,6 +10311,11 @@ function MarketPanel(props: PanelProps) {
                   Ladung: <span style={{ color: have >= route.qty ? "#a5d6a7" : "#ef9a9a" }}>{route.qty}× {ITEMS[route.item]?.icon} {ITEMS[route.item]?.name} (du: {have})</span>
                   {" "}· Einsatz {route.cargoGold} Gold · Erlös {route.rewardGold} Gold · Überfall-Risiko {Math.round(route.risk * 100)} %
                 </div>
+                {infoMode ? (
+                  <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                    ℹ️ Karawane starten bei Händler Bero oder Lagerverwalterin Greta.
+                  </div>
+                ) : (
                 <button
                   type="button"
                   aria-label={`Karawane ${route.name} starten`}
@@ -9805,6 +10342,7 @@ function MarketPanel(props: PanelProps) {
                 >
                   Karawane starten ({route.qty}× {ITEMS[route.item]?.name} + {route.cargoGold} Gold)
                 </button>
+                )}
               </div>
             );
           })}
@@ -9842,6 +10380,11 @@ function MarketPanel(props: PanelProps) {
               Simulierte Käufer kaufen über die Zeit – ehrlich gekennzeichnet, echte
               Spielerläden kommen mit dem Multiplayer-Backend.
             </div>
+            {infoMode ? (
+              <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                ℹ️ Ladenstand eröffnen bei Händler Bero oder Lagerverwalterin Greta.
+              </div>
+            ) : (
             <div className="mt-2 flex flex-col gap-2">
               <select
                 aria-label="Ware für den Ladenstand wählen"
@@ -9896,11 +10439,14 @@ function MarketPanel(props: PanelProps) {
                 Stand eröffnen ({stallQty}× {ITEMS[stallItem]?.name} zu je {stallPrice || marketPrice(stallItem)} Gold)
               </button>
             </div>
+            )}
           </>
         )}
       </div>
 
-      {/* Stufe 10: Markt-Komfort – Merkliste, Preisalarme, Schnellverkauf */}
+      </>)}
+      {tab === "statistik" && (<>
+      {/* Stufe 10: Markt-Komfort – Merkliste & Preisalarme (Statistik-Tab) */}
       <div className="game-font mt-5 font-bold text-[#c9a24b]">⭐ Merkliste & Preisalarme</div>
       <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
         <div className="flex gap-2">
@@ -10020,71 +10566,15 @@ function MarketPanel(props: PanelProps) {
         )}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">⚡ Schnellverkauf (Kleinkram)</div>
-      <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
-        {(() => {
-          const candidates = Object.entries(s.inventory).filter(([id, n]) =>
-            n > 0 && TRADABLE.includes(id) && (ITEMS[id]?.value ?? 99) <= 7 && (ITEMS[id]?.value ?? 0) > 0 && !id.startsWith("koeder_"),
-          );
-          const totalUnits = candidates.reduce((a, [, n]) => a + n, 0);
-          const proceeds = candidates.reduce(
-            (a, [id, n]) => a + Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere))) * n, 0,
-          );
-          if (candidates.length === 0) {
-            return <div className="text-xs text-[#9db3a8]">Kein Kleinkram im Inventar (Rohstoffe mit Wert ≤ 7 Gold). Sammle Holz, Erz, Kräuter oder Leder – dann kannst du sie hier auf einen Klick verkaufen.</div>;
-          }
-          return (
-            <>
-              <div className="text-xs leading-relaxed text-[#cfe0d4]">
-                {candidates.map(([id, n]) => `${n}× ${ITEMS[id]?.icon} ${ITEMS[id]?.name}`).join(" · ")}
-              </div>
-              <div className="mt-1 text-xs text-[#9db3a8]">
-                {totalUnits} Stück Rohstoffe (Wert ≤ 7 Gold) für ca. <b className="text-[#ffe082]">{proceeds} Gold</b> nach Gebühr.
-                Wertvolleres bleibt im Inventar.
-              </div>
-              {confirmQuickSell ? (
-                <div className="mt-2 flex gap-2">
-                  <button type="button" className="btn-dark min-h-11 flex-1 rounded-md text-sm" onClick={() => setConfirmQuickSell(false)}>
-                    Abbrechen
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-gold min-h-11 flex-1 rounded-md text-sm font-bold"
-                    onClick={() => {
-                      let earned = 0;
-                      let units = 0;
-                      for (const [id, n] of candidates) {
-                        const unit = Math.max(1, Math.floor(marketPrice(id) * 0.88 * (1 - taxHere)));
-                        const fee = Math.max(0, Math.round(marketPrice(id) * 0.88) * n - unit * n);
-                        s.inventory[id] = 0;
-                        earned += unit * n;
-                        units += n;
-                        s.feesPaid += fee;
-                      }
-                      s.gold += earned;
-                      s.goldEarned += earned;
-                      s.tradesDone++;
-                      engine.sound("pickup");
-                      setConfirmQuickSell(false);
-                      addToast(`⚡ Schnellverkauf: ${units} Stück Kleinkram für ${earned} Gold verkauft.`, "#a5d6a7");
-                      saveNow();
-                      refresh();
-                    }}
-                  >
-                    Wirklich alles verkaufen ({proceeds} Gold)
-                  </button>
-                </div>
-              ) : (
-                <button type="button" className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold" onClick={() => setConfirmQuickSell(true)}>
-                  ⚡ Kleinkram verkaufen (ca. {proceeds} Gold)
-                </button>
-              )}
-            </>
-          );
-        })()}
-      </div>
-
+      </>)}
+      {tab === "spieler" && (<>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">Kauf-/Verkaufsauftrag erstellen</div>
+      {infoMode ? (
+        <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2.5 text-xs font-bold text-[#ffe082]">
+          ℹ️ Aufträge erstellst du bei Händler Bero oder Lagerverwalterin Greta.
+          Deine offenen Aufträge siehst du unten – Stornieren geht auch hier.
+        </div>
+      ) : (
       <div className="mt-2 flex flex-col gap-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
         <div className="flex gap-2" role="group" aria-label="Auftragsart wählen">
           {(["sell", "buy"] as const).map((kind) => (
@@ -10139,6 +10629,7 @@ function MarketPanel(props: PanelProps) {
           Stornieren gibt beides jederzeit zurück.
         </div>
       </div>
+      )}
       {s.marketOrders.length > 0 && (
         <div className="mt-2 flex flex-col gap-2">
           {s.marketOrders.map((order) => (
@@ -10170,6 +10661,11 @@ function MarketPanel(props: PanelProps) {
                 {offer.qty}× {ITEMS[offer.item]?.icon} {ITEMS[offer.item]?.name}
                 <div className="text-[11px] text-[#9db3a8]">je {offer.unit} Gold · Kurs {marketPrice(offer.item)} · gesamt {total} Gold</div>
               </div>
+              {infoMode && !done ? (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                  ℹ️ Kauf beim Händler/Lager-NPC
+                </span>
+              ) : (
               <button
                 type="button"
                 aria-label={`Angebot von ${offer.seller} annehmen: ${offer.qty} mal ${ITEMS[offer.item]?.name} für ${total} Gold`}
@@ -10193,70 +10689,18 @@ function MarketPanel(props: PanelProps) {
               >
                 {done ? "Gekauft" : `Kaufen ${total}`}
               </button>
+              )}
             </div>
           );
         })}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Waren & Kurse (Verlauf: letzte 6 Stunden)</div>
-      <input
-        aria-label="Waren suchen"
-        className="mt-2 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-sm text-[#e8dcc0]"
-        placeholder="Ware suchen …"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-      <div className="mt-2 flex flex-col gap-2">
-        {tradable.map((id) => {
-          const item = ITEMS[id]!;
-          const price = marketPrice(id);
-          const trend = price >= item.value ? "▲" : "▼";
-          const history = priceHistory(id, now);
-          const min = Math.min(...history);
-          const max = Math.max(...history);
-          const points = history
-            .map((v, i) => `${(i / (history.length - 1)) * 72},${18 - ((v - min) / Math.max(1, max - min)) * 16}`)
-            .join(" ");
-          const have = s.inventory[id] ?? 0;
-          return (
-            <div key={id} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-bold">{item.icon} {item.name} <span className="text-[#9db3a8]">× {have}</span></div>
-                  <div className="text-[11px] text-[#9db3a8]">
-                    Kurs {price} Gold <span style={{ color: price >= item.value ? "#81c784" : "#ef9a9a" }}>{trend}</span>
-                    {" "}· Kauf {Math.ceil(price * 1.13 * (1 + taxHere))} · Verkauf {Math.max(1, Math.floor(price * 0.88 * (1 - taxHere)))} · {CATEGORY_NAMES[itemCategory(id)]}
-                  </div>
-                </div>
-                <svg width="72" height="20" aria-label={`Preisverlauf ${item.name}: ${min} bis ${max} Gold`} className="shrink-0">
-                  <polyline points={points} fill="none" stroke={price >= item.value ? "#81c784" : "#ef9a9a"} strokeWidth="1.6" />
-                </svg>
-              </div>
-              <div className="mt-1.5 flex gap-1.5">
-                <button type="button" aria-label={`${item.name} kaufen`} className="btn-dark min-h-9 flex-1 rounded-md px-2 text-xs" onClick={() => buyItem(id, 1)}>
-                  Kaufen ×1
-                </button>
-                <button type="button" aria-label={`${item.name} zehnmal kaufen`} className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => buyItem(id, 10)}>
-                  ×10
-                </button>
-                <button type="button" aria-label={`${item.name} verkaufen`} disabled={have <= 0} className="btn-gold min-h-9 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35" onClick={() => sellItem(id, 1)}>
-                  Verkaufen ×1
-                </button>
-                <button type="button" aria-label={`${item.name} zehnmal verkaufen`} disabled={have < 10} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, 10)}>
-                  ×10
-                </button>
-                <button type="button" aria-label={`Alle ${item.name} verkaufen`} disabled={have <= 0} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => sellItem(id, have)}>
-                  Alle
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Regionale Lagerhäuser</div>
+      </>)}
+      {tab === "lager" && (<>
+      <div className="game-font mt-5 font-bold text-[#c9a24b]">🧰 Regionale Lagerhäuser</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
         Jedes Lager ist getrennt – Ware in der Frostmark liegt nicht in Grauwacht bereit.
+        {infoMode ? " Im Menü siehst du nur die Inhalte – Ein-/Auslagern bei Lagerverwalterin Greta (Lagerhaus Grauwacht) oder Händler Bero." : ""}
       </div>
       <select
         aria-label="Lagerhaus wählen"
@@ -10274,6 +10718,7 @@ function MarketPanel(props: PanelProps) {
         {depositable.map(([id, n]) => (
           <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
+            {!infoMode && (<>
             <button
               type="button" aria-label={`${ITEMS[id]?.name ?? id} einlagern`}
               className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
@@ -10292,6 +10737,7 @@ function MarketPanel(props: PanelProps) {
                 saveNow(); refresh();
               }}
             >Alle</button>
+            </>)}
           </div>
         ))}
       </div>
@@ -10301,6 +10747,7 @@ function MarketPanel(props: PanelProps) {
         {storedItems.map(([id, n]) => (
           <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
+            {!infoMode && (<>
             <button
               type="button" aria-label={`${ITEMS[id]?.name ?? id} auslagern`}
               className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
@@ -10319,44 +10766,12 @@ function MarketPanel(props: PanelProps) {
                 saveNow(); refresh();
               }}
             >Alle</button>
+            </>)}
           </div>
         ))}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">
-        Waffen ({s.ownedWeapons.length} von 14 im Besitz)
-      </div>
-      <div className="mt-2 flex flex-col gap-2">
-        {WEAPON_IDS.map((wid) => {
-          const def = WEAPONS[wid];
-          const has = s.ownedWeapons.includes(wid);
-          return (
-            <div key={wid} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold" style={{ color: def.color }}>{def.name}</div>
-                <div className="text-[11px] text-[#9db3a8]">
-                  {def.kind === "melee" ? "Nahkampf" : def.kind === "ranged" ? "Fernkampf" : "Magie"} ·
-                  Schaden {def.damage} · Reichweite {def.range} m · skaliert mit {ATTR_NAMES[def.attr]}
-                  {has ? " · im Besitz" : ""}
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label={`${def.name} kaufen für ${def.price} Gold`}
-                disabled={has}
-                className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
-                onClick={() => buyWeapon(wid)}
-              >
-                {has ? "Im Besitz" : `Kaufen ${def.price}`}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-2 text-xs text-[#9db3a8]">
-        Waffen und Möbel kannst du auch per Crafting herstellen. Echtes Spieler-Auktionshaus
-        kommt mit dem Multiplayer-Backend – bis dahin ist die Gegenpartei ehrlich simuliert.
-      </div>
+      </>)}
     </div>
   );
 }
@@ -10596,6 +11011,8 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
 /** Stufe 7: Angel-Fenster – Level 1–200, Ruten, Köder, Arten, Rekorde, Trophäen. */
 function FishingPanel(props: PanelProps) {
   const { s, addToast, refresh, saveNow } = props;
+  // Stufe 47 (Rainer): Im Menü nicht kaufen – Rute/Köder beim Händler.
+  const nearMerchant = Boolean(nearbyNpcShop(s.pos));
   const info = fishingLevelFromXp(s.fishingXp);
   const rodTier = s.tools.angeln ?? 0;
   const rods = GATHER_TOOLS.angeln ?? [];
@@ -10624,16 +11041,22 @@ function FishingPanel(props: PanelProps) {
         </div>
         <div className="mt-2"><Bar value={info.into} max={info.need} color="#4fc3f7" label={info.level >= 200 ? "Maximallevel!" : `${info.into} / ${info.need} XP bis Level ${info.level + 1}`} height={14} /></div>
         <p className="mt-2 text-xs leading-relaxed text-[#cfe0d4]">
-          So geht es: Am Angelplatz <b>E</b> drücken, Wurf-Meter im <span className="text-[#a5d6a7]">grünen Bereich</span> stoppen,
-          beim <b>BISS</b> schnell E drücken und dann die Spannung im grünen Bereich einholen.
+          So geht es wie in New World: Am Angelplatz <b>E</b> drücken = auswerfen. Schwimmer beobachten:
+          Zuckt er, täuscht der Fisch nur an – <b>verschwindet der Schwimmer</b>, ist <b>BISS</b>: ziehen
+          (Linksklick oder E), dann <b>Linksklick halten</b> und einholen, bis der Fisch da ist.
+          Kämpft der Fisch (Spannung steigt schnell), kurz loslassen, sonst reißt die Schnur.
           Seltene Fische brauchen höheres Angel-Level, gute Rute und den richtigen Köder.
-          Gefangene Fische kannst du kochen oder an der Handelsstation verkaufen.
+          Gefangene Fische kannst du kochen oder bei einem Händler-NPC verkaufen (E am Stand).
         </p>
       </div>
       <div className="rounded-lg border border-[#3a4a42] bg-black/25 p-3">
         <div className="game-font font-bold">Angelrute: {rods[rodTier]?.name ?? "Einfache Angel"} (Stufe {rodTier + 1}/{rods.length})</div>
-        <p className="mt-1 text-xs text-[#cfe0d4]">Bessere Ruten: schnellere Bisse, größere grüne Spannungs-Zone, mehr seltene Fische.</p>
-        {nextRod ? (
+        <p className="mt-1 text-xs text-[#cfe0d4]">Bessere Ruten: schnellere Bisse, schnelleres Einholen, mehr seltene Fische.</p>
+        {nextRod && !nearMerchant ? (
+          <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+            ℹ️ {nextRod.name} ({nextRod.price} Gold) kaufst du bei einem Händler-NPC (E am Stand) – dann hier im Angel-Fenster.
+          </div>
+        ) : nextRod ? (
           <button type="button" className="btn-gold mt-2 min-h-10 w-full rounded-md text-sm" onClick={() => {
             if (s.gold < nextRod.price) { addToast(`Nicht genug Gold: ${nextRod.name} kostet ${nextRod.price} Gold.`, "#ef9a9a"); return; }
             s.gold -= nextRod.price;
@@ -10657,7 +11080,10 @@ function FishingPanel(props: PanelProps) {
                   <div className="font-bold">{bait.icon} {bait.name}{owned !== null ? <span className="ml-1 text-xs text-[#a8e6ff]">× {owned}</span> : null}</div>
                   <div className="text-xs text-[#9db3a8]">{bait.desc}</div>
                 </div>
-                {bait.id !== "keiner" && (
+                {bait.id !== "keiner" && !nearMerchant && (
+                  <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2 py-1.5 text-[11px] font-bold text-[#ffcc80]">ℹ️ Köder beim Händler</span>
+                )}
+                {bait.id !== "keiner" && nearMerchant && (
                   <button type="button" className="btn-dark min-h-9 shrink-0 rounded-md px-2 text-xs" onClick={() => {
                     const cost = bait.price * 10;
                     if (s.gold < cost) { addToast(`Nicht genug Gold: 10× ${bait.name} kosten ${cost} Gold.`, "#ef9a9a"); return; }
@@ -10714,7 +11140,7 @@ function FishingPanel(props: PanelProps) {
           Jede Stelle braucht ein Angel-Level und hat eine Güte (★). <b>Bessere Stelle = besserer Loot:</b> seltenere
           Fische, schwerere Fänge, mehr Angel-XP und Schatz-Chancen. <span className="text-[#ffd54f]">Legendärer Loot</span>
           (Sternenkarpfen, Auralis-Leviathan, legendäre Ausrüstung) ist erst mit <b>Angel-Level {FISHING_MAX_LEVEL}</b> an
-          Stellen mit ★★★★ oder ★★★★★ möglich. Alle Stellen stehen mit Schild in der Welt und auf Minimap/Weltkarte (🎣 offen, 🔒 gesperrt).
+          Stellen mit ★4 oder ★5 (ein Stern + Güte-Zahl) möglich. Alle Stellen stehen mit Schild in der Welt und auf Minimap/Weltkarte (🎣 offen, 🔒 gesperrt).
         </p>
         <div className="mt-2 space-y-1.5">
           {spots.map((spot) => {
@@ -10724,7 +11150,7 @@ function FishingPanel(props: PanelProps) {
               <div key={spot.id} className={`rounded-md px-2.5 py-2 text-xs ${locked ? "bg-black/30 opacity-75" : "bg-[#1d3a4a]/50"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <b className={locked ? "text-[#ffcc80]" : "text-[#a8e6ff]"}>
-                    {locked ? "🔒" : "🎣"} {spot.name} <span className="text-[#ffd54f]">{"★".repeat(spot.tier)}{"☆".repeat(5 - spot.tier)}</span>
+                    {locked ? "🔒" : "🎣"} {spot.name} <span className="text-base font-black text-[#ffd54f]">★</span> <span className="text-[#ffe082]">Güte {spot.tier}/5</span>
                   </b>
                   <span className="shrink-0 font-bold text-[#ffe082]">
                     Angel-Lv. {spot.reqLevel}{locked ? ` (du: ${info.level})` : ""} · {dist} m
@@ -12020,6 +12446,11 @@ function FactionPanel(props: PanelProps) {
   function buyShopItem(itemId: string) {
     const item = FACTION_SHOP.find((x) => x.id === itemId);
     if (!item) return;
+    // Stufe 47 (Rainer): Fraktionsladen nur bei Heroldin Sia in Grauwacht.
+    if (Math.hypot(s.pos.x - 0, s.pos.z - 60 * WORLD_SCALE) > 22) {
+      addToast("ℹ️ Fraktionsladen nur bei Fraktionsheroldin Sia am Marktplatz von Grauwacht – im Menü nur Info.", "#ffb74d");
+      return;
+    }
     if (s.factionRankLevel < item.rankRequired) {
       addToast(`„${item.name}“ braucht Rang ${FACTION_RANKS[item.rankRequired]?.name}. Steige zuerst im Rang auf.`, "#ef9a9a");
       return;
@@ -12266,6 +12697,7 @@ function FactionPanel(props: PanelProps) {
             {s.regionControl.grauwacht === s.faction
               ? "Deine Fraktion hält Grauwacht: 10 % Rabatt im Fraktionsladen."
               : "Hält deine Fraktion Grauwacht, gibt es 10 % Rabatt."}
+            {" "}Kaufen nur bei Fraktionsheroldin Sia am Marktplatz von Grauwacht.
           </div>
           <div className="mt-2 flex flex-col gap-2">
             {FACTION_SHOP.map((item) => {
@@ -14208,7 +14640,8 @@ function EndgamePanel(props: PanelProps) {
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🛒 Endgame-Händler</div>
       <div className="text-xs leading-relaxed text-[#9db3a8]">
         Waren gegen Ehrenmarken ({s.honorMarks}), Leerenessenz ({s.voidEssence}) und
-        Kriegssiegel ({s.warSeals}). Käufe bisher: {s.endgameVendorPurchases}
+        Kriegssiegel ({s.warSeals}). Käufe bisher: {s.endgameVendorPurchases}.
+        Kaufen nur bei Seherin Ylva in Grauwacht – im Menü nur Info.
       </div>
       <div className="mt-2 flex flex-col gap-2">
         {ENDGAME_VENDOR.map((item) => {
@@ -14226,6 +14659,10 @@ function EndgamePanel(props: PanelProps) {
                 disabled={balance < item.cost || ownedTitle}
                 className="btn-gold min-h-10 shrink-0 rounded-md px-3 text-xs font-bold disabled:opacity-40"
                 onClick={() => {
+                  if (Math.hypot(s.pos.x - -11 * WORLD_SCALE, s.pos.z - 76 * WORLD_SCALE) > 22) {
+                    addToast("ℹ️ Endgame-Händler nur bei Seherin Ylva in Grauwacht – im Menü nur Info.", "#ffb74d");
+                    return;
+                  }
                   const bal = item.currency === "honor" ? s.honorMarks : item.currency === "essence" ? s.voidEssence : s.warSeals;
                   if (bal < item.cost || (item.title && s.titles.includes(item.title))) return;
                   if (item.currency === "honor") {
@@ -14403,7 +14840,14 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
   const comfort = houseComfort(s);
   const trophies = activeTrophies(s);
   const taxDue = s.house && s.houseTaxPaidUntil < Date.now();
-  const chestUsed = Object.values(s.houseChest).reduce((a, n) => a + n, 0);
+  // Stufe 42: Haus & Lager in 4 Stufen (Plätze + Gewicht, Ausbau).
+  const stage = houseStageOf(s);
+  const stageDef = houseStageDef(stage || 1);
+  const nextStage = stage >= 1 && stage < 4 ? houseStageDef(stage + 1) : null;
+  const chest = houseChestUsage(s);
+  const taxPerWeek = houseTaxPerWeek(s);
+  const furnitureSlots = houseFurnitureSlots(s);
+  const chestOver = chest.slots > stageDef.slots || chest.weightKg > stageDef.weightKg;
   const furnitureInBag = Object.keys(FURNITURE).filter((id) => (s.inventory[id] ?? 0) > 0);
   // Einrichtungs-Raster: 15 × 11 Felder à 2 m im Innenraum (34 × 26 m)
   const cols = 15;
@@ -14423,8 +14867,8 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
       setSelectedPlaced(existing.id);
       return;
     }
-    if (s.placedFurniture.length >= active.furnitureSlots) {
-      addToast(`Dein ${active.name} hat nur ${active.furnitureSlots} Einrichtungsplätze. Größeres Haus = mehr Platz!`, "#ef9a9a");
+    if (s.placedFurniture.length >= furnitureSlots) {
+      addToast(`Dein Haus (Stufe ${stage}/4) hat nur ${furnitureSlots} Einrichtungsplätze. Haus & Lager ausbauen = mehr Platz!`, "#ef9a9a");
       return;
     }
     if ((s.inventory[selectedFurniture] ?? 0) <= 0) {
@@ -14447,18 +14891,207 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
   }
 
   const selected = s.placedFurniture.find((f) => f.id === selectedPlaced) ?? null;
+  // Stufe 43: Eigenes Haus ganz oben, Markieren + Teleports mit Abklingzeit.
+  const nowMs = Date.now();
+  const houseCdLeft = Math.max(0, s.houseTeleportAt + 2 * 3600_000 - nowMs);
+  const innCdLeft = Math.max(0, s.innTeleportAt + 3600_000 - nowMs);
+  const myInn = INNS.find((i) => i.id === s.innRespawn);
+  const fmtCd = (ms: number) => {
+    const min = Math.ceil(ms / 60000);
+    return min >= 60 ? `${Math.floor(min / 60)} Std. ${min % 60} Min.` : `${min} Min.`;
+  };
+  const teleportBlocked = () => {
+    if (engine.inDungeon || engine.inRaid || engine.inGuildHall) {
+      addToast("Teleport geht nicht aus Dungeon, Raid oder Gildenhalle – verlasse zuerst die Instanz.", "#ef9a9a");
+      return true;
+    }
+    return false;
+  };
 
   return (
     <div>
-      <div className="text-sm leading-relaxed text-[#cfe0d4]">
-        Häuser und Grundstücke in Grauwacht, Salzhafen, Rebenhain und Yumara stehen zum Verkauf –
-        von außen klein, von innen riesig (eigene Innenraum-Dimension mit Wohnraum, Küche,
-        Schlafraum, Lager und Arbeitszimmer). Neu in Stufe 12: Garten mit Anbau, Haustier im
-        Haus, Besucher-Regeln, Haus-Bewertung und Dekorations-Wettbewerb.
-        Mit <span className="font-bold text-[#ffe082]">E</span> an der Tür öffnest/schließt du sie:
+      {/* Stufe 43: Dein eigenes Haus – ganz oben */}
+      <div className="rounded-xl border-2 border-[#c9a24b] bg-black/40 p-3">
+        <div className="game-font text-base font-bold text-[#ffe082]">
+          🏠 Dein eigenes Haus{s.house ? `: ${active.name}` : ""}
+        </div>
+        {s.house ? (
+          <>
+            <div className="mt-1 text-sm leading-relaxed text-[#cfe0d4]">
+              {active.city} · Haus &amp; Lager Stufe {stage}/4 ({stageDef.name} &amp; {stageDef.lagerName}) ·
+              Komfort {comfort} · Tür {s.houseOpen ? "offen 🟢" : "geschlossen 🔴"}
+              {s.houseMarked ? " · 📍 auf Minimap & Weltkarte markiert" : ""}
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
+              <button
+                type="button"
+                aria-label={s.houseMarked ? "Haus-Markierung auf Minimap und Weltkarte entfernen" : "Haus auf Minimap und Weltkarte markieren"}
+                aria-pressed={s.houseMarked}
+                className={`${s.houseMarked ? "btn-gold" : "btn-dark"} min-h-11 rounded-md px-2 text-sm font-bold`}
+                onClick={() => {
+                  s.houseMarked = !s.houseMarked;
+                  addToast(s.houseMarked
+                    ? `📍 ${active.name} ist jetzt auf Minimap und großer Karte (M) markiert – goldenes 🏠, am Minimap-Rand auch aus der Ferne sichtbar.`
+                    : "Haus-Markierung entfernt.", "#ffe082");
+                  saveNow(); refresh();
+                }}
+              >
+                {s.houseMarked ? "📍 Markiert ✓" : "📍 Haus markieren"}
+              </button>
+              <button
+                type="button"
+                aria-label={houseCdLeft > 0 ? `Zum Haus teleportieren, Abklingzeit noch ${fmtCd(houseCdLeft)}` : `Zu deinem Haus ${active.name} teleportieren, 2 Stunden Abklingzeit`}
+                disabled={houseCdLeft > 0}
+                className="btn-gold min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
+                onClick={() => {
+                  if (teleportBlocked()) return;
+                  s.houseTeleportAt = Date.now();
+                  engine.teleportTo(active.x, active.z, `Dein Haus: ${active.name}`);
+                  addToast(`🏠 Du bist zu Hause (${active.name}). Nächster Haus-Teleport in 2 Stunden.`, "#a5d6a7");
+                  saveNow(); close();
+                }}
+              >
+                {houseCdLeft > 0 ? `⏳ Hinporten (${fmtCd(houseCdLeft)})` : "✨ Zum Haus hinporten"}
+              </button>
+              <button
+                type="button"
+                aria-label={!myInn ? "Gasthaus-Teleport: erst Respawn bei einer Wirtin setzen" : innCdLeft > 0 ? `Zum Gasthaus teleportieren, Abklingzeit noch ${fmtCd(innCdLeft)}` : `Zu deinem Gasthaus ${myInn.name} teleportieren, 1 Stunde Abklingzeit`}
+                disabled={!myInn || innCdLeft > 0}
+                className="btn-dark min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
+                onClick={() => {
+                  if (!myInn || teleportBlocked()) return;
+                  s.innTeleportAt = Date.now();
+                  engine.teleportTo(myInn.x, myInn.z, myInn.name);
+                  addToast(`🛏️ Willkommen im ${myInn.name} (${myInn.city})! Nächster Gasthaus-Teleport in 1 Stunde.`, "#a5d6a7");
+                  saveNow(); close();
+                }}
+              >
+                {!myInn ? "🛏️ Gasthaus: erst Respawn setzen" : innCdLeft > 0 ? `⏳ Gasthaus (${fmtCd(innCdLeft)})` : `🛏️ Zum Gasthaus (${myInn.city})`}
+              </button>
+            </div>
+            <div className="mt-1.5 text-[11px] leading-relaxed text-[#9db3a8]">
+              Haus-Teleport: 2 Stunden Abklingzeit · Gasthaus-Teleport: 1 Stunde
+              {myInn ? ` (dein Gasthaus: ${myInn.name}, ${myInn.city})` : " (setze deinen Respawn mit E bei einer Wirtin)"}.
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mt-1 text-sm leading-relaxed text-[#cfe0d4]">
+              Du hast noch kein eigenes Haus – kaufe eines bei Maklerin Freya im Maklerhaus
+              (Marktplatz Grauwacht, mit Besichtigung). Danach steht es hier ganz
+              oben mit Markieren auf Minimap/Weltkarte und Haus-Teleport (2 Std. Abklingzeit).
+            </div>
+            <button
+              type="button"
+              aria-label={!myInn ? "Gasthaus-Teleport: erst Respawn bei einer Wirtin setzen" : innCdLeft > 0 ? `Zum Gasthaus teleportieren, Abklingzeit noch ${fmtCd(innCdLeft)}` : `Zu deinem Gasthaus ${myInn.name} teleportieren, 1 Stunde Abklingzeit`}
+              disabled={!myInn || innCdLeft > 0}
+              className="btn-dark mt-2 min-h-11 w-full rounded-md px-2 text-sm font-bold disabled:opacity-45"
+              onClick={() => {
+                if (!myInn || teleportBlocked()) return;
+                s.innTeleportAt = Date.now();
+                engine.teleportTo(myInn.x, myInn.z, myInn.name);
+                saveNow(); close();
+              }}
+            >
+              {!myInn ? "🛏️ Gasthaus-Teleport: erst Respawn bei einer Wirtin setzen" : innCdLeft > 0 ? `⏳ Gasthaus-Teleport (${fmtCd(innCdLeft)})` : `🛏️ Zum Gasthaus teleportieren (${myInn.city}, 1 Std. Abklingzeit)`}
+            </button>
+          </>
+        )}
+      </div>
+      <div className="mt-3 text-sm leading-relaxed text-[#cfe0d4]">
+        Häuser und Grundstücke in Grauwacht, Salzhafen, Rebenhain und Yumara stehen zum Verkauf.
+        <b className="text-[#ffe082]"> Neu: Haus &amp; Lager in 4 Stufen</b> – Haus und eigenes
+        Hauslager wachsen zusammen: Stufe 1 kleines Haus mit kleinem Lager (günstig), Stufe 4
+        riesiges Meisterhaus mit Meisterlager (Endgame, lange sparen). Das Lager ist durch
+        <b className="text-[#ffe082]"> Plätze und Gewicht</b> begrenzt; der Ausbau macht auch
+        Innenraum, Anbau, Komfort und Möbelplätze größer und kostet stark steigend Gold.
+        Mit <span className="font-bold text-[#ffe082]">E</span> an der Tür öffnest/schließt du sie,
+        und mit der festen <span className="font-bold text-[#ffe082]">Taste Z</span> öffnest du
+        jederzeit dieses Haus-Menü direkt beim <b className="text-[#ffe082]">Hauslager</b>
+        (Ein- und Auslagern geht nur im Haus):
         Nur nach deiner Besucher-Regel dürfen Besucher herein (ehrlich simuliert, später echte Spieler).
       </div>
 
+
+      {/* Stufe 42: Haus & Lager in 4 Stufen – Übersicht + Ausbau */}
+      <div className="game-font mt-4 font-bold text-[#c9a24b]">
+        🏠🧰 Haus &amp; Lager in 4 Stufen{s.house ? ` · Du bist Stufe ${stage}/4 (${stageDef.name} & ${stageDef.lagerName})` : ""}
+      </div>
+      <div className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
+        Haus und Lager werden beide groß, nicht nur das Lager: Jede Stufe gibt mehr
+        Lagerplätze (verschiedene Gegenstände) und mehr Lagergewicht, einen größeren
+        Innenraum mit Anbau, mehr Komfort und Möbelplätze. Wie beim Pferd gilt:
+        je größer, desto teurer – der Preis steigt stark, damit du lange sparen kannst.
+        {s.house
+          ? ` Dein Lager: ${chest.slots}/${stageDef.slots} Plätze · ${chest.weightKg.toFixed(1)}/${stageDef.weightKg} kg · ${chest.pieces} Stück.`
+          : " Hauskauf bei Maklerin Freya im Maklerhaus – größere Häuser starten gleich auf einer höheren Stufe."}
+      </div>
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {HOUSE_STAGES.map((def) => {
+          const isCurrent = s.house && def.stage === stage;
+          const isNext = nextStage?.stage === def.stage;
+          return (
+            <div
+              key={def.stage}
+              className="rounded-lg border bg-black/30 px-3 py-2.5"
+              style={{ borderColor: isCurrent ? "#ffd54f" : isNext ? "#c9a24b" : "#3a4a42" }}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-bold text-[#ffe082]">
+                  Stufe {def.stage}: {def.name}
+                </span>
+                <span className="shrink-0 text-xs font-bold text-[#9db3a8]">
+                  {isCurrent ? "✅ Deine Stufe" : def.stage === 1 ? "ab Hauskauf" : `Ausbau ${def.upgradePrice} Gold`}
+                </span>
+              </div>
+              <div className="mt-0.5 text-xs leading-relaxed text-[#cfe0d4]">{def.desc}</div>
+              <div className="mt-1 text-[11px] leading-relaxed text-[#9db3a8]">
+                🧰 {def.lagerName}: <b className="text-[#ffe082]">{def.slots} Plätze</b> ·{" "}
+                <b className="text-[#ffe082]">{def.weightKg} kg</b> · 🏠 Innenraum {def.sizeLabel} ·
+                Komfort +{def.comfortBonus} · Möbel +{def.furnitureBonus}
+                {def.taxBonus > 0 ? ` · Steuern +${def.taxBonus}/Woche` : ""}
+              </div>
+              {isNext && (
+                <button
+                  type="button"
+                  aria-label={`Haus und Lager auf Stufe ${def.stage} ausbauen: ${def.name} und ${def.lagerName} für ${def.upgradePrice} Gold`}
+                  className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold"
+                  onClick={() => {
+                    if (s.gold < def.upgradePrice) {
+                      addToast(
+                        `Ausbau auf Stufe ${def.stage} (${def.name} & ${def.lagerName}) kostet ${def.upgradePrice} Gold – dir fehlen ${def.upgradePrice - s.gold}. Lange sparen lohnt sich!`,
+                        "#ef9a9a",
+                      );
+                      return;
+                    }
+                    s.gold -= def.upgradePrice;
+                    s.goldSpent += def.upgradePrice;
+                    s.houseStage = def.stage;
+                    engine.syncHouseVisuals();
+                    engine.sound("levelup");
+                    addToast(
+                      `🏠🧰 Ausbau fertig: Stufe ${def.stage}/4 – ${def.name} & ${def.lagerName}! Innenraum ${def.sizeLabel}, Lager ${def.slots} Plätze und ${def.weightKg} kg. Schau dir den Anbau an deinem Haus an!`,
+                      "#ffe082",
+                    );
+                    saveNow();
+                    refresh();
+                  }}
+                >
+                  ⬆️ Haus &amp; Lager ausbauen auf Stufe {def.stage} ({def.upgradePrice} Gold)
+                </button>
+              )}
+              {s.house && def.stage < stage && (
+                <div className="mt-1 text-[11px] font-bold text-[#a5d6a7]">Bereits ausgebaut ✓</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {s.house && stage >= 4 && (
+        <div className="mt-2 rounded-lg border border-[#ffd54f] bg-black/30 px-3 py-2 text-sm font-bold text-[#ffe082]">
+          🏆 Meisterhaus &amp; Meisterlager (Stufe 4/4) – die größte Stufe ist erreicht!
+        </div>
+      )}
 
       {/* Stufe 18: Persönliches Berufshaus- und Handwerkssystem */}
       <CraftHouseSection
@@ -14486,35 +15119,16 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               </div>
               <div className="mt-0.5 text-xs leading-relaxed text-[#cfe0d4]">{house.desc}</div>
               <div className="mt-1 text-[11px] text-[#9db3a8]">
-                📍 {house.city} · Komfort {house.comfort} · {house.furnitureSlots} Möbelplätze · {house.trophySlots} Trophäen-Boni ·
-                Lagertruhe {house.chestCapacity} · 🌱 {house.gardenSlots} Gartenbeete · Steuern {house.taxPerWeek} Gold/Woche
+                📍 {house.city} · <b className="text-[#ffe082]">Hausstufe {house.stage}/4</b> ({houseStageDef(house.stage).name}) ·
+                Komfort {house.comfort} · {house.furnitureSlots} Möbelplätze · {house.trophySlots} Trophäen-Boni ·
+                🧰 {houseStageDef(house.stage).lagerName}: {houseStageDef(house.stage).slots} Plätze · {houseStageDef(house.stage).weightKg} kg ·
+                🌱 {house.gardenSlots} Gartenbeete · Steuern {house.taxPerWeek} Gold/Woche
               </div>
               <div className="mt-2 flex gap-1.5">
                 {!owned && (
-                  <button
-                    type="button"
-                    aria-label={`${house.name} kaufen für ${house.price} Gold`}
-                    className="btn-gold min-h-10 flex-1 rounded-md text-sm font-bold"
-                    onClick={() => {
-                      if (s.gold < house.price) {
-                        addToast(`${house.name} kostet ${house.price} Gold – dir fehlen ${house.price - s.gold}. Verkaufe Waren an der Handelsstation!`, "#ef9a9a");
-                        return;
-                      }
-                      s.gold -= house.price;
-                      s.goldSpent += house.price;
-                      s.ownedHouses.push(house.id);
-                      s.house = true;
-                      s.activeHouse = house.id;
-                      s.houseTaxPaidUntil = Date.now() + 7 * 24 * 3600 * 1000;
-                      engine.syncHouseVisuals();
-                      engine.sound("levelup");
-                      addToast(`🏠 ${house.name} gehört jetzt dir! Erste Woche Steuern sind inklusive. Tür öffnen und hineingehen!`, "#ffe082");
-                      saveNow();
-                      refresh();
-                    }}
-                  >
-                    Kaufen ({house.price} Gold)
-                  </button>
+                  <span className="flex min-h-10 flex-1 items-center rounded-md border border-[#ffb74d]/40 px-2.5 text-[11px] font-bold leading-snug text-[#ffcc80]">
+                    🏠 Kauf ({house.price} Gold) nur bei Maklerin Freya im Maklerhaus (Marktplatz Grauwacht) – mit Besichtigung & Rücktransport
+                  </span>
                 )}
                 {owned && !isActive && (
                   <button
@@ -14524,7 +15138,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                     onClick={() => {
                       s.activeHouse = house.id;
                       engine.syncHouseVisuals();
-                      addToast(`${house.name} ist jetzt dein Zuhause (Innenraum, Komfort und Truhe wechseln mit).`, "#a5d6a7");
+                      addToast(`${house.name} ist jetzt dein Zuhause (Innenraum, Komfort und Hauslager Stufe ${stage}/4 wechseln mit).`, "#a5d6a7");
                       saveNow();
                       refresh();
                     }}
@@ -14550,7 +15164,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         <div className="mt-4 flex flex-col gap-2">
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-[#ffe082]">{active.name}</span>
+              <span className="font-bold text-[#ffe082]">{active.name} · Stufe {stage}/4 ({stageDef.name})</span>
               <span
                 className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
                 style={{
@@ -14564,16 +15178,17 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-[#cfe0d4]">
               <span>Komfort: <b className="text-[#ffe082]">{comfort}</b></span>
-              <span>Möbel: {s.placedFurniture.length}/{active.furnitureSlots} (+{s.furniture} klassisch)</span>
-              <span>Trophäen: {trophies} aktiv · +{houseTrophyBonuses(s).str} Stärke, +{houseTrophyBonuses(s).con} Konstitution, +{houseTrophyBonuses(s).foc} Fokus</span>
+              <span>Möbel: {s.placedFurniture.length}/{furnitureSlots} (+{s.furniture} klassisch)</span>
+              <span>Trophäen-Bonus: {trophies}× +3 % Berufs-XP</span>
               <span>Besucher (simuliert): {s.houseVisitors}</span>
-              <span>Lagertruhe: {chestUsed}/{active.chestCapacity}</span>
+              <span>🧰 {stageDef.lagerName}: {chest.slots}/{stageDef.slots} Plätze · {chest.weightKg.toFixed(1)}/{stageDef.weightKg} kg</span>
+              <span>Innenraum: {stageDef.sizeLabel}</span>
               <span>{inside ? "Du bist im Innenraum." : "Du bist draußen."}</span>
             </div>
             <div className="mt-2 text-xs leading-relaxed" style={{ color: taxDue ? "#ef9a9a" : "#9db3a8" }}>
               {taxDue
-                ? `⚠️ Steuern/Unterhalt überfällig (${active.taxPerWeek} Gold/Woche). Bezahle sie, damit Komfort- und Trophäen-Boni aktiv bleiben.`
-                : `Steuern bezahlt bis ${new Date(s.houseTaxPaidUntil).toLocaleDateString("de-DE")} (${active.taxPerWeek} Gold/Woche).`}
+                ? `⚠️ Steuern/Unterhalt überfällig (${taxPerWeek} Gold/Woche). Bezahle sie, damit Komfort- und Trophäen-Boni aktiv bleiben.`
+                : `Steuern bezahlt bis ${new Date(s.houseTaxPaidUntil).toLocaleDateString("de-DE")} (${taxPerWeek} Gold/Woche).`}
               {" "}
               {s.houseOpen
                 ? "Tür offen: Simulierte Spieler besichtigen dein Haus – später echte Besucher im Multiplayer."
@@ -14581,15 +15196,15 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
             <button
               type="button"
-              aria-label={`Steuern für eine Woche bezahlen (${active.taxPerWeek} Gold)`}
+              aria-label={`Steuern für eine Woche bezahlen (${taxPerWeek} Gold)`}
               className="btn-dark mt-2 min-h-10 w-full rounded-md text-sm"
               onClick={() => {
-                if (s.gold < active.taxPerWeek) {
-                  addToast(`Steuern kosten ${active.taxPerWeek} Gold – dir fehlen ${active.taxPerWeek - s.gold}.`, "#ef9a9a");
+                if (s.gold < taxPerWeek) {
+                  addToast(`Steuern kosten ${taxPerWeek} Gold – dir fehlen ${taxPerWeek - s.gold}.`, "#ef9a9a");
                   return;
                 }
-                s.gold -= active.taxPerWeek;
-                s.goldSpent += active.taxPerWeek;
+                s.gold -= taxPerWeek;
+                s.goldSpent += taxPerWeek;
                 s.houseTaxPaidUntil = Math.max(Date.now(), s.houseTaxPaidUntil) + 7 * 24 * 3600 * 1000;
                 engine.sound("pickup");
                 addToast(`Steuern bezahlt – bezahlt bis ${new Date(s.houseTaxPaidUntil).toLocaleDateString("de-DE")}.`, "#a5d6a7");
@@ -14597,7 +15212,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 refresh();
               }}
             >
-              Steuern zahlen: 1 Woche ({active.taxPerWeek} Gold)
+              Steuern zahlen: 1 Woche ({taxPerWeek} Gold)
             </button>
           </div>
 
@@ -14642,15 +15257,15 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               }
               s.hp = maxHp(s);
               s.mana = maxMana(s);
-              const buff = Math.min(600, 300 + comfort * 3);
-              s.fireplaceBuffSeconds = Math.max(s.fireplaceBuffSeconds, buff);
-              addToast(`🔥 Am Kamin ausgeruht! Leben & Mana voll, Kamin-Buff +15 % Schaden für ${Math.round(buff / 60)} Minuten (Komfort ${comfort}).`, "#a5d6a7");
+              const buff = 240 + comfort * 4;
+              s.buffSeconds = Math.max(s.buffSeconds, buff);
+              addToast(`Ausgeruht! Leben & Mana voll, +15 % Schaden und +10 % XP für ${Math.round(buff / 60)} Minuten (Komfort ${comfort}).`, "#a5d6a7");
               engine.sound("heal");
               saveNow();
               refresh();
             }}
           >
-            🔥 Am Kamin ausruhen (5–10 Min. Buff nach Komfort{inside ? "" : ", nur im Haus"})
+            Im Haus ausruhen (Buff nach Komfort{inside ? "" : ", nur im Haus"})
           </button>
 
 
@@ -14866,6 +15481,117 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             )}
           </div>
 
+          <div className="game-font mt-3 font-bold text-[#c9a24b]">Einrichtungsmodus</div>
+          <div className="text-xs leading-relaxed text-[#9db3a8]">
+            Möbel aus Möbelherstellung oder Markt wählen, dann auf ein freies Feld im Grundriss tippen.
+            Platzierte Möbel erscheinen sofort im 3D-Innenraum und werden gespeichert.
+            {inside ? "" : " Zum Platzieren musst du im Haus sein."}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(FURNITURE).map(([id, def]) => {
+              const have = s.inventory[id] ?? 0;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={selectedFurniture === id}
+                  aria-label={`${def.name} zum Platzieren wählen (${have} im Inventar)`}
+                  className={`${selectedFurniture === id ? "btn-gold" : "btn-dark"} min-h-10 rounded-md px-2.5 text-xs font-bold`}
+                  onClick={() => setSelectedFurniture(id)}
+                >
+                  {def.icon} {def.name} ×{have}
+                </button>
+              );
+            })}
+          </div>
+          {furnitureInBag.length === 0 && (
+            <div className="text-xs text-[#9db3a8]">
+              Noch keine Möbel im Inventar: Stelle sie unter Berufe & Crafting → Möbelherstellung her
+              oder kaufe sie an der Handelsstation.
+            </div>
+          )}
+          <div
+            className="grid gap-[3px] rounded-lg border border-[#3a4a42] bg-black/40 p-2"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+            role="group"
+            aria-label="Grundriss deines Hauses zum Möbel platzieren"
+          >
+            {Array.from({ length: rows }, (_, row) =>
+              Array.from({ length: cols }, (_, col) => {
+                const placed = placedAt(col, row);
+                const isSel = placed && placed.id === selectedPlaced;
+                return (
+                  <button
+                    key={`${col}-${row}`}
+                    type="button"
+                    aria-label={
+                      placed
+                        ? `${FURNITURE[placed.type]?.name} auf Feld ${col + 1}/${row + 1} auswählen`
+                        : `Freies Feld ${col + 1}/${row + 1}: ${FURNITURE[selectedFurniture]?.name} hier platzieren`
+                    }
+                    className="flex aspect-square items-center justify-center rounded-[4px] text-[13px]"
+                    style={{
+                      background: isSel ? "rgba(201,162,75,0.55)" : placed ? "rgba(90,74,42,0.75)" : "rgba(58,74,66,0.35)",
+                      border: isSel ? "1px solid #ffe082" : "1px solid rgba(58,74,66,0.6)",
+                    }}
+                    onClick={() => placeAt(col, row)}
+                  >
+                    {placed ? FURNITURE[placed.type]?.icon : ""}
+                  </button>
+                );
+              }),
+            )}
+          </div>
+          <div className="flex justify-between text-[11px] text-[#9db3a8]">
+            <span>🔥 Kamin (Norden)</span>
+            <span>🚪 Eingang (Süden)</span>
+            <span>{s.placedFurniture.length}/{furnitureSlots} Plätze</span>
+          </div>
+          {selected && (
+            <div className="rounded-lg border border-[#c9a24b] bg-black/30 p-3 text-sm">
+              <div className="font-bold">
+                {FURNITURE[selected.type]?.icon} {FURNITURE[selected.type]?.name}
+                <span className="ml-2 text-xs font-normal text-[#9db3a8]">
+                  Komfort +{FURNITURE[selected.type]?.comfort} · Drehung {selected.rot}°
+                  {selected.type === "trophaee" ? " · +3 % Berufs-XP (bis Trophäenlimit)" : ""}
+                </span>
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`${FURNITURE[selected.type]?.name} drehen`}
+                  className="btn-dark min-h-10 flex-1 rounded-md text-sm"
+                  onClick={() => {
+                    if (!inside) { addToast("Drehen geht nur im Haus.", "#ffe082"); return; }
+                    selected.rot = (selected.rot + 90) % 360;
+                    engine.syncHouseVisuals();
+                    saveNow();
+                    refresh();
+                  }}
+                >
+                  ↻ Drehen (90°)
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${FURNITURE[selected.type]?.name} entfernen und ins Inventar zurücklegen`}
+                  className="btn-dark min-h-10 flex-1 rounded-md text-sm"
+                  onClick={() => {
+                    if (!inside) { addToast("Entfernen geht nur im Haus.", "#ffe082"); return; }
+                    s.placedFurniture = s.placedFurniture.filter((f) => f.id !== selected.id);
+                    engine.addItem(selected.type, 1);
+                    setSelectedPlaced(null);
+                    engine.syncHouseVisuals();
+                    addToast(`${FURNITURE[selected.type]?.name} entfernt und ins Inventar zurückgelegt.`);
+                    saveNow();
+                    refresh();
+                  }}
+                >
+                  Entfernen
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Stufe 27: Möbel-Katalog + kleine Haus-Werkbank */}
           <div className="game-font mt-3 font-bold text-[#c9a24b]">🛋️ Möbel-Katalog (direkt kaufen · dein Gold: {s.gold})</div>
           <div className="flex flex-wrap gap-1.5">
@@ -15023,59 +15749,129 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
             </div>
           )}
 
-          <div className="game-font mt-3 font-bold text-[#c9a24b]">Lagertruhe im Haus ({chestUsed}/{active.chestCapacity})</div>
-          <div className="flex flex-col gap-1.5">
-            {Object.entries(s.inventory).filter(([, n]) => n > 0).map(([id, n]) => (
-              <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
-                <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
-                <button
-                  type="button" aria-label={`${ITEMS[id]?.name ?? id} in die Lagertruhe legen`}
-                  className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
-                  onClick={() => {
-                    if (!inside) { addToast("Die Lagertruhe steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
-                    if (chestUsed >= active.chestCapacity) { addToast("Lagertruhe ist voll! Größeres Haus = größere Truhe.", "#ef9a9a"); return; }
-                    s.inventory[id] = n - 1;
-                    s.houseChest[id] = (s.houseChest[id] ?? 0) + 1;
-                    saveNow(); refresh();
-                  }}
-                >In Truhe ×1</button>
-              </div>
-            ))}
-            {Object.entries(s.houseChest).filter(([, n]) => n > 0).map(([id, n]) => (
-              <div key={`chest-${id}`} className="flex items-center gap-2 rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-1.5 text-sm">
-                <span className="min-w-0 flex-1">🧰 {ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
-                <button
-                  type="button" aria-label={`${ITEMS[id]?.name ?? id} aus der Lagertruhe nehmen`}
-                  className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
-                  onClick={() => {
-                    if (!inside) { addToast("Die Lagertruhe steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
-                    s.houseChest[id] = n - 1;
-                    engine.addItem(id, 1);
-                    saveNow(); refresh();
-                  }}
-                >Herausnehmen ×1</button>
-                <button
-                  type="button" aria-label={`Alle ${ITEMS[id]?.name ?? id} aus der Lagertruhe nehmen`}
-                  className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
-                  onClick={() => {
-                    if (!inside) { addToast("Die Lagertruhe steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
-                    s.houseChest[id] = 0;
-                    engine.addItem(id, n);
-                    saveNow(); refresh();
-                  }}
-                >Alle</button>
-              </div>
-            ))}
-            {chestUsed === 0 && <div className="text-xs text-[#9db3a8]">Truhe leer – lagere Rohstoffe und Möbel sicher zu Hause ein.</div>}
+          {/* Stufe 42: Eigenes Hauslager – Plätze UND Gewicht.
+              Stufe 46 (Rainer): Lager NUR im Haus – draußen gesperrt,
+              keine Listen/Knöpfe. Nur das Lager, nicht das Haus-Menü. */}
+          <div id="hauslager-bereich" className="game-font mt-3 scroll-mt-4 font-bold text-[#c9a24b]">
+            🧰 Dein Hauslager: {stageDef.lagerName} (Stufe {stage}/4) · Taste Z{inside ? "" : " · 🔒 nur im Haus"}
           </div>
+          {!inside ? (
+            <div className="rounded-lg border border-[#ffb74d]/60 bg-black/30 p-3 text-sm leading-relaxed text-[#ffcc80]" role="status" aria-label="Hauslager gesperrt, nur im Haus">
+              🔒 <b>Dein Hauslager ist gesperrt, solange du nicht in deinem Haus bist.</b>
+              <br />
+              Geh zu deinem Haus ({active.name}, {active.city}), öffne die Tür mit <b>E</b> und
+              geh hinein – erst drinnen kannst du einlagern und herausnehmen.
+              Das übrige Haus-Menü (Markieren, Teleport, Ausbau) geht auch von draußen.
+            </div>
+          ) : (<>
+          <div className="rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
+            <div className="flex flex-wrap justify-between gap-2 text-xs text-[#cfe0d4]">
+              <span>Plätze (verschiedene Gegenstände): <b className="text-[#ffe082]">{chest.slots}/{stageDef.slots}</b></span>
+              <span>Gewicht: <b className="text-[#ffe082]">{chest.weightKg.toFixed(1)}/{stageDef.weightKg} kg</b></span>
+              <span>Stück gesamt: {chest.pieces}</span>
+            </div>
+            <div className="mt-2 flex flex-col gap-1.5">
+              <Bar value={Math.min(chest.slots, stageDef.slots)} max={stageDef.slots} color="#c9a24b"
+                label={`Lagerplätze ${chest.slots} von ${stageDef.slots} belegt`} height={9} />
+              <Bar value={Math.min(chest.weightKg, stageDef.weightKg)} max={stageDef.weightKg} color="#81c784"
+                label={`Lagergewicht ${chest.weightKg.toFixed(1)} von ${stageDef.weightKg} Kilogramm`} height={9} />
+            </div>
+            <div className="mt-1.5 text-[11px] leading-relaxed text-[#9db3a8]">
+              {chestOver
+                ? "⚠️ Dein Lager ist über dem Limit deiner Stufe (Altbestand bleibt erhalten). Herausnehmen geht immer – zum Einlagern erst Platz schaffen oder Haus & Lager ausbauen."
+                : nextStage
+                  ? `Nächste Stufe: ${nextStage.name} & ${nextStage.lagerName} mit ${nextStage.slots} Plätzen und ${nextStage.weightKg} kg (Ausbau ${nextStage.upgradePrice} Gold, oben im Menü).`
+                  : "Meisterlager erreicht: 140 Plätze und 6000 kg – mehr geht nicht!"}
+              {" "}Einlagern und Herausnehmen geht nur im Haus.
+            </div>
+          </div>
+          <div className="mt-2 flex flex-col gap-1.5">
+            {Object.entries(s.inventory).filter(([, n]) => n > 0).map(([id, n]) => {
+              const store = (wanted: number) => {
+                if (!inside) { addToast("Dein Hauslager steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
+                // So viel einlagern, wie Plätze + Gewicht erlauben.
+                let qty = Math.min(wanted, n);
+                while (qty > 0 && !canStoreInHouseChest(s, id, qty).ok) qty -= 1;
+                if (qty <= 0) {
+                  addToast(canStoreInHouseChest(s, id, 1).reason, "#ef9a9a");
+                  return;
+                }
+                s.inventory[id] = n - qty;
+                s.houseChest[id] = (s.houseChest[id] ?? 0) + qty;
+                if (qty < wanted) {
+                  addToast(`${qty}× ${ITEMS[id]?.name ?? id} eingelagert – mehr passt nicht ins ${stageDef.lagerName} (Plätze/Gewicht).`, "#ffb74d");
+                }
+                saveNow(); refresh();
+              };
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    {ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}
+                    <span className="block text-[11px] text-[#9db3a8]">{itemWeightKg(id).toFixed(1)} kg/Stück</span>
+                  </span>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} einmal ins Hauslager legen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => store(1)}>
+                    Einlagern ×1
+                  </button>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} zehnmal ins Hauslager legen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => store(10)}>
+                    ×10
+                  </button>
+                  <button type="button" aria-label={`Alle ${ITEMS[id]?.name ?? id} ins Hauslager legen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => store(n)}>
+                    Alle
+                  </button>
+                </div>
+              );
+            })}
+            {Object.entries(s.houseChest).filter(([, n]) => n > 0).map(([id, n]) => {
+              const take = (wanted: number) => {
+                if (!inside) { addToast("Dein Hauslager steht im Haus – geh zuerst hinein.", "#ffe082"); return; }
+                const qty = Math.min(wanted, n);
+                s.houseChest[id] = n - qty;
+                engine.addItem(id, qty);
+                saveNow(); refresh();
+              };
+              return (
+                <div key={`chest-${id}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    🧰 {ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}
+                    <span className="block text-[11px] text-[#9db3a8]">{(itemWeightKg(id) * n).toFixed(1)} kg im Lager</span>
+                  </span>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} einmal aus dem Hauslager nehmen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => take(1)}>
+                    Herausnehmen ×1
+                  </button>
+                  <button type="button" aria-label={`${ITEMS[id]?.name ?? id} zehnmal aus dem Hauslager nehmen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => take(10)}>
+                    ×10
+                  </button>
+                  <button type="button" aria-label={`Alle ${ITEMS[id]?.name ?? id} aus dem Hauslager nehmen`}
+                    className="btn-dark min-h-9 rounded-md px-2.5 text-xs" onClick={() => take(n)}>
+                    Alle
+                  </button>
+                </div>
+              );
+            })}
+            {chest.pieces === 0 && (
+              <div className="text-xs text-[#9db3a8]">
+                Hauslager leer – lagere Rohstoffe und Möbel sicher zu Hause ein ({stageDef.slots} Plätze, {stageDef.weightKg} kg).
+              </div>
+            )}
+          </div>
+          </>)}
         </div>
       )}
     </div>
   );
 }
 
-function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps) {
+function MountPanel({ s, engine, refresh, saveNow, close, service }: PanelProps) {
   const active = mountDef(s.mountId);
+  // Stufe 47 (Rainer): Reittiere im Menü nur Info – kaufen und
+  // Rennen starten nur beim Stallmeister in der Welt.
+  const infoMode = service.via !== "world";
+  const nearestStall = nearestServiceNpc(STALL_NPC_IDS, s.pos);
   return (
     <div>
       <div className="rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm leading-relaxed text-[#cfe0d4]">
@@ -15084,10 +15880,23 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         Pferde und Kampfeber gibt es im <b>Stall von Grauwacht</b> und <b>Salzhafen</b>, Waldhirsch und
         Riesen-Grauwolf ebenso – den <b>Dschungelpanther</b> nur bei Stallmeisterin Nia in{" "}
         <b>Yumara</b> (Schiff ab Salzhafen).{" "}
+        <b className="text-[#ffe082]">Reiten geht erst ab Level 20</b> (erstes Pferd: Brauner
+        Ackergaul) – bessere Reittiere sind auf höhere Level verteilt (siehe 🔒 an jedem Tier,
+        du bist Level {s.level}).{" "}
         <b className="text-[#ffe082]">Taste T</b> oder der 🐴-Button: auf- und absteigen – dein Reittier
         kommt dabei zu dir. <b>Shift</b> = Galopp. Kämpfen, Fähigkeiten und Sammeln gehen nur zu Fuß;
         beim Interagieren (E) steigst du automatisch ab. In Expeditionen und im Haus wird nicht geritten.
         Gut gepflegte Tiere laufen bis zu <b>9 % schneller</b> – füttern und bürsten lohnt sich!
+      </div>
+      <div className="mt-2 rounded-lg border border-[#c9a24b]/60 bg-black/35 px-3 py-2 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        {infoMode ? (
+          <>ℹ️ <b>Reittiere ist im Menü nur Info.</b> Kaufen und Reitrennen starten geht nur beim
+          Stallmeister{nearestStall ? <> – nächster: <b>{nearestStall.npc.npc}</b>, {nearestStall.npc.place}, {Math.round(nearestStall.dist)} m entfernt</> : ""}.
+          Pflege, Name und Sattelfarbe deines eigenen Tiers gehen auch hier.</>
+        ) : (
+          <>🐴 <b>Du bist bei {service.context ?? "einem Stallmeister"}.</b> Hier kannst du
+          Reittiere kaufen und Reitrennen starten.</>
+        )}
       </div>
 
       {active ? (
@@ -15182,7 +15991,7 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         </div>
       ) : (
         <div className="mt-3 rounded-lg bg-black/30 p-3 text-sm text-[#cfe0d4]">
-          Du hast noch kein Reittier. Wähle unten eines aus – du hast <b className="text-[#ffe082]">{s.gold} Gold</b>.
+          Du hast noch kein Reittier. {infoMode ? "Kaufe eines beim Stallmeister" : "Wähle unten eines aus"} – du hast <b className="text-[#ffe082]">{s.gold} Gold</b>.
           Gold verdienst du mit Quests, Markt, Dungeons und Welt-Events.
         </div>
       )}
@@ -15192,6 +16001,7 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         {MOUNTS.map((m) => {
           const owned = s.ownedMounts.includes(m.id);
           const isActive = s.mountId === m.id;
+          const locked = s.level < m.requiredLevel;
           return (
             <div key={m.id} className="flex items-center gap-3 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
               <div
@@ -15211,30 +16021,40 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                   Tempo {m.speed} m/s · Galopp {m.gallop} m/s · {m.where}
                   {owned ? ` · Pflege ${Math.round(s.mountCare[m.id] ?? 50)}/100` : ""}
                 </div>
+                <div className={`mt-0.5 text-xs font-bold ${locked ? "text-[#ffb74d]" : "text-[#a5d6a7]"}`}>
+                  {locked ? `🔒 Erst ab Level ${m.requiredLevel} besitzen & reiten (du bist Level ${s.level})` : `✓ Ab Level ${m.requiredLevel} – freigeschaltet`}
+                </div>
               </div>
+              {infoMode && !owned ? (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                  ℹ️ {m.price} Gold · Kauf im Stall
+                </span>
+              ) : (
               <button
                 type="button"
-                disabled={isActive}
+                disabled={isActive || locked}
+                aria-label={locked ? `${m.name} erst ab Level ${m.requiredLevel}` : isActive ? `${m.name} ist aktiv` : owned ? `${m.name} wählen` : `${m.name} für ${m.price} Gold kaufen`}
                 className={`${owned ? "btn-dark" : "btn-gold"} min-h-11 shrink-0 rounded-md px-3 text-sm disabled:opacity-50`}
                 onClick={() => {
                   if (engine.buyMount(m.id)) {
                     refresh();
                     saveNow();
-                  } else {
-                    addToast(`Nicht genug Gold für ${m.name} (${m.price} Gold).`, "#ef9a9a");
                   }
                 }}
               >
-                {isActive ? "Aktiv" : owned ? "Wählen" : `${m.price} Gold`}
+                {locked ? `🔒 Lv. ${m.requiredLevel}` : isActive ? "Aktiv" : owned ? "Wählen" : `${m.price} Gold`}
               </button>
+              )}
             </div>
           );
         })}
       </div>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🏁 Reitrennen</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
-        Reite durch alle goldenen Ringe der Strecke. Zielzeit schlagen = volle Belohnung,
-        sonst gibt es 45 % Gold. Abgeschlossene Rennen: <b className="text-[#ffe082]">{s.mountRacesDone}</b>
+        {infoMode ? "Rennen startest du beim Stallmeister im Stall. " : ""}Start drücken = eigene Renn-Instanz: Du wirst automatisch aufs Reittier gesetzt (musst vorher nicht im Sattel sitzen) und spawnst sauber auf dem Boden mit 3 NPC-Reitern auf einer
+        Strecke durch Wald und Berge (Countdown, auf Zeit). Nur Ringe in der Reihenfolge
+        und beritten zählen – Abkürzen geht nicht. Reiten ab Level 20. Zielzeit schlagen =
+        volle Belohnung + Platz-Bonus, sonst 45 % Gold. Abgeschlossene Rennen: <b className="text-[#ffe082]">{s.mountRacesDone}</b>
       </div>
       <div className="mt-2 flex flex-col gap-2">
         {MOUNT_RACES.map((race) => {
@@ -15246,10 +16066,15 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 <div className="font-bold text-[#e8dcc0]">{race.name}</div>
                 <div className="text-xs leading-snug text-[#9db3a8]">{race.desc}</div>
                 <div className="mt-0.5 text-xs text-[#cfe0d4]">
-                  Start: {race.points[0]?.label} · Zielzeit {race.targetSeconds} s · {race.gold} Gold + {race.xp} XP
+                  Renn-Instanz mit NPC-Reitern · Zielzeit {race.targetSeconds} s · {race.gold} Gold + {race.xp} XP · ab Level 20
                   {best > 0 ? ` · Bestzeit ${best.toFixed(1)} s` : ""}
                 </div>
               </div>
+              {infoMode ? (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                  ℹ️ Start im Stall
+                </span>
+              ) : (
               <button
                 type="button"
                 aria-label={`Rennen ${race.name} starten`}
@@ -15261,6 +16086,7 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               >
                 Start
               </button>
+              )}
             </div>
           );
         })}
@@ -15283,7 +16109,11 @@ function MountPanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
   );
 }
 
-function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
+function CompanionPanel({ s, engine, addToast, refresh, saveNow, service }: PanelProps) {
+  // Stufe 47 (Rainer): Begleiter im Menü nur Info – adoptieren nur
+  // bei Jäger Wulfhart (Jägerhaus Grauwacht) oder Marla (Sturmhafen).
+  const infoMode = service.via !== "world";
+  const nearestCompanionNpc = nearestServiceNpc(COMPANION_NPC_IDS, s.pos);
   const [renameDraft, setRenameDraft] = useState<Record<string, string>>({});
   const activeBonus = companionBonus(s);
   const activeDef = companionDef(s.activeCompanion);
@@ -15295,9 +16125,20 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
         Dein Begleiter folgt dir durch die Welt, verstärkt ein Attribut und hilft im Kampf
         (ehrlich: KI-Begleiter, bis echte Mitspieler mit dem Server-Backend kommen).
         Durch besiegte Gegner sammelt er Erfahrung und steigt bis Level 20 auf – Bonus und
-        Kampfhilfe wachsen mit. Adoptieren kannst du hier im Menü oder bei{" "}
-        <b>Tierhändlerin Marla in Sturmhafen</b> (Pirateninsel, Schiff ab Salzhafen).
-        Taste <b className="text-[#ffe082]">K</b> öffnet dieses Fenster.
+        Kampfhilfe wachsen mit. Adoptieren geht nur in der Welt: bei{" "}
+        <b>Jäger Wulfhart im Jägerhaus</b> (Grauwacht Nordwest) oder bei{" "}
+        <b>Tierhändlerin Marla in Sturmhafen</b> (Pirateninsel, Schiff ab Salzhafen) –
+        im Menü steht nur die Info. Taste <b className="text-[#ffe082]">K</b> öffnet dieses Fenster.
+      </div>
+      <div className="mt-2 rounded-lg border border-[#c9a24b]/60 bg-black/35 px-3 py-2 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        {infoMode ? (
+          <>ℹ️ <b>Begleiter ist im Menü nur Info.</b> Adoptieren nur beim Jäger/Tierhändler
+          {nearestCompanionNpc ? <> – nächster: <b>{nearestCompanionNpc.npc.npc}</b>, {nearestCompanionNpc.npc.place}, {Math.round(nearestCompanionNpc.dist)} m entfernt</> : ""}.
+          Eigene Begleiter wählen, umbenennen und ruhen lassen geht auch hier.</>
+        ) : (
+          <>🐾 <b>Du bist bei {service.context ?? "einem Tierhändler"}.</b> Hier kannst du
+          Begleiter adoptieren.</>
+        )}
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
@@ -15365,6 +16206,11 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
                     </div>
                   )}
                 </div>
+                {infoMode && !owned ? (
+                  <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                    ℹ️ {def.price} Gold · beim Jäger
+                  </span>
+                ) : (
                 <button
                   type="button"
                   disabled={isActive}
@@ -15379,6 +16225,7 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
                 >
                   {isActive ? "Aktiv" : owned ? "Wählen" : `${def.price} Gold`}
                 </button>
+                )}
               </div>
               {owned && (
                 <div className="mt-2 flex gap-2">
@@ -15441,34 +16288,63 @@ function terrainMapCanvasImage(): HTMLImageElement | null {
 function drawPlayerArrow(
   g: CanvasRenderingContext2D, x: number, y: number, rotate: number, size = 1,
 ) {
+  // Stufe 43/46: Langer Pfeil mit Schaft statt Dreieck – weiße Spitze +
+  // gestrichelte Richtungs-Linie zeigen unmissverständlich die Richtung.
   g.save();
   g.translate(x, y);
   g.rotate(rotate);
-  g.scale(size, size);
+  g.scale(size * 0.45, size * 0.45); // Stufe 48: Pfeil deutlich kleiner (Minimap + M-Karte)
+  g.strokeStyle = "rgba(255,255,255,0.95)";
+  g.lineWidth = 4;
+  g.setLineDash([7, 6]);
+  g.beginPath();
+  g.moveTo(0, -52);
+  g.lineTo(0, -34);
+  g.stroke();
+  g.setLineDash([]);
   g.shadowColor = "rgba(0,0,0,0.85)";
   g.shadowBlur = 7;
   g.shadowOffsetY = 3;
-  const grad = g.createLinearGradient(0, -22, 0, 15);
-  grad.addColorStop(0, "#fff3b0");
-  grad.addColorStop(0.45, "#ffd54f");
+  const grad = g.createLinearGradient(0, -34, 0, 26);
+  grad.addColorStop(0, "#ffffff");
+  grad.addColorStop(0.35, "#ffd54f");
   grad.addColorStop(1, "#c9a24b");
-  g.fillStyle = grad;
-  g.strokeStyle = "#1a1408";
-  g.lineWidth = 3.4;
+  const path = () => {
+    g.beginPath();
+    g.moveTo(0, -34);
+    g.lineTo(15, -8);
+    g.lineTo(5.5, -8);
+    g.lineTo(5.5, 17);
+    g.lineTo(12, 26);
+    g.lineTo(0, 20);
+    g.lineTo(-12, 26);
+    g.lineTo(-5.5, 17);
+    g.lineTo(-5.5, -8);
+    g.lineTo(-15, -8);
+    g.closePath();
+  };
+  path();
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 8;
   g.lineJoin = "round";
-  g.beginPath();
-  g.moveTo(0, -22); // klare Spitze in Blickrichtung
-  g.lineTo(14, 15);
-  g.lineTo(0, 7);
-  g.lineTo(-14, 15);
-  g.closePath();
+  g.stroke();
+  path();
+  g.fillStyle = grad;
   g.fill();
+  g.strokeStyle = "#1a1408";
+  g.lineWidth = 3.5;
   g.stroke();
   g.shadowBlur = 0;
   g.shadowOffsetY = 0;
+  g.strokeStyle = "#1a1408";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(0, 16);
+  g.lineTo(0, -22);
+  g.stroke();
   g.fillStyle = "#1a1408";
   g.beginPath();
-  g.arc(0, 1, 3.2, 0, Math.PI * 2);
+  g.arc(0, 6, 3.6, 0, Math.PI * 2);
   g.fill();
   g.restore();
 }
@@ -15644,7 +16520,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const filters: [MapFilter, string][] = [
     ["alle", "Alle"], ["quests", "❗ Quests"], ["staedte", "🏰 Städte"],
     ["dungeons", "💀 Dungeons"], ["angeln", "🎣 Angelstellen"],
-    ["haendler", "🛒 Händler"], ["reise", "✦ Schnellreise"], ["gebiete", "🚩 Gebiete"],
+    ["haendler", "🛒 Händler & Dienste"], ["reise", "✦ Schnellreise"], ["gebiete", "🚩 Gebiete"],
   ];
   const centerOnMe = () => {
     const el = containerRef.current;
@@ -15660,7 +16536,10 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const story = STORY_QUESTS.find((q) => !s.storyProgress[q.id]?.claimed);
   const tracked = trackedTarget(s);
   const questNpcs = live.npcs.filter((n) => n.markerState);
-  const merchants = live.npcs.filter((n) => n.panel === "markt");
+  // Stufe 47: Alle Dienst-NPCs auf der Karte (Händler, Stall, Jäger,
+  // Barbier, Makler, Handwerks-Meister) – Dienste gibt es in der Welt.
+  const merchants = live.npcs.filter((n) =>
+    ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Filter-Chips: Karte bleibt aufgeräumt, jede Kategorie einzeln */}
@@ -15818,8 +16697,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   if (suppressClick.current) return;
                   addToast(
                     locked
-                      ? `🔒 ${spot.name} ${"★".repeat(spot.tier)}: Angel-Level ${spot.reqLevel} nötig (du: ${fishLvl}). Mögliche Fänge: ${spot.loot}.`
-                      : `🎣 ${spot.name} ${"★".repeat(spot.tier)}: offen für dich (Angel-Lv. ${fishLvl}). Mögliche Fänge: ${spot.loot}. ${Math.round(Math.hypot(spot.x - live.x, spot.z - live.z))} m entfernt.`,
+                      ? `🔒 ${spot.name} ★${spot.tier}: Angel-Level ${spot.reqLevel} nötig (du: ${fishLvl}). Mögliche Fänge: ${spot.loot}.`
+                      : `🎣 ${spot.name} ★${spot.tier}: offen für dich (Angel-Lv. ${fishLvl}). Mögliche Fänge: ${spot.loot}. ${Math.round(Math.hypot(spot.x - live.x, spot.z - live.z))} m entfernt.`,
                     locked ? "#ffcc80" : "#a8e6ff",
                   );
                 }}
@@ -15827,7 +16706,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 <span className="text-base" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.85))" }}>{locked ? "🔒" : "🎣"}</span>
                 {(filter === "angeln" || scale >= 1.7) && (
                   <span className={`whitespace-nowrap rounded px-1 text-[9px] font-bold ${locked ? "bg-black/55 text-[#ffcc80]" : "bg-black/55 text-[#a8e6ff]"}`}>
-                    Lv.{spot.reqLevel} {"★".repeat(spot.tier)}
+                    Lv.{spot.reqLevel} ★{spot.tier}
                   </span>
                 )}
               </button>
@@ -15846,7 +16725,42 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           )}
           {/* Quest-NPCs live: ! verfügbar, ? abgabebereit (gold), ? läuft (grau) */}
-          {/* Stufe 41: Quest-!/? immer sichtbar, auch auf verdeckter Karte */}
+          {/* Stufe 43: Markiertes eigenes Haus auf der Weltkarte */}
+          {s.house && s.houseMarked && (
+            <div
+              className="pointer-events-none absolute flex flex-col items-center"
+              style={{ ...toPct(houseDef(s.activeHouse).x, houseDef(s.activeHouse).z), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 6 }}
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#ffd54f] text-xl shadow-[0_2px_10px_rgba(0,0,0,0.85)]">🏠</span>
+              <span className="whitespace-nowrap rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-bold text-[#ffe082]">
+                Dein Haus: {houseDef(s.activeHouse).name}
+              </span>
+            </div>
+          )}
+          {/* Stufe 43: Fährstege (⛵) – jede Überfahrt eigener großer Steg
+              mit Kapitän; Klick zeigt Ziel, Kapitän, Preis, Entfernung */}
+          {(filter === "alle" || filter === "haendler") && FERRY_PIERS.filter((pier) => isDiscoveredAt(s.discoveredCells, pier.x, pier.z)).map((pier) => (
+            <button
+              key={`ferry-${pier.id}`}
+              type="button"
+              aria-label={`Fährsteg ${pier.from} nach ${pier.to}, ${pier.captain}, Überfahrt ${pier.cost} Gold`}
+              className="absolute flex flex-col items-center"
+              style={{ ...toPct(pier.x, pier.z), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 6 }}
+              onClick={() => {
+                if (suppressClick.current) return;
+                addToast(`⛵ Fährsteg ${pier.from} → ${pier.to}: ${pier.captain} steht am Stegende, Überfahrt ${pier.cost} Gold (E am Steg). ${Math.round(Math.hypot(pier.x - live.x, pier.z - live.z))} m entfernt.`, "#a8e6ff");
+              }}
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#2471a3] text-lg shadow-[0_2px_8px_rgba(0,0,0,0.85)]">⛵</span>
+              {(scale >= 1.2 || filter !== "alle") && (
+                <span className="whitespace-nowrap rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-[#a8e6ff]">
+                  Fähre nach {pier.to} · {pier.cost} Gold
+                </span>
+              )}
+            </button>
+          ))}
+          {/* Quest-NPCs live: ! verfügbar, ? abgabebereit (gold), ? läuft (grau) */}
+                    {/* Stufe 41: Quest-!/? immer sichtbar, auch auf verdeckter Karte */}
           {questNpcs.map((n) => (
             <div
               key={`quest-${n.name}`}
@@ -15876,7 +16790,10 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               style={{ ...toPct(n.x, n.z), transform: `translate(-50%,-50%) scale(${counter})` }}
               title={`${n.name} (${n.role})`}
             >
-              <span className="text-base" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.85))" }}>🛒</span>
+              <span className="text-base" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.85))" }}>
+                {n.panel === "reittier" ? "🐴" : n.panel === "begleiter" ? "🐾" : n.panel === "barbier" ? "🪞"
+                  : n.panel === "makler" ? "🏠" : n.panel === "crafting" ? "🔨" : "🛒"}
+              </span>
               <span className="whitespace-nowrap rounded bg-black/55 px-1 text-[9px] font-bold text-[#e8dcc0]">{n.name}</span>
             </div>
           ))}
@@ -15935,22 +16852,65 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               <span className="whitespace-nowrap rounded bg-black/55 px-1 text-[9px] font-bold text-[#a8e6ff]">{mate.name}</span>
             </div>
           ))}
-          {/* Spieler-Pfeil live mit Blickrichtung */}
-          {live.x <= 340 * WORLD_SCALE && (
-            <div
-              className="pointer-events-none absolute text-[38px] font-black leading-none text-[#ffd54f]"
-              style={{
-                ...toPct(live.x, live.z),
-                transform: `translate(-50%,-50%) rotate(${(-live.yaw * 180) / Math.PI}deg) scale(${counter})`,
-                textShadow: "0 0 0 #1a1408, 0 3px 6px rgba(0,0,0,0.95), 0 0 12px rgba(255,213,79,0.8)",
-                WebkitTextStroke: "2px #1a1408",
-                zIndex: 6,
-              }}
-              title="Deine Position und Blickrichtung"
-            >
-              ▲
-            </div>
-          )}
+          {/* Spieler-Pfeil live mit Blickrichtung – Stufe 42: genauso
+              deutlich wie auf der Minimap (groß, goldweißer Verlauf,
+              dicker dunkler Rand + weißer Halo, Schatten, Puls-Ring
+              und „Du“-Schild, Spitze = Blickrichtung). In Instanzen
+              (Haus/Gildenhalle/Dungeon) zeigt er den Eingang. */}
+          {(() => {
+            const px = live.x <= 340 * WORLD_SCALE ? live.x : live.inHouseInstance ? live.house.x : null;
+            const pz = live.x <= 340 * WORLD_SCALE ? live.z : live.inHouseInstance ? live.house.z : null;
+            if (px === null || pz === null) return null;
+            return (
+              <>
+                <div
+                  className="pointer-events-none absolute"
+                  style={{ ...toPct(px, pz), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 19 }}
+                  aria-hidden="true"
+                >
+                  <span className="block h-8 w-8 animate-ping rounded-full border-[3px] border-[#ffd54f]/70" />
+                </div>
+                <div
+                  className="pointer-events-none absolute"
+                  style={{
+                    ...toPct(px, pz),
+                    transform: `translate(-50%,-50%) rotate(${(-live.yaw * 180) / Math.PI}deg) scale(${counter})`,
+                    filter: "drop-shadow(0 3px 5px rgba(0,0,0,0.95))",
+                    zIndex: 20,
+                  }}
+                  title="Deine Position und Blickrichtung"
+                  role="img"
+                  aria-label="Deine Position, Pfeilspitze zeigt deine Blickrichtung"
+                >
+                  <svg width="24" height="41" viewBox="0 0 46 78" style={{ overflow: "visible" }} aria-hidden="true">
+                    <defs>
+                      <linearGradient id="playerArrowGold" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="35%" stopColor="#ffd54f" />
+                        <stop offset="100%" stopColor="#c9a24b" />
+                      </linearGradient>
+                    </defs>
+                    {/* Gestrichelte Richtungs-Linie vor der Spitze */}
+                    <line x1="23" y1="-16" x2="23" y2="2" stroke="#ffffff" strokeWidth="4" strokeDasharray="6 5" strokeLinecap="round" />
+                    {/* Langer Pfeil mit Schaft: Spitze = Lauf-/Blickrichtung */}
+                    <polygon points="23,2 39,30 29,30 29,58 36,68 23,61 10,68 17,58 17,30 7,30" fill="none" stroke="#ffffff" strokeWidth="7" strokeLinejoin="round" />
+                    <polygon points="23,2 39,30 29,30 29,58 36,68 23,61 10,68 17,58 17,30 7,30" fill="url(#playerArrowGold)" stroke="#1a1408" strokeWidth="3.5" strokeLinejoin="round" />
+                    <line x1="23" y1="56" x2="23" y2="14" stroke="#1a1408" strokeWidth="3" strokeLinecap="round" />
+                    <circle cx="23" cy="46" r="4.5" fill="#1a1408" />
+                  </svg>
+                </div>
+                <div
+                  className="pointer-events-none absolute"
+                  style={{ ...toPct(px, pz), transform: `translate(-50%,15px) scale(${counter})`, zIndex: 20 }}
+                  aria-hidden="true"
+                >
+                  <span className="whitespace-nowrap rounded-full border border-[#1a1408] bg-[#ffd54f] px-2 py-0.5 text-[11px] font-black text-[#1a1408] shadow">
+                    Du{live.inHouseInstance ? " · im Haus" : ""}
+                  </span>
+                </div>
+              </>
+            );
+          })()}
         </div>
         {/* Zoom + Zentrieren */}
         <div className="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
@@ -15996,7 +16956,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⚔ Welt-Event</span>
         <span><span className="text-[#66bb6a]">●</span> echter Spieler</span>
         <span><span className="text-[#42a5f5]">●</span> Gruppe (simuliert)</span>
-        <span><b className="text-[#ffd54f]">▲</b> du (Blickrichtung)</span>
+        <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
       </div>
@@ -16538,20 +17498,61 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
     ["Rechte Maustaste halten", "Blocken (Ausdauer) – kein Block-Slot mehr auf Taste 5; F geht auch"],
     ["Leertaste", "Ausweichen (Unverwundbarkeit) – kein Dodge-Slot mehr auf Taste 6"],
     ["Shift / Sprint", "Sprinten"],
-    ["V", "Springen"],
+    ["V / Leertaste beritten", "Springen – auch mit Pferd (Flugpose, Landestaub)"],
     ["1 · 2 · 3", "Waffenfähigkeiten"],
     ["X", "Waffenwechsel"],
     ["E (belegbar)", "Interagieren / Sammeln / mit NPCs sprechen / Haustür öffnen & schließen – Tasten unten frei belegbar"],
-    ["H / G", "Heil- / Manatrank"],
+    ["7 / 8 oder H / G", "Stärksten Heil- / Manatrank trinken (je 12 s Abklingzeit, auf dem Icon sichtbar)"],
+    ["Z", "Haus & Hauslager öffnen (Lager selbst nur im Haus drinnen)"],
     ["T / 🐴-Button", "Aufs Reittier auf-/absteigen (Shift = Galopp)"],
     ["Dialog 🔊 Vorlesen", "NPC-Text auf Deutsch vorlesen lassen (Stopp beendet sofort)"],
-    ["U", "Reittiere & Stall öffnen"],
+    ["U", "Reittiere (nur Info – Kauf/Rennen im Stall)"],
     ["+ / − oder Mausrad auf Minimap", "Minimap heran- / herauszoomen"],
-    ["Menü-Button oben rechts / Esc", "Menü mit Tabs: Charakter, Inventar, Fähigkeiten, Quests, Karte, Welt & Einstellungen"],
+    ["Menü-Button oben rechts / Esc", "Gruppiert: Mein Held · Info (Dienste bei NPCs) · Welt & Leute · System + Charakter zurücksetzen"],
     ["I · J · M · C · B · P · L · N · U · O · K · Y", "Inventar · Questlog · Karte · Charakter · Crafting · Fähigkeiten · Expeditionen · Endgame · Reittiere · Online · Begleiter · Angeln"],
   ];
   return (
     <div>
+      {!sec && (
+        <div className="mb-4 rounded-lg border border-[#c9a24b]/60 bg-black/30 px-3 py-2.5 text-sm leading-relaxed text-[#cfe0d4]">
+          <div className="game-font font-bold text-[#ffe082]">🆕 Stufe 47 (v4.7) – Menü nur Info, Dienste in der Welt</div>
+          <p className="mt-1">
+            Menü schöner gruppiert und nur noch Info – Maklerhaus &amp; Barbier sind
+            aus dem Menü raus. Craften nur an Stationen bei den Meistern (Holz →
+            Sägewerk/Holzmeister, Edelsteine &amp; Erz → Juwelierin, Eisen →
+            Schmelzofen/Schmiede). Markt &amp; Lager nur bei Händler Bero und
+            Lagerverwalterin Greta im neuen Lagerhaus; beim NPC-Händler gibt es
+            kein Kauf-Cap mehr (×1/×10/×50). Reittiere &amp; Rennen nur im Stall
+            (neu: Stall von Grauwacht, Stallmeisterin Frieda), Begleiter bei Jäger
+            Wulfhart im neuen Jägerhaus, neues Barbierhaus mit Lotta, Häuser nur
+            bei Maklerin Freya. Rennen-Spawn behoben (kein Spawn im Boden), Button
+            „Charakter zurücksetzen“ (10 m) im Menü, NPCs grüßen nur beim
+            Näherkommen mit Pause &amp; Abwechslung und sind besser sichtbar
+            (Schilder bis 85 m, Bodenringe). Neue NPCs sind noch nicht eigens
+            vertont; die 499 vertonten Zeilen und Cloud-Konten bleiben erhalten.
+          </p>
+          <div className="game-font mt-3 font-bold text-[#ffe082]">Stufe 46 (v4.6) – großes Update + Fixes</div>
+          <p className="mt-1">
+            Langsamer leveln (weniger Erfahrung pro Quest/Gegner, steilere Kurve ab Level 10),
+            dafür viele neue Quests in jedem Gebiet, 19 Zwischenquests in der Hauptgeschichte und
+            neue Kreaturen (Bären, Hirsche, Krabben, Golems, Geister, Schlangen, Skorpione, Affen).
+            Keine Dungeon-Quest mehr, bevor das Level im Gebiet erreichbar ist (Grauwacht → Level 10,
+            erst dann Grab von Karath). Haus &amp; Hauslager in 4 Stufen (Plätze UND Gewicht, Taste Z,
+            Lager nur im Haus drinnen), Haus markieren + Teleports (Haus 2 Std., Gasthaus 1 Std.),
+            Gasthäuser als Respawn-Punkt (E bei der Wirtin), Basar mit 8 Ständen vor der Markthalle –
+            NPC-Kaufen/-Verkaufen nur direkt beim Händler (E am Stand), nicht über Menü. Reiten erst
+            ab Level 20, Reittiere bis Level 40 verteilt, Reitrennen als eigene Instanz mit
+            NPC-Reitern, mit Pferd springen (Leertaste/V). Fährstege mit Kapitän, Schild und Preis
+            je Überfahrt (⛵ auf Minimap und Weltkarte), Brunnen mit Wasser, gerade Holzschilder an
+            Fassaden, Angelstellen nur ★1–★5, Tränke mit 12 s Abklingzeit und Stufen je Gebiet.
+          </p>
+          <p className="mt-1 text-xs text-[#9db3a8]">
+            Ehrlich: Neue NPCs/Quests sind noch nicht vertont (499 vertonte Zeilen bleiben erhalten).
+            Mitspieler sind simuliert; echtes Echtzeit-Multiplayer mit Dedicated Server und die
+            UE5-Produktion bleiben spätere Stufen.
+          </p>
+        </div>
+      )}
       {show("steuerung") && (<>
       <div className="game-font font-bold text-[#c9a24b]">Steuerung</div>
       <div className="mt-2 flex flex-col gap-1">
@@ -16561,6 +17562,23 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             <span className="text-right text-[#cfe0d4]">{action}</span>
           </div>
         ))}
+      </div>
+      <div className="mt-3 rounded-lg border border-[#c9a24b]/60 bg-black/35 p-3 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        <b className="text-[#ffe082]">ℹ️ Menü = Info, Dienste in der Welt (Stufe 47):</b>{" "}
+        Craften nur an Stationen bei den Meistern (Holz → Sägewerk, Edelsteine/Erz → Juwelierin),
+        Markt &amp; Lager nur bei Händler Bero / Lagerverwalterin Greta (Lagerhaus Grauwacht),
+        Reittiere &amp; Rennen nur im Stall (Frieda in Grauwacht), Begleiter bei Jäger Wulfhart
+        im Jägerhaus, Aussehen im Barbierhaus bei Lotta, Häuser bei Maklerin Freya.
+        Beim NPC-Händler gibt es kein Kauf-Cap. Goldener Ring am Boden = Dienst-NPC,
+        NPCs grüßen nur beim Näherkommen – nicht alle 10 Sekunden.
+        <button
+          type="button"
+          aria-label="Charakter zurücksetzen – 10 Meter zurück auf freien Boden"
+          className="btn-gold mt-2 min-h-11 w-full rounded-md px-3 text-sm font-bold"
+          onClick={() => { if (props.engine.resetCharacter()) { props.saveNow(); props.refresh(); } }}
+        >
+          ↩️ Charakter zurücksetzen (10 m) – falls du feststeckst
+        </button>
       </div>
       <div className="mt-2 text-xs leading-relaxed text-[#9db3a8]">
         Kampftipp: Gegner blinken vor ihrem Angriff kurz auf – weiche mit Leertaste aus (Unverwundbarkeit)
@@ -16685,7 +17703,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
               value={props.settings.voiceName}
               onChange={(e) => props.updateSettings({ voiceName: e.target.value })}
             >
-              <option value="">Automatisch (beste deutsche Stimme)</option>
+              <option value="">Automatisch – beste deutsche Stimme{pickGermanVoice(props.settings) ? ` (${pickGermanVoice(props.settings)!.name})` : ""}</option>
               {voices.map((v) => (
                 <option key={`${v.name}-${v.lang}`} value={v.name}>
                   {v.name} ({v.lang})
@@ -16696,22 +17714,14 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           <button
             type="button"
             className="btn-dark mt-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm"
-            onClick={() =>
-              speakGerman(
-                "Willkommen in Auralis, Reisender. Die Wachen von Grauwacht grüßen dich, und in Yumara wartet der Dschungel auf dich.",
-                { ...props.settings, voiceEnabled: true },
-                { force: true },
-              )
-            }
+            onClick={() => speakVoiceTest(props.settings)}
           >
             <Volume2 size={16} /> Stimme testen
           </button>
           <div className="mt-1 text-xs text-[#9db3a8]">
             {!speechSupported()
-              ? "Dieser Browser unterstützt leider keine Sprachausgabe – Dialoge bleiben als Text lesbar."
-              : voices.length === 0
-                ? "Keine deutsche Stimme gefunden – es wird die Standardstimme des Browsers mit deutscher Aussprache versucht. In Chrome/Edge sind deutsche Stimmen meist vorhanden."
-                : "Vorgelesen wird nur bei Dialogstart und auf Wunsch (Button „Vorlesen“), nicht bei Chat oder Meldungen. Schließen stoppt sofort."}
+              ? "Dieser Browser bietet keine Sprachausgabe – Dialoge bleiben als Text lesbar."
+              : "Vertonte NPC-Stimmen (499 Zeilen) haben Vorrang, automatisch wird die beste deutsche Stimme deines Geräts gewählt. Gesprochen wird bei Dialogstart, Begrüßung und auf Wunsch („Vorlesen“), nicht bei Chat oder Meldungen. Aus und Stumm stoppen sofort – der Test ist immer hörbar."}
           </div>
         </div>
         </>)}
@@ -16769,9 +17779,10 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           ["reduceMotion", "Weniger Bewegung", "Keine Kamera-Schüttler und ruhigere Animationen."],
           ["showFps", "FPS-Anzeige", "Zeigt die Bildrate oben in der Mitte (Ultra-Ziel: 60 FPS). Taste F9 öffnet die Diagnose mit GPU, Draw Calls und Debug-Log-Download."],          ["invertY", "Maus-Y umkehren", "Kamera neigt sich entgegengesetzt zur Mausbewegung."],
           ["minimapRotate", "Minimap: Blickrichtung oben", "An = Karte dreht sich mit deiner Laufrichtung (Pfeil zeigt immer nach oben). Aus = Norden bleibt oben, der Pfeil zeigt deine Blickrichtung."],
+          ["showOwnName", "Eigenen Namen anzeigen", "An = dein Charaktername steht über deinem Kopf. Aus = kein eigener Name beim Laufen (andere Spieler/NPCs bleiben sichtbar)."],
         ] as const).filter(([field]) =>
           field === "invertY" ? show("steuerung")
-          : field === "minimapRotate" ? show("spiel")
+          : field === "minimapRotate" || field === "showOwnName" ? show("spiel")
           : show("grafik"),
         ).map(([field, label, desc]) => (
           <button
@@ -17029,7 +18040,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             Wasser richtig gemacht: Wellen, Himmels-Reflexion, Sonnenglanz, Uferschaum,
             Fluss mit Strömung, Wasserfall am Stillsee und Regen-Ringe. Schwimmen & Tauchen
             (V tauchen, Leertaste auftauchen, Luft-Anzeige) in See, Meer und Oase.
-            Angeln mit Levelsystem 1–200: Wurf-Meter, Spannungs-Einholen, Köder,
+            Angeln mit Levelsystem 1–200 wie in New World: Schwimmer antäuschen, Biss = Schwimmer verschwindet, ziehen und Linksklick halten/einholen, Köder,
             12 Fischarten je Region/Tageszeit, Rekorde und Trophäen (Taste Y).
             Dungeons sind jetzt echte Höhlen mit Stalaktiten, riesigen Felsen,
             Kristallen und Themen-Nebel; Stadtplätze mit Statue, Bänken, Blumen,

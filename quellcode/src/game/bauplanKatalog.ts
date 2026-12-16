@@ -19,7 +19,7 @@ export interface Bauplan {
 
 export const BAUPLAN_KATEGORIEN = [
   "Häuser", "Bäume", "Felsen", "Mauern & Tore", "Deko",
-  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Stufe 44",
+  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Stufe 44", "Stufe 47",
 ] as const;
 
 const b = (
@@ -104,6 +104,16 @@ export const BAUPLAENE: Bauplan[] = [
   b("deko", "reitring", "Reitrennen-Ring", "Stufe 44", 5, 0.6, 5, "Goldener Ring für die Reitrennen-Instanz."),
   b("deko", "schildtafel", "Schildtafel (gerade)", "Stufe 44", 2.2, 0.4, 2.8, "Gerade Holztafel, vollständig lesbar – neue Schilder Stufe 44."),
   b("deko", "brunnen-wasser", "Brunnen mit Wasser", "Stufe 44", 3.4, 3.4, 3, "Brunnen mit Deko-Wasserfläche."),
+
+  // Stufe 47 (Editor v1.8 auf Spielstand v4.7): Dienstgebäude + NPCs
+  b("haus", "barbier", "Barbierhaus", "Stufe 47", 11, 8.5, 9, "Barbierhaus wie in Grauwacht (Lotta) – Schild, Laternen, lila Dach."),
+  b("haus", "lager", "Lagerhaus", "Stufe 47", 12, 9, 9.5, "Lagerhaus Markt & Lager wie in Grauwacht (Greta)."),
+  b("haus", "stall", "Stall", "Stufe 47", 13, 10, 9.5, "Stall Reittiere & Rennen wie in Grauwacht (Frieda)."),
+  b("haus", "jaeger", "Jägerhaus", "Stufe 47", 11, 8.5, 9, "Jägerhaus Begleiter & Haustiere wie in Grauwacht (Wulfhart)."),
+  b("npc", "barbierin", "Barbierin (Lotta)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Barbierhaus."),
+  b("npc", "stallmeisterin", "Stallmeisterin (Frieda)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Stall."),
+  b("npc", "jaeger", "Jäger (Wulfhart)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Jägerhaus."),
+  b("npc", "lagerverwalterin", "Lagerverwalterin (Greta)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Lagerhaus."),
 ];
 
 export function bauplanById(id: string): Bauplan | undefined {

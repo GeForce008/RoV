@@ -20397,6 +20397,10 @@ export class Engine {
         else if (variante === "auktion") { haus(13, 9.5, 2, mats.stoneWall!, mats.shingleDark!, 0xc9a24b, { balkon: true, gauben: true, schild: true, laternen: true });
           for (const sx of [-4.5,-1.5,1.5,4.5]) cyl(0.32,0.38,4.4,0xd8d2c2,sx,2.2,5.6,10);
           boxM(11,0.4,2.2,mats.stone!,0,4.6,5.6); }
+        else if (variante === "barbier") haus(11, 8.5, 2, mats.plasterRose!, mats.shinglePlum!, 0x5a2e4a, { balkon: true, schild: true, laternen: true });
+        else if (variante === "lager") haus(12, 9, 2, mats.planksWall!, mats.shingleSlate!, 0x4a5a6a, { schild: true, laternen: true });
+        else if (variante === "stall") haus(13, 10, 2, mats.planksWall!, mats.shingleBrown!, 0x7a3b2a, { schild: true, laternen: true });
+        else if (variante === "jaeger") haus(11, 8.5, 2, mats.fachwerkC!, mats.shingleGreen!, 0x2e4a3a, { balkon: true, schild: true, laternen: true });
         else if (variante === "gildenhalle") { haus(18, 13, 2, mats.fachwerkB!, mats.shingleSlate!, 0x8a2a3a, { balkon: true, gauben: true, schild: true, laternen: true });
           for (const sx of [-6,6]) { box(1.4,3.4,0.12,0x8a2a3a,sx,4.2,6.65); box(1.4,0.5,0.14,0xc9a24b,sx,5.7,6.66); }
           cyl(0.06,0.06,3,0x4a3520,0,13.2,0,6); box(1.8,1,0.06,0x8a2a3a,0.95,14.2,0); }
@@ -20533,7 +20537,7 @@ export class Engine {
       }
       case "npc":
       case "gegner": {
-        const cloth = typ === "gegner" ? 0x5a2e2e : variante === "kapitaen" ? 0x1f3a5f : variante === "wirtin" ? 0x8a3b5e : variante === "basarhaendler" ? 0xc9862a : 0x3d6b8a;
+        const cloth = typ === "gegner" ? 0x5a2e2e : variante === "kapitaen" ? 0x1f3a5f : variante === "wirtin" ? 0x8a3b5e : variante === "basarhaendler" ? 0xc9862a : variante === "barbierin" ? 0x5a2e4a : variante === "stallmeisterin" ? 0x6a4a2a : variante === "jaeger" ? 0x2e4a3a : variante === "lagerverwalterin" ? 0x4a5a6a : 0x3d6b8a;
         cyl(0.32, 0.42, 1.15, cloth, 0, 1.05, 0, 10);
         add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(0xf2c9a0)), 0, 1.95, 0);
         box(0.22, 0.75, 0.22, cloth, -0.52, 1.15, 0);

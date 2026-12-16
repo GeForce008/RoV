@@ -3025,6 +3025,12 @@ export class Engine {
   /** v4.8.2 (Ronny): Weltbau erst beim Betreten (Charakter+Server gewählt),
    *  Hauptmenü startet sofort nur mit Vorschau-Bühne. Editor baut sofort. */
   worldBuildStarted = false;
+  /** v4.8.3 (Ronny): Echter Ladebildschirm – solange der Weltbau läuft,
+   *  ist 3D AUS (kein Update/Render der unfertigen Welt in Ultra).
+   *  Log 2026-12-16: Phasen selbst ms, aber 16-40s Pausen dazwischen,
+   *  weil jeder Zwischenframe die halbe Welt rendern + Shader
+   *  kompilieren musste. Editor rendert weiter (er muss sehen). */
+  get weltLaedt(): boolean { return this.worldBuildStarted && !this.worldReady && !this.editorAppMode; }
   private menuStageBuilt = false;
   /** Stufe 39: Editor-Anwendung (editor.html/Auralis-Editor.html/?editor/Marker).
    * Engine kennt den Modus selbst, damit Weltbau-Ende keine Menü-Vorschau
@@ -5732,7 +5738,10 @@ export class Engine {
   /** Stufe 37: Weltbau phasenweise, jede Phase gemessen + Ladebalken. */
   private async buildWorldAsync(): Promise<void> {
     this.loadStartedAt = performance.now();
-    const yieldUi = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    // v4.8.3: Nur setTimeout(0) – kein rAF, sonst hängt jede Phase an
+    // einem Render-Frame der unfertigen Welt. Browser malt die
+    // Lade-UI zwischen den Phasen trotzdem (3D ist pausiert).
+    const yieldUi = () => new Promise<void>((r) => setTimeout(r, 0));
     const phases: [string, number, () => void][] = [
       ["Gelände & Wasser", 4, () => this.buildTerrainWater()],
       ["Charakter", 10, () => { if (!this.menuStageBuilt) this.buildPlayer(); }],
@@ -29794,8 +29803,9 @@ export class Engine {
         debugLog("LADEN",
           `Shader-Warmup ${done}/${reps.length} (${Math.round(done / reps.length * 100)}%) `
           + `Chunk=${Math.round(performance.now() - chunkT0)}ms Programme=${this.renderer.info.programs?.length ?? 0}`);
-        // Ladebalken malen lassen, kein Dauer-Block.
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        // Ladebalken malen lassen, kein Dauer-Block (v4.8.3: setTimeout
+        // statt rAF, 3D-Render ist während des Ladens pausiert).
+        await new Promise<void>((r) => setTimeout(r, 0));
       }
       // 4) Depth-/Schatten-Programme: compile() erzeugt sie nicht.
       //    Ein Render mit 1-px-Scissor und allen Werfer-Dummies an der
@@ -29889,6 +29899,10 @@ export class Engine {
     const loop = () => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
+      // v4.8.3 (Ronny): Ladebildschirm = 3D aus. Kein Update, kein
+      // Perf-Tick, kein Render, solange die Welt gebaut wird – nur
+      // die Lade-UI läuft. Erst wenn worldReady, einblenden+Kamera.
+      if (this.weltLaedt) { this.clockT.getDelta(); return; }
       try {
         const rawDt = this.clockT.getDelta();
         const dt = Math.min(rawDt, 0.05);

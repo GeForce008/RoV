@@ -3,6 +3,32 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – v4.7.2: Hauptmenü/Login komplett neu (Ronny + Muse, nur Spiel)
+
+- Ronny: Hauptmenü/Login/Serverauswahl hässlich und unübersichtlich.
+- **Neuer Ablauf:** Kein Account = erst Anmelde-Maske, dann
+  Charakterauswahl, **Serverauswahl erst nach dem Charakter**
+  (Schritt-Anzeige 1 Account / 2 Charakter / 3 Server).
+- **Hilfe-Button:** Tutorial, aktuelle Version, was man machen kann,
+  aktueller Changelog (Stufe 47/v4.7.1/v4.7.2) – alte Stufe-22-Textwand
+  aus dem Hauptmenü entfernt.
+- **Einstellungen-Button:** Allgemein (Ton/Maus/UI/Vollbild),
+  **Steuerung direkt bearbeitbar** mit Tastatur-Grafik (gold = belegt,
+  grau = reserviert, Klick auf Taste oder Tastendruck), Account-Tab
+  (Abmelden/Passwort ändern/Account löschen) nur wenn angemeldet.
+  Hauptmenü-Steuerung/Einstellungen werden beim Spielstart auf den
+  Charakter übernommen.
+- **Über-uns-Button:** App installieren, Partner, Sponsorenfenster,
+  Vollbild, Credits.
+- **Changelog Stufe 47** als auffälliges Gold-Banner direkt im
+  Hauptmenü. Medieval-Look wie v4.7.1.
+- Basis-Head `602247f` (Editor v1.8.2), Spiel aus aktuellem
+  `quellcode/`. Editor/`welt-overrides.json` unverändert, kein
+  Editor-Button im Spiel, Audio 499 extern `voice-audio-1..8.js?v=472`,
+  Cloud einmal. Neuer Test `test-hauptmenue.ts`, Typecheck/Build/
+  Stufe-47/Editor-Boot/Cloud grün, Schutz-Check 17/17.
+  Ehrlich offen: Sichtprüfung Ronny (Ablauf durchklicken).
+
 ## 2026-12-16 – Editor v1.8.2: Ausgewaehltes Objekt blinkt (Ronny + Muse, nur Editor)
 
 - Ronny: In der Objektliste Objekt/Kollision auswaehlen -> Kamera

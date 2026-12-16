@@ -3664,10 +3664,76 @@ export function App() {
                 <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#cfe0d4]">
                   {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
                 </span>
+                <button type="button" data-bauplan-button="kopfleiste" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
+                  onClick={() => { setEditorMenu(null); setBauplanSeite(0); setBauplanOpen(true); }}>📐 Baupläne</button>
                 <button type="button" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setPublishStatus(null); setPublishOpen(true); }}>🚀 Veröffentlichen</button>
               </div>
 
+                {/* Editor v1.8.2: Bauplan-Fenster auf oberster Ebene + Portal an document.body – das Dock-Panel hat
+                    overflow-hidden + backdrop-blur und wuerde ein fixed-Fenster
+                    sonst auf Panelbreite quetschen/abschneiden (Ronnys Screenshot). */}
+                {bauplanOpen && createPortal(
+                  <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Bauplan-Katalog" data-bauplan-fenster="portal">
+                    <div className="flex max-h-[92dvh] w-[min(1100px,94vw)] min-w-[min(900px,94vw)] flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-5 shadow-2xl">
+                      <div className="mb-2 flex items-center gap-2">
+                        <span className="game-font text-xl font-black text-[#ffe082]">📐 Bauplan-Katalog</span>
+                        <span className="text-xs text-[#9db3a8]">Vorschau wie im Spiel – erst nach Klick in die Welt wird gebaut.</span>
+                        <button type="button" className="btn-dark ml-auto min-h-9 rounded-lg px-3 text-xs font-bold"
+                          onClick={() => setBauplanOpen(false)}>✕ Schließen</button>
+                      </div>
+                      <input
+                        type="search" value={bauplanSuche} placeholder="🔎 Bauplan suchen (z. B. Fischerhaus, Tanne, Brunnen) …"
+                        className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
+                        onChange={(e) => { setBauplanSuche(e.target.value); setBauplanSeite(0); }}
+                      />
+                      <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
+                        {BAUPLAN_KATEGORIEN.map((kat) => (
+                          <button key={kat} type="button"
+                            className={`min-h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
+                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); setBauplanSeite(0); }}
+                          >{kat}</button>
+                        ))}
+                      </div>
+                      {(() => {
+                        const gefiltert = BAUPLAENE.filter((plan) => bauplanSuche.trim()
+                          ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
+                          : plan.kategorie === bauplanKategorie);
+                        const seiten = Math.max(1, Math.ceil(gefiltert.length / 4));
+                        const seite = Math.min(bauplanSeite, seiten - 1);
+                        return (<>
+                      <div className="grid grid-cols-4 gap-3" data-bauplan-seite={seite}>
+                        {gefiltert.slice(seite * 4, seite * 4 + 4)
+                          .map((plan) => (
+                            <button key={plan.id} type="button"
+                              className={`overflow-hidden rounded-xl border text-left ${editorInfo.placeTyp === plan.id ? "border-[#ffd54f] bg-[#2a2410]" : "border-[#3a4a42] bg-black/50"}`}
+                              onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
+                            >
+                              {bauplanThumbs[plan.id]
+                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-44 w-full object-cover" />
+                                : <div className="flex h-44 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
+                              <div className="p-2">
+                                <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
+                                <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
+                                <div className="text-[11px] leading-snug text-[#9db3a8]">{plan.beschreibung}</div>
+                              </div>
+                            </button>
+                          ))}
+                      </div>
+                      <div className="mt-3 flex items-center gap-2">
+                        <button type="button" className="btn-dark min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={seite <= 0} onClick={() => setBauplanSeite(seite - 1)}>← Zurück</button>
+                        <span className="flex-1 text-center text-xs font-bold text-[#9db3a8]">Seite {seite + 1} von {seiten} · {gefiltert.length} Baupläne</span>
+                        <button type="button" className="btn-gold min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={seite >= seiten - 1} onClick={() => setBauplanSeite(seite + 1)}>Weiter →</button>
+                      </div>
+                      </>); })()}
+                      <p className="mt-2 text-[11px] text-[#9db3a8]">
+                        Nach der Wahl folgt ein halbtransparenter Bauplan (Ghost) der Maus: grün = frei, rot = Kollision/Wasser.
+                        R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.
+                      </p>
+                    </div>
+                  </div>, document.body)}
               {editorHelpOpen && (
                 <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" onClick={() => setEditorHelpOpen(false)}>
                   <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#c9a24b]/50 bg-[#101812] p-5 text-[#e8dcc0]" onClick={(e)=>e.stopPropagation()}>
@@ -3774,11 +3840,7 @@ export function App() {
                 </p>
 
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">Neu setzen (Bauplan-Katalog)</div>
-                <button
-                  type="button"
-                  className="btn-gold min-h-11 w-full rounded-lg text-sm font-black"
-                  onClick={() => { setBauplanSeite(0); setBauplanOpen(true); }}
-                >📐 Bauplan wählen …</button>
+                <p className="text-[11px] leading-snug text-[#9db3a8]">Baupläne oben in der Kopfleiste: <b className="text-[#ffe082]">📐 Baupläne</b> öffnet das große Fenster.</p>
                 {(() => {
                   const plan = bauplanFuerPaletteTyp(editorInfo.placeTyp);
                   return plan && editorInfo.tool === "setzen" ? (
@@ -3789,70 +3851,6 @@ export function App() {
                     </div>
                   ) : null;
                 })()}
-                {/* Editor v1.8.1: Portal an document.body – das Dock-Panel hat
-                    overflow-hidden + backdrop-blur und wuerde ein fixed-Fenster
-                    sonst auf Panelbreite quetschen/abschneiden (Ronnys Screenshot). */}
-                {bauplanOpen && createPortal(
-                  <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Bauplan-Katalog" data-bauplan-fenster="portal">
-                    <div className="flex max-h-[92dvh] w-[min(1100px,94vw)] min-w-[min(900px,94vw)] flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-5 shadow-2xl">
-                      <div className="mb-2 flex items-center gap-2">
-                        <span className="game-font text-xl font-black text-[#ffe082]">📐 Bauplan-Katalog</span>
-                        <span className="text-xs text-[#9db3a8]">Vorschau wie im Spiel – erst nach Klick in die Welt wird gebaut.</span>
-                        <button type="button" className="btn-dark ml-auto min-h-9 rounded-lg px-3 text-xs font-bold"
-                          onClick={() => setBauplanOpen(false)}>✕ Schließen</button>
-                      </div>
-                      <input
-                        type="search" value={bauplanSuche} placeholder="🔎 Bauplan suchen (z. B. Fischerhaus, Tanne, Brunnen) …"
-                        className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
-                        onChange={(e) => { setBauplanSuche(e.target.value); setBauplanSeite(0); }}
-                      />
-                      <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
-                        {BAUPLAN_KATEGORIEN.map((kat) => (
-                          <button key={kat} type="button"
-                            className={`min-h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
-                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); setBauplanSeite(0); }}
-                          >{kat}</button>
-                        ))}
-                      </div>
-                      {(() => {
-                        const gefiltert = BAUPLAENE.filter((plan) => bauplanSuche.trim()
-                          ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
-                          : plan.kategorie === bauplanKategorie);
-                        const seiten = Math.max(1, Math.ceil(gefiltert.length / 4));
-                        const seite = Math.min(bauplanSeite, seiten - 1);
-                        return (<>
-                      <div className="grid grid-cols-4 gap-3" data-bauplan-seite={seite}>
-                        {gefiltert.slice(seite * 4, seite * 4 + 4)
-                          .map((plan) => (
-                            <button key={plan.id} type="button"
-                              className={`overflow-hidden rounded-xl border text-left ${editorInfo.placeTyp === plan.id ? "border-[#ffd54f] bg-[#2a2410]" : "border-[#3a4a42] bg-black/50"}`}
-                              onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
-                            >
-                              {bauplanThumbs[plan.id]
-                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-44 w-full object-cover" />
-                                : <div className="flex h-44 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
-                              <div className="p-2">
-                                <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
-                                <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
-                                <div className="text-[11px] leading-snug text-[#9db3a8]">{plan.beschreibung}</div>
-                              </div>
-                            </button>
-                          ))}
-                      </div>
-                      <div className="mt-3 flex items-center gap-2">
-                        <button type="button" className="btn-dark min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
-                          disabled={seite <= 0} onClick={() => setBauplanSeite(seite - 1)}>← Zurück</button>
-                        <span className="flex-1 text-center text-xs font-bold text-[#9db3a8]">Seite {seite + 1} von {seiten} · {gefiltert.length} Baupläne</span>
-                        <button type="button" className="btn-gold min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
-                          disabled={seite >= seiten - 1} onClick={() => setBauplanSeite(seite + 1)}>Weiter →</button>
-                      </div>
-                      </>); })()}
-                      <p className="mt-2 text-[11px] text-[#9db3a8]">
-                        Nach der Wahl folgt ein halbtransparenter Bauplan (Ghost) der Maus: grün = frei, rot = Kollision/Wasser.
-                        R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.
-                      </p>
-                    </div>
-                  </div>, document.body)}
                 {editorInfo.roadDraftPoints > 0 && (
                   <div className="flex gap-1.5">
                     <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>

@@ -3688,6 +3688,7 @@ export function App() {
                 </span>
                 <button type="button" data-bauplan-button="kopfleiste" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setEditorMenu(null); setBauplanSeite(0); setBauplanOpen(true); }}>📐 Baupläne</button>
+                  {engine.editorDungeonList().map(d=>(<button key={d.id} type="button" className="btn-dark min-h-10 rounded-lg px-2 text-xs font-bold" onClick={()=>engine.editorJumpToDungeon(d.id)}>🏰 {d.name}</button>))}
                 <button type="button" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setPublishStatus(null); setPublishOpen(true); }}>🚀 Veröffentlichen</button>
               </div>
@@ -15043,7 +15044,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 onClick={() => {
                   if (teleportBlocked()) return;
                   s.houseTeleportAt = Date.now();
-                  engine.teleportTo(active.x, active.z, `Dein Haus: ${active.name}`);
+                  engine.teleportTo(engine.houseTeleportTarget(active.id, active.x, active.z).x, engine.houseTeleportTarget(active.id, active.x, active.z).z, `Dein Haus: ${active.name}`);
                   addToast(`🏠 Du bist zu Hause (${active.name}). Nächster Haus-Teleport in 2 Stunden.`, "#a5d6a7");
                   saveNow(); close();
                 }}
@@ -15849,6 +15850,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
           {/* Stufe 42: Eigenes Hauslager – Plätze UND Gewicht.
               Stufe 46 (Rainer): Lager NUR im Haus – draußen gesperrt,
               keine Listen/Knöpfe. Nur das Lager, nicht das Haus-Menü. */}
+          {inside && (<>
           <div id="hauslager-bereich" className="game-font mt-3 scroll-mt-4 font-bold text-[#c9a24b]">
             🧰 Dein Hauslager: {stageDef.lagerName} (Stufe {stage}/4) · Taste Z{inside ? "" : " · 🔒 nur im Haus"}
           </div>
@@ -15956,6 +15958,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               </div>
             )}
           </div>
+          </>)}
           </>)}
         </div>
       )}

@@ -40,7 +40,8 @@
     "test:hauptmenue": "bun ./scripts/test-hauptmenue.ts",
     "test:editor-v183": "bun ./scripts/test-editor-v183.ts",
     "test:stufe48": "bun ./scripts/test-stufe48.ts",
-    "test:mauern-festung": "bun ./scripts/test-mauern-festung.ts"
+    "test:mauern-festung": "bun ./scripts/test-mauern-festung.ts",
+    "test:editor-audit": "bun ./scripts/test-editor-audit.ts"
   },
   "type": "module",
   "version": "4.8.1"

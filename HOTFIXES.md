@@ -3,6 +3,33 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Stufe 50 / v5.0: Neues Startbild (Rainer + Muse, nur Spiel, STAGING)
+
+- **Basis:** `e9c039d` (Stufe 49 / v4.9 live, Editor v1.8.5).
+  Rainer sah den Startbild-Vorschlag und gab frei: „mach mal,
+  aber mach Backup, wenn es mir nicht gefällt, machen wir
+  Standard“. Danach: „Okey mach das“ (GitHub-Upload nachholen).
+  Backup `backup/stufe-49` auf `e9c039d`, Staging `stufe-50`.
+  Editor/`editor.html`/`welt-overrides.json` unverändert.
+- **Startbild:** Neuer erster Startbildschirm statt leer/dunkel:
+  Grauwacht/Marktplatz bei Sonnenaufgang, Berge/Schloss, Held
+  mit Schwert & Schild, „AURALIS“ + „Produktion von Boses“ im
+  Bild (1920×1080 WebP als Data-URI in `src/game/startbild.ts`,
+  quellcode + Root-src), echter Weiter-Knopf exakt auf der
+  Bild-Plakette. Nur Spiel-Teil von `App.tsx`, `GAME_VERSION`
+  v5.0 in `sponsors.ts` (quellcode + Root), `quellcode/package.json`
+  5.0.0, neuer Test `test-stufe50.ts` (quellcode + Root).
+- **EHRLICH STAGING, NICHT LIVE:** In diesem Lauf wurden nur die
+  Quellcode-Dateien auf `stufe-50` bereitgestellt. Build der
+  Live-`index.html` aus `quellcode/`, Cloud-/Voice-Overlay
+  (Audio 499 extern, `?v=50`), Perf-Patches, Schutz-Check,
+  Tests und Merge auf `main` stehen noch aus – erst danach ist
+  Stufe 50 auf GitHub Pages live. Bis dahin bleibt dort
+  Stufe 49 / v4.9. Im Muse-Spiel ist Stufe 50 bereits live.
+- Offen: Rainers Sichtprüfung Startbild (hier + nach Live-Gang
+  auf GitHub Pages), neue NPCs nicht eigens vertont,
+  Mitspieler/Kampf simuliert (echtes Multiplayer = Server).
+
 ## 2026-12-16 – Stufe 49 / v4.9: Tasche groß, Haus exakt, Dungeon-Teleporter (Rainer + Muse, nur Spiel)
 
 - **Basis:** `3814223` (Spiel v4.8.3 Ladebildschirm, Editor v1.8.5).

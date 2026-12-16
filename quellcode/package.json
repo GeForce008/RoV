@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.9 – Stufe 49: Charakter-Tasche gross unter der Show, Haus-Innenraum je Stufe exakt neu gebaut (Waende buendig, keine unsichtbaren Waende), Teleporter am Dungeon-/Raid-Ende zurueck zum Einstiegspunkt; Basis v4.8.3 (Ladebildschirm, Mauern/Festung, Editor v1.8.5 getrennt), Audio 499 extern",
+  "description": "Auralis v5.0 – Stufe 50: neues Startbild (Grauwacht bei Sonnenaufgang, Held mit Schwert und Schild, Produktion von Boses, Weiter-Knopf auf der Plakette), Backup backup/stufe-49; Basis Stufe 49/v4.9 (Tasche gross, Haus exakt, Dungeon-Teleporter, Editor v1.8.5 getrennt), Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -44,8 +44,9 @@
     "test:editor-audit": "bun ./scripts/test-editor-audit.ts",
     "test:lazyload": "bun ./scripts/test-lazyload.ts",
     "test:ladescreen": "bun ./scripts/test-ladescreen.ts",
-    "test:stufe49": "bun ./scripts/test-stufe49.ts"
+    "test:stufe49": "bun ./scripts/test-stufe49.ts",
+    "test:stufe50": "bun ./scripts/test-stufe50.ts"
   },
   "type": "module",
-  "version": "4.9.0"
+  "version": "5.0.0"
 }

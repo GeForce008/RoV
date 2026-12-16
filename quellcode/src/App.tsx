@@ -1003,6 +1003,9 @@ export function App() {
   const [eigenName, setEigenName] = useState("");
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
+  // Editor v1.9 QoL: Tasten-Hilfe unten rechts, ein-/ausklappbar, gemerkt.
+  const [tastenHilfeOffen, setTastenHilfeOffen] = useState(() => { try { return localStorage.getItem("auralis-editor-tastenhilfe") !== "zu"; } catch { return true; } });
+  const tastenHilfeToggle = () => setTastenHilfeOffen((v) => { try { localStorage.setItem("auralis-editor-tastenhilfe", v ? "zu" : "offen"); } catch { /* egal */ } return !v; });
   const [editorHelpSettingsOpen, setEditorHelpSettingsOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
   // Editor v1.5: modulares Docking-Layout (Panels ziehen/resizen/Presets,
@@ -4364,6 +4367,65 @@ export function App() {
                   Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
               </EditorDockPanel>
+              {/* Editor v1.9 QoL: kontextabhängige Tasten-Hilfe unten rechts.
+                  Zeigt nur, was zum aktuellen Werkzeug / zur Auswahl passt,
+                  plus Schnellaktionen als klickbare Knöpfe. */}
+              {(() => {
+                const tool = editorInfo.tool;
+                const sel = editorInfo.selectedCount > 0;
+                const col = !!editorInfo.selectedCollider;
+                const titel = col ? "🧱 Kollision ausgewählt"
+                  : sel ? `🎯 ${editorInfo.selectedName ?? "Objekt"}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}`
+                  : tool === "setzen" ? "➕ Bauplan setzen"
+                  : tool === "terrain" ? "⛰️ Terrain-Pinsel"
+                  : tool === "kollision" ? "🧱 Kollision-Werkzeug"
+                  : tool === "polygon" ? "🔷 Polygon-Werkzeug"
+                  : "🛠️ Editor";
+                const tasten: [string, string][] = [
+                  ["WASD", "fliegen"], ["Leertaste / Strg", "hoch / runter"],
+                  ["Rechte Maus", "umsehen"], ["Mausrad", "zoomen"], ["Numpad +/−", "Tempo"],
+                ];
+                if (tool === "setzen") tasten.push(["Linksklick", "setzen"], ["R", "drehen"], ["+/−", "Größe"], ["Esc", "abbrechen"]);
+                else if (tool === "terrain") tasten.push(["Linksklick halten", "pinseln"], ["Shift", "umkehren"], ["1–8", "Werkzeug wechseln"]);
+                else if (tool === "polygon") tasten.push(["Eckpunkte ziehen", "formen"], ["Strg+Z", "rückgängig"]);
+                else if (col) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["Bild ↑/↓", "Höhe"], ["Entf", "löschen"], ["Strg+D", "duplizieren"]);
+                else if (sel) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["+/−", "Größe"], ["Bild ↑/↓", "Höhe"], ["F", "anspringen"], ["Entf", "löschen"], ["Strg+D", "Kopie"], ["Shift+Klick", "Mehrfachauswahl"]);
+                else tasten.push(["Linksklick", "Objekt wählen"], ["Shift+Klick", "Mehrfachauswahl"], ["1–8", "Werkzeug"], ["F", "Auswahl anspringen"]);
+                tasten.push(["Strg+Z / Strg+Y", "rückgängig / wiederholen"]);
+                return (
+                  <div className="absolute bottom-[42px] right-2 z-[72] w-[248px] max-w-[70vw] rounded-xl border border-[#8a743f]/70 bg-[#0d1214]/92 text-[11px] text-[#cfe3d4] shadow-2xl backdrop-blur-md">
+                    <button type="button" onClick={tastenHilfeToggle} className="flex min-h-9 w-full items-center gap-2 rounded-t-xl px-3 text-left font-black text-[#ffe082]" title="Tasten-Hilfe ein-/ausklappen">
+                      <span className="min-w-0 flex-1 truncate">{titel}</span>
+                      <span>{tastenHilfeOffen ? "▾" : "⌨️ ▸"}</span>
+                    </button>
+                    {tastenHilfeOffen && (
+                      <div className="px-3 pb-2.5">
+                        <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
+                          {tasten.map(([taste, was]) => (
+                            <div key={taste} className="contents">
+                              <kbd className="rounded border border-[#3a4a42] bg-black/60 px-1.5 py-0.5 text-center font-bold text-[#ffe082]">{taste}</kbd>
+                              <span className="self-center">{was}</span>
+                            </div>
+                          ))}
+                        </div>
+                        {sel && !col && (
+                          <div className="mt-2 grid grid-cols-4 gap-1">
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => engine.editorRotateSelected(1)} title="Drehen (R)">↻</button>
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => engine.editorDuplicateSelected()} title="Kopie (Strg+D)">⧉</button>
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => editorInfo.selectedId && engine.editorJumpTo(editorInfo.selectedId)} title="Anspringen (F)">🎯</button>
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => engine.editorDeleteSelected()} title="Löschen (Entf)">🗑</button>
+                          </div>
+                        )}
+                        <div className="mt-2 grid grid-cols-3 gap-1">
+                          <button type="button" className="btn-dark min-h-8 rounded-lg font-bold disabled:opacity-40" disabled={!editorInfo.canUndo} onClick={() => engine.editorUndoAction()} title="Rückgängig (Strg+Z)">↩ Undo</button>
+                          <button type="button" className="btn-dark min-h-8 rounded-lg font-bold disabled:opacity-40" disabled={!editorInfo.canRedo} onClick={() => engine.editorRedoAction()} title="Wiederholen (Strg+Y)">↪ Redo</button>
+                          <button type="button" className={`min-h-8 rounded-lg font-bold ${editorInfo.snap ? "btn-gold" : "btn-dark"}`} onClick={() => engine.setEditorSnap(!editorInfo.snap, editorInfo.snapSize)} title="Raster fangen an/aus">🧲 Snap</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {/* Editor v1.5: Statusleiste unten – Werkzeug, Auswahl, Hilfe */}
               <div className="absolute inset-x-0 bottom-0 z-[70] flex h-[34px] items-center gap-3 overflow-hidden whitespace-nowrap border-t border-[#8a743f]/60 bg-[#0d1214]/95 px-3 text-[11px] font-bold text-[#9db3a8] backdrop-blur-md [&>*]:shrink-0">
                 <span className="text-[#ffe082]">🛠️ {editorInfo.tool}</span>

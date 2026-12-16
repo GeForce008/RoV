@@ -4197,6 +4197,8 @@ export function App() {
                   <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorHeightSelected(0.5)}>⬆ Höhe</button>
                   <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorHeightSelected(-0.5)}>⬇ Höhe</button>
                   <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={!editorInfo.selectedId} onClick={() => editorInfo.selectedId && engine.editorJumpTo(editorInfo.selectedId)}>🎯 Anspringen</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorCopySelected()} title="Auswahl/Dorf kopieren (Strg+C) – inkl. NPC-Spawns, Quests, Wege, Kollision">⧉ Kopieren</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold" onClick={() => engine.editorPasteClipboard()} title="Kopiertes an Kamera-Position einsetzen (Strg+V)">📋 Einfügen</button>
                 </div>
                 {editorInfo.selected && (
                   <div className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-relaxed">
@@ -4412,8 +4414,8 @@ export function App() {
                 else if (tool === "terrain") tasten.push(["Linksklick halten", "pinseln"], ["Shift", "umkehren"], ["1–8", "Werkzeug wechseln"]);
                 else if (tool === "polygon") tasten.push(["Eckpunkte ziehen", "formen"], ["Strg+Z", "rückgängig"]);
                 else if (col) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["Bild ↑/↓", "Höhe"], ["Entf", "löschen"], ["Strg+D", "duplizieren"]);
-                else if (sel) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["+/−", "Größe"], ["Bild ↑/↓", "Höhe"], ["F", "anspringen"], ["Entf", "löschen"], ["Strg+D", "Kopie"], ["Shift+Klick", "Mehrfachauswahl"]);
-                else tasten.push(["Linksklick", "Objekt wählen"], ["Shift+Klick", "Mehrfachauswahl"], ["1–8", "Werkzeug"], ["F", "Auswahl anspringen"]);
+                else if (sel) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["+/−", "Größe"], ["Bild ↑/↓", "Höhe"], ["F", "anspringen"], ["Entf", "löschen"], ["Strg+D", "Kopie"], ["Strg+C / Strg+V", "Dorf kopieren / einsetzen"], ["Shift+Klick", "Mehrfachauswahl"]);
+                else tasten.push(["Linksklick", "Objekt wählen"], ["Shift+Klick", "Mehrfachauswahl"], ["Strg+V", "Kopiertes einsetzen"], ["1–8", "Werkzeug"], ["F", "Auswahl anspringen"]);
                 tasten.push(["Strg+Z / Strg+Y", "rückgängig / wiederholen"]);
                 return (
                   <div className="absolute bottom-[42px] right-2 z-[72] w-[248px] max-w-[70vw] rounded-xl border border-[#8a743f]/70 bg-[#0d1214]/92 text-[11px] text-[#cfe3d4] shadow-2xl backdrop-blur-md">

@@ -3,6 +3,15 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.9.4 Autosave-Entwurf + Memory-/Reset-Fix (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Editor v1.9.3/Spiel v5.0.4, Head `f051d66`. Kumpel-Bericht: viel an Map gemacht, nicht gespeichert, fetter Lag, alles zurückgesetzt.
+- Ursachen: (1) Kein Autosave – Crash/OOM/Neustart fiel still auf Live-Stand, ungespeicherte Arbeit weg. (2) „Live-Daten neu laden“ setzte eigene Änderungen auf Live zurück und leerte Undo, Warntext behauptete das Gegenteil. (3) Memory: Undo nur Anzahl-begrenzt (200), Terrain-/Textur-Snapshots konnten hunderte MB werden; Wegpunkt-Griffe bei jeder Mausbewegung neu gebaut ohne Dispose; getEditorInfo scannte alle 250 ms tausende Objekte/Collider + 220k Terrain-Zellen (Lag/GC).
+- Fix Entwurf: nach jeder Aktion (Undo-Push/Undo/Redo/Ziehen-Ende) debounced temporärer Entwurf in localStorage (`auralis-editor-entwurf-v1`, schlank ohne alleObjekte, Speicher-voll-Fallback ohne Texturen), zusätzlich beforeunload/Tab-versteckt. Beim Editor-Start automatische Wiederherstellung mit Meldung (Zeit/Änderungen, Warnung wenn Live neuer). Veröffentlichen löscht Entwurf; Datei-Menü „Entwurf verwerfen, Live laden“ nur mit Bestätigung; Statusleiste zeigt Entwurf-Zeit.
+- Fix Reset: Live-Reload-Warnung ehrlich (eigene Änderungen werden zurückgesetzt, Entwurf kommt beim Neustart zurück), Entwurf wird vor Reload gesichert.
+- Fix Memory: Undo-Byte-Cap 32 MB, Wegpunkt-Griffe Dispose, EditorInfo-Zähler 2-s-Cache.
+- Nur Editor v1.9.4, Spiel unverändert v5.0.4. Tests: Typecheck, test:editor-v194 (14 Checks), Editor-Boot. Sichtprüfung offen: bauen, Editor hart neu laden, Entwurf muss zurückkommen.
+
 ## 2026-12-16 – Editor v1.9.3 See/Fluss + Wetter aus + Kopierfunktion (Ronny + Muse, NICHT veröffentlicht)
 
 - Basis Editor v1.9.2/Spiel v5.0.3, Head `c4e16e2`.

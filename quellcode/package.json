@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.0 – Stufe 50: neues Startbild (Grauwacht bei Sonnenaufgang, Held mit Schwert und Schild, Produktion von Boses, Weiter-Knopf auf der Plakette), Backup backup/stufe-49; Basis Stufe 49/v4.9 (Tasche gross, Haus exakt, Dungeon-Teleporter, Editor v1.8.5 getrennt), Audio 499 extern",
+  "description": "Auralis v5.0.4 – Editor v1.9.3 See/Fluss sauber, Editor ohne Wetter, Dorf-Kopierfunktion; Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -48,8 +48,9 @@
     "test:stufe50": "bun ./scripts/test-stufe50.ts",
     "test:editor-v19": "bun ./scripts/test-editor-v19.ts",
     "test:editor-v191": "bun ./scripts/test-editor-v191.ts",
-    "test:editor-v192": "bun ./scripts/test-editor-v192.ts"
+    "test:editor-v192": "bun ./scripts/test-editor-v192.ts",
+    "test:editor-v193": "bun ./scripts/test-editor-v193.ts"
   },
   "type": "module",
-  "version": "5.0.3"
+  "version": "5.0.4"
 }

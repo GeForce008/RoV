@@ -404,7 +404,7 @@ export interface GameState {
   /** Eigener Spielerladen-Stand (simulierte Käufer) oder null. */
   shopStall: { item: string; qty: number; price: number } | null;
   shopStallSales: number;
-  /** Stufe 43/46: Basar-Tagesvorrat – heute schon gekaufte Stück je Stand/Ware. */
+  /** Stufe 43: Alt-Feld (Stufe 43 Basar-Tagesvorrat) – seit Stufe 47 ungenutzt, kein Kauf-Cap; bleibt für Save-Kompatibilität. */
   bazaarBought: { day: string; counts: Record<string, number> };
   // ── Stufe 13: PvP, Kriege, Endgame vertieft ─────────────────────────────
   /** Arena-Bilanz je Modus (1v1/3v3/5v5, Gegner & Mitspieler simuliert). */
@@ -722,13 +722,13 @@ export interface CompanionDef {
   where: string;
 }
 export const COMPANIONS: CompanionDef[] = [
-  { id: "hafenkatze", name: "Hafenkatze", icon: "🐱", desc: "Streunende Katze aus Salzhafen. Schnurrt, jagt Mäuse und hält dir den Rücken frei.", price: 350, attr: "foc", bonus: 2, attack: 0.5, kind: "katze", color: 0x8a7a6a, accent: 0xe8dcc0, where: "Menü → Begleiter oder Tierhändlerin in Sturmhafen" },
-  { id: "wolfswelpe", name: "Grauwolf-Welpe", icon: "🐺", desc: "Junger Grauwolf aus dem Grünwald. Treu, mutig und schon ein echter Kämpfer.", price: 600, attr: "str", bonus: 2, attack: 0.85, kind: "wolf", color: 0x6a6f76, accent: 0xd8d8d8, where: "Menü → Begleiter" },
-  { id: "rotfuchs", name: "Rotfuchs", icon: "🦊", desc: "Flinker Fuchs aus Rebenhain. Findet fast jeden Weg und beißt im Kampf zu.", price: 900, attr: "dex", bonus: 3, attack: 0.75, kind: "fuchs", color: 0xb85a2a, accent: 0xf0e0cc, where: "Menü → Begleiter" },
-  { id: "nachteule", name: "Nachteule", icon: "🦉", desc: "Weise Eule der Nachtwacht. Kreist über dir und stürzt sich auf deine Gegner.", price: 1400, attr: "int", bonus: 3, attack: 0.9, kind: "eule", color: 0x6b5636, accent: 0xe8d8b0, where: "Menü → Begleiter" },
+  { id: "hafenkatze", name: "Hafenkatze", icon: "🐱", desc: "Streunende Katze aus Salzhafen. Schnurrt, jagt Mäuse und hält dir den Rücken frei.", price: 350, attr: "foc", bonus: 2, attack: 0.5, kind: "katze", color: 0x8a7a6a, accent: 0xe8dcc0, where: "Jäger Wulfhart (Grauwacht) oder Tierhändlerin Marla (Sturmhafen)" },
+  { id: "wolfswelpe", name: "Grauwolf-Welpe", icon: "🐺", desc: "Junger Grauwolf aus dem Grünwald. Treu, mutig und schon ein echter Kämpfer.", price: 600, attr: "str", bonus: 2, attack: 0.85, kind: "wolf", color: 0x6a6f76, accent: 0xd8d8d8, where: "Jäger Wulfhart im Jägerhaus (Grauwacht)" },
+  { id: "rotfuchs", name: "Rotfuchs", icon: "🦊", desc: "Flinker Fuchs aus Rebenhain. Findet fast jeden Weg und beißt im Kampf zu.", price: 900, attr: "dex", bonus: 3, attack: 0.75, kind: "fuchs", color: 0xb85a2a, accent: 0xf0e0cc, where: "Jäger Wulfhart im Jägerhaus (Grauwacht)" },
+  { id: "nachteule", name: "Nachteule", icon: "🦉", desc: "Weise Eule der Nachtwacht. Kreist über dir und stürzt sich auf deine Gegner.", price: 1400, attr: "int", bonus: 3, attack: 0.9, kind: "eule", color: 0x6b5636, accent: 0xe8d8b0, where: "Jäger Wulfhart im Jägerhaus (Grauwacht)" },
   { id: "goldkrabbe", name: "Goldkrabbe", icon: "🦀", desc: "Seltene Krabbe von der Pirateninsel. Zwackt Gegner und glänzt wie ein Schatz.", price: 1800, attr: "con", bonus: 3, attack: 0.8, kind: "krabbe", color: 0xc0392b, accent: 0xffd54f, where: "Tierhändlerin in Sturmhafen (Pirateninsel)" },
   { id: "piratenpapagei", name: "Piratenpapagei", icon: "🦜", desc: "Lauter Papagei aus Sturmhafen. Krächzt Warnungen und hackt auf Gegner ein.", price: 2200, attr: "dex", bonus: 4, attack: 1.0, kind: "papagei", color: 0x2e9e5b, accent: 0xe53935, where: "Tierhändlerin in Sturmhafen (Pirateninsel)" },
-  { id: "drachling", name: "Auralis-Drachling", icon: "🐲", desc: "Winziger Drache aus uraltem Ei. Spuckt kleine Feuerstöße und wächst mit dir.", price: 4500, attr: "int", bonus: 5, attack: 1.35, kind: "drache", color: 0x4a7a8a, accent: 0xff7043, where: "Menü → Begleiter (selten)" },
+  { id: "drachling", name: "Auralis-Drachling", icon: "🐲", desc: "Winziger Drache aus uraltem Ei. Spuckt kleine Feuerstöße und wächst mit dir.", price: 4500, attr: "int", bonus: 5, attack: 1.35, kind: "drache", color: 0x4a7a8a, accent: 0xff7043, where: "Jäger Wulfhart in Grauwacht (selten)" },
 ];
 export function companionDef(id: string): CompanionDef | null {
   return COMPANIONS.find((c) => c.id === id) ?? null;
@@ -1804,6 +1804,76 @@ export function stationBonusAt(x: number, z: number, stationName: string): { bon
   return { bonus: best, label };
 }
 
+/**
+ * Stufe 47 (Rainer): Craften wie in New World – nur an der passenden
+ * Station beim Meister, nicht im Menü. Holz → Sägewerk/Holzmeister,
+ * Edelsteine & Erz-Schmuck → Juwelierin, Eisen → Schmelzofen/Schmiede …
+ * Das Menü zeigt Berufe/Rezepte nur als Info mit Weg zur Station.
+ */
+export const STATION_MASTERS: Record<string, string> = {
+  "Sägewerk": "Sägemeister Hagen (Sägemühle, Handwerksviertel)",
+  "Gerberei": "Gerberin Sanna (Handwerksviertel)",
+  "Alchemietisch": "Alchemistin Vera (Handwerksviertel)",
+  "Webstuhl": "Schneiderin Lene (Handwerksviertel)",
+  "Küche": "Großkoch Brambert (Handwerksviertel)",
+  "Juwelierbank": "Juwelierin Odile (Handwerksviertel)",
+  "Schmiede": "Schmiedin Edda (Grauwacht) / Schmied Rurik (Aschenwacht)",
+  "Schmelzofen": "Schmiedin Edda (Grauwacht)",
+  "Werkbank": "Waffenbauer Torben (Handwerksviertel)",
+  "Arkaner Kreis": "Seherin Ylva (Grauwacht)",
+  "Außenposten-Werkbank": "Außenposten-Werkbank (alle Rezepte)",
+};
+
+/** Nächste passende Station zu einer Position (für Info & Wegweiser). */
+export function nearestStationFor(
+  x: number, z: number, stationName: string,
+): { station: StationDef; dist: number } | null {
+  let best: StationDef | null = null;
+  let bestDist = Infinity;
+  for (const st of STATIONS) {
+    if (st.name !== stationName && st.name !== "Außenposten-Werkbank") continue;
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d < bestDist) { bestDist = d; best = st; }
+  }
+  return best ? { station: best, dist: bestDist } : null;
+}
+
+/**
+ * Stufe 47 (Rainer): Dienste gibt es bei NPCs/Gebäuden in der Welt,
+ * nicht im Menü. Diese Liste ist der Wegweiser für die Info-Panels
+ * (Name, Ort, Position für Entfernungsangabe; Koordinaten wie
+ * NPC_SHOPS in der 1326-m-Welt, Rohkoordinaten × WORLD_SCALE).
+ */
+export interface ServiceNpc {
+  id: string; npc: string; title: string; place: string; x: number; z: number;
+}
+export const SERVICE_NPCS: ServiceNpc[] = [
+  { id: "stall-grauwacht", npc: "Stallmeisterin Frieda", title: "🐴 Stall von Grauwacht – Reittiere & Reitrennen", place: "Grauwacht (Südost, beim Hafenweg)", x: 40 * WORLD_SCALE, z: 117 * WORLD_SCALE },
+  { id: "stall-salzhafen", npc: "Stallmeister Jorek", title: "🐴 Stall von Salzhafen – Reittiere & Reitrennen", place: "Salzhafen", x: -133 * WORLD_SCALE, z: 82 * WORLD_SCALE },
+  { id: "stall-yumara", npc: "Stallmeisterin Nia", title: "🐆 Stall von Yumara – Panther & Reitrennen", place: "Yumara", x: 218 * WORLD_SCALE, z: 232 * WORLD_SCALE },
+  { id: "jaeger-grauwacht", npc: "Jäger Wulfhart", title: "🐾 Jägerhaus – Begleiter & Haustiere", place: "Grauwacht (Nordwest, am Grünwald-Weg)", x: -24 * WORLD_SCALE, z: 20 * WORLD_SCALE },
+  { id: "marla-sturmhafen", npc: "Tierhändlerin Marla", title: "🐾 Begleiter & Haustiere", place: "Sturmhafen", x: -276 * WORLD_SCALE, z: 216 * WORLD_SCALE },
+  { id: "barbier-grauwacht", npc: "Barbierin Lotta", title: "🪞 Barbierhaus – Aussehen ändern", place: "Grauwacht (Südstraße)", x: 14 * WORLD_SCALE, z: 104 * WORLD_SCALE },
+  { id: "makler-grauwacht", npc: "Maklerin Freya", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Grauwacht (Marktplatz)", x: -7.5 * WORLD_SCALE, z: 84.5 * WORLD_SCALE },
+  { id: "lager-grauwacht", npc: "Lagerverwalterin Greta", title: "🧰 Lagerhaus Grauwacht – Markt & Lager", place: "Grauwacht (Ostseite, Bäckerviertel)", x: 37 * WORLD_SCALE, z: 98 * WORLD_SCALE },
+  { id: "markt-bero", npc: "Händler Bero", title: "🛒 Spielermarkt, Lager & Standardwaren", place: "Grauwacht (Marktplatz)", x: -6 * WORLD_SCALE, z: 66 * WORLD_SCALE },
+];
+export function serviceNpc(id: string): ServiceNpc | undefined {
+  return SERVICE_NPCS.find((n) => n.id === id);
+}
+export function nearestServiceNpc(ids: string[], pos: { x: number; z: number }): { npc: ServiceNpc; dist: number } | null {
+  let best: ServiceNpc | null = null;
+  let bestDist = Infinity;
+  for (const n of SERVICE_NPCS) {
+    if (!ids.includes(n.id)) continue;
+    const d = Math.hypot(pos.x - n.x, pos.z - n.z);
+    if (d < bestDist) { bestDist = d; best = n; }
+  }
+  return best ? { npc: best, dist: bestDist } : null;
+}
+export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara"];
+export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen"];
+
 /** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
 export const WAREHOUSES: { id: string; name: string }[] = [
   { id: "grauwacht", name: "Lagerhaus Grauwacht" },
@@ -1837,7 +1907,7 @@ export const TRADABLE = [
 
 /**
  * Stufe 43: NPC-Markt = Basar mit vielen Ständen, aber nur Standard-
- * Sachen, kleiner Tagesvorrat und etwas teurer als Spieler/Crafting.
+ * Sachen, ohne Kauf-Cap (Stufe 47) und etwas teurer als Spieler/Crafting.
  * Gute/seltene Sachen gibt es über Spielerhandel, Auktionshaus
  * (vorbereitet) und Crafting – nicht beim NPC.
  */
@@ -2080,7 +2150,7 @@ export const QUESTS: QuestDef[] = [
   { id: "q2", title: "Wölfe vor den Toren", giver: "Hauptmannin Mara", desc: "Die Grauwölfe werden dreist. Erlege 8 von ihnen im Wald westlich der Stadt.", kind: "kill", target: "wolf", count: 8, xp: 55, gold: 35 , recommendedLevel: 2 },
   { id: "q3", title: "Holz für die Palisade", giver: "Baumeister Tobin", desc: "Sammle 10× Grünholz an den markierten Bäumen (Taste E).", kind: "gather", target: "holz", count: 10, xp: 50, gold: 30 , recommendedLevel: 2 },
   { id: "q4", title: "Erz aus den Bergen", giver: "Schmiedin Edda", desc: "Baue 8× Eisenerz an den Felsadern im Nordosten ab.", kind: "gather", target: "erz", count: 8, xp: 65, gold: 45 , recommendedLevel: 3 },
-  { id: "q7", title: "Handwerk hat goldenen Boden", giver: "Schmiedin Edda", desc: "Stelle 6 beliebige Gegenstände über das Crafting-Menü her.", kind: "craft", target: "any", count: 6, xp: 85, gold: 60 , recommendedLevel: 3 },
+  { id: "q7", title: "Handwerk hat goldenen Boden", giver: "Schmiedin Edda", desc: "Stelle 6 beliebige Gegenstände an einer Station beim Meister her (Info im Menü B).", kind: "craft", target: "any", count: 6, xp: 85, gold: 60 , recommendedLevel: 3 },
   { id: "q5", title: "Banditenlager", giver: "Hauptmannin Mara", desc: "Vertreibe 8 Banditen aus ihrem Lager an der Küste.", kind: "kill", target: "bandit", count: 8, xp: 95, gold: 70 , recommendedLevel: 5 },
   { id: "q10", title: "Gift im Grünwald", giver: "Baumeister Tobin", desc: "Giftspinnen haben sich im südlichen Grünwald eingenistet. Erlege 8 von ihnen – Vorsicht vor ihrem Gift!", kind: "kill", target: "spinne", count: 8, xp: 110, gold: 80 , recommendedLevel: 6 },
   { id: "q21", title: "Ein Zuhause in Grauwacht", giver: "Baumeister Tobin", desc: "Kaufe ein Haus in Grauwacht (Menü → Haus & Wohnen) und richte es mit Möbeln ein. Die Tür kannst du für Besucher öffnen.", kind: "craft", target: "moebel", count: 2, xp: 270, gold: 200 , recommendedLevel: 6 },
@@ -2517,7 +2587,7 @@ export const FACTION_QUESTS: ObjectiveDef[] = [
   { id: "fq_patrol", title: "Patrouille für die Fraktion", desc: "Besiege 8 Gegner in der offenen Welt.", kind: "kill", target: "any", count: 8, xp: 110, gold: 60, tokens: 35, rep: 25, influence: 6 },
   { id: "fq_supply", title: "Nachschub sichern", desc: "Sammle 10 Rohstoffe (Holz, Erz, Kräuter …).", kind: "gather", target: "any", count: 10, xp: 90, gold: 50, tokens: 30, rep: 20, influence: 5 },
   { id: "fq_pvp", title: "Rivalen zurückschlagen", desc: "Gewinne 2 PvP-Kämpfe (offenes PvP, Duell, Rush oder Krieg – Gegner simuliert).", kind: "pvp", target: "any", count: 2, xp: 155, gold: 90, tokens: 60, rep: 45, influence: 14, regionId: "sturmwacht" },
-  { id: "fq_craft", title: "Kriegsgerät fertigen", desc: "Stelle 5 Gegenstände über das Crafting-Menü her.", kind: "craft", target: "any", count: 5, xp: 100, gold: 55, tokens: 32, rep: 22, influence: 5, regionId: "grauwacht" },
+  { id: "fq_craft", title: "Kriegsgerät fertigen", desc: "Stelle 5 Gegenstände an einer Station beim Meister her (Info im Menü B).", kind: "craft", target: "any", count: 5, xp: 100, gold: 55, tokens: 32, rep: 22, influence: 5, regionId: "grauwacht" },
 ];
 
 export interface FactionShopItem {
@@ -2721,7 +2791,7 @@ export const PROFESSION_QUESTS: ProfessionQuestDef[] = [
   { id: "pq_ernten", profession: "ernten", requiredLevel: 5, title: "Meisterquest: Kräuter der Wildnis", desc: "Ernte 12× Heilkraut, Mondblumen oder Orchideen für die Alchemisten.", kind: "gather", target: "kraut", count: 12, xp: 420, gold: 420, item: "grossheiltrank", itemCount: 2 },
   { id: "pq_haeuten", profession: "haeuten", requiredLevel: 5, title: "Meisterquest: Leder für die Wache", desc: "Häute 8× Rohleder oder dickes Leder von erlegten Tieren (Kadaver mit E häuten).", kind: "gather", target: "leder", count: 8, xp: 450, gold: 460, item: "lederriemen", itemCount: 3 },
   { id: "pq_angeln", profession: "angeln", requiredLevel: 5, title: "Meisterquest: Fang des Tages", desc: "Fange 8 Fische (Angeln nur am Wasser, Taste Y). Die Gasthäuser zahlen gut!", kind: "gather", target: "fisch", count: 8, xp: 450, gold: 460, item: "festmahl", itemCount: 2 },
-  { id: "pq_schmieden", profession: "schmieden", requiredLevel: 5, title: "Meisterquest: Klingen für Grauwacht", desc: "Stelle 6 Gegenstände der Waffenschmiedekunst her (Crafting-Menü, Taste B).", kind: "craft", target: "schmieden", count: 6, xp: 510, gold: 540, gearQuality: 0.45 },
+  { id: "pq_schmieden", profession: "schmieden", requiredLevel: 5, title: "Meisterquest: Klingen für Grauwacht", desc: "Stelle 6 Gegenstände der Waffenschmiedekunst her (an der Schmiede; Info im Menü B).", kind: "craft", target: "schmieden", count: 6, xp: 510, gold: 540, gearQuality: 0.45 },
   { id: "pq_ruestung", profession: "ruestung", requiredLevel: 5, title: "Meisterquest: Panzer der Stadtwache", desc: "Stelle 6 Gegenstände der Rüstungsschmiedekunst her.", kind: "craft", target: "ruestung", count: 6, xp: 510, gold: 540, gearQuality: 0.45 },
   { id: "pq_alchemie", profession: "alchemie", requiredLevel: 5, title: "Meisterquest: Tränke für die Front", desc: "Braue 8 Gegenstände der Alchemie (Heil-/Manatränke und Elixier).", kind: "craft", target: "alchemie", count: 8, xp: 480, gold: 500, item: "grossheiltrank", itemCount: 3 },
   { id: "pq_kochen", profession: "kochen", requiredLevel: 5, title: "Meisterquest: Fest für die Stadt", desc: "Bereite 8 Gerichte der Kochkunst zu – vom Bananenbrot bis zum Festmahl.", kind: "craft", target: "kochen", count: 8, xp: 480, gold: 500, item: "festmahl", itemCount: 3 },
@@ -3457,7 +3527,7 @@ const STORY_QUESTS_RAW: StoryQuestDef[] = [
   },
   {
     id: "story1e", chapter: 1, chapterTitle: "Kapitel 1 · Zeichen der Leere", giver: "Schmiedin Edda", region: "Grauwacht", x: 13, z: 62, recommendedLevel: 7,
-    title: "Ausrüstung für den Weg", desc: "Ohne gute Ausrüstung überlebst du Karath nicht: Stelle 6 beliebige Gegenstände über das Crafting-Menü her.",
+    title: "Ausrüstung für den Weg", desc: "Ohne gute Ausrüstung überlebst du Karath nicht: Stelle 6 beliebige Gegenstände an einer Station beim Meister her (Info im Menü B).",
     kind: "craft", target: "any", count: 6, xp: 200, gold: 100,
     dialogue: ["Edda: „Heißes Eisen, kaltes Bier – und eine Klinge, die hält, was sie verspricht.“"],
   },

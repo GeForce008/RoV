@@ -146,9 +146,7 @@ HOUSES,
 newCraftHouse,
 ITEMS,
 PROFESSIONS,
-PROFESSION_GROUPS,
-STATIONS,
-TRADABLE,
+PROFESSION_GROUPS, TRADABLE,
 WAREHOUSES,
 activeTrophies,
 HOUSE_RECIPES,
@@ -192,6 +190,12 @@ pvpSeasonKey,
 pvpSeasonRank,
 weeklyRaidChallenge,
 stationBonusAt,
+STATION_MASTERS,
+nearestStationFor,
+nearestServiceNpc,
+STALL_NPC_IDS,
+COMPANION_NPC_IDS,
+serviceNpc,
 QUESTS,
 RARITY,
 SIDE_QUESTS,
@@ -252,6 +256,7 @@ npcPotionOffers,
 npcPotionTier,
 npcShopById,
 npcShopDistance,
+nearbyNpcShop,
 HOUSE_STAGES,
 houseStageDef,
 houseStageOf,
@@ -847,6 +852,15 @@ type Panel =
   | "hilfe"
   | null;
 
+/**
+ * Stufe 47 (Rainer): Menü = nur Info. Dienste (Craften, Markt/Lager,
+ * Reittier-Kauf/Rennen, Begleiter, Barbier, Makler) gibt es nur in der
+ * Welt bei NPCs/Gebäuden. Engine öffnet Panels mit Kontext:
+ * "crafting|Sägewerk", "markt|Händler Bero", "reittier|Stallmeisterin
+ * Frieda" … – alles andere (Menü/Tastatur) ist Info-Modus.
+ */
+interface PanelService { via: "menu" | "world"; context?: string }
+
 interface Toast { id: number; msg: string; color?: string }
 interface FloatT { id: number; x: number; y: number; text: string; color: string; big: boolean }
 interface ChatMsg { id: number; from: string; text: string; channel: string }
@@ -951,7 +965,14 @@ export function App() {
     return () => { window.removeEventListener("auralis-load-progress", onP); window.removeEventListener("auralis-world-ready", onR); window.removeEventListener("auralis-world-error", onE); };
   }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanelRaw] = useState<Panel>(null);
+  const [panelService, setPanelService] = useState<PanelService>({ via: "menu" });
+  // Menü/Tastatur öffnen immer als Info (Stufe 47); nur die Engine
+  // (NPC/Station/Gebäude) darf den Dienst-Modus setzen.
+  const setPanel = useCallback((next: Panel | ((prev: Panel) => Panel)) => {
+    setPanelService({ via: "menu" });
+    setPanelRaw(next as Panel);
+  }, []);
   const [npcShopId, setNpcShopId] = useState<string>("bero");
   // Stufe 34: Voll-Editor im Spiel (ESC → Editor)
   const [editorActive, setEditorActive] = useState(false);
@@ -1500,9 +1521,20 @@ export function App() {
       chat: (from, text, channel) => addChat(from, text, channel),
       openPanel: (p) => {
         if (IS_EDITOR_APP) return;
-        // Stufe 46: "npcshop:<id>" kommt nur aus dem Händler-Dialog.
-        if (p.startsWith("npcshop:")) { setNpcShopId(p.slice("npcshop:".length)); setPanel("npcshop"); }
-        else setPanel(p as Panel);
+        // Stufe 46/47: "npcshop:<id>" nur aus dem Händler-Dialog;
+        // "<panel>|<Station/NPC>" = Dienst in der Welt, sonst Info.
+        if (p.startsWith("npcshop:")) {
+          setNpcShopId(p.slice("npcshop:".length));
+          setPanelService({ via: "world", context: "Händler" });
+          setPanelRaw("npcshop");
+        } else if (p.includes("|")) {
+          const [id, context] = p.split("|", 2);
+          setPanelService({ via: "world", context });
+          setPanelRaw(id as Panel);
+        } else {
+          setPanelService({ via: "menu" });
+          setPanelRaw(p as Panel);
+        }
       },
       onDeath: () => {
         setDead(true);
@@ -2384,11 +2416,13 @@ export function App() {
     for (const n of data.npcs) {
       const [x, y] = P(n.x, n.z);
       if (!inside(x, y, 5)) continue;
-      g.fillStyle = n.sim ? "#a8e6ff" : "#e8dcc0";
+      // Stufe 47: Dienst-NPCs gold & größer auf der Minimap
+      const isService = ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel);
+      g.fillStyle = n.sim ? "#a8e6ff" : isService ? "#ffd54f" : "#e8dcc0";
       g.strokeStyle = "rgba(0,0,0,0.7)";
       g.lineWidth = 1.6;
       g.beginPath();
-      g.arc(x, y, 5, 0, Math.PI * 2);
+      g.arc(x, y, isService ? 6.5 : 5, 0, Math.PI * 2);
       g.fill();
       g.stroke();
       if (n.markerState) {
@@ -2889,6 +2923,19 @@ export function App() {
     if (!eng || !s) return;
     const recipe = RECIPES.find((r) => r.id === recipeId);
     if (!recipe) return;
+    // Stufe 47 (Rainer): Craften nur an der passenden Station beim
+    // Meister (Holz → Sägewerk, Edelsteine → Juwelierin …), nicht im
+    // Menü. Außenposten-Werkbank zählt für alle Rezepte.
+    if (stationBonusAt(s.pos.x, s.pos.z, recipe.station).bonus <= 0) {
+      const near = nearestStationFor(s.pos.x, s.pos.z, recipe.station);
+      addToast(
+        `🔨 „${recipe.name}“ stellst du an der Station her: ${recipe.station} bei ${STATION_MASTERS[recipe.station] ?? recipe.station}` +
+        (near ? ` – nächste Station: ${near.station.place}, ${Math.round(near.dist)} m entfernt.` : ".") +
+        " Im Menü steht nur die Info.",
+        "#ffb74d",
+      );
+      return;
+    }
     const profLevel = s.professions[recipe.profession]?.level ?? 1;
     if (!rareRecipeUnlocked(s, recipe)) {
       addToast(`⭐ Seltenes Rezept „${recipe.name}“ ist noch nicht erlernt: ${recipe.rareUnlock?.label}.`, "#ef9a9a");
@@ -3440,6 +3487,7 @@ export function App() {
             mouseActive={mouseActive}
             onSaveTutorial={() => void saveNow()}
             onLeaveGame={(logout) => void leaveGame(logout)}
+            onResetCharacter={() => { if (engine.resetCharacter()) void saveNow(); }}
           />
           )}
           {/* Stufe 21: Besichtigungs-Banner (Maklerhaus) – Kauf/Abbruch
@@ -4546,6 +4594,7 @@ export function App() {
           {!IS_EDITOR_APP && panel && (
             <PanelSheet
               panel={panel}
+              service={panelService}
               npcShopId={npcShopId}
               close={() => setPanel(null)}
               setPanel={setPanel}
@@ -5618,6 +5667,20 @@ function MenuScreen(props: {
               T = aufs Reittier auf-/absteigen (Ställe in Grauwacht, Salzhafen & Yumara) · K = Begleiter.
               Alles Weitere steckt im Menü-Button oben rechts. Auf dem Handy: Joystick + Buttons.
             </div>
+            <div className="plate-soft mt-3 rounded-lg px-3 py-2.5 text-left text-[13px] leading-relaxed text-[#ffe0b2]" role="note" aria-label="Stufe 47 ist live">
+              <b>✅ Stufe 47 / v4.7 ist live</b> – Menü nur noch Info und schöner
+              gruppiert (Maklerhaus &amp; Barbier raus aus dem Menü), Craften nur an
+              Stationen bei den Meistern, Markt &amp; Lager nur bei Händler Bero /
+              Lagerverwalterin Greta im Lagerhaus, Reittiere &amp; Rennen nur im Stall
+              (neu in Grauwacht, Stallmeisterin Frieda), Begleiter bei Jäger Wulfhart
+              im Jägerhaus, neues Barbierhaus (Lotta), Häuser nur bei Maklerin Freya.
+              Beim NPC-Händler gibt es <b>kein Kauf-Cap</b> mehr (×1/×10/×50).
+              Rennen-Spawn behoben (kein Spawn im Boden), neuer Button
+              „Charakter zurücksetzen“ (10 m) im Menü, NPCs grüßen nur beim
+              Näherkommen mit Pause &amp; Abwechslung und sind besser sichtbar
+              (Schilder bis 85 m, Bodenringe). Sprachausgabe (499 Zeilen) und
+              Cloud-Konten bleiben erhalten; neue NPCs sind noch nicht eigens vertont.
+            </div>
             <div className="mt-2 text-center text-[11px] text-[#7d9489]">
               Stufe 22 (v2.3): 🛣️ Wege überlappen sich nicht mehr (saubere
               Kreuzungen, Bordsteine enden vor der Kreuzung, Schotter-Übergang
@@ -6135,6 +6198,7 @@ function Hud(props: {
   mouseActive: boolean;
   onSaveTutorial: () => void;
   onLeaveGame: (logout: boolean) => void;
+  onResetCharacter: () => void;
 }) {
   // Raid/Dungeon: Gruppenliste kompakt, per Knopf einklappbar (Standard: zu,
   // damit das Spielfeld frei bleibt – nur Zusammenfassung sichtbar).
@@ -6168,7 +6232,7 @@ function Hud(props: {
     "Willkommen in Auralis! Bewege dich mit WASD (Handy: Joystick), die Kamera folgt der Maus. Esc öffnet das Menü (Pause), F7 gibt den Cursor frei.",
     "Klicke ins Spiel, um die Maus zu fixieren. Linksklick = Angriff, rechte Maustaste gehalten = Blocken, Leertaste = Ausweichen, Aktionsleiste unten: 1–4 Kampf, 7 Heil, 8 Mana, 9 Reiten. J = Questlog (nur Übersicht).",
     "Mit E sprichst du mit NPCs, sammelst Rohstoffe, öffnest Truhen und angelst – Angeln geht nur direkt am Wasser.",
-    "Esc (oder der Menü-Button oben rechts) öffnet das Menü mit Tabs: Charakter, Inventar (I), Fähigkeiten, Quests (J), Karte (M) und Einstellungen.",
+    "Esc (oder der Menü-Button oben rechts) öffnet das Menü mit Tabs: Charakter, Inventar (I), Fähigkeiten, Quests (J), Karte (M) und Einstellungen. Kaufen, Craften, Markt & Lager gibt es nur bei NPCs/Gebäuden in der Welt – goldener Ring = Dienst. Festgesteckt? Menü → Charakter zurücksetzen.",
     "Quests nimmst du nur bei NPCs mit ! über dem Kopf an und gibst sie bei ? ab. Questlog (J) ist nur Übersicht. Viel Erfolg!",
   ];
   const tutorialStep = s.tutorialStep ?? 5;
@@ -6905,21 +6969,22 @@ const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
     ],
   },
   {
-    title: "Welt & Leben",
+    // Stufe 47 (Rainer): Menü = nur Info, Dienste bei NPCs/Gebäuden in
+    // der Welt. Maklerhaus und Barbier sind aus dem Menü raus – die
+    // gibt es nur als Haus mit NPC (Freya bzw. Lotta).
+    title: "ℹ️ Info – Dienste bei NPCs in der Welt",
     items: [
-      { id: "crafting", label: "Berufe & Crafting", desc: "Rezepte, Stationen & Werkstatt", key: "B", icon: <Hammer size={19} /> },
-      { id: "markt", label: "Markt & Lager", desc: "Handelsstation, Preise & Lagerhäuser", icon: <ShoppingBag size={19} /> },
-      { id: "haus", label: "Haus & Wohnen", desc: "Eigenes Haus, Möbel & Lagertruhe", icon: <Home size={19} /> },
-      { id: "makler", label: "Maklerhaus", desc: "Häuser kaufen & besichtigen (Freya)", icon: <span className="text-[17px] leading-none">🔑</span> },
-      { id: "reittier", label: "Reittiere", desc: "Pferde, Stall & Sattel", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
-      { id: "begleiter", label: "Begleiter", desc: "Haustiere & Begleiter-Boni", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
-      { id: "angeln", label: "Angeln", desc: "Angelstellen, Level & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
-      { id: "barbier", label: "Spiegel & Barbier", desc: "Aussehen ändern mit 3D-Vorschau", icon: <span className="text-[17px] leading-none">🪞</span> },
+      { id: "crafting", label: "Berufe & Crafting (nur Info)", desc: "Rezepte ansehen – Craften nur an Stationen bei den Meistern", key: "B", icon: <Hammer size={19} /> },
+      { id: "markt", label: "Markt & Lager (nur Info)", desc: "Preise ansehen – Markt & Lager nur bei Bero/Greta (Lagerhaus)", icon: <ShoppingBag size={19} /> },
+      { id: "haus", label: "Haus & Wohnen", desc: "Eigenes Haus, Möbel & Lagertruhe – Kauf bei Maklerin Freya", icon: <Home size={19} /> },
+      { id: "reittier", label: "Reittiere (nur Info)", desc: "Ansehen – Kauf & Rennen nur im Stall (Frieda)", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
+      { id: "begleiter", label: "Begleiter (nur Info)", desc: "Ansehen – Begleiter bei Jäger Wulfhart im Jägerhaus", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
     ],
   },
   {
-    title: "Gemeinschaft & Endgame",
+    title: "🌍 Welt & Leute",
     items: [
+      { id: "angeln", label: "Angeln", desc: "Angelstellen, Level & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
       { id: "online", label: "Online", desc: "Gruppenfinder, Freunde & Gilden", key: "O", icon: <Users size={19} /> },
       { id: "fraktion", label: "Fraktion & PvP", desc: "Fraktionen, Gilden, Krieg & Duelle", icon: <Flag size={19} /> },
       { id: "expeditionen", label: "Expeditionen", desc: "Dungeons, Raid & Weltbosse", key: "L", icon: <Skull size={19} /> },
@@ -6940,8 +7005,27 @@ const MENU_MAIN_IDS: Exclude<Panel, null>[] = [
   "menu", "charakter", "inventar", "waffen", "quests", "karte", "einstellungen", "hilfe",
 ];
 
+/** Stufe 47: Wegweiser, wenn ein Dienst ohne NPC geöffnet wurde. */
+function ServiceInfoPanel(props: { s: GameState; serviceId: string; text: string }) {
+  const npc = serviceNpc(props.serviceId);
+  const dist = npc ? Math.round(Math.hypot(props.s.pos.x - npc.x, props.s.pos.z - npc.z)) : null;
+  return (
+    <div className="plate-soft rounded-xl p-4" role="note">
+      <div className="game-font text-base font-bold text-[#ffe082]">{npc?.title ?? "Dienst in der Welt"}</div>
+      <p className="mt-1.5 text-sm leading-relaxed text-[#e8dcc0]">{props.text}</p>
+      {npc && (
+        <p className="mt-2 text-sm text-[#cfe0d4]">
+          📍 <b>{npc.npc}</b> · {npc.place}
+          {dist !== null ? ` · ${dist} m von dir entfernt` : ""} – geh hin und sprich mit E.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PanelSheet(props: {
   panel: Exclude<Panel, null>;
+  service: PanelService;
   npcShopId: string;
   close: () => void;
   setPanel: (p: Panel) => void;
@@ -7087,7 +7171,11 @@ function PanelSheet(props: {
             {props.panel === "fraktion" && <FactionPanel {...props} />}
             {props.panel === "endgame" && <EndgamePanel {...props} />}
             {props.panel === "haus" && <HousePanel {...props} />}
-            {props.panel === "makler" && (
+            {props.panel === "makler" && props.service.via !== "world" && (
+              <ServiceInfoPanel s={props.s} serviceId="makler-grauwacht"
+                text="Häuser und Grundstücke kaufst du nicht im Menü, sondern bei Maklerin Freya im Maklerhaus – mit Besichtigung und Rücktransport." />
+            )}
+            {props.panel === "makler" && props.service.via === "world" && (
               <MaklerPanel
                 s={props.s}
                 engine={props.engine}
@@ -7103,7 +7191,11 @@ function PanelSheet(props: {
             {props.panel === "einstellungen" && <SettingsPanel {...props} />}
             {props.panel === "hilfe" && <HelpPanel {...props} />}
             {props.panel === "admin" && <AdminPanel {...props} />}
-            {props.panel === "barbier" && <BarberPanel {...props} />}
+            {props.panel === "barbier" && props.service.via === "world" && <BarberPanel {...props} />}
+            {props.panel === "barbier" && props.service.via !== "world" && (
+              <ServiceInfoPanel s={props.s} serviceId="barbier-grauwacht"
+                text="Aussehen ändern geht nur im Barbierhaus bei Barbierin Lotta vor dem Spiegel – nicht im Menü." />
+            )}
           </div>
         </div>
 
@@ -7181,6 +7273,21 @@ function MenuHomePanel(props: PanelProps) {
           </div>
         </div>
       ))}
+
+      {/* Stufe 47 (Rainer): Festgesteckt? 10 m zurück auf freien Boden */}
+      <div className="mt-6 rounded-xl border border-[#c9a24b]/50 bg-black/30 px-4 py-3 text-sm leading-relaxed text-[#cfe0d4]">
+        ℹ️ Im Menü steht nur Info. Kaufen, Craften, Markt &amp; Lager,
+        Reittiere, Begleiter, Barbier und Makler gibt es bei den NPCs und
+        Gebäuden in der Welt (goldener Ring = Dienst).
+        <button
+          type="button"
+          aria-label="Charakter zurücksetzen – 10 Meter zurück auf freien Boden, falls du feststeckst"
+          className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#c9a24b]/70 bg-[#3a2f14]/80 px-3 text-sm font-bold text-[#ffe082] active:bg-[#4a3d1a] sm:w-auto sm:px-6"
+          onClick={() => { if (props.engine.resetCharacter()) { props.saveNow(); props.refresh(); props.close(); } }}
+        >
+          ↩️ Charakter zurücksetzen (10 m)
+        </button>
+      </div>
 
       {/* Spiel verlassen (aus dem alten HUD-Dropdown hierher gezogen) */}
       <div className="mt-6 border-t border-[#3a4a42] pt-4">
@@ -8557,7 +8664,13 @@ function WeaponsPanel({ s, engine, addToast, refresh, buyWeapon }: PanelProps) {
   );
 }
 
-function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelProps) {
+function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine, service }: PanelProps) {
+  // Stufe 47 (Rainer): Menü = nur Info. Craften nur an der Station
+  // beim Meister (Holz → Sägewerk, Edelsteine/Erz → Juwelierin …).
+  const stationContext = service.via === "world" ? service.context : undefined;
+  const [showAllRecipes, setShowAllRecipes] = useState(false);
+  const atStation = (recipe: (typeof RECIPES)[number]) =>
+    stationBonusAt(s.pos.x, s.pos.z, recipe.station).bonus > 0;
   const [search, setSearch] = useState("");
   const [onlyCraftable, setOnlyCraftable] = useState(false);
   const [profFilter, setProfFilter] = useState("alle");
@@ -8574,6 +8687,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
       ...Object.entries(recipe.needs).map(([item, n]) => Math.floor((s.inventory[item] ?? 0) / n)),
     );
   const visible = RECIPES.filter((recipe) => {
+    if (stationContext && !showAllRecipes && stationContext !== "Außenposten-Werkbank" && recipe.station !== stationContext) return false;
     if (profFilter !== "alle" && recipe.profession !== profFilter) return false;
     if (onlyCraftable && !canMake(recipe)) return false;
     if (search && !`${recipe.name} ${PROFESSIONS[recipe.profession]} ${recipe.station}`.toLowerCase().includes(search.toLowerCase())) return false;
@@ -8581,6 +8695,23 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
   });
   return (
     <div>
+      <div className="mb-2 rounded-lg border border-[#c9a24b]/60 bg-black/35 px-3 py-2 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        {stationContext ? (
+          <>🔨 <b>Du bist an der Station: {stationContext}</b> bei {STATION_MASTERS[stationContext] ?? stationContext}.
+          Hier kannst du die Rezepte dieser Station herstellen.</>
+        ) : (
+          <>ℹ️ <b>Berufe &amp; Crafting ist im Menü nur Info.</b> Hergestellt wird wie in New World
+          an den Stationen bei den Meistern: Holz beim Sägemeister, Edelsteine &amp; Erz-Schmuck bei der
+          Juwelierin, Eisen am Schmelzofen/Schmiede, Leder bei der Gerberin … Geh zur Station und drücke E.</>
+        )}
+      </div>
+      {stationContext && (
+        <button type="button" aria-pressed={showAllRecipes}
+          className={`${showAllRecipes ? "btn-gold" : "btn-dark"} mb-2 min-h-10 w-full rounded-md px-3 text-sm font-bold`}
+          onClick={() => setShowAllRecipes((v) => !v)}>
+          {showAllRecipes ? `Nur Rezepte von ${stationContext} zeigen` : "Alle Rezepte anzeigen (andere Stationen nur Info)"}
+        </button>
+      )}
       <div className="text-sm leading-relaxed text-[#cfe0d4]">
         Sammle Rohstoffe in der Welt (Bergbau, Holzfällen, Ernten, Häuten, Angeln mit Timing-Minispiel),
         veredle sie und stelle Ausrüstung, Tränke, Buff-Food und Möbel her. An der passenden Station in
@@ -8611,6 +8742,11 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                 </span>
               ))}
             </div>
+            {service.via !== "world" ? (
+              <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                ℹ️ Ausbau nur an einer Handwerks-Station beim Meister – im Menü nur Info.
+              </div>
+            ) : (
             <button
               type="button"
               aria-label={`Werkstatt auf ${next.name} ausbauen`}
@@ -8640,6 +8776,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
             >
               Auf {next.name} ausbauen ({next.gold} Gold + Material)
             </button>
+            )}
           </div>
         ))}
         {(s.workshopLevel ?? 0) >= 3 && (
@@ -8668,6 +8805,11 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                 Beruf: {PROFESSIONS[order.profession]} · Belohnung: {order.gold} Gold + {order.xp} Berufs-XP ·
                 Bestand: <span style={{ color: have >= order.qty ? "#a5d6a7" : "#ef9a9a" }}>{have}/{order.qty}</span>
               </div>
+              {service.via !== "world" ? (
+                <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                  ℹ️ Liefern nur an einer Handwerks-Station beim Meister – im Menü nur Info.
+                </div>
+              ) : (
               <button
                 type="button"
                 aria-label={`Auftrag liefern: ${order.qty} mal ${ITEMS[order.item]?.name} an ${order.npc}`}
@@ -8692,6 +8834,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
               >
                 {delivered ? "✓ Geliefert – morgen gibt es neue Aufträge" : `Liefern (${order.qty}× ${ITEMS[order.item]?.name} → ${order.gold} Gold)`}
               </button>
+              )}
             </div>
           );
         })}
@@ -8721,7 +8864,12 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                     <div className="mt-1.5 text-[11px] text-[#9db3a8]">
                       Werkzeug: <span className="text-[#e8dcc0]">{tools[toolTier]?.name}</span> (Stufe {toolTier}/3)
                       <div>Ertrag & seltene Funde steigen mit Level und Werkzeug.</div>
-                      {nextTool && (
+                      {nextTool && service.via !== "world" && (
+                        <div className="mt-1.5 rounded-md bg-black/35 px-2 py-1.5 text-[11px] font-bold text-[#ffe082]">
+                          ℹ️ {nextTool.name} ({nextTool.price} Gold) kaufst du beim Meister an der Station.
+                        </div>
+                      )}
+                      {nextTool && service.via === "world" && (
                         <button
                           type="button"
                           aria-label={`${nextTool.name} kaufen für ${nextTool.price} Gold`}
@@ -8875,6 +9023,13 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                   </div>
                 </div>
               </div>
+              {!atStation(recipe) ? (
+                <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs leading-relaxed text-[#ffe082]">
+                  🔨 Herstellen an: <b>{recipe.station}</b> bei {STATION_MASTERS[recipe.station] ?? recipe.station}
+                  {(() => { const n = nearestStationFor(s.pos.x, s.pos.z, recipe.station); return n ? ` · nächste Station: ${n.station.place}, ${Math.round(n.dist)} m` : ""; })()}
+                  {" "}– hingehen und E drücken. Im Menü nur Info.
+                </div>
+              ) : (
               <div className="mt-2 flex gap-1.5">
                 <button
                   type="button"
@@ -8908,6 +9063,7 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
                   </>
                 )}
               </div>
+              )}
             </div>
           );
         })}
@@ -8918,9 +9074,17 @@ function CraftingPanel({ s, craft, addToast, saveNow, refresh, engine }: PanelPr
         )}
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Stationen</div>
-      <div className="mt-1 text-xs leading-relaxed text-[#9db3a8]">
-        {STATIONS.map((st) => `${st.name} (${st.place}, +${Math.round(st.bonus * 100)} %)`).join(" · ")}
+      <div className="game-font mt-5 font-bold text-[#c9a24b]">Stationen & Meister (hier wird gecraftet)</div>
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        {Object.entries(STATION_MASTERS).map(([name, master]) => {
+          const n = nearestStationFor(s.pos.x, s.pos.z, name);
+          return (
+            <div key={name} className="rounded-md border border-[#3a4a42] bg-black/30 px-2.5 py-1.5 text-xs leading-relaxed">
+              <b className="text-[#ffe082]">🔨 {name}</b> · {master}
+              {n ? <span className="text-[#9db3a8]"> · nächste: {n.station.place}, {Math.round(n.dist)} m</span> : null}
+            </div>
+          );
+        })}
       </div>
       <div className="mt-2 text-xs leading-relaxed text-[#9db3a8]">
         Seltene Rohstoffe: Silbererz (silberne Adern in Eisenzähnen/Windhöhe), Hartholz (alte Eichen),
@@ -9373,6 +9537,9 @@ function QuestsPanel(props: PanelProps) {
 // ── Stufe 15: Markt-Angebote echter Spieler ────────────────────────────────
 function ServerMarketSection(props: PanelProps) {
   const { s, engine, addToast, saveNow, refresh, marketPrice } = props;
+  // Stufe 47 (Rainer): Im Menü nur ansehen – kaufen/einstellen nur
+  // beim Händler/Lager-NPC. Stornieren/Auszahlung bleibt Rückabwicklung.
+  const infoMode = props.service.via !== "world";
   const queryClient = useQueryClient();
   const account = readSessionAccount();
   const token =
@@ -9409,6 +9576,7 @@ function ServerMarketSection(props: PanelProps) {
   }
 
   const createListing = async () => {
+    if (infoMode) { addToast("ℹ️ Angebote einstellen geht nur beim Händler/Lager-NPC – im Menü nur Info.", "#ffb74d"); return; }
     if (busy || !effectiveItem) return;
     const count = Math.max(1, Math.min(999, Math.floor(qty) || 1));
     const unit = Math.max(1, Math.min(1_000_000, Math.floor(effectivePrice) || 1));
@@ -9452,6 +9620,7 @@ function ServerMarketSection(props: PanelProps) {
   };
 
   const buyListing = async (id: string, total: number) => {
+    if (infoMode) { addToast("ℹ️ Kaufen geht nur beim Händler/Lager-NPC – im Menü nur Info.", "#ffb74d"); return; }
     if (busy) return;
     if (s.gold < total) {
       addToast(`Dafür brauchst du ${total} Gold – du hast ${s.gold}.`, "#ef9a9a");
@@ -9606,6 +9775,10 @@ function ServerMarketSection(props: PanelProps) {
                   >
                     Zurücknehmen
                   </button>
+                ) : infoMode ? (
+                  <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                    ℹ️ Kauf beim Händler/Lager-NPC
+                  </span>
                 ) : (
                   <button
                     type="button"
@@ -9622,6 +9795,12 @@ function ServerMarketSection(props: PanelProps) {
 
           <div className="mt-4 border-t border-[#3a4a42] pt-3">
             <div className="text-sm font-bold text-[#e8dcc0]">Eigenes Angebot einstellen</div>
+            {infoMode ? (
+              <div className="mt-1 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                ℹ️ Einstellen nur beim Händler Bero (Marktplatz) oder bei Lagerverwalterin Greta
+                (Lagerhaus Grauwacht) – im Menü siehst du nur die Angebote.
+              </div>
+            ) : (<>
             {owned.length === 0 ? (
               <div className="mt-1 text-sm text-[#9db3a8]">
                 Du hast keine Waren im Inventar – sammle oder stelle erst etwas her.
@@ -9683,6 +9862,7 @@ function ServerMarketSection(props: PanelProps) {
                 </div>
               </div>
             )}
+            </>)}
           </div>
         </>
       )}
@@ -9701,7 +9881,7 @@ function NpcShopPanel(props: PanelProps) {
   const now = Date.now();
   const currentRegion = regionAt(s.pos.x, s.pos.z);
   const taxHere = regionTax(currentRegion.id);
-  const dayKey = new Date(now).toISOString().slice(0, 10);
+  void now;
   if (!shop) {
     return (
       <div className="text-sm leading-relaxed text-[#ffb74d]">
@@ -9728,7 +9908,8 @@ function NpcShopPanel(props: PanelProps) {
           {" "}· Dein Gold: <b className="text-[#ffe082]">🪙 {s.gold}</b> · Steuer {Math.round(taxHere * 100)} %
         </div>
         <div className="mt-1 text-xs leading-relaxed text-[#cfe0d4]">
-          Nur Standard-Sachen, kleiner Tagesvorrat, etwas teurer als bei Spielern
+          Nur Standard-Sachen, <b className="text-[#ffe082]">ohne Kauf-Cap – so viel du willst</b>,
+          nur dein Gold begrenzt dich. Etwas teurer als bei Spielern
           oder per Crafting. Gute und seltene Sachen gibt es über{" "}
           <b className="text-[#a5d6a7]">Spielerhandel / Auktionshaus</b> oder{" "}
           <b className="text-[#a5d6a7]">Crafting</b>, nicht beim NPC.
@@ -9743,7 +9924,7 @@ function NpcShopPanel(props: PanelProps) {
       {stall && (
         <>
           <div className="game-font mt-4 font-bold text-[#c9a24b]">
-            {stall.icon} {stall.title} · Tagesvorrat (+{Math.round((stall.markup - 1) * 100)} % Basar)
+            {stall.icon} {stall.title} · kein Kauf-Cap (+{Math.round((stall.markup - 1) * 100)} % Basar)
           </div>
           {stall.id === "traenke" && (
             <div className="mt-1 text-xs text-[#9db3a8]">
@@ -9753,48 +9934,43 @@ function NpcShopPanel(props: PanelProps) {
           <div className="mt-2 flex flex-col gap-1.5">
             {(stall.id === "traenke" ? npcPotionOffers(currentRegion.id) : stall.offers).map((offer) => {
               const item = ITEMS[offer.item];
-              const key = `${stall.id}:${offer.item}`;
-              const boughtToday = s.bazaarBought.day === dayKey ? (s.bazaarBought.counts[key] ?? 0) : 0;
-              const left = Math.max(0, offer.stock - boughtToday);
               const price = Math.ceil(marketPrice(offer.item) * stall.markup * (1 + taxHere));
+              const buy = (qty: number) => {
+                if (!near) { tooFar(); return; }
+                const total = price * qty;
+                if (s.gold < total) {
+                  addToast(`Nicht genug Gold! ${qty}× ${item?.name} kosten ${total} Gold (du hast ${s.gold}).`, "#ef9a9a");
+                  return;
+                }
+                s.gold -= total;
+                s.goldSpent += total;
+                s.tradesDone++;
+                engine.addItem(offer.item, qty);
+                engine.sound("pickup");
+                addToast(`🏺 Kauf bei ${stall.npc}: ${qty}× ${item?.name} für ${total} Gold. Kein Cap – kauf so viel du willst!`);
+                saveNow();
+                refresh();
+              };
               return (
-                <div key={offer.item} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1">
-                    {item?.icon} {item?.name}
-                    <span className="block text-[11px] text-[#9db3a8]">
-                      {price} Gold · noch {left}/{offer.stock} heute · du hast {s.inventory[offer.item] ?? 0}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`${item?.name} bei ${stall.npc} kaufen für ${price} Gold, noch ${left} heute`}
-                    disabled={!near || left <= 0 || s.gold < price}
-                    className="btn-gold min-h-10 shrink-0 rounded-md px-2.5 text-xs font-bold disabled:opacity-35"
-                    onClick={() => {
-                      if (!near) { tooFar(); return; }
-                      if (s.bazaarBought.day !== dayKey) s.bazaarBought = { day: dayKey, counts: {} };
-                      const used = s.bazaarBought.counts[key] ?? 0;
-                      if (used >= offer.stock) {
-                        addToast(`🏺 ${stall.npc}: ${item?.name} ist heute ausverkauft – morgen gibt es neuen Vorrat.`, "#ffb74d");
-                        return;
-                      }
-                      if (s.gold < price) {
-                        addToast(`Nicht genug Gold! ${item?.name} kostet ${price} Gold.`, "#ef9a9a");
-                        return;
-                      }
-                      s.bazaarBought.counts[key] = used + 1;
-                      s.gold -= price;
-                      s.goldSpent += price;
-                      s.tradesDone++;
-                      engine.addItem(offer.item, 1);
-                      engine.sound("pickup");
-                      addToast(`🏺 Kauf bei ${stall.npc}: 1× ${item?.name} für ${price} Gold (noch ${offer.stock - used - 1} heute).`);
-                      saveNow();
-                      refresh();
-                    }}
-                  >
-                    {left <= 0 ? "Ausverkauft" : `Kaufen ${price}`}
-                  </button>
+                <div key={offer.item} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 font-bold">{item?.icon} {item?.name}</span>
+                    <span className="shrink-0 text-[11px] text-[#9db3a8]">{price} Gold/Stück · du hast {s.inventory[offer.item] ?? 0}</span>
+                  </div>
+                  <div className="mt-1.5 flex gap-1.5">
+                    {[1, 10, 50].map((qty) => (
+                      <button
+                        key={qty}
+                        type="button"
+                        aria-label={`${qty} mal ${item?.name} bei ${stall.npc} kaufen für ${price * qty} Gold, ohne Kauf-Cap`}
+                        disabled={!near || s.gold < price * qty}
+                        className={`${qty === 1 ? "btn-gold" : "btn-dark"} min-h-10 flex-1 rounded-md px-2 text-xs font-bold disabled:opacity-35`}
+                        onClick={() => buy(qty)}
+                      >
+                        Kaufen ×{qty} ({price * qty})
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             })}
@@ -9831,6 +10007,9 @@ function NpcShopPanel(props: PanelProps) {
                       </button>
                       <button type="button" aria-label={`${item.name} zehnmal bei ${shop.npc} kaufen`} disabled={!near} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 10) : tooFar())}>
                         ×10
+                      </button>
+                      <button type="button" aria-label={`${item.name} fünfzigmal bei ${shop.npc} kaufen, ohne Kauf-Cap`} disabled={!near} className="btn-dark min-h-9 rounded-md px-2 text-xs disabled:opacity-35" onClick={() => (near ? buyItem(id, 50) : tooFar())}>
+                        ×50
                       </button>
                     </>) : (
                       <span className="flex min-h-9 flex-1 items-center rounded-md border border-[#ffb74d]/40 px-2 text-[11px] text-[#ffcc80]">
@@ -9963,9 +10142,13 @@ function NpcShopPanel(props: PanelProps) {
 
 function MarketPanel(props: PanelProps) {
   const { s, marketPrice, addToast, saveNow, refresh, engine } = props;
-  // Stufe 46: Markt-Menü ohne NPC-Kauf (Rainer) – nur Spielermarkt,
-  // Statistik und Lager. NPC-Handel nur direkt beim Händler (NpcShopPanel).
-  const [tab, setTab] = useState<"spieler" | "statistik" | "lager">("spieler");
+  // Stufe 47 (Rainer): Markt & Lager nur beim NPC (Händler Bero /
+  // Lagerverwalterin Greta u. a.). Im Menü: Preise, Statistik, eigene
+  // Aufträge/Angebote und Lagerinhalte nur ansehen.
+  const infoMode = props.service.via !== "world";
+  const [tab, setTab] = useState<"spieler" | "statistik" | "lager">(
+    props.service.context?.includes("Greta") ? "lager" : "spieler",
+  );
   const [watchPick, setWatchPick] = useState("erz");
   const [alertDrafts, setAlertDrafts] = useState<Record<string, string>>({});
   const [warehouse, setWarehouse] = useState("grauwacht");
@@ -10010,6 +10193,7 @@ function MarketPanel(props: PanelProps) {
   const storedItems = Object.entries(storageHere).filter(([, n]) => n > 0);
 
   function createOrder() {
+    if (infoMode) { addToast("ℹ️ Aufträge erstellen geht nur beim Händler/Lager-NPC – im Menü nur Info.", "#ffb74d"); return; }
     const qty = Math.max(1, Math.min(999, Math.floor(orderQty) || 1));
     const price = Math.max(1, Math.floor(orderPrice) || marketPrice(orderItem));
     if (orderKind === "sell") {
@@ -10062,9 +10246,16 @@ function MarketPanel(props: PanelProps) {
     <div>
       {/* Stufe 46 (Rainer): Kein NPC-Kauf im Menü – Händler nur am Stand (E beim NPC). */}
       <div className="rounded-lg border border-[#ffb74d]/50 bg-black/30 px-3 py-2 text-xs leading-relaxed text-[#ffcc80]">
-        🛒 <b>NPC-Kaufen geht hier nicht.</b> Geh zu einem Händler oder Basarstand
-        und sprich ihn mit <b>E</b> an – nur dort kannst du kaufen und verkaufen.
-        Hier im Menü bleiben Spielermarkt, Statistik und Lagerhäuser.
+        {infoMode ? (
+          <>ℹ️ <b>Markt &amp; Lager ist im Menü nur Info.</b> Kaufen, Verkaufen, Aufträge,
+          Karawanen, Ladenstand und Ein-/Auslagern gibt es nur bei den NPCs:{" "}
+          <b>Händler Bero</b> am Marktplatz und <b>Lagerverwalterin Greta</b> im Lagerhaus
+          (Grauwacht Ostseite) – hingehen und mit <b>E</b> ansprechen. NPC-Waren ohne Kauf-Cap
+          gibt es direkt an den Ständen.</>
+        ) : (
+          <>🛒 <b>Du bist bei {props.service.context ?? "einem Händler"}.</b> Hier geht der ganze
+          Handel: Spielermarkt, Aufträge, Karawanen, Ladenstand und Lagerhäuser.</>
+        )}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Markt-Bereiche">
         {([
@@ -10194,6 +10385,10 @@ function MarketPanel(props: PanelProps) {
                     Unterwegs … Ankunft in ca. {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")} Minuten.
                     Du kannst derweil normal weiterspielen – ich melde mich bei Ankunft.
                   </div>
+                ) : infoMode ? (
+                  <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                    ℹ️ Erlös abholen bei Händler Bero oder Lagerverwalterin Greta.
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -10242,6 +10437,11 @@ function MarketPanel(props: PanelProps) {
                   Ladung: <span style={{ color: have >= route.qty ? "#a5d6a7" : "#ef9a9a" }}>{route.qty}× {ITEMS[route.item]?.icon} {ITEMS[route.item]?.name} (du: {have})</span>
                   {" "}· Einsatz {route.cargoGold} Gold · Erlös {route.rewardGold} Gold · Überfall-Risiko {Math.round(route.risk * 100)} %
                 </div>
+                {infoMode ? (
+                  <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                    ℹ️ Karawane starten bei Händler Bero oder Lagerverwalterin Greta.
+                  </div>
+                ) : (
                 <button
                   type="button"
                   aria-label={`Karawane ${route.name} starten`}
@@ -10268,6 +10468,7 @@ function MarketPanel(props: PanelProps) {
                 >
                   Karawane starten ({route.qty}× {ITEMS[route.item]?.name} + {route.cargoGold} Gold)
                 </button>
+                )}
               </div>
             );
           })}
@@ -10305,6 +10506,11 @@ function MarketPanel(props: PanelProps) {
               Simulierte Käufer kaufen über die Zeit – ehrlich gekennzeichnet, echte
               Spielerläden kommen mit dem Multiplayer-Backend.
             </div>
+            {infoMode ? (
+              <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+                ℹ️ Ladenstand eröffnen bei Händler Bero oder Lagerverwalterin Greta.
+              </div>
+            ) : (
             <div className="mt-2 flex flex-col gap-2">
               <select
                 aria-label="Ware für den Ladenstand wählen"
@@ -10359,6 +10565,7 @@ function MarketPanel(props: PanelProps) {
                 Stand eröffnen ({stallQty}× {ITEMS[stallItem]?.name} zu je {stallPrice || marketPrice(stallItem)} Gold)
               </button>
             </div>
+            )}
           </>
         )}
       </div>
@@ -10488,6 +10695,12 @@ function MarketPanel(props: PanelProps) {
       </>)}
       {tab === "spieler" && (<>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">Kauf-/Verkaufsauftrag erstellen</div>
+      {infoMode ? (
+        <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2.5 text-xs font-bold text-[#ffe082]">
+          ℹ️ Aufträge erstellst du bei Händler Bero oder Lagerverwalterin Greta.
+          Deine offenen Aufträge siehst du unten – Stornieren geht auch hier.
+        </div>
+      ) : (
       <div className="mt-2 flex flex-col gap-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
         <div className="flex gap-2" role="group" aria-label="Auftragsart wählen">
           {(["sell", "buy"] as const).map((kind) => (
@@ -10542,6 +10755,7 @@ function MarketPanel(props: PanelProps) {
           Stornieren gibt beides jederzeit zurück.
         </div>
       </div>
+      )}
       {s.marketOrders.length > 0 && (
         <div className="mt-2 flex flex-col gap-2">
           {s.marketOrders.map((order) => (
@@ -10573,6 +10787,11 @@ function MarketPanel(props: PanelProps) {
                 {offer.qty}× {ITEMS[offer.item]?.icon} {ITEMS[offer.item]?.name}
                 <div className="text-[11px] text-[#9db3a8]">je {offer.unit} Gold · Kurs {marketPrice(offer.item)} · gesamt {total} Gold</div>
               </div>
+              {infoMode && !done ? (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                  ℹ️ Kauf beim Händler/Lager-NPC
+                </span>
+              ) : (
               <button
                 type="button"
                 aria-label={`Angebot von ${offer.seller} annehmen: ${offer.qty} mal ${ITEMS[offer.item]?.name} für ${total} Gold`}
@@ -10596,6 +10815,7 @@ function MarketPanel(props: PanelProps) {
               >
                 {done ? "Gekauft" : `Kaufen ${total}`}
               </button>
+              )}
             </div>
           );
         })}
@@ -10606,6 +10826,7 @@ function MarketPanel(props: PanelProps) {
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🧰 Regionale Lagerhäuser</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
         Jedes Lager ist getrennt – Ware in der Frostmark liegt nicht in Grauwacht bereit.
+        {infoMode ? " Im Menü siehst du nur die Inhalte – Ein-/Auslagern bei Lagerverwalterin Greta (Lagerhaus Grauwacht) oder Händler Bero." : ""}
       </div>
       <select
         aria-label="Lagerhaus wählen"
@@ -10623,6 +10844,7 @@ function MarketPanel(props: PanelProps) {
         {depositable.map(([id, n]) => (
           <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
+            {!infoMode && (<>
             <button
               type="button" aria-label={`${ITEMS[id]?.name ?? id} einlagern`}
               className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
@@ -10641,6 +10863,7 @@ function MarketPanel(props: PanelProps) {
                 saveNow(); refresh();
               }}
             >Alle</button>
+            </>)}
           </div>
         ))}
       </div>
@@ -10650,6 +10873,7 @@ function MarketPanel(props: PanelProps) {
         {storedItems.map(([id, n]) => (
           <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
+            {!infoMode && (<>
             <button
               type="button" aria-label={`${ITEMS[id]?.name ?? id} auslagern`}
               className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
@@ -10668,6 +10892,7 @@ function MarketPanel(props: PanelProps) {
                 saveNow(); refresh();
               }}
             >Alle</button>
+            </>)}
           </div>
         ))}
       </div>
@@ -10912,6 +11137,8 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
 /** Stufe 7: Angel-Fenster – Level 1–200, Ruten, Köder, Arten, Rekorde, Trophäen. */
 function FishingPanel(props: PanelProps) {
   const { s, addToast, refresh, saveNow } = props;
+  // Stufe 47 (Rainer): Im Menü nicht kaufen – Rute/Köder beim Händler.
+  const nearMerchant = Boolean(nearbyNpcShop(s.pos));
   const info = fishingLevelFromXp(s.fishingXp);
   const rodTier = s.tools.angeln ?? 0;
   const rods = GATHER_TOOLS.angeln ?? [];
@@ -10949,7 +11176,11 @@ function FishingPanel(props: PanelProps) {
       <div className="rounded-lg border border-[#3a4a42] bg-black/25 p-3">
         <div className="game-font font-bold">Angelrute: {rods[rodTier]?.name ?? "Einfache Angel"} (Stufe {rodTier + 1}/{rods.length})</div>
         <p className="mt-1 text-xs text-[#cfe0d4]">Bessere Ruten: schnellere Bisse, größere grüne Spannungs-Zone, mehr seltene Fische.</p>
-        {nextRod ? (
+        {nextRod && !nearMerchant ? (
+          <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
+            ℹ️ {nextRod.name} ({nextRod.price} Gold) kaufst du bei einem Händler-NPC (E am Stand) – dann hier im Angel-Fenster.
+          </div>
+        ) : nextRod ? (
           <button type="button" className="btn-gold mt-2 min-h-10 w-full rounded-md text-sm" onClick={() => {
             if (s.gold < nextRod.price) { addToast(`Nicht genug Gold: ${nextRod.name} kostet ${nextRod.price} Gold.`, "#ef9a9a"); return; }
             s.gold -= nextRod.price;
@@ -10973,7 +11204,10 @@ function FishingPanel(props: PanelProps) {
                   <div className="font-bold">{bait.icon} {bait.name}{owned !== null ? <span className="ml-1 text-xs text-[#a8e6ff]">× {owned}</span> : null}</div>
                   <div className="text-xs text-[#9db3a8]">{bait.desc}</div>
                 </div>
-                {bait.id !== "keiner" && (
+                {bait.id !== "keiner" && !nearMerchant && (
+                  <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2 py-1.5 text-[11px] font-bold text-[#ffcc80]">ℹ️ Köder beim Händler</span>
+                )}
+                {bait.id !== "keiner" && nearMerchant && (
                   <button type="button" className="btn-dark min-h-9 shrink-0 rounded-md px-2 text-xs" onClick={() => {
                     const cost = bait.price * 10;
                     if (s.gold < cost) { addToast(`Nicht genug Gold: 10× ${bait.name} kosten ${cost} Gold.`, "#ef9a9a"); return; }
@@ -12336,6 +12570,11 @@ function FactionPanel(props: PanelProps) {
   function buyShopItem(itemId: string) {
     const item = FACTION_SHOP.find((x) => x.id === itemId);
     if (!item) return;
+    // Stufe 47 (Rainer): Fraktionsladen nur bei Heroldin Sia in Grauwacht.
+    if (Math.hypot(s.pos.x - 0, s.pos.z - 60 * WORLD_SCALE) > 22) {
+      addToast("ℹ️ Fraktionsladen nur bei Fraktionsheroldin Sia am Marktplatz von Grauwacht – im Menü nur Info.", "#ffb74d");
+      return;
+    }
     if (s.factionRankLevel < item.rankRequired) {
       addToast(`„${item.name}“ braucht Rang ${FACTION_RANKS[item.rankRequired]?.name}. Steige zuerst im Rang auf.`, "#ef9a9a");
       return;
@@ -12582,6 +12821,7 @@ function FactionPanel(props: PanelProps) {
             {s.regionControl.grauwacht === s.faction
               ? "Deine Fraktion hält Grauwacht: 10 % Rabatt im Fraktionsladen."
               : "Hält deine Fraktion Grauwacht, gibt es 10 % Rabatt."}
+            {" "}Kaufen nur bei Fraktionsheroldin Sia am Marktplatz von Grauwacht.
           </div>
           <div className="mt-2 flex flex-col gap-2">
             {FACTION_SHOP.map((item) => {
@@ -14524,7 +14764,8 @@ function EndgamePanel(props: PanelProps) {
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🛒 Endgame-Händler</div>
       <div className="text-xs leading-relaxed text-[#9db3a8]">
         Waren gegen Ehrenmarken ({s.honorMarks}), Leerenessenz ({s.voidEssence}) und
-        Kriegssiegel ({s.warSeals}). Käufe bisher: {s.endgameVendorPurchases}
+        Kriegssiegel ({s.warSeals}). Käufe bisher: {s.endgameVendorPurchases}.
+        Kaufen nur bei Seherin Ylva in Grauwacht – im Menü nur Info.
       </div>
       <div className="mt-2 flex flex-col gap-2">
         {ENDGAME_VENDOR.map((item) => {
@@ -14542,6 +14783,10 @@ function EndgamePanel(props: PanelProps) {
                 disabled={balance < item.cost || ownedTitle}
                 className="btn-gold min-h-10 shrink-0 rounded-md px-3 text-xs font-bold disabled:opacity-40"
                 onClick={() => {
+                  if (Math.hypot(s.pos.x - -11 * WORLD_SCALE, s.pos.z - 76 * WORLD_SCALE) > 22) {
+                    addToast("ℹ️ Endgame-Händler nur bei Seherin Ylva in Grauwacht – im Menü nur Info.", "#ffb74d");
+                    return;
+                  }
                   const bal = item.currency === "honor" ? s.honorMarks : item.currency === "essence" ? s.voidEssence : s.warSeals;
                   if (bal < item.cost || (item.title && s.titles.includes(item.title))) return;
                   if (item.currency === "honor") {
@@ -14856,7 +15101,8 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         ) : (
           <>
             <div className="mt-1 text-sm leading-relaxed text-[#cfe0d4]">
-              Du hast noch kein eigenes Haus – kaufe unten eines. Danach steht es hier ganz
+              Du hast noch kein eigenes Haus – kaufe eines bei Maklerin Freya im Maklerhaus
+              (Marktplatz Grauwacht, mit Besichtigung). Danach steht es hier ganz
               oben mit Markieren auf Minimap/Weltkarte und Haus-Teleport (2 Std. Abklingzeit).
             </div>
             <button
@@ -14902,7 +15148,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
         je größer, desto teurer – der Preis steigt stark, damit du lange sparen kannst.
         {s.house
           ? ` Dein Lager: ${chest.slots}/${stageDef.slots} Plätze · ${chest.weightKg.toFixed(1)}/${stageDef.weightKg} kg · ${chest.pieces} Stück.`
-          : " Kaufe unten ein Haus – größere Häuser starten gleich auf einer höheren Stufe."}
+          : " Hauskauf bei Maklerin Freya im Maklerhaus – größere Häuser starten gleich auf einer höheren Stufe."}
       </div>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {HOUSE_STAGES.map((def) => {
@@ -15004,32 +15250,9 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               </div>
               <div className="mt-2 flex gap-1.5">
                 {!owned && (
-                  <button
-                    type="button"
-                    aria-label={`${house.name} kaufen für ${house.price} Gold`}
-                    className="btn-gold min-h-10 flex-1 rounded-md text-sm font-bold"
-                    onClick={() => {
-                      if (s.gold < house.price) {
-                        addToast(`${house.name} kostet ${house.price} Gold – dir fehlen ${house.price - s.gold}. Verkaufe Waren bei einem Händler-NPC (E am Stand)!`, "#ef9a9a");
-                        return;
-                      }
-                      s.gold -= house.price;
-                      s.goldSpent += house.price;
-                      s.ownedHouses.push(house.id);
-                      s.house = true;
-                      s.activeHouse = house.id;
-                      // Stufe 42: größeres Haus = höhere Grundstufe von Haus & Lager.
-                      s.houseStage = Math.max(s.houseStage || 0, house.stage);
-                      s.houseTaxPaidUntil = Date.now() + 7 * 24 * 3600 * 1000;
-                      engine.syncHouseVisuals();
-                      engine.sound("levelup");
-                      addToast(`🏠 ${house.name} gehört jetzt dir (Hausstufe ${s.houseStage}/4, ${houseStageDef(s.houseStage).lagerName}: ${houseStageDef(s.houseStage).slots} Plätze, ${houseStageDef(s.houseStage).weightKg} kg)! Erste Woche Steuern inklusive. Tür öffnen und hineingehen!`, "#ffe082");
-                      saveNow();
-                      refresh();
-                    }}
-                  >
-                    Kaufen ({house.price} Gold)
-                  </button>
+                  <span className="flex min-h-10 flex-1 items-center rounded-md border border-[#ffb74d]/40 px-2.5 text-[11px] font-bold leading-snug text-[#ffcc80]">
+                    🏠 Kauf ({house.price} Gold) nur bei Maklerin Freya im Maklerhaus (Marktplatz Grauwacht) – mit Besichtigung & Rücktransport
+                  </span>
                 )}
                 {owned && !isActive && (
                   <button
@@ -15767,8 +15990,12 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
   );
 }
 
-function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
+function MountPanel({ s, engine, refresh, saveNow, close, service }: PanelProps) {
   const active = mountDef(s.mountId);
+  // Stufe 47 (Rainer): Reittiere im Menü nur Info – kaufen und
+  // Rennen starten nur beim Stallmeister in der Welt.
+  const infoMode = service.via !== "world";
+  const nearestStall = nearestServiceNpc(STALL_NPC_IDS, s.pos);
   return (
     <div>
       <div className="rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm leading-relaxed text-[#cfe0d4]">
@@ -15784,6 +16011,16 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
         kommt dabei zu dir. <b>Shift</b> = Galopp. Kämpfen, Fähigkeiten und Sammeln gehen nur zu Fuß;
         beim Interagieren (E) steigst du automatisch ab. In Expeditionen und im Haus wird nicht geritten.
         Gut gepflegte Tiere laufen bis zu <b>9 % schneller</b> – füttern und bürsten lohnt sich!
+      </div>
+      <div className="mt-2 rounded-lg border border-[#c9a24b]/60 bg-black/35 px-3 py-2 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        {infoMode ? (
+          <>ℹ️ <b>Reittiere ist im Menü nur Info.</b> Kaufen und Reitrennen starten geht nur beim
+          Stallmeister{nearestStall ? <> – nächster: <b>{nearestStall.npc.npc}</b>, {nearestStall.npc.place}, {Math.round(nearestStall.dist)} m entfernt</> : ""}.
+          Pflege, Name und Sattelfarbe deines eigenen Tiers gehen auch hier.</>
+        ) : (
+          <>🐴 <b>Du bist bei {service.context ?? "einem Stallmeister"}.</b> Hier kannst du
+          Reittiere kaufen und Reitrennen starten.</>
+        )}
       </div>
 
       {active ? (
@@ -15878,7 +16115,7 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
         </div>
       ) : (
         <div className="mt-3 rounded-lg bg-black/30 p-3 text-sm text-[#cfe0d4]">
-          Du hast noch kein Reittier. Wähle unten eines aus – du hast <b className="text-[#ffe082]">{s.gold} Gold</b>.
+          Du hast noch kein Reittier. {infoMode ? "Kaufe eines beim Stallmeister" : "Wähle unten eines aus"} – du hast <b className="text-[#ffe082]">{s.gold} Gold</b>.
           Gold verdienst du mit Quests, Markt, Dungeons und Welt-Events.
         </div>
       )}
@@ -15912,6 +16149,11 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
                   {locked ? `🔒 Erst ab Level ${m.requiredLevel} besitzen & reiten (du bist Level ${s.level})` : `✓ Ab Level ${m.requiredLevel} – freigeschaltet`}
                 </div>
               </div>
+              {infoMode && !owned ? (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                  ℹ️ {m.price} Gold · Kauf im Stall
+                </span>
+              ) : (
               <button
                 type="button"
                 disabled={isActive || locked}
@@ -15926,13 +16168,14 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
               >
                 {locked ? `🔒 Lv. ${m.requiredLevel}` : isActive ? "Aktiv" : owned ? "Wählen" : `${m.price} Gold`}
               </button>
+              )}
             </div>
           );
         })}
       </div>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🏁 Reitrennen</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
-        Start drücken = eigene Renn-Instanz: Du spawnst mit 3 NPC-Reitern auf einer
+        {infoMode ? "Rennen startest du beim Stallmeister im Stall. " : ""}Start drücken = eigene Renn-Instanz: Du spawnst sauber auf dem Boden mit 3 NPC-Reitern auf einer
         Strecke durch Wald und Berge (Countdown, auf Zeit). Nur Ringe in der Reihenfolge
         und beritten zählen – Abkürzen geht nicht. Reiten ab Level 20. Zielzeit schlagen =
         volle Belohnung + Platz-Bonus, sonst 45 % Gold. Abgeschlossene Rennen: <b className="text-[#ffe082]">{s.mountRacesDone}</b>
@@ -15951,6 +16194,11 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
                   {best > 0 ? ` · Bestzeit ${best.toFixed(1)} s` : ""}
                 </div>
               </div>
+              {infoMode ? (
+                <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                  ℹ️ Start im Stall
+                </span>
+              ) : (
               <button
                 type="button"
                 aria-label={`Rennen ${race.name} starten`}
@@ -15962,6 +16210,7 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
               >
                 Start
               </button>
+              )}
             </div>
           );
         })}
@@ -15984,7 +16233,11 @@ function MountPanel({ s, engine, refresh, saveNow, close }: PanelProps) {
   );
 }
 
-function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
+function CompanionPanel({ s, engine, addToast, refresh, saveNow, service }: PanelProps) {
+  // Stufe 47 (Rainer): Begleiter im Menü nur Info – adoptieren nur
+  // bei Jäger Wulfhart (Jägerhaus Grauwacht) oder Marla (Sturmhafen).
+  const infoMode = service.via !== "world";
+  const nearestCompanionNpc = nearestServiceNpc(COMPANION_NPC_IDS, s.pos);
   const [renameDraft, setRenameDraft] = useState<Record<string, string>>({});
   const activeBonus = companionBonus(s);
   const activeDef = companionDef(s.activeCompanion);
@@ -15996,9 +16249,20 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
         Dein Begleiter folgt dir durch die Welt, verstärkt ein Attribut und hilft im Kampf
         (ehrlich: KI-Begleiter, bis echte Mitspieler mit dem Server-Backend kommen).
         Durch besiegte Gegner sammelt er Erfahrung und steigt bis Level 20 auf – Bonus und
-        Kampfhilfe wachsen mit. Adoptieren kannst du hier im Menü oder bei{" "}
-        <b>Tierhändlerin Marla in Sturmhafen</b> (Pirateninsel, Schiff ab Salzhafen).
-        Taste <b className="text-[#ffe082]">K</b> öffnet dieses Fenster.
+        Kampfhilfe wachsen mit. Adoptieren geht nur in der Welt: bei{" "}
+        <b>Jäger Wulfhart im Jägerhaus</b> (Grauwacht Nordwest) oder bei{" "}
+        <b>Tierhändlerin Marla in Sturmhafen</b> (Pirateninsel, Schiff ab Salzhafen) –
+        im Menü steht nur die Info. Taste <b className="text-[#ffe082]">K</b> öffnet dieses Fenster.
+      </div>
+      <div className="mt-2 rounded-lg border border-[#c9a24b]/60 bg-black/35 px-3 py-2 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        {infoMode ? (
+          <>ℹ️ <b>Begleiter ist im Menü nur Info.</b> Adoptieren nur beim Jäger/Tierhändler
+          {nearestCompanionNpc ? <> – nächster: <b>{nearestCompanionNpc.npc.npc}</b>, {nearestCompanionNpc.npc.place}, {Math.round(nearestCompanionNpc.dist)} m entfernt</> : ""}.
+          Eigene Begleiter wählen, umbenennen und ruhen lassen geht auch hier.</>
+        ) : (
+          <>🐾 <b>Du bist bei {service.context ?? "einem Tierhändler"}.</b> Hier kannst du
+          Begleiter adoptieren.</>
+        )}
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
@@ -16066,6 +16330,11 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
                     </div>
                   )}
                 </div>
+                {infoMode && !owned ? (
+                  <span className="shrink-0 rounded-md border border-[#ffb74d]/40 px-2.5 py-2 text-[11px] font-bold text-[#ffcc80]">
+                    ℹ️ {def.price} Gold · beim Jäger
+                  </span>
+                ) : (
                 <button
                   type="button"
                   disabled={isActive}
@@ -16080,6 +16349,7 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow }: PanelProps) {
                 >
                   {isActive ? "Aktiv" : owned ? "Wählen" : `${def.price} Gold`}
                 </button>
+                )}
               </div>
               {owned && (
                 <div className="mt-2 flex gap-2">
@@ -16374,7 +16644,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const filters: [MapFilter, string][] = [
     ["alle", "Alle"], ["quests", "❗ Quests"], ["staedte", "🏰 Städte"],
     ["dungeons", "💀 Dungeons"], ["angeln", "🎣 Angelstellen"],
-    ["haendler", "🛒 Händler"], ["reise", "✦ Schnellreise"], ["gebiete", "🚩 Gebiete"],
+    ["haendler", "🛒 Händler & Dienste"], ["reise", "✦ Schnellreise"], ["gebiete", "🚩 Gebiete"],
   ];
   const centerOnMe = () => {
     const el = containerRef.current;
@@ -16390,7 +16660,10 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const story = STORY_QUESTS.find((q) => !s.storyProgress[q.id]?.claimed);
   const tracked = trackedTarget(s);
   const questNpcs = live.npcs.filter((n) => n.markerState);
-  const merchants = live.npcs.filter((n) => n.panel === "markt");
+  // Stufe 47: Alle Dienst-NPCs auf der Karte (Händler, Stall, Jäger,
+  // Barbier, Makler, Handwerks-Meister) – Dienste gibt es in der Welt.
+  const merchants = live.npcs.filter((n) =>
+    ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Filter-Chips: Karte bleibt aufgeräumt, jede Kategorie einzeln */}
@@ -16641,7 +16914,10 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               style={{ ...toPct(n.x, n.z), transform: `translate(-50%,-50%) scale(${counter})` }}
               title={`${n.name} (${n.role})`}
             >
-              <span className="text-base" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.85))" }}>🛒</span>
+              <span className="text-base" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.85))" }}>
+                {n.panel === "reittier" ? "🐴" : n.panel === "begleiter" ? "🐾" : n.panel === "barbier" ? "🪞"
+                  : n.panel === "makler" ? "🏠" : n.panel === "crafting" ? "🔨" : "🛒"}
+              </span>
               <span className="whitespace-nowrap rounded bg-black/55 px-1 text-[9px] font-bold text-[#e8dcc0]">{n.name}</span>
             </div>
           ))}
@@ -17354,16 +17630,32 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
     ["Z", "Haus & Hauslager öffnen (Lager selbst nur im Haus drinnen)"],
     ["T / 🐴-Button", "Aufs Reittier auf-/absteigen (Shift = Galopp)"],
     ["Dialog 🔊 Vorlesen", "NPC-Text auf Deutsch vorlesen lassen (Stopp beendet sofort)"],
-    ["U", "Reittiere & Stall öffnen"],
+    ["U", "Reittiere (nur Info – Kauf/Rennen im Stall)"],
     ["+ / − oder Mausrad auf Minimap", "Minimap heran- / herauszoomen"],
-    ["Menü-Button oben rechts / Esc", "Menü mit Tabs: Charakter, Inventar, Fähigkeiten, Quests, Karte, Welt & Einstellungen"],
+    ["Menü-Button oben rechts / Esc", "Gruppiert: Mein Held · Info (Dienste bei NPCs) · Welt & Leute · System + Charakter zurücksetzen"],
     ["I · J · M · C · B · P · L · N · U · O · K · Y", "Inventar · Questlog · Karte · Charakter · Crafting · Fähigkeiten · Expeditionen · Endgame · Reittiere · Online · Begleiter · Angeln"],
   ];
   return (
     <div>
       {!sec && (
         <div className="mb-4 rounded-lg border border-[#c9a24b]/60 bg-black/30 px-3 py-2.5 text-sm leading-relaxed text-[#cfe0d4]">
-          <div className="game-font font-bold text-[#ffe082]">🆕 Stufe 46 (v4.6) – großes Update + Fixes</div>
+          <div className="game-font font-bold text-[#ffe082]">🆕 Stufe 47 (v4.7) – Menü nur Info, Dienste in der Welt</div>
+          <p className="mt-1">
+            Menü schöner gruppiert und nur noch Info – Maklerhaus &amp; Barbier sind
+            aus dem Menü raus. Craften nur an Stationen bei den Meistern (Holz →
+            Sägewerk/Holzmeister, Edelsteine &amp; Erz → Juwelierin, Eisen →
+            Schmelzofen/Schmiede). Markt &amp; Lager nur bei Händler Bero und
+            Lagerverwalterin Greta im neuen Lagerhaus; beim NPC-Händler gibt es
+            kein Kauf-Cap mehr (×1/×10/×50). Reittiere &amp; Rennen nur im Stall
+            (neu: Stall von Grauwacht, Stallmeisterin Frieda), Begleiter bei Jäger
+            Wulfhart im neuen Jägerhaus, neues Barbierhaus mit Lotta, Häuser nur
+            bei Maklerin Freya. Rennen-Spawn behoben (kein Spawn im Boden), Button
+            „Charakter zurücksetzen“ (10 m) im Menü, NPCs grüßen nur beim
+            Näherkommen mit Pause &amp; Abwechslung und sind besser sichtbar
+            (Schilder bis 85 m, Bodenringe). Neue NPCs sind noch nicht eigens
+            vertont; die 499 vertonten Zeilen und Cloud-Konten bleiben erhalten.
+          </p>
+          <div className="game-font mt-3 font-bold text-[#ffe082]">Stufe 46 (v4.6) – großes Update + Fixes</div>
           <p className="mt-1">
             Langsamer leveln (weniger Erfahrung pro Quest/Gegner, steilere Kurve ab Level 10),
             dafür viele neue Quests in jedem Gebiet, 19 Zwischenquests in der Hauptgeschichte und
@@ -17394,6 +17686,23 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             <span className="text-right text-[#cfe0d4]">{action}</span>
           </div>
         ))}
+      </div>
+      <div className="mt-3 rounded-lg border border-[#c9a24b]/60 bg-black/35 p-3 text-sm leading-relaxed text-[#e8dcc0]" role="note">
+        <b className="text-[#ffe082]">ℹ️ Menü = Info, Dienste in der Welt (Stufe 47):</b>{" "}
+        Craften nur an Stationen bei den Meistern (Holz → Sägewerk, Edelsteine/Erz → Juwelierin),
+        Markt &amp; Lager nur bei Händler Bero / Lagerverwalterin Greta (Lagerhaus Grauwacht),
+        Reittiere &amp; Rennen nur im Stall (Frieda in Grauwacht), Begleiter bei Jäger Wulfhart
+        im Jägerhaus, Aussehen im Barbierhaus bei Lotta, Häuser bei Maklerin Freya.
+        Beim NPC-Händler gibt es kein Kauf-Cap. Goldener Ring am Boden = Dienst-NPC,
+        NPCs grüßen nur beim Näherkommen – nicht alle 10 Sekunden.
+        <button
+          type="button"
+          aria-label="Charakter zurücksetzen – 10 Meter zurück auf freien Boden"
+          className="btn-gold mt-2 min-h-11 w-full rounded-md px-3 text-sm font-bold"
+          onClick={() => { if (props.engine.resetCharacter()) { props.saveNow(); props.refresh(); } }}
+        >
+          ↩️ Charakter zurücksetzen (10 m) – falls du feststeckst
+        </button>
       </div>
       <div className="mt-2 text-xs leading-relaxed text-[#9db3a8]">
         Kampftipp: Gegner blinken vor ihrem Angriff kurz auf – weiche mit Leertaste aus (Unverwundbarkeit)

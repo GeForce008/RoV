@@ -3,6 +3,22 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – v4.8.3: Echter Ladebildschirm, 3D aus beim Weltbau (Ronny + Muse, nur Spiel)
+
+- **Basis:** `41731de` (Spiel v4.8.2, Editor v1.8.5).
+- **Ronny/Log `auralis-debug-c52ade08.log`:** Laden dauerte ewig.
+  Phasen selbst nur ms–3,2 s, aber 16–40 s Pausen dazwischen:
+  Der Render-Loop rendete zwischen jeder Phase die unfertige Welt
+  in Ultra (inkl. Shader-Compile pro neuem Material).
+- **Fix:** `weltLaedt` (Weltbau läuft, nicht Editor) pausiert
+  Update/Perf/Render komplett – nur Lade-UI mit echtem Fortschritt.
+  Phasen-Yields per `setTimeout(0)` statt rAF. Shader-Warmup bleibt
+  letzte Ladephase. Erst `worldReady`: einblenden, Kamera snappt
+  zum Spieler, Animation/Spiel läuft.
+- Ladebildschirm deckend (`bg-[#070b09]`), kein 3D-Durchscheinen.
+- Editor/welt-overrides unverändert, Audio 499 extern, Cloud einmal.
+- Tests: Typecheck, `test:ladescreen`, Schutz-Check 17/17.
+
 ## 2026-12-16 – v4.8.2: Welt erst beim Betreten laden (Ronny + Muse, nur Spiel)
 
 - **Basis:** `858ea9d` (Spiel v4.8.1, Editor v1.8.5).

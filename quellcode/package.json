@@ -47,8 +47,9 @@
     "test:stufe49": "bun ./scripts/test-stufe49.ts",
     "test:stufe50": "bun ./scripts/test-stufe50.ts",
     "test:editor-v19": "bun ./scripts/test-editor-v19.ts",
-    "test:editor-v191": "bun ./scripts/test-editor-v191.ts"
+    "test:editor-v191": "bun ./scripts/test-editor-v191.ts",
+    "test:editor-v192": "bun ./scripts/test-editor-v192.ts"
   },
   "type": "module",
-  "version": "5.0.2"
+  "version": "5.0.3"
 }

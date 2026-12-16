@@ -35,9 +35,7 @@ Keyboard,
 Gamepad2,
 Shield,
 ShoppingBag,
-Skull,
-Sparkles,
-Swords,
+Skull, Swords,
 Trash2,
 Trophy,
 Unlock,
@@ -71,6 +69,7 @@ import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor"
 import { EditorDockPanel, EDITOR_PRESET_LABELS, useEditorLayout, type EditorLayoutPreset, type EditorPanelId } from "./EditorDock";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
 import { germanVoices, pickGermanVoice, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
+import { STARTBILD_DATA_URI } from "./game/startbild";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
@@ -5073,34 +5072,39 @@ function CreditsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Erster Startbildschirm wie bei Standardspielen: Produktion von Boses. */
+/** Erster Startbildschirm (Stufe 50, Rainer): neues Startbild statt leerem
+ * Standard – Grauwacht/Marktplatz, Berge, Held mit Schwert & Schild,
+ * „AURALIS“ + „Produktion von Boses“ im Bild. Der echte Weiter-Knopf liegt
+ * exakt auf der Plakette im Bild (Position aus der Bildgeometrie gerechnet,
+ * damit er bei jedem Seitenverhältnis deckungsgleich sitzt). Backup des
+ * Standard-Startbilds: GitHub-Branch backup/stufe-49. */
 function SplashScreen({ onNext }: { onNext: () => void }) {
   return (
     <div
-      className="absolute inset-0 z-40 flex cursor-pointer flex-col items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(16,22,19,0.25)_0%,rgba(0,0,0,0.88)_78%)] px-4 pb-safe pt-safe text-center"
+      className="absolute inset-0 z-40 cursor-pointer overflow-hidden bg-[#0b100e] text-center"
       onClick={onNext}
       role="presentation"
     >
-      <div className="splash-in flex flex-col items-center">
-        <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-[#c9a24b]/80 bg-black/45 shadow-[0_0_44px_rgba(201,162,75,0.35)]">
-          <Swords size={46} className="text-[#e0bc63]" aria-hidden="true" />
-        </div>
-        <div className="game-font mt-5 text-6xl font-bold tracking-[0.18em] text-[#e8dcc0] sm:text-7xl" style={{ textShadow: "0 6px 34px rgba(0,0,0,0.95)" }}>
-          AURALIS
-        </div>
-        <div className="game-font mt-2 text-lg italic text-[#cfe0d4]">Eine neue Welt wartet auf deine Klinge</div>
-        <div className="my-6 flex items-center gap-3" aria-hidden="true">
-          <span className="h-px w-16 bg-gradient-to-r from-transparent to-[#c9a24b]" />
-          <Sparkles size={17} className="text-[#c9a24b]" />
-          <span className="h-px w-16 bg-gradient-to-l from-transparent to-[#c9a24b]" />
-        </div>
-        <div className="game-font text-3xl font-bold tracking-wide text-[#ffe082] sm:text-4xl" style={{ textShadow: "0 4px 22px rgba(0,0,0,0.9)" }}>
-          {PRODUCTION_LABEL}
-        </div>
-      </div>
+      <img
+        src={STARTBILD_DATA_URI}
+        alt="Auralis – Produktion von Boses. Grauwacht mit Marktplatz und Fachwerkhäusern bei Sonnenaufgang, Berge und Schloss dahinter, ein Held mit Schwert und Schild blickt über die Stadt."
+        className="splash-in absolute inset-0 h-full w-full object-cover object-center"
+        draggable={false}
+      />
+      <h1 className="sr-only">Auralis – {PRODUCTION_LABEL}</h1>
       <button
         type="button"
-        className="btn-gold game-font mt-10 min-h-12 rounded-lg px-8 text-lg"
+        aria-label="Weiter zu den Partnern"
+        className="game-font absolute left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-[#e0bc63]/90 bg-[linear-gradient(180deg,rgba(16,28,48,0.97),rgba(7,13,26,0.98))] font-bold text-[#ffe9a8] shadow-[0_0_34px_rgba(224,188,99,0.45),inset_0_1px_0_rgba(255,233,168,0.35)] outline-none transition hover:brightness-125 focus-visible:ring-4 focus-visible:ring-[#ffe082]"
+        style={{
+          top: "calc(50% + max(15.5dvh, 8.72vw))",
+          width: "min(92vw, max(34.5vw, 61dvh))",
+          height: "max(52px, 9dvh, 5.1vw)",
+          clipPath:
+            "polygon(4% 0, 96% 0, 100% 50%, 96% 100%, 4% 100%, 0 50%)",
+          fontSize: "clamp(24px, 4.6dvh, 52px)",
+          textShadow: "0 2px 14px rgba(0,0,0,0.9)",
+        }}
         onClick={(e) => {
           e.stopPropagation();
           onNext();
@@ -5108,9 +5112,11 @@ function SplashScreen({ onNext }: { onNext: () => void }) {
       >
         Weiter
       </button>
-      <div className="mt-3 text-xs text-[#9db3a8]">Klicken oder Taste drücken zum Überspringen</div>
-      <div className="absolute bottom-4 left-4 pb-safe text-xs font-bold text-[#7d9489]">{GAME_VERSION}</div>
-      <div className="absolute bottom-4 right-4 pb-safe text-xs text-[#7d9489]">{PRODUCTION_LABEL}</div>
+      <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-xs text-[#e8dcc0] backdrop-blur-sm">
+        Klicken oder Taste drücken zum Überspringen
+      </div>
+      <div className="absolute bottom-4 left-4 z-10 rounded bg-black/55 px-2 py-1 pb-safe text-xs font-bold text-[#e8dcc0] backdrop-blur-sm">{GAME_VERSION}</div>
+      <div className="absolute bottom-4 right-4 z-10 hidden rounded bg-black/55 px-2 py-1 pb-safe text-xs text-[#e8dcc0] backdrop-blur-sm sm:block">{PRODUCTION_LABEL}</div>
     </div>
   );
 }
@@ -5251,6 +5257,12 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 50 / v5.0 – Neues Startbild",
+    punkte: [
+      "Neuer Startbildschirm statt leer und dunkel: Grauwacht mit Marktplatz und Fachwerkhäusern bei Sonnenaufgang, Berge und Schloss dahinter, dein Held groß rechts mit Schwert und Schild, Mitte groß „AURALIS“ und „Produktion von Boses“, Weiter-Knopf genau auf der Plakette. Backup vom alten Standard liegt bereit (Branch backup/stufe-49) – gefällt es dir nicht, machen wir wieder Standard.",
+    ],
+  },
   {
     titel: "Stufe 49 / v4.9 – Tasche groß, Haus exakt, Dungeon-Teleporter",
     punkte: [

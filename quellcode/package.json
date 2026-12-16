@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.7.2 – Hauptmenue/Login neu (Account -> Charakter -> Server, Hilfe/Einstellungen/Steuerung/Ueber uns), Stufe 47 Inhalte, Editor v1.8.2 getrennt, Audio 499 extern",
+  "description": "Auralis v4.7.2 – Hauptmenue/Login neu (Account -> Charakter -> Server, Hilfe/Einstellungen/Steuerung/Ueber uns), Stufe 47 Inhalte, Editor v1.8.3 getrennt, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -37,7 +37,8 @@
     "test:bauplan-fenster": "bun ./scripts/test-bauplan-fenster.ts",
     "test:menue": "bun ./scripts/test-menue.ts",
     "test:auswahl-puls": "bun ./scripts/test-auswahl-puls.ts",
-    "test:hauptmenue": "bun ./scripts/test-hauptmenue.ts"
+    "test:hauptmenue": "bun ./scripts/test-hauptmenue.ts",
+    "test:editor-v183": "bun ./scripts/test-editor-v183.ts"
   },
   "type": "module",
   "version": "4.7.2"

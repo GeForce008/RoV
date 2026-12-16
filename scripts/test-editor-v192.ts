@@ -1,0 +1,25 @@
+// Editor v1.9.2: Wege-Knopf wieder da + Terrain-Klippe geglättet.
+import { readFileSync } from "node:fs";
+const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const engine = readFileSync(new URL("../src/game/engine.ts", import.meta.url), "utf8");
+const boot = readFileSync(new URL("../src/game/editorBoot.ts", import.meta.url), "utf8");
+let fails = 0;
+const check = (n: string, ok: boolean) => { console.log(`${ok ? "✔" : "✘ FAIL"} ${n}`); if (!ok) fails++; };
+check("Version v1.9.2", boot.includes('Editor v1.9.2'));
+check("Wege-Knopf Werkzeuge", app.includes("🛣️ Wege platzieren"));
+check("Wege-Knopf Bauen", app.includes("🛣️ Neuen Weg platzieren"));
+check("Start setzt placeTyp weg", (app.match(/setEditorPlaceTyp\("weg"\)/g) ?? []).length >= 2);
+check("Breite waehlbar", app.includes("editorSetRoadDraft") && engine.includes("editorRoadDraftWidth"));
+check("Erdweg/Pflaster neu", app.includes("🌱 Erdweg") && app.includes("🧱 Pflaster"));
+check("Bestehend Textur umschalten", engine.includes("editorSetRoadPaved") && app.includes("roadPaved"));
+check("Fertig/Abbrechen", app.includes("Weg fertig") && app.includes("editorCancelDraft"));
+check("Tasten-Hilfe Wege", app.includes("Weg platzieren (") && app.includes('"Wegpunkt setzen"'));
+check("Finish nutzt Breite/Textur", engine.includes("width: this.editorRoadDraftWidth") && engine.includes("paved: this.editorRoadDraftPaved"));
+check("Teich-Ufer breiter weich", engine.includes("teichD < 28") && engine.includes("smooth01((teichD - 15) / 13)"));
+check("DryFloor weich am Wasser", engine.includes("wDry = smooth01(waterDist / 10)"));
+check("Plateau-Suedkante weich", engine.includes("1 - smooth01((z - 124) / 26)"));
+check("Dungeon Kamera innen", engine.includes("editorCamPos.set(d.center.x, 6.5"));
+check("Ufer Teich in shoreD", engine.includes("teichColD - 12"));
+check("Hoehen-Textur Shader", engine.includes("smoothstep(11.0, 19.0, hgt)") && engine.includes("auralis-terrain-v192"));
+if (fails) process.exit(1);
+console.log("Editor v1.9.2 Wege/Terrain: alle Checks grün");

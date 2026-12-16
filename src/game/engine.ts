@@ -22455,6 +22455,16 @@ export class Engine {
     this.refreshEditorGhost();
   }
 
+  editorDungeonList() { return DUNGEONS.map(d=>({id:d.id,name:d.name,x:d.center.x,z:d.center.z})); }
+  editorJumpToDungeon(id: string) {
+    const d=DUNGEONS.find(x=>x.id===id); if(!d) return;
+    this.editorLookAt(d.center.x, d.center.z, 55, 4);
+  }
+  houseTeleportTarget(id: string, defX: number, defZ: number) {
+    const eo=this.editorById.get(id==="westtor"?"spielerhaus":`haus:${id}`);
+    if(eo && !eo.deleted) return {x:eo.obj.position.x+6,z:eo.obj.position.z};
+    return {x:defX+6,z:defZ};
+  }
   editorJumpTo(id: string) {
     const eo = this.editorById.get(id);
     if (!eo) return;

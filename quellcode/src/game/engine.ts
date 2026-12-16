@@ -3022,6 +3022,10 @@ export class Engine {
   inGuildHall = false;
   menuMode = true;
   worldReady = false;
+  /** v4.8.2 (Ronny): Weltbau erst beim Betreten (Charakter+Server gewählt),
+   *  Hauptmenü startet sofort nur mit Vorschau-Bühne. Editor baut sofort. */
+  worldBuildStarted = false;
+  private menuStageBuilt = false;
   /** Stufe 39: Editor-Anwendung (editor.html/Auralis-Editor.html/?editor/Marker).
    * Engine kennt den Modus selbst, damit Weltbau-Ende keine Menü-Vorschau
    * mehr einschaltet und startEditor() nicht am menuMode-Gate scheitert. */
@@ -3777,14 +3781,55 @@ export class Engine {
     this.bindInput();
     this.resize();
     this.stamina = maxStamina(state);
-    // Stufe 37: Weltbau in Phasen mit Ladebalken statt Synchron-Freeze.
-    // Zwischen Phasen wird ans UI abgegeben (rAF), Fortschritt ist echt.
-    this.buildPromise = this.buildWorldAsync();
-    void this.buildPromise.catch((err) => {
-      this.worldLoadError = err instanceof Error ? err.message : String(err);
-      this.logEngineError("Weltbau", err);
-      try { window.dispatchEvent(new CustomEvent("auralis-world-error", { detail: { message: this.worldLoadError } })); } catch { /* egal */ }
-    });
+    // v4.8.2 (Ronny): Map NICHT beim Spielstart durchladen. Hauptmenü
+    // sofort (nur Held + Vorschau-Bühne), Weltbau erst in startGame()
+    // nach Charakter- + Serverwahl (ensureWorldBuilt). Editor wie bisher
+    // sofort komplett, sonst hätte er keine Welt zum Bearbeiten.
+    if (this.editorAppMode) this.ensureWorldBuilt();
+    else this.buildMenuStage();
+  }
+
+  /** v4.8.2: Nur Menü-Vorschau (Licht, Held, Bühne) – kein Weltbau. */
+  private buildMenuStage() {
+    if (this.menuStageBuilt) return;
+    this.menuStageBuilt = true;
+    this.scene.background = new THREE.Color(0x9fc6d8);
+    this.sun.castShadow = !this.lowPower;
+    this.sun.position.set(40, 70, 25);
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.buildPlayer();
+    this.buildPreviewStage();
+    this.setPreviewMode(true, "right", true);
+    debugLog("LADEN", "Hauptmenü bereit (nur Vorschau-Bühne) – Weltbau startet erst beim Betreten.");
+  }
+
+  /** v4.8.2: Weltbau genau einmal starten (Beitritt oder Editor). */
+  ensureWorldBuilt(): Promise<void> {
+    if (!this.buildPromise) {
+      this.worldBuildStarted = true;
+      debugLog("LADEN", "Weltbau gestartet (Charakter + Server gewählt).");
+      this.buildPromise = this.buildWorldAsync();
+      void this.buildPromise.catch((err) => {
+        this.worldLoadError = err instanceof Error ? err.message : String(err);
+        this.logEngineError("Weltbau", err);
+        try { window.dispatchEvent(new CustomEvent("auralis-world-error", { detail: { message: this.worldLoadError } })); } catch { /* egal */ }
+      });
+    }
+    return this.buildPromise;
+  }
+
+  /** v4.8.2 (Ronny): Keine Fade-in-Kamerafahrt mehr – Kamera steht beim
+   *  Betreten sofort hinter dem Spieler statt von der Bühne herzufliegen. */
+  snapCameraToPlayer() {
+    const target = this.player.position.clone().add(new THREE.Vector3(0, this.mounted ? 2.9 : 1.9, 0));
+    const dist = this.camDist + (this.mounted ? 2.4 : 0);
+    this.camDistSmooth = dist;
+    this.camera.position.set(
+      target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * dist,
+      target.y + Math.sin(this.pitch) * dist,
+      target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * dist,
+    );
+    this.camera.lookAt(target.clone().add(this.facing().multiplyScalar(2.2)));
   }
 
   /** Vorschau-Bühne an/aus: Held steht auf freiem Podest, Kamera fest darauf. */
@@ -5690,7 +5735,7 @@ export class Engine {
     const yieldUi = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     const phases: [string, number, () => void][] = [
       ["Gelände & Wasser", 4, () => this.buildTerrainWater()],
-      ["Charakter", 10, () => this.buildPlayer()],
+      ["Charakter", 10, () => { if (!this.menuStageBuilt) this.buildPlayer(); }],
       ["Stadt Grauwacht (Häuser & Wege)", 16, () => this.buildTown()],
       ["Handwerksviertel", 22, () => this.buildCraftQuarter()],
       ["Stadt-Deko", 26, () => this.buildTownDecor()],
@@ -5698,7 +5743,7 @@ export class Engine {
       ["Dörfer", 37, () => this.buildVillages()],
       ["Ställe & Reittiere", 41, () => this.buildStables()],
       ["Tiere & Leben", 45, () => { this.buildWildlife(); this.buildRegionLife(); }],
-      ["Spielerhaus & Gildenhalle", 50, () => { this.buildHouseInstance(); this.buildGuildHall(); this.buildPreviewStage(); }],
+      ["Spielerhaus & Gildenhalle", 50, () => { this.buildHouseInstance(); this.buildGuildHall(); if (!this.menuStageBuilt) this.buildPreviewStage(); }],
       ["Festung & Ruinen", 55, () => { this.buildFortress(); this.buildRuins(); }],
       ["Regionen", 61, () => this.buildRegions()],
       ["Neue Regionen (Wüste/Frost/Asche)", 67, () => this.buildNewRegions()],
@@ -5750,9 +5795,11 @@ export class Engine {
       this.previewMode = false;
       this.menuMode = false;
       this.uiOpen = false;
-    } else {
+    } else if (!this.menuStageBuilt) {
       this.setPreviewMode(true, "right", true);
     }
+    // v4.8.2: Mit Menü-Bühne bleibt Vorschau aus – startGame hat den
+    // Spieler schon gesetzt, Kamera wird dort gesnappt (kein Fade-in).
     // Stufe 40: ALLE Material-Programme einmalig in der Ladephase
     // kompilieren (nicht mehr nur nahe Repräsentanten im Hintergrund),
     // damit es im Spiel keine Compile-Ruckler beim Sichtbarwerden gibt.
@@ -29503,6 +29550,13 @@ export class Engine {
     // Stufe 40: Shader-Warmup komplett in der Ladephase (Stufe 38
     // wärmte nur nahe Objekte im Hintergrund, der Rest ruckelte beim
     // Sichtbarwerden; Stufe 37 Node-Renderer = 38 s Compile).
+    if (!this.editorAppMode) {
+      // v4.8.2: Menü-Loop sofort (Bühne rendern), Weltbau läuft später
+      // phasenweise dahinter, Ladebildschirm zeigt echte Phasen.
+      this.initRenderer();
+      if (!this.disposed) this.runLoop();
+      return;
+    }
     void (async () => {
       const t = performance.now();
       // Stufe 39: Weltbau-Fehler nicht als unhandled rejection schlucken –

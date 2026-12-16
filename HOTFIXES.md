@@ -3,6 +3,33 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.8.2: Ausgewaehltes Objekt blinkt (Ronny + Muse, nur Editor)
+
+- Ronny: In der Objektliste Objekt/Kollision auswaehlen -> Kamera
+  springt hin, aber man sieht nicht, welches Objekt es ist.
+- **Fix:** Ausgewaehltes Objekt bekommt eine pulsierende Huelle
+  (halbtransparente Fuellung + leuchtende Kanten um die Bounding-Box,
+  Fade in/out ~1,9 s, Haupt-Auswahl gold, Mehrfachauswahl blau),
+  Boden-Ring pulsiert mit. Aktive Kollision pulsiert ebenfalls
+  (Opacity + leichtes Atmen). Bis zur Abwahl, dann alles weg.
+- Nur Overlay, keine Material-/Emissive-Aenderung am Objekt
+  (Materialien geteilt/gebatcht) – andere Objekte unveraendert.
+  Max. 24 Huellen (Performance), Rest nur Ring. Huelle folgt dem
+  Objekt beim Ziehen.
+- Basis-Head `fdc9b80` (Editor v1.8.1), Editor aus aktuellem
+  `quellcode/`. Spiel/`index.html`/`welt-overrides.json`
+  unveraendert, kein Audio im Editor.
+- Neuer Test `test-auswahl-puls.ts`, Typecheck/Build/Editor-Boot
+  gruen. Ehrlich offen: Sichtpruefung Ronny (Objektliste anklicken,
+  Objekt muss blinken).
+- **Zusatz Bauplan-Fenster:** Ronny: Fenster oeffnet bei ihm immer
+  noch nicht, bleibt in der Leiste. Jetzt **📐 Baupläne-Knopf oben
+  in der Kopfleiste** (neben Veroeffentlichen), Fenster auf oberster
+  Ebene + Portal an document.body, linker Inline-Knopf entfernt
+  (nur Hinweis). Version oben sichtbar (Welt-Editor v1.8.2) –
+  sieht Ronny eine aeltere Version, laedt seine Editor-App eine
+  alte lokale Kopie (Update-Knopf der App / Cache), nicht Live.
+
 ## 2026-12-16 – Editor v1.8.1: Bauplan-Fenster wirklich gross (Ronny + Muse, nur Editor)
 
 - Ronny-Screenshot: Bauplan-Auswahl immer noch schmale Liste,

@@ -21574,7 +21574,7 @@ export class Engine {
       }
     }
     const roots = this.editorObjects
-      .filter((eo) => !eo.deleted && eo.obj.visible && eo.obj.parent && eo.obj.children.length > 0 && !eo.proxyOnly)
+      .filter((eo) => !eo.deleted && eo.obj.visible && eo.obj.parent && (eo.obj.children.length > 0 || eo.obj instanceof THREE.Mesh) && !eo.proxyOnly) // v1.8.5: Einzel-Mesh (Steg-Planken/Pfosten) auch pickbar
       .map((eo) => eo.obj);
     const hits = ray.intersectObjects(roots, true);
     let meshHit: { eo: EditorObject; point: THREE.Vector3; dist: number } | null = null;
@@ -21725,7 +21725,10 @@ export class Engine {
     // Besitzer + anderem Werkzeug wählt der Klick Objekt+Collider und
     // Ziehen schiebt das Objekt (Collider wandert mit).
     const colliderHit = this.editorPickCollider(e.clientX, e.clientY);
-    if (colliderHit && (this.editorTool === "kollision" || !colliderHit.owner
+    // v1.8.5: Ausserhalb Kollision-Werkzeug gewinnt das Objekt unter
+    // dem Cursor gegenueber (verwaisten) Collider-Boxen darueber.
+    const objectFirst = this.editorTool !== "kollision" ? this.editorPick(e.clientX, e.clientY) : null;
+    if (colliderHit && !objectFirst && (this.editorTool === "kollision" || !colliderHit.owner
       || ((this.editorTool === "drehen" || this.editorTool === "skalieren")
         && this.editorSelectedCollider === colliderHit))) {
       if (e.shiftKey) {
@@ -21761,7 +21764,7 @@ export class Engine {
       }
       return true;
     }
-    const hit = this.editorPick(e.clientX, e.clientY);
+    const hit = objectFirst ?? this.editorPick(e.clientX, e.clientY);
     if (e.shiftKey && hit) {
       const list = this.editorSelection.includes(hit.eo)
         ? this.editorSelection.filter((eo) => eo !== hit.eo)
@@ -21792,7 +21795,7 @@ export class Engine {
       this.editorColliderVizDirty = true;
       this.refreshColliderHighlight();
     }
-    if (this.editorTool === "auswahl") return true;
+    // v1.8.5: Ziehen bewegt auch im Auswahl-Werkzeug (Rahmen nur leer).
     const centroid = this.editorSelectionCentroid();
     const starts = new Map<string, { x: number; z: number; rot: number; scale: number }>();
     for (const eo of this.editorSelection) {

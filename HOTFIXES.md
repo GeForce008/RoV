@@ -3,6 +3,24 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – v4.8.2: Welt erst beim Betreten laden (Ronny + Muse, nur Spiel)
+
+- **Basis:** `858ea9d` (Spiel v4.8.1, Editor v1.8.5).
+- **Ronny:** Map nicht beim Spielstart durchladen – erst Hauptmenü,
+  Charakter + Server wählen, dann Welt laden/aufbauen. Fade-in-
+  Kamerafahrt stockte, weg damit.
+- **Engine:** Konstruktor baut im Spiel nur Menü-Vorschau (Licht,
+  Held, Bühne), Loop startet sofort. `ensureWorldBuilt()` startet
+  den phasenweisen Weltbau genau einmal, aufgerufen in `startGame()`
+  nach Charakter-/Serverwahl. Editor baut wie bisher sofort komplett.
+- **Ladebildschirm:** echter Phasen-Fortschritt (`worldLoadRef`),
+  kein Zeit-Fake mehr; kein Welt-Ladebalken mehr über dem Menü.
+- **Kamera:** `snapCameraToPlayer()` beim Betreten – steht sofort
+  hinter dem Spieler, kein Flug von der Vorschau-Bühne (1500/1260).
+- Charakter/Cloud/Save unverändert, Audio 499 extern `?v=482`,
+  Cloud einmal, Editor/welt-overrides nicht angefasst.
+- Tests: Typecheck, `test:lazyload`, Schutz-Check 17/17.
+
 ## 2026-12-16 – Editor v1.8.5: Alle Objekte auditiert, Steg pickbar (Ronny + Muse, nur Editor)
 
 - **Basis:** `df58240` (Spiel v4.8.1, Editor v1.8.4).

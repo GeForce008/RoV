@@ -1,11 +1,11 @@
-# Auralis v4.8.1 / Editor v1.8.4 – Mauern + Festung Sturmwacht (NICHT veröffentlicht)
+# Auralis v4.8.2 / Editor v1.8.5 – Welt erst beim Betreten laden
 
 Basis: `c3a709f` (Stufe 48/v4.8 live, Editor v1.8.3). Arbeitsbeginn
 `d775195`, Head vor Paketbau erneut geprüft und Änderung auf Stufe 48
 neu aufgesetzt. **Nichts hiervon ist live.**
 
 ## Inhalt
-- `index.html` – Spiel v4.8.1, Audio 499 extern (`voice-audio-1..8.js?v=481`), Cloud genau einmal, kein Editor-Button.
+- `index.html` – Spiel v4.8.2, Audio 499 extern (`voice-audio-1..8.js?v=482`), Cloud genau einmal, kein Editor-Button.
 - `editor.html` – Editor v1.8.4, ohne Audio.
 - `welt-overrides.json` – Firestore-Basis aus Vorarbeit, nur 6 Einträge entfernt (s. u.).
 - `quellcode/` – geänderter Quellcode inkl. Test `scripts/test-mauern-festung.ts`.

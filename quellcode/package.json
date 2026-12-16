@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.8.1 – Stufe 48 erhalten, Handwerksviertel West/Sued-Mauern entfernt, Viertelmauern editor-bearbeitbar, Festung Sturmwacht neu (88,-38), Editor v1.8.4 getrennt, Audio 499 extern",
+  "description": "Auralis v4.8.2 – Welt erst nach Charakter+Server laden, kein Fade-in-Kameraflug, Editor unveraendert, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -41,8 +41,9 @@
     "test:editor-v183": "bun ./scripts/test-editor-v183.ts",
     "test:stufe48": "bun ./scripts/test-stufe48.ts",
     "test:mauern-festung": "bun ./scripts/test-mauern-festung.ts",
-    "test:editor-audit": "bun ./scripts/test-editor-audit.ts"
+    "test:editor-audit": "bun ./scripts/test-editor-audit.ts",
+    "test:lazyload": "bun ./scripts/test-lazyload.ts"
   },
   "type": "module",
-  "version": "4.8.1"
+  "version": "4.8.2"
 }

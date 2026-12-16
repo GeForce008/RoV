@@ -1,0 +1,13 @@
+import { readFileSync } from "fs";
+const e = readFileSync(new URL("../src/game/engine.ts", import.meta.url), "utf8");
+const a = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+let n=0; const ok=(c:boolean,m:string)=>{ if(!c) throw new Error(m); n++; };
+ok(e.includes("editorCreateCollider"),"create");
+ok(e.includes("editorLookAt"),"lookat");
+ok(!e.includes("this.editorYaw = Math.PI;\n    this.editorPitch = -0.6"),"yaw bug gone");
+ok(e.includes("NumpadAdd")&&e.includes("NumpadSubtract"),"numpad");
+ok(e.includes("Mausrad = Zoom"),"wheel zoom");
+ok(a.includes("Box-Kollision erstellen")&&a.includes("Zylinder-Kollision erstellen"),"buttons");
+ok(a.includes("Länge:")&&a.includes("Breite")&&a.includes("Höhe"),"dims");
+ok(a.includes("Einstellungen – Steuerung anpassen"),"help settings");
+console.log(`test-editor-v183: ${n} Checks grün`);

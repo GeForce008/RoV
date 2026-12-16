@@ -987,7 +987,7 @@ export function App() {
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
-    roadDraftPoints: 0, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
+    roadDraftPoints: 0, roadDraftWidth: 4.5, roadDraftPaved: false, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
     colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
     selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
     colliderSelectionCount: 0, orphanColliderCount: 0,
@@ -3819,6 +3819,8 @@ export function App() {
                     >{label}</button>
                   ))}
                 </div>
+                <button type="button" className={`min-h-11 rounded-lg px-2 text-sm font-black ${editorInfo.tool === "setzen" && editorInfo.placeTyp === "weg" ? "btn-gold" : "btn-dark"}`}
+                  onClick={() => engine.setEditorPlaceTyp("weg")}>🛣️ Wege platzieren</button>
                 <label className="flex items-center gap-2 text-xs font-bold">
                   <input
                     type="checkbox"
@@ -3887,6 +3889,20 @@ export function App() {
                     </div>
                   ) : null;
                 })()}
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🛣️ Wege</div>
+                <button type="button" className={`min-h-11 rounded-lg px-2 text-sm font-black ${editorInfo.tool === "setzen" && editorInfo.placeTyp === "weg" ? "btn-gold" : "btn-dark"}`}
+                  onClick={() => engine.setEditorPlaceTyp("weg")}>🛣️ Neuen Weg platzieren</button>
+                <label className="text-xs font-bold">Wegbreite: {editorInfo.roadDraftWidth} m
+                  <input type="range" min={1.5} max={16} step={0.5} value={editorInfo.roadDraftWidth} className="w-full"
+                    onChange={(e) => engine.editorSetRoadDraft(Number(e.target.value), editorInfo.roadDraftPaved)} />
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" className={`min-h-9 rounded-lg text-xs font-bold ${!editorInfo.roadDraftPaved ? "btn-gold" : "btn-dark"}`}
+                    onClick={() => engine.editorSetRoadDraft(editorInfo.roadDraftWidth, false)}>🌱 Erdweg</button>
+                  <button type="button" className={`min-h-9 rounded-lg text-xs font-bold ${editorInfo.roadDraftPaved ? "btn-gold" : "btn-dark"}`}
+                    onClick={() => engine.editorSetRoadDraft(editorInfo.roadDraftWidth, true)}>🧱 Pflaster</button>
+                </div>
+                <p className="text-[11px] leading-snug text-[#9db3a8]">Punkte in der Welt klicken (Polylinie), dann „Weg fertig“ oder Enter. Esc bricht ab.</p>
                 {editorInfo.roadDraftPoints > 0 && (
                   <div className="flex gap-1.5">
                     <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>
@@ -4229,7 +4245,11 @@ export function App() {
                           <button type="button" className="btn-dark min-h-8 flex-1 rounded-lg text-[11px] font-bold" onClick={() => engine.editorAddWaypoint()}>＋ Wegpunkt</button>
                           <button type="button" className="btn-dark min-h-8 flex-1 rounded-lg text-[11px] font-bold" onClick={() => engine.editorDeleteWaypoint()}>－ Wegpunkt</button>
                         </div>
-                        <p className="mt-1 text-[#9db3a8]">Gelbe Kugeln = Wegpunkte, einfach ziehen.</p>
+                        <div className="mt-1 grid grid-cols-2 gap-1.5">
+                          <button type="button" className={`min-h-8 rounded-lg text-[11px] font-bold ${!editorInfo.selected.roadPaved ? "btn-gold" : "btn-dark"}`} onClick={() => engine.editorSetRoadPaved(false)}>🌱 Erdweg</button>
+                          <button type="button" className={`min-h-8 rounded-lg text-[11px] font-bold ${editorInfo.selected.roadPaved ? "btn-gold" : "btn-dark"}`} onClick={() => engine.editorSetRoadPaved(true)}>🧱 Pflaster</button>
+                        </div>
+                        <p className="mt-1 text-[#9db3a8]">Gelbe Kugeln = Wegpunkte, einfach ziehen. Löschen: Entf.</p>
                       </div>
                     )}
                   </div>
@@ -4377,6 +4397,7 @@ export function App() {
                 const col = !!editorInfo.selectedCollider;
                 const titel = col ? "🧱 Kollision ausgewählt"
                   : sel ? `🎯 ${editorInfo.selectedName ?? "Objekt"}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}`
+                  : tool === "setzen" && editorInfo.placeTyp === "weg" ? `🛣️ Weg platzieren (${editorInfo.roadDraftPoints} Punkte)`
                   : tool === "setzen" ? "➕ Bauplan setzen"
                   : tool === "terrain" ? "⛰️ Terrain-Pinsel"
                   : tool === "kollision" ? "🧱 Kollision-Werkzeug"
@@ -4386,7 +4407,8 @@ export function App() {
                   ["WASD", "fliegen"], ["Leertaste / Strg", "hoch / runter"],
                   ["Rechte Maus", "umsehen"], ["Mausrad", "zoomen"], ["Numpad +/−", "Tempo"],
                 ];
-                if (tool === "setzen") tasten.push(["Linksklick", "setzen"], ["R", "drehen"], ["+/−", "Größe"], ["Esc", "abbrechen"]);
+                if (tool === "setzen" && editorInfo.placeTyp === "weg") tasten.push(["Linksklick", "Wegpunkt setzen"], ["Enter", "Weg fertig"], ["Esc", "abbrechen"]);
+                else if (tool === "setzen") tasten.push(["Linksklick", "setzen"], ["R", "drehen"], ["+/−", "Größe"], ["Esc", "abbrechen"]);
                 else if (tool === "terrain") tasten.push(["Linksklick halten", "pinseln"], ["Shift", "umkehren"], ["1–8", "Werkzeug wechseln"]);
                 else if (tool === "polygon") tasten.push(["Eckpunkte ziehen", "formen"], ["Strg+Z", "rückgängig"]);
                 else if (col) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["Bild ↑/↓", "Höhe"], ["Entf", "löschen"], ["Strg+D", "duplizieren"]);

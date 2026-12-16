@@ -5144,7 +5144,7 @@ function LoadingScreen({ loading }: { loading: { progress: number; tip: string; 
         ? `${loading.name} wird vorbereitet …`
         : "Grauwacht erwacht …";
   return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-end bg-gradient-to-t from-black/95 via-black/55 to-black/25 px-4 pb-safe pt-safe" role="status" aria-label={`Lädt: ${loading.progress} Prozent`}>
+    <div className="absolute inset-0 z-50 flex flex-col items-center justify-end bg-[#070b09] px-4 pb-safe pt-safe" role="status" aria-label={`Lädt: ${loading.progress} Prozent`}>
       <div className="w-[min(94vw,620px)] pb-10 text-center">
         <div className="game-font text-4xl font-bold tracking-[0.18em] text-[#e8dcc0]" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.95)" }}>
           AURALIS

@@ -19239,16 +19239,35 @@ export class Engine {
     if (opts.jump) this.editorJumpToCollider(id);
   }
 
+  /** v1.8.3: Kamera vor/ueber Ziel, Blick direkt darauf (Yaw-Fix:
+   *  vorher Pi = Blick weg vom Objekt, 180 Grad verdreht). */
+  private editorLookAt(x: number, z: number, dist: number, targetY?: number) {
+    const ty = targetY ?? terrainHeight(x, z) + 2;
+    this.editorCamPos.set(x + dist * 0.55, ty + dist * 0.65, z + dist * 0.85);
+    const dx = x - this.editorCamPos.x, dz = z - this.editorCamPos.z;
+    const dy = ty - this.editorCamPos.y;
+    this.editorYaw = Math.atan2(-dx, -dz);
+    this.editorPitch = Math.atan2(dy, Math.hypot(dx, dz));
+    this.editorColliderVizDirty = true;
+  }
+
   editorJumpToCollider(id: string) {
     const rec = this.editorColliderById.get(id);
     if (!rec) return;
     this.selectColliderRecord(rec);
     const c = rec.collider;
     const dist = Math.max(14, (c.kind === "box" ? Math.max(c.hw, c.hd) : c.r) * 5);
-    this.editorCamPos.set(c.x, terrainHeight(c.x, c.z) + dist * 0.75, c.z + dist);
-    this.editorYaw = Math.PI;
-    this.editorPitch = -0.6;
-    this.editorColliderVizDirty = true;
+    this.editorLookAt(c.x, c.z, dist, (c.top ?? terrainHeight(c.x, c.z) + 3) - 1);
+  }
+
+  /** v1.8.3: Eigenstaendige Kollision vor der Kamera erstellen. */
+  editorCreateCollider(kind: "box" | "circle") {
+    const fwd = new THREE.Vector3(-Math.sin(this.editorYaw), 0, -Math.cos(this.editorYaw));
+    const x = this.editorCamPos.x + fwd.x * 18;
+    const z = this.editorCamPos.z + fwd.z * 18;
+    const rec = this.editorPlaceCollider(kind, x, z);
+    this.editorJumpToCollider(rec.id);
+    return rec.id;
   }
 
   /** Verwaiste Collider (hellorange, kein Besitzer): Liste/Filter,
@@ -19858,9 +19877,7 @@ export class Engine {
     if (this.mountGroup) this.mountGroup.visible = false;
     if (this.companionGroup) this.companionGroup.visible = false;
     const p = this.player.position;
-    this.editorCamPos.set(p.x, Math.max(p.y + 14, terrainHeight(p.x, p.z) + 14), p.z + 18);
-    this.editorYaw = Math.PI;
-    this.editorPitch = -0.42;
+    this.editorLookAt(p.x, p.z, 20, p.y + 2);
     this.canvas.style.cursor = "grab";
     this.rebuildEditorColliderViz(); // Stufe 40
     debugLog("EDITOR", `Gestartet (${EDITOR_VERSION}, Spiel ${GAME_VERSION}), ${this.editorObjects.length} Objekte editierbar, Collider-Anzeige ${this.editorShowColliders ? "AN" : "AUS"} (${this.editorColliderClaimed.size}/${this.colliders.length} zugeordnet, ${this.editorColliderRecords.filter((r) => !r.deleted && !r.owner).length} verwaist)`);
@@ -21957,7 +21974,12 @@ export class Engine {
     // Werkzeug aktiv ist oder ein verwaister Collider ausgewählt ist.
     const colliderKeys = !!this.editorSelectedCollider
       && (this.editorTool === "kollision" || !this.editorSelectedCollider.owner);
-    if (key === "r") {
+    if (e.code === "NumpadAdd" || e.code === "NumpadSubtract") {
+      // v1.8.3: Kamera-Tempo auf Numpad +/-
+      e.preventDefault();
+      this.editorSpeed = THREE.MathUtils.clamp(this.editorSpeed * (e.code === "NumpadAdd" ? 1.25 : 0.8), 4, 160);
+      this.hooks.toast(`Kamera-Tempo: ${Math.round(this.editorSpeed)} m/s (Numpad +/−)`, "#9db3a8");
+    } else if (key === "r") {
       if (this.editorTool === "setzen") {
         this.editorGhostRot += (e.shiftKey ? -1 : 1) * Math.PI / 12;
         this.refreshEditorGhost();
@@ -22127,9 +22149,7 @@ export class Engine {
     const x = eo.obj.position.x;
     const z = eo.obj.position.z;
     const dist = Math.max(16, (eo.pickR ?? 4) * 4);
-    this.editorCamPos.set(x, terrainHeight(x, z) + dist * 0.75, z + dist);
-    this.editorYaw = Math.PI;
-    this.editorPitch = -0.6;
+    this.editorLookAt(x, z, dist, eo.obj.position.y + 2);
   }
 
   private editorJumpToSelected() {
@@ -23187,8 +23207,18 @@ export class Engine {
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener("wheel", (e) => {
       if (this.editorActive) {
-        // Stufe 33: Mausrad = Fluggeschwindigkeit
-        this.editorSpeed = THREE.MathUtils.clamp(this.editorSpeed * (e.deltaY < 0 ? 1.25 : 0.8), 4, 160);
+        // v1.8.3: Mausrad = Zoom rein/raus (Tempo: Numpad +/-)
+        const fwd = new THREE.Vector3(
+          -Math.sin(this.editorYaw) * Math.cos(this.editorPitch),
+          Math.sin(this.editorPitch),
+          -Math.cos(this.editorYaw) * Math.cos(this.editorPitch),
+        );
+        const step = Math.max(2, this.editorSpeed * 0.35) * (e.deltaY < 0 ? 1 : -1);
+        this.editorCamPos.addScaledVector(fwd, step);
+        this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 900);
+        this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -900, 900);
+        this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.6, 320);
+        this.editorColliderVizDirty = true;
         return;
       }
       this.camDist = THREE.MathUtils.clamp(this.camDist + Math.sign(e.deltaY) * 1.1, 4.5, 14);

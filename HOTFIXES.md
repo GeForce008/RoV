@@ -2402,3 +2402,8 @@ Session massenhaft „Invalid value used as weak map key“.
   Material/Geometrie (Weak-Map-Key-Ursache) ausgeblendet und
   Loot-Drops entfernt, statt dass das Bild stehen bleibt.
 - Editor bleibt, Cloud einmal, keine Voice, keine Auto-Qualität.
+
+## Editor v1.9.1 / Spiel v5.0.2
+- Dungeons im Editor per 🏰-Knöpfen anspringen/bearbeiten.
+- Haus-Teleport auf echte Hausposition (Westtor korrigiert).
+- Hauslager nur im Haus sichtbar.

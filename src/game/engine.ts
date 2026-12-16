@@ -83,6 +83,9 @@ fishingSpotById,
 fishingLevelFromXp,
 SIDE_QUESTS,
 TREASURE_MAPS,
+nearestServiceNpc,
+STALL_NPC_IDS,
+COMPANION_NPC_IDS,
 VIEWPOINTS,
 STARSTONES,
 currentSeason,
@@ -554,7 +557,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       ],
     },
     waffen: {
-      text: "Großschwert, Zweihandaxt, Speer, Rapier – sogar Muskete und Donnerbüchse. Für Eisstulpen und Leerenhandschuh brauchst du Auralis-Splitter von Elitegegnern. Alle Rezepte findest du im Crafting-Menü.",
+      text: "Großschwert, Zweihandaxt, Speer, Rapier – sogar Muskete und Donnerbüchse. Für Eisstulpen und Leerenhandschuh brauchst du Auralis-Splitter von Elitegegnern. Alle Rezepte stehen als Info im Menü – hergestellt wird hier an der Schmiede, wie es sich gehört.",
       options: [BACK, END],
     },
     material: {
@@ -566,7 +569,8 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
     start: {
       text: "Beste Preise in ganz Auralis, {player}! Die Kurse schwanken mit Angebot und Nachfrage – heute kaufen, morgen verkaufen, so wird man reich.",
       options: [
-        { id: "markt", label: "Zeig mir deine Waren. (Markt)", panel: "markt" },
+        { id: "markt", label: "Zeig mir deine Waren. (nur hier beim NPC, ohne Kauf-Cap)", panel: "markt" },
+        { id: "spielermarkt", label: "Spielermarkt & Lagerhaus. (nur hier beim NPC)", panel: "spielermarkt" },
         { id: "tipp", label: "Hast du einen Handelstipp?", next: "tipp" },
         { id: "waffen", label: "Verkaufst du auch Waffen?", next: "waffen" },
         END,
@@ -586,6 +590,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       text: "Die Verderbnis flüstert aus den Ruinen von Karath … hörst du es auch, {player}? Ich bin Ylva von der Nachtwacht. Die alten Dinge erwachen.",
       options: [
         { id: "quests", label: "Welche Aufgaben hast du für mich?", panel: "quests" },
+        { id: "arkan", label: "🔮 Arkaner Kreis – hier arkan wirken. (Crafting)", panel: "crafting" },
         { id: "grab", label: "Was ist das Grab von Karath?", next: "grab" },
         { id: "frost", label: "Was weißt du über die Frostmark?", next: "frost" },
         END,
@@ -727,7 +732,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       ],
     },
     rezept: {
-      text: "Wildbret und Heilkraut, oder zwei Silberfische – im Crafting-Menü unter Kochen. Eine herzhafte Mahlzeit gibt dir mehr Schaden für drei Minuten.",
+      text: "Wildbret und Heilkraut, oder zwei Silberfische – an der Küche beim Großkoch (Rezept-Info im Menü B). Eine herzhafte Mahlzeit gibt dir mehr Schaden für drei Minuten.",
       options: [BACK, END],
     },
   },
@@ -809,7 +814,8 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
     start: {
       text: "Salaam, Reisender! Samira, Karawanenhändlerin des Sandmeers. Wasser, Waren, Waffen – an meiner Oase findest du alles außer Schatten.",
       options: [
-        { id: "markt", label: "Zeig mir deine Waren. (Markt)", panel: "markt" },
+        { id: "markt", label: "Zeig mir deine Waren. (nur hier beim NPC, ohne Kauf-Cap)", panel: "markt" },
+        { id: "spielermarkt", label: "Spielermarkt & Lagerhaus. (nur hier beim NPC)", panel: "spielermarkt" },
         { id: "wueste", label: "Wie überlebt man in der Wüste?", next: "wueste" },
         { id: "raeuber", label: "Und die Wüstenräuber?", next: "raeuber" },
         END,
@@ -847,7 +853,8 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
     start: {
       text: "Willkommen in Salzhafen, {player}! Ich bin Hafenmeisterin Runa. Schiffe aus dem Süden, Salz aus den Pfannen und der beste Fischmarkt von Auralis – was darf es sein?",
       options: [
-        { id: "markt", label: "Zeig mir den Hafenmarkt. (Markt)", panel: "markt" },
+        { id: "markt", label: "Zeig mir den Hafenmarkt. (nur hier beim NPC, ohne Kauf-Cap)", panel: "markt" },
+        { id: "spielermarkt", label: "Spielermarkt & Lagerhaus. (nur hier beim NPC)", panel: "spielermarkt" },
         { id: "stadt", label: "Erzähl mir von Salzhafen.", next: "stadt" },
         { id: "schiffe", label: "Wohin segeln die Schiffe?", next: "schiffe" },
         END,
@@ -940,7 +947,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   },
   rurik: {
     start: {
-      text: "Obsidian, {player}! Schwarzes Vulkanglas – schärfer als Stahl. Bring mir welches von den Felsen, dann schmiede ich dir die Aschenwacht-Rüstung. Rezept steht im Crafting-Menü.",
+      text: "Obsidian, {player}! Schwarzes Vulkanglas – schärfer als Stahl. Bring mir welches von den Felsen, dann schmiede ich dir die Aschenwacht-Rüstung. Rezept-Info im Menü (B), geschmiedet wird an meiner Schmiede.",
       options: [
         { id: "crafting", label: "Zeig mir das Crafting.", panel: "crafting" },
         { id: "glutkern", label: "Was ist ein Glutkern?", next: "glutkern" },
@@ -1025,7 +1032,8 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
     start: {
       text: "Arrr, {player}! Sturmhafen ist Piratenland. Hier gilt: Wer Gold hat, hat Freunde. Perlen, Korallen und Dublonen – alles hat seinen Preis.",
       options: [
-        { id: "markt", label: "Zeig mir den Markt von Sturmhafen.", panel: "markt" },
+        { id: "markt", label: "Zeig mir den Markt von Sturmhafen. (nur hier beim NPC, ohne Kauf-Cap)", panel: "markt" },
+        { id: "spielermarkt", label: "Spielermarkt & Lagerhaus. (nur hier beim NPC)", panel: "spielermarkt" },
         { id: "schiff", label: "Wie komme ich zurück nach Salzhafen?", next: "schiff" },
         END,
       ],
@@ -1060,7 +1068,8 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
     start: {
       text: "Sei gegrüßt, {player}! Händler Tavo von Yumara. Bananen, Kakao, Orchideen und Jade – der Dschungel gibt alles her. Was darf es sein?",
       options: [
-        { id: "markt", label: "Zeig mir den Markt von Yumara.", panel: "markt" },
+        { id: "markt", label: "Zeig mir den Markt von Yumara. (nur hier beim NPC, ohne Kauf-Cap)", panel: "markt" },
+        { id: "spielermarkt", label: "Spielermarkt & Lagerhaus. (nur hier beim NPC)", panel: "spielermarkt" },
         { id: "quests", label: "Welche Aufgaben gibt es?", panel: "quests" },
         { id: "waren", label: "Was ist hier wertvoll?", next: "waren" },
         END,
@@ -1082,11 +1091,11 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       ],
     },
     pflege: {
-      text: "Füttere und bürste dein Tier im Reittiere-Menü. Gut gepflegt läuft es bis zu neun Prozent schneller, vernachlässigt wird es langsamer. Bananen und Wildbret eignen sich als Futter.",
+      text: "Füttere und bürste dein Tier – Pflege geht überall, kaufen und Rennen starten nur hier im Stall. Gut gepflegt läuft es bis zu neun Prozent schneller, vernachlässigt wird es langsamer. Bananen und Wildbret eignen sich als Futter.",
       options: [BACK, END],
     },
     rennen: {
-      text: "Die große Grauwacht-Runde und der Salzhafen-Küsten-Sprint warten auf dich – starte sie im Reittiere-Menü und reite durch alle Kontrollpunkte. Gold und Ruhm für schnelle Reiter!",
+      text: "Die große Grauwacht-Runde und der Salzhafen-Küsten-Sprint warten auf dich – starte sie hier bei mir im Stall und reite durch alle Kontrollpunkte. Gold und Ruhm für schnelle Reiter!",
       options: [BACK, END],
     },
   },
@@ -1102,6 +1111,72 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
     schiff: {
       text: "Am Nordkai von Yumara liegt das Schiff nach Salzhafen. Einfach hingehen und E drücken – die Überfahrt kostet sechzig Gold.",
       options: [BACK, END],
+    },
+  },
+  // ── Stufe 47 (Rainer): Dienst-NPCs in eigenen Häusern ──────────────
+  barbierin: {
+    start: {
+      text: "Willkommen im Barbierhaus, {player}! Ich bin Lotta. Setz dich vor den Spiegel – Frisur, Bart, Gesicht und Outfit ändern wir hier, dein Held bleibt sonst ganz der alte.",
+      options: [
+        { id: "barbier", label: "🪞 Aussehen ändern. (Barbier)", panel: "barbier" },
+        { id: "tipp", label: "Was steht mir?", next: "tipp" },
+        END,
+      ],
+    },
+    tipp: {
+      text: "Ein Held braucht einen Look, den man auf 50 Meter erkennt. Probier einfach alles aus – im Spiegel siehst du jede Änderung sofort, und es kostet dich nichts.",
+      options: [BACK, END],
+    },
+  },
+  stallmeisterin: {
+    start: {
+      text: "Willkommen im Stall von Grauwacht, {player}! Ich bin Frieda. Pferde, Kampfeber, Waldhirsch und Riesen-Grauwolf – und Reitrennen startest du auch hier bei mir, nicht im Menü.",
+      options: [
+        { id: "stall", label: "🐴 Zeig mir die Reittiere & Rennen.", panel: "reittier" },
+        { id: "rennen", label: "Wie laufen die Reitrennen?", next: "rennen" },
+        END,
+      ],
+    },
+    rennen: {
+      text: "Start hier im Stall drücken, dann spawnst du mit drei NPC-Reitern auf der Rennstrecke durch Wald und Berge. Nur Ringe in der Reihenfolge und beritten zählen. Galopp mit Shift – und keine Sorge, der Spawn ist jetzt sauber auf dem Boden.",
+      options: [BACK, END],
+    },
+  },
+  jaeger: {
+    start: {
+      text: "Wulfhart, Jäger von Grauwacht. *lacht* Ja, ich verkaufe dir einen Wolfswelpen, eine Katze oder sogar einen Drachling – Begleiter gibt es bei mir im Jägerhaus, nicht im Menü. Sie folgen dir und helfen im Kampf.",
+      options: [
+        { id: "begleiter", label: "🐾 Zeig mir deine Begleiter.", panel: "begleiter" },
+        { id: "witz", label: "Verkaufst du auch Jäger?", next: "witz" },
+        END,
+      ],
+    },
+    witz: {
+      text: "Ha! Der war gut, {player}. Nein – aber der Rotfuchs da hinten hat schon drei Helden in den Grünwald geführt und alle kamen zurück. Fast alle.",
+      options: [BACK, END],
+    },
+  },
+  lagerverwalterin: {
+    start: {
+      text: "Willkommen im Lagerhaus von Grauwacht, {player}! Ich bin Greta. Spielermarkt, Aufträge, Karawanen und die regionalen Lagerhäuser – alles hier bei mir, nicht im Menü. Im Menü schaust du nur nach, was du hast.",
+      options: [
+        { id: "spielermarkt", label: "🧰 Spielermarkt & Lager öffnen.", panel: "spielermarkt" },
+        { id: "lager", label: "Wie funktionieren die Lagerhäuser?", next: "lager" },
+        END,
+      ],
+    },
+    lager: {
+      text: "Jedes Lager ist getrennt, wie in den großen Handelsstädten: Ware in der Frostmark liegt nicht in Grauwacht bereit. Ein- und Auslagern geht hier bei mir am Lagerhaus.",
+      options: [BACK, END],
+    },
+  },
+  waffenbauer: {
+    start: {
+      text: "Torben, Waffenbauer. Klingen, Speere, Bögen – an meiner Werkbank im Handwerksviertel fertigst du sie selbst. Holz zum Holzmeister, Edelsteine zur Juwelierin, Waffen zu mir!",
+      options: [
+        { id: "craft", label: "🔨 Werkbank – hier craften.", panel: "crafting" },
+        END,
+      ],
     },
   },
   sim: {
@@ -1258,6 +1333,10 @@ interface Npc {
   /** Stufe 17: Quest-Zeichen über dem Kopf (! verfügbar, ? abgabebereit/läuft). */
   questMarker?: THREE.Sprite | null;
   questMarkerState?: QuestMarkerState | null;
+  /** Stufe 47: Nähe-Spruch – war Spieler schon nah / letzter Spruch / Rotation. */
+  greetNear?: boolean;
+  greetAt?: number;
+  greetIdx?: number;
 }
 
 // Stufe 33/34: Welt-Editor im Spiel. Jedes editierbare Objekt ist eine
@@ -2474,18 +2553,19 @@ function nameSprite(text: string, color = "#ffffff", scale = 1): THREE.Sprite {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   const spr = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
+    // Stufe 47: depthTest aus – Namensschilder bleiben auch hinter
+    // Ständen/Hausecken lesbar (Rainer: „man sieht die NPCs nicht“).
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }),
   );
+  spr.renderOrder = 999;
   // Etwas größer in der Welt als vorher (2,5 m → 2,95 m Mindestbreite)
   const wWorld = Math.min(5.2, Math.max(2.2, (c.width / 640) * 2.4)) * scale; // Stufe 24 + Hotfix 24.1: Deckel enger
   spr.scale.set(wWorld, wWorld * (184 / c.width), 1);
   spr.userData.baseScaleX = spr.scale.x;
   spr.userData.baseScaleY = spr.scale.y;
-  // Stufe 24: Nameplates NACH dem Wasser zeichnen (Wasser renderOrder 1-3,
-  // depthWrite aus) – sonst malt die Wasserflaeche ueber die Schilder und
-  // sie verschwinden beim Blick Richtung Wasser. depthTest bleibt an,
-  // Haeuser verdecken Schilder weiterhin korrekt.
-  spr.renderOrder = 10;
+  // Stufe 24/47: Nameplates nach dem Wasser und (Stufe 47) ohne
+  // depthTest zeichnen, damit NPC-Schilder lesbar bleiben.
+  spr.renderOrder = 999;
   spr.name = "nameplate";
   spr.visible = false;
   spr.userData.plateBaseOpacity = 1;
@@ -2593,10 +2673,11 @@ function bubbleSprite(text: string): THREE.Sprite {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const spr = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }),
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }),
   );
-  spr.scale.set(3.7, 1.23, 1);
-  spr.renderOrder = 10; // Stufe 24: wie Nameplates, ueber Wasser
+  spr.renderOrder = 1000;
+  spr.scale.set(4.1, 1.37, 1);
+  spr.renderOrder = 1000; // Stufe 47: Sprechblase ueber allem lesbar
   spr.name = "bubble";
   spr.userData.plateBaseOpacity = 1;
   return spr;
@@ -2646,13 +2727,13 @@ function questMarkerSprite(state: QuestMarkerState): THREE.Sprite {
   tex.colorSpace = THREE.SRGBColorSpace;
   const spr = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: tex, transparent: true, depthWrite: false,
+      map: tex, transparent: true, depthWrite: false, depthTest: false,
       opacity: gold ? 1 : 0.82,
     }),
   );
   spr.name = "questmarker";
   spr.userData.plateBaseOpacity = gold ? 1 : 0.82;
-  spr.renderOrder = 6;
+  spr.renderOrder = 998;
   const s = gold ? 1.05 : 0.8;
   spr.scale.set(s, s, 1);
   return spr;
@@ -3571,6 +3652,14 @@ export class Engine {
   private hoofTimer = 0;
   // Stufe 11: Reitrennen (Kontrollpunkte, Zeit, Belohnung)
   raceHud: { title: string; checkpoint: number; total: number; seconds: number; label: string; place?: number } | null = null;
+  private raceFloorAdded = false;
+  // Stufe 47 (Rainer): Charakter zurücksetzen – sichere Weg-Historie,
+  // damit „10 m zurück“ auf echtem, freiem Boden landet.
+  private safeTrail: { x: number; y: number; z: number; rot: number; at: number }[] = [];
+  private safeTrailAt = 0;
+  private resetAt = -999;
+  private stuckCheck: { x: number; z: number; at: number } | null = null;
+  private stuckHintAt = -999;
   private race: {
     defId: string; name: string; targetSeconds: number; gold: number; xp: number;
     points: { x: number; z: number; label: string }[]; idx: number; startedAt: number;
@@ -7831,7 +7920,8 @@ export class Engine {
     wall: number, roofColor: number, sign: string,
     kind: "rathaus" | "gasthaus" | "schmiede" | "markt" | "wohnhaus"
       | "saegewerk" | "gerberei" | "alchemie" | "schneiderei" | "kueche"
-      | "juwelier" | "baeckerei" | "waffenbauer" | "makler",
+      | "juwelier" | "baeckerei" | "waffenbauer" | "makler"
+      | "barbier" | "stall" | "jaeger" | "lager",
     height0 = 6.4,
   ) {
     // Stufe 19: größere Grundrisse/Höhe, große Doppeltür, Berufs-Deko.
@@ -8366,6 +8456,41 @@ export class Engine {
       }
       barrel(-w / 2 + 1.7, d / 2 - 1.7);
       crateStack(w / 2 - 1.9, d / 2 - 2.0, 0x2a6b5e);
+    } else if (kind === "barbier") {
+      // Barbierhaus: Spiegelwand, Stühle, Regal mit Tiegeln
+      for (const mx of [-w / 4, 0, w / 4]) {
+        this.addBox(g, 1.5, 2.2, 0.1, mx, 2.1, -d / 2 + 0.35, 0xbfd9e8);
+        this.addBox(g, 1.7, 0.16, 0.16, mx, 3.28, -d / 2 + 0.35, timber);
+        chair(mx, -d / 2 + 1.6, 0);
+      }
+      table(w / 4, 0.6, 3.0, 1.3);
+      shelf(-w / 2 + 0.65, -0.6, Math.PI / 2);
+      barrel(w / 2 - 1.6, d / 2 - 1.6);
+    } else if (kind === "stall") {
+      // Stall: Boxen mit Stroh, Futterkisten, Sattelregal
+      for (const bx of [-w / 4, w / 4]) {
+        this.addBox(g, w / 2 - 1.2, 0.25, 3.2, bx, 0.35, -d / 2 + 2.2, 0xc9b896);
+        this.addBox(g, w / 2 - 1.2, 1.25, 0.14, bx, 0.85, -d / 2 + 3.85, timber);
+        crateStack(bx, d / 2 - 1.9, 0x8a7a3a);
+      }
+      shelf(w / 2 - 0.65, -0.6, -Math.PI / 2);
+      barrel(-w / 2 + 1.6, d / 2 - 1.6);
+    } else if (kind === "jaeger") {
+      // Jägerhaus: Felle, Bogenständer, Käfige/Tierkörbe, Tisch
+      hideRack(-w / 4, -d / 2 + 1.4);
+      weaponRack(w / 4, -d / 2 + 1.2);
+      table(0, 0.6, 3.4, 1.5);
+      chair(-1.4, 1.9, Math.PI); chair(1.4, 1.9, Math.PI);
+      crateStack(-w / 2 + 1.9, d / 2 - 1.9, 0x6a5a3a);
+      barrel(w / 2 - 1.6, d / 2 - 1.6);
+    } else if (kind === "lager") {
+      // Lagerhaus: Regale, Kistenstapel, Säcke, Waage-Tisch
+      shelf(-w / 2 + 0.65, -1.2, Math.PI / 2);
+      shelf(w / 2 - 0.65, -1.2, -Math.PI / 2);
+      crateStack(-w / 4, -d / 2 + 1.9, 0x7a5a2a);
+      crateStack(w / 4, -d / 2 + 1.9, 0x5a6a3a);
+      sackPile(0, d / 2 - 2.0);
+      table(0, 0.4, 3.6, 1.5);
     } else {
       // Wohnhaus: Tisch, Betten, Regal
       table(-w / 5, 0.4, 3.2, 1.6);
@@ -8395,6 +8520,10 @@ export class Engine {
       else if (kind === "gasthaus") { table(-w / 4, fz, 3.2, 1.5); barrel(w / 4, fz); }
       else if (kind === "markt") { crateStack(-w / 4, fz); crateStack(w / 4, fz, 0x7a9a4a); }
       else if (kind === "makler") { crateStack(-w / 4, fz, 0x2a6b5e); table(w / 4, fz, 3.2, 1.4); }
+      else if (kind === "barbier") { table(-w / 4, fz, 2.6, 1.2); barrel(w / 4, fz); }
+      else if (kind === "stall") { logPile(-w / 4, fz); sackPile(w / 4, fz); barrel(w / 2 - 2.0, fz); }
+      else if (kind === "jaeger") { hideRack(-w / 4, fz - 0.4); logPile(w / 4, fz); }
+      else if (kind === "lager") { crateStack(-w / 4, fz, 0x7a5a2a); sackPile(w / 4, fz); barrel(w / 2 - 2.0, fz); }
     }
     // ── Balkon über dem Eingang mit Geländer + Blumen (Stufe 21) ─────────
     {
@@ -9152,9 +9281,31 @@ export class Engine {
         pos: new THREE.Vector3(-6.8, 0, 83.2),
         label: "Maklerhaus – Häuser & Grundstücke kaufen (Besichtigung)",
         radius: 6,
-        action: () => this.hooks.openPanel("makler"),
+        action: () => this.hooks.openPanel("makler|Maklerin Freya"),
       });
     }
+    // ── Stufe 47 (Rainer): Dienstgebäude mit NPC statt Menü ──────────
+    // Barbierhaus (Südstraße), Lagerhaus (Ostseite), Stall (Südost),
+    // Jägerhaus (Nordwest). Dienste gibt es nur hier bei den NPCs.
+    this.bigBuilding(15, 102, facing(15, 102), 11, 8.5, 0xe8d8c8, 0x5a2e4a, "🪞 Barbierhaus – Aussehen ändern", "barbier", 6.0);
+    this.bigBuilding(43, 103, facing(43, 103), 12, 9, 0xd8c8a8, 0x4a5a6a, "🧰 Lagerhaus Grauwacht – Markt & Lager", "lager", 6.4);
+    this.bigBuilding(44, 124, facing(44, 124), 13, 10, 0xe0d0ae, 0x7a3b2a, "🐴 Stall von Grauwacht – Reittiere & Rennen", "stall", 6.2);
+    this.bigBuilding(-24, 14, facing(-24, 14), 11, 8.5, 0xd8c9a8, 0x2e4a3a, "🐾 Jägerhaus – Begleiter & Haustiere", "jaeger", 6.0);
+    this.streetStrip(9, 106, 13, 103, 4.5, false); // zum Barbierhaus
+    this.streetStrip(30, 96, 38, 100, 4.5, false); // zum Lagerhaus
+    this.streetStrip(24, 117, 38, 120, 5, false); // zum Stall
+    this.streetStrip(-16, 32, -22, 21, 4.5, false); // zum Jägerhaus
+    this.districtSign(11, 99, "🪞 Barbierhaus");
+    this.districtSign(35, 97, "🧰 Lagerhaus");
+    this.districtSign(37, 118, "🐴 Stall · Rennen");
+    this.districtSign(-20, 24, "🐾 Jägerhaus");
+    // Tür-Interaktionen öffnen denselben Dienst wie der NPC davor.
+    this.interactables.push(
+      { pos: new THREE.Vector3(14, 0, 104), radius: 5.5, label: "🪞 Barbierhaus – Barbierin Lotta (Aussehen ändern)", action: () => this.hooks.openPanel("barbier|Barbierin Lotta") },
+      { pos: new THREE.Vector3(37, 0, 98), radius: 5.5, label: "🧰 Lagerhaus – Lagerverwalterin Greta (Markt & Lager)", action: () => this.hooks.openPanel("markt|Lagerverwalterin Greta") },
+      { pos: new THREE.Vector3(40, 0, 117), radius: 5.5, label: "🐴 Stall – Stallmeisterin Frieda (Reittiere & Rennen)", action: () => this.hooks.openPanel("reittier|Stallmeisterin Frieda") },
+      { pos: new THREE.Vector3(-24, 0, 20), radius: 5.5, label: "🐾 Jägerhaus – Jäger Wulfhart (Begleiter)", action: () => this.hooks.openPanel("begleiter|Jäger Wulfhart") },
+    );
     // Weitere große, geschlossene Wohnhäuser am Stadtrand.
     // Stufe 20: Das Haus bei (46,66) stand direkt hinter dem Torturm des
     // Handwerksviertels und das bei (26,28) zu dicht am Rathausviertel-
@@ -9232,14 +9383,14 @@ export class Engine {
     this.scene.add(forgeLight);
     this.interactables.push({
       pos: new THREE.Vector3(18, 0, 64),
-      label: "Schmiede & Werkbank (Crafting)",
-      action: () => this.hooks.openPanel("crafting"),
+      label: "⚒️ Schmiede – hier craften (Schmiedin Edda)",
+      action: () => this.hooks.openPanel("crafting|Schmiede"),
     });
     this.interactables.push({
       pos: new THREE.Vector3(0, 0, 72),
-      label: "Marktplatz (Handel)",
+      label: "Marktplatz – Handel bei Händler Bero / Lagerhaus",
       radius: 6.5,
-      action: () => this.hooks.openPanel("markt"),
+      action: () => this.hooks.toast("🛒 Handel gibt es bei den NPCs: Händler Bero hier am Marktplatz (Waren, Spielermarkt & Lager) und Lagerverwalterin Greta im Lagerhaus (Ostseite). Im Menü steht nur die Info.", "#ffe082"),
     });
     // ── Stufe 4: Handwerksstationen in Grauwacht & Außenposten ──────────
     for (const st of STATIONS_RAW) {
@@ -9263,9 +9414,9 @@ export class Engine {
       }
       this.interactables.push({
         pos: new THREE.Vector3(st.x, 0, st.z),
-        label: `${st.name} – ${st.place} (Crafting, +${Math.round(st.bonus * 100)} % Berufs-XP)`,
+        label: `🔨 ${st.name} – hier craften (${st.place}, +${Math.round(st.bonus * 100)} % Berufs-XP)`,
         radius: 4.2,
-        action: () => this.hooks.openPanel("crafting"),
+        action: () => this.hooks.openPanel(`crafting|${st.name}`),
       });
     }
     // ── Stufe 4: weitere kaufbare Häuser in Grauwacht ────────────────────
@@ -9283,9 +9434,9 @@ export class Engine {
       this.house(hx, hz, facing(hx, hz), hw, hw * 0.85, wallC, roof, signText);
       this.interactables.push({
         pos: new THREE.Vector3(hx, 0, hz),
-        label: `${signText.replace(" zu verkaufen", "")} besichtigen (Maklerhaus)`,
+        label: `${signText.replace(" zu verkaufen", "")} – Kauf über Maklerin Freya (Maklerhaus)`,
         radius: 7,
-        action: () => this.hooks.openPanel("makler"),
+        action: () => this.hooks.toast("🏠 Häuser kaufst du bei Maklerin Freya im Maklerhaus am Marktplatz von Grauwacht – dort gibt es Besichtigung mit Rücktransport.", "#ffe082"),
       });
     }
     // Spielerhaus (kaufbar, begehbar, Tür öffnet/schließt)
@@ -9553,9 +9704,10 @@ export class Engine {
     });
     this.interactables.push({
       pos: new THREE.Vector3(x, 0, z),
-      label: `${label} – Reittier kaufen / wählen (T = auf-/absteigen)`,
+      label: `${label} – Reittiere & Rennen beim Stallmeister (T = auf-/absteigen)`,
       radius: 8,
-      action: () => this.hooks.openPanel("reittier"),
+      action: () => this.hooks.openPanel(
+        `reittier|${label.includes("Salzhafen") ? "Stallmeister Jorek" : label.includes("Yumara") ? "Stallmeisterin Nia" : "Stallmeisterin Frieda"}`),
     });
   }
 
@@ -10031,9 +10183,9 @@ export class Engine {
     for (const plot of CRAFT_PLOTS_RAW) {
       this.interactables.push({
         pos: new THREE.Vector3(plot.x, 0, plot.z - 6),
-        label: `Grundstück / Berufshaus: ${plot.name} (Maklerhaus)`,
+        label: `Grundstück / Berufshaus: ${plot.name} – Kauf über Maklerin Freya`,
         radius: 7,
-        action: () => this.hooks.openPanel("makler"),
+        action: () => this.hooks.toast("🏠 Grundstücke und Berufshäuser kaufst du bei Maklerin Freya im Maklerhaus am Marktplatz von Grauwacht.", "#ffe082"),
       });
     }
   }
@@ -10606,9 +10758,9 @@ export class Engine {
     this.shrine(-156, 82, "salzhafen", "Salzhafen");
     this.interactables.push({
       pos: new THREE.Vector3(cx, 0, cz),
-      label: "Hafenmarkt von Salzhafen (Handel)",
+      label: "Hafenmarkt von Salzhafen – Handel bei den NPCs",
       radius: 7,
-      action: () => this.hooks.openPanel("markt"),
+      action: () => this.hooks.toast("🛒 Handel in Salzhafen bei Hafenmeisterin Runa und den Ständen – Spielermarkt & Lager öffnet sie dir im Gespräch.", "#ffe082"),
     });
     // Angelplatz am Kai
     this.nodes.push({
@@ -10789,9 +10941,9 @@ export class Engine {
     this.shrine(-276, 218, "pirateninsel", "Sturmhafen (Pirateninsel)");
     this.interactables.push({
       pos: new THREE.Vector3(cx, 0, cz),
-      label: "Markt von Sturmhafen (Handel)",
+      label: "Markt von Sturmhafen – Handel bei den NPCs",
       radius: 7,
-      action: () => this.hooks.openPanel("markt"),
+      action: () => this.hooks.toast("🛒 Handel in Sturmhafen bei Pirat Finnbart und Tierhändlerin Marla – Spielermarkt & Lager öffnet Finnbart dir im Gespräch.", "#ffe082"),
     });
     // Stufe 43/46: Großer eigener Fährsteg nach Salzhafen mit Kapitän Roan
     this.ferryPier(-285, 204, 184, "⛵ Schiff nach Salzhafen · 40 Gold", "#ffd54f", 0x14100c);
@@ -11153,9 +11305,9 @@ export class Engine {
     this.shrine(226, 210, "dschungel", "Yumara (Dschungelinsel)");
     this.interactables.push({
       pos: new THREE.Vector3(cx, 0, cz),
-      label: "Markt von Yumara (Handel)",
+      label: "Markt von Yumara – Handel bei den NPCs",
       radius: 7,
-      action: () => this.hooks.openPanel("markt"),
+      action: () => this.hooks.toast("🛒 Handel in Yumara bei Händler Tavo – Spielermarkt & Lager öffnet er dir im Gespräch.", "#ffe082"),
     });
     // Stufe 43/46: Großer eigener Fährsteg nach Salzhafen mit Kapitänin Tia
     this.ferryPier(235, 204, 184, "⛵ Schiff nach Salzhafen · 60 Gold", "#a5d6a7", 0x2e7a35);
@@ -17086,7 +17238,8 @@ export class Engine {
   }
 
   private currentDialog: { npc: Npc; node: string } | null = null;
-  private bubbleTimer = 6;
+  /** Stufe 47: Zeitpunkt des letzten Nähe-Spruchs (global, kein Chor). */
+  private lastGreetAt = -999;
 
   /** Dialog mit einem NPC öffnen (Interaktionstaste E). */
   openDialog(npc: Npc) {
@@ -17293,11 +17446,27 @@ export class Engine {
       return;
     }
     if (opt.panel) {
-      // Stufe 46 (Rainer): NPC-Kauf nur beim NPC. Der Dialog eines
-      // Händlers öffnet genau seinen Shop (Basarstand einzeln), nicht
-      // das Markt-Menü mit Fernkauf. Andere NPCs: Spielermarkt.
-      const shop = opt.panel === "markt" ? npcShopForNpcName(cur.npc.name) : undefined;
-      const panel = shop ? `npcshop:${shop.id}` : opt.panel;
+      // Stufe 46/47 (Rainer): Dienste nur beim NPC in der Welt.
+      // Händler-Dialog öffnet genau seinen Shop (Basarstand einzeln);
+      // Spielermarkt/Lager, Crafting (je Station), Stall, Jäger,
+      // Barbier und Makler öffnen mit Dienst-Kontext „panel|NPC/Station“.
+      // Aus dem Menü gibt es dieselben Fenster nur als Info.
+      const stationByDialog: Record<string, string> = {
+        saegemeister: "Sägewerk", gerberin: "Gerberei", alchemistin: "Alchemietisch",
+        schneiderin: "Webstuhl", koch: "Küche", juwelierin: "Juwelierbank",
+        edda: "Schmiede", rurik: "Schmiede", waffenbauer: "Werkbank", ylva: "Arkaner Kreis",
+      };
+      let panel = opt.panel;
+      if (opt.panel === "markt") {
+        const shop = npcShopForNpcName(cur.npc.name);
+        panel = shop ? `npcshop:${shop.id}` : `markt|${cur.npc.name}`;
+      } else if (opt.panel === "spielermarkt") {
+        panel = `markt|${cur.npc.name}`;
+      } else if (opt.panel === "crafting") {
+        panel = `crafting|${stationByDialog[cur.npc.dialogKey] ?? "Werkbank"}`;
+      } else if (["reittier", "begleiter", "barbier", "makler"].includes(opt.panel)) {
+        panel = `${opt.panel}|${cur.npc.name}`;
+      }
       this.closeDialog();
       this.hooks.openPanel(panel);
       return;
@@ -17317,9 +17486,11 @@ export class Engine {
     this.scene.add(npc.group);
     this.npcs.push(npc);
     this.interactables.push({
-      pos: npc.home.clone(),
+      // Stufe 47: Live-Position statt Heimatpunkt – E geht da, wo der
+      // NPC wirklich steht (Wander-/Patrouillen-NPCs waren sonst „weg“).
+      pos: npc.group.position,
       label: `Mit ${npc.name} sprechen (${npc.role})`,
-      radius: 3.8,
+      radius: 4.2,
       action: () => this.openDialog(npc),
     });
   }
@@ -17362,7 +17533,7 @@ export class Engine {
         beard: female ? 0 : name.includes("Greis") || name.includes("Anselm") ? 2 : (hash >> 9) % 4,
         build: (hash >> 11) % 3,
         marking: (hash >> 13) % 7 === 0 ? 1 : 0,
-        scale: name.includes("Kind") ? 0.72 : 0.96 + ((hash >> 15) % 9) * 0.012,
+        scale: name.includes("Kind") ? 0.78 : 1.03 + ((hash >> 15) % 9) * 0.012, // Stufe 47: NPCs etwas größer = besser sichtbar
         profession: `${name} ${role}`,
         armor: guardLike,
         hood: hooded,
@@ -17372,12 +17543,25 @@ export class Engine {
       const y = fixedY ?? terrainHeight(x, z);
       parts.group.position.set(x, y, z);
       parts.group.rotation.y = fixedRot ?? Math.random() * Math.PI * 2;
-      const label = nameSprite(name, panel ? "#ffe9b0" : "#d8e6dd", 0.8);
-      label.position.y = 2.7;
+      const label = nameSprite(name, panel ? "#ffe9b0" : "#d8e6dd", 0.98);
+      label.position.y = 2.92;
       parts.group.add(label);
-      const roleLabel = nameSprite(role, "#9db3a8", 0.62);
-      roleLabel.position.y = 2.38;
+      const roleLabel = nameSprite(role, "#b8d0c2", 0.74);
+      roleLabel.position.y = 2.52;
       parts.group.add(roleLabel);
+      // Stufe 47: Leuchtring am Boden – Dienst-NPCs gold, andere türkis.
+      // So sieht man sofort: Hier steht ein NPC, hier geht was.
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.72, 0.95, 28),
+        new THREE.MeshBasicMaterial({
+          color: panel ? 0xffd54f : 0x4fd8c8, transparent: true,
+          opacity: panel ? 0.9 : 0.55, side: THREE.DoubleSide, depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.07;
+      ring.name = "npcring";
+      parts.group.add(ring);
       // Stufe 10: Wachen je Stadt/Fraktion mit eigenen Werten
       const guardInfo = ((): { faction: string; level: number; dmg: number } | null => {
         if (fixedY !== undefined) return null; // Fährkapitäne sind keine Wachen
@@ -17398,7 +17582,11 @@ export class Engine {
         home: new THREE.Vector3(x, y, z),
         wander, target: new THREE.Vector3(x, y, z),
         waitUntil: 0, lines, panel, dialogKey,
-        greetings: greetings.length > 0 ? greetings : lines.map((l) => l.split(".")[0] + "!"),
+        greetings: [
+          ...(greetings.length > 0 ? greetings : lines.map((l) => l.split(".")[0] + "!")),
+          "Schöner Tag in Auralis, oder?",
+          "Pass auf dich auf da draußen!",
+        ],
         bubble: null, bubbleUntil: 0,
         patrol, patrolIdx: 0,
         limbs: parts,
@@ -17444,9 +17632,9 @@ export class Engine {
           cloths[i] ?? 0x5a4a3a, 0xffe0b2, [
             stall.id === "traenke"
               ? "Basar-Tränke gefällig? In höheren Gebieten gibt es stärkere – aber selbst gebraute Crafting-Tränke bleiben die besten! E öffnet den Basar."
-              : `${stall.title} – nur Standard-Ware, kleiner Tagesvorrat, etwas teurer als bei Spielern. Gute Sachen gibt es im Auktionshaus oder per Crafting. E öffnet den Basar.`,
+              : `${stall.title} – nur Standard-Ware ohne Kauf-Cap, etwas teurer als bei Spielern. Gute Sachen gibt es im Auktionshaus oder per Crafting. E öffnet den Basar.`,
           ], "markt", false, i % 2 === 0, "bero",
-          [`${stall.title} gefällig?`, "Nur Standard-Ware, ehrlich!", "Tagesvorrat, schnell sein!"]);
+          [`${stall.title} gefällig?`, "Nur Standard-Ware, ehrlich!", "Kein Kauf-Cap, nimm so viel du willst!"]);
       });
     }
     mk("Seherin Ylva", "Nachtwacht", -11, 76, 0x3a2a5a, 0x7a5fd0, [
@@ -17457,6 +17645,19 @@ export class Engine {
       "Freie Häuser und Grundstücke in ganz Auralis – mit Besichtigung und Rücktransport!",
       "Kauf oder Abbruch: Du landest immer wieder hier bei mir am Maklerhaus.",
     ], "makler", false, true, "maklerin", ["Ein Haus gefällig?", "Besichtigung gefällig?", "Die besten Lagen von Grauwacht!"]);
+    // Stufe 47 (Rainer): Dienst-NPCs in eigenen Häusern statt Menü
+    mk("Barbierin Lotta", "🪞 Barbierhaus · Aussehen ändern", 14, 104, 0x5a2e4a, 0xe8b8d8, [
+      "Setz dich vor den Spiegel – neuer Look gefällig?",
+    ], "barbier", false, true, "barbierin", ["Neuer Look gefällig?", "Der Spiegel lügt nie!", "Frisur sitzt, Held bereit!"]);
+    mk("Stallmeisterin Frieda", "🐴 Stall · Reittiere & Rennen", 40, 117, 0x6a4a2a, 0xc9a24b, [
+      "Pferde, Rennen und frisches Heu – alles hier im Stall!",
+    ], "reittier", false, true, "stallmeisterin", ["Ein Pferd gefällig?", "Rennen startet hier im Stall!", "Brauner Ackergaul ab Level 20!"]);
+    mk("Jäger Wulfhart", "🐾 Jägerhaus · Begleiter", -24, 20, 0x2e4a3a, 0xa5d6a7, [
+      "Begleiter gibt es bei mir, nicht im Menü – versprochen!",
+    ], "begleiter", false, false, "jaeger", ["Ein Begleiter gefällig?", "Der Fuchs kennt jeden Weg!", "Wölfe beißen nur Fremde!"]);
+    mk("Lagerverwalterin Greta", "🧰 Lagerhaus · Markt & Lager", 37, 98, 0x4a5a6a, 0xffe0b2, [
+      "Markt und Lager hier bei mir – im Menü nur Info!",
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Jedes Lager ist getrennt!", "Ordnung muss sein!"]);
     mk("Baumeister Tobin", "Baumeister", 8, 80, 0x6a5a3a, 0x8a6a3a, [
       "Die Palisade braucht Holz, immer nur Holz. Fäll ein paar Bäume im Grünwald!",
       "Ein Haus am Westtor steht zum Verkauf. Möbel kannst du selbst fertigen.",
@@ -17506,7 +17707,7 @@ export class Engine {
     [{ x: 99, z: 76 }, { x: 90, z: 74 }, { x: 84, z: 78 }, { x: 94, z: 76 }]);
     mk("Waffenbauer Torben", "Waffenbauerei", 54, 74, 0x4a5a6a, 0xc7d0d6, [
       "Klingen, Speere, Bögen – alles aus meiner Werkstatt!",
-    ], "crafting", false, false, "sim", ["Scharfe Klingen gefällig?", "Stahl aus Eddas Esse!", "Ein Bogen für die Jagd?"],
+    ], "crafting", false, false, "waffenbauer", ["Scharfe Klingen gefällig?", "Stahl aus Eddas Esse!", "Ein Bogen für die Jagd?"],
     [{ x: 54, z: 74 }, { x: 62, z: 74 }, { x: 56, z: 82 }, { x: 54, z: 68 }]);
     mk("Wache Fenna", "Stadtwache Handwerksviertel", 46, 76, 0x2a4a6a, 0xc9a24b, [
       "Alles ruhig im Viertel.",
@@ -17728,9 +17929,21 @@ export class Engine {
       const w = this.weaponMesh(allWeapons[Math.floor(Math.random() * allWeapons.length)] ?? "schwert");
       w.rotation.x = Math.PI / 2.15;
       hand.add(w);
-      const label = nameSprite(`${name} [${faction}]`, "#a8e6ff", 0.8);
-      label.position.y = 2.75;
+      const label = nameSprite(`${name} [${faction}]`, "#a8e6ff", 0.98);
+      label.position.y = 2.92;
       parts.group.add(label);
+      // Stufe 47: blauer Bodenring auch für simulierte Mitspieler
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.72, 0.95, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0x42a5f5, transparent: true, opacity: 0.75,
+          side: THREE.DoubleSide, depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.07;
+      ring.name = "npcring";
+      parts.group.add(ring);
       this.addNpc({
         name, role: faction, group: parts.group,
         home: new THREE.Vector3(x, y, z),
@@ -23048,6 +23261,15 @@ export class Engine {
       return false;
     }
     if (!s.ownedMounts.includes(id)) {
+      // Stufe 47 (Rainer): Kaufen nur im Stall beim Stallmeister.
+      const stall = nearestServiceNpc(STALL_NPC_IDS, this.player.position);
+      if (!stall || stall.dist > 22) {
+        this.hooks.toast(
+          `🐴 Reittiere kaufst du im Stall – nächster: ${stall ? `${stall.npc.npc} (${stall.npc.place}, ${Math.round(stall.dist)} m)` : "Stall von Grauwacht"}. Im Menü steht nur die Info.`,
+          "#ffb74d",
+        );
+        return false;
+      }
       if (s.gold < def.price) {
         this.hooks.toast(`${def.name} kostet ${def.price} Gold – du hast ${s.gold}. Verdiene Gold mit Quests, Markt oder Welt-Events!`, "#ef9a9a");
         return false;
@@ -23056,7 +23278,7 @@ export class Engine {
       s.goldSpent += def.price;
       s.ownedMounts.push(id);
       s.mountCare[id] = 70;
-      this.hooks.toast(`${def.icon} ${def.name} gehört jetzt dir! Taste T: aufsteigen, Shift: Galopp. Pflege es im Reittiere-Menü!`, "#a5d6a7");
+      this.hooks.toast(`${def.icon} ${def.name} gehört jetzt dir! Taste T: aufsteigen, Shift: Galopp. Pflege geht im Reittiere-Fenster (U, nur Info/Kauf im Stall).`, "#a5d6a7");
       this.sound("levelup");
     } else {
       this.hooks.toast(`${def.icon} ${def.name} ist jetzt dein aktives Reittier (Taste T).`, "#ffe082");
@@ -23077,7 +23299,7 @@ export class Engine {
     if (this.menuMode || this.uiOpen) return;
     const def = mountDef(this.state.mountId);
     if (!def) {
-      this.hooks.toast("Du hast noch kein Reittier. Kaufe eines im Stall von Grauwacht, Salzhafen oder Yumara (Menü → Reittiere).", "#ffe082");
+      this.hooks.toast("Du hast noch kein Reittier. Kaufe eines bei Stallmeisterin Frieda im Stall von Grauwacht (Südost) oder in Salzhafen/Yumara.", "#ffe082");
       this.hooks.openPanel("reittier");
       return;
     }
@@ -23151,7 +23373,7 @@ export class Engine {
     const def = MOUNT_RACES.find((r) => r.id === raceId);
     if (!def) return false;
     if (this.race) {
-      this.hooks.toast("Ein Rennen läuft bereits – reite durch die goldenen Ringe oder brich es im Reittiere-Menü ab.", "#ffe082");
+      this.hooks.toast("Ein Rennen läuft bereits – reite durch die goldenen Ringe oder brich es im Reittiere-Fenster (U) ab.", "#ffe082");
       return false;
     }
     const raceMount = mountDef(this.state.mountId);
@@ -23165,6 +23387,15 @@ export class Engine {
     }
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
       this.hooks.toast("Rennen startet nur aus der offenen Welt.", "#ef9a9a");
+      return false;
+    }
+    // Stufe 47 (Rainer): Rennen startet beim Stallmeister, nicht im Menü.
+    const stall = nearestServiceNpc(STALL_NPC_IDS, this.player.position);
+    if (!stall || stall.dist > 22) {
+      this.hooks.toast(
+        `🏁 Reitrennen startest du beim Stallmeister – nächster: ${stall ? `${stall.npc.npc} (${stall.npc.place}, ${Math.round(stall.dist)} m)` : "Stall von Grauwacht"}. Im Menü steht nur die Info.`,
+        "#ffb74d",
+      );
       return false;
     }
     const cx = RACE_INSTANCE.x;
@@ -23183,7 +23414,10 @@ export class Engine {
     ground.position.y = 0.02;
     ground.receiveShadow = true;
     group.add(ground);
-    this.addFloor(cx, cz, 390, 390, 0, 0.08);
+    if (!this.raceFloorAdded) {
+      this.raceFloorAdded = true;
+      this.addFloor(cx, cz, 390, 390, 0, 0.08);
+    }
     for (let i = 0; i < local.length - 1; i++) {
       const [x1, z1] = local[i]!;
       const [x2, z2] = local[i + 1]!;
@@ -23316,6 +23550,11 @@ export class Engine {
       dismountSince: 0, warnedDismount: false,
     };
     this.teleportTo(startPt.x + sideX * 8.4, startPt.z + sideZ * 8.4, `Renn-Instanz: ${def.name}`);
+    // Stufe 47: Spawn-Garantie – exakt auf dem Rennboden, frei beweglich.
+    this.player.position.y = 0.11;
+    this.vy = 0;
+    this.grounded = true;
+    this.vel.set(0, 0, 0);
     this.player.rotation.y = Math.atan2(dirX, dirZ);
     if (!this.mounted) this.toggleMount();
     this.hooks.toast(`🏁 Renn-Instanz „${def.name}“ – Countdown läuft! Reite gegen 3 NPC-Reiter durch Wald und Berge. Nur Ringe in der Reihenfolge und beritten zählen. Zielzeit ${def.targetSeconds} s, Galopp mit Shift!`, "#ffe082");
@@ -23741,6 +23980,15 @@ export class Engine {
     if (!def) return false;
     const s = this.state;
     if (!s.ownedCompanions.includes(id)) {
+      // Stufe 47 (Rainer): Begleiter nur beim Jäger / bei Marla adoptieren.
+      const hunter = nearestServiceNpc(COMPANION_NPC_IDS, this.player.position);
+      if (!hunter || hunter.dist > 22) {
+        this.hooks.toast(
+          `🐾 Begleiter adoptierst du beim Jäger – nächster: ${hunter ? `${hunter.npc.npc} (${hunter.npc.place}, ${Math.round(hunter.dist)} m)` : "Jäger Wulfhart in Grauwacht"}. Im Menü steht nur die Info.`,
+          "#ffb74d",
+        );
+        return false;
+      }
       if (s.gold < def.price) {
         this.hooks.toast(`${def.icon} ${def.name} kostet ${def.price} Gold – du hast ${s.gold}. Verdiene Gold mit Quests, Markt oder Welt-Events!`, "#ef9a9a");
         return false;
@@ -26046,6 +26294,57 @@ export class Engine {
     g.add(spr);
     this.scene.add(g);
     this.viewingMarkerGroup = g;
+  }
+
+  /**
+   * Stufe 47 (Rainer): Charakter zurücksetzen – 10 m zurück auf den
+   * letzten sicheren Boden, falls man irgendwo feststeckt (z. B. im
+   * Boden gespawnt). Geht überall, auch in der Renn-Instanz.
+   */
+  resetCharacter(): boolean {
+    if (this.menuMode || this.previewMode) return false;
+    if (this.now - this.resetAt < 5) {
+      this.hooks.toast("↩️ Zurücksetzen geht alle 5 Sekunden.", "#ffe082");
+      return false;
+    }
+    this.resetAt = this.now;
+    const p = this.player.position;
+    // Punkt auf der eigenen Weg-Historie, ca. 10 m zurück
+    let target: { x: number; y: number; z: number; rot: number } | null = null;
+    for (let i = this.safeTrail.length - 1; i >= 0; i--) {
+      const pt = this.safeTrail[i]!;
+      if (Math.hypot(pt.x - p.x, pt.z - p.z) >= 10) { target = pt; break; }
+      target = pt; // sonst der älteste sichere Punkt
+    }
+    if (!target) {
+      const rot = this.player.rotation.y;
+      target = { x: p.x - Math.sin(rot) * 10, y: p.y, z: p.z - Math.cos(rot) * 10, rot };
+    }
+    let tx = target.x;
+    let tz = target.z;
+    if (this.race) {
+      tx = THREE.MathUtils.clamp(tx, RACE_INSTANCE.x - 185, RACE_INSTANCE.x + 185);
+      tz = THREE.MathUtils.clamp(tz, RACE_INSTANCE.z - 185, RACE_INSTANCE.z + 185);
+      p.set(tx, 0.11, tz);
+    } else if (tx > 340) {
+      // Instanzen (Haus/Gildenhalle/Dungeon): Höhe aus Historie übernehmen
+      p.set(tx, Math.max(target.y, this.groundHeightAt(tx, tz) + 0.03), tz);
+    } else {
+      const [fx, fz] = this.freeSpotNear(tx, tz);
+      p.set(fx, this.groundHeightAt(fx, fz) + 0.03, fz);
+    }
+    this.player.rotation.y = target.rot;
+    this.vel.set(0, 0, 0);
+    this.vy = 0;
+    this.grounded = true;
+    this.swimming = false;
+    this.diving = false;
+    this.safeTrail = [];
+    this.stuckCheck = null;
+    this.burst(p.clone().add(new THREE.Vector3(0, 1.2, 0)), "#7fe7d2", 26, 3);
+    this.sound("chime");
+    this.hooks.toast("↩️ Charakter zurückgesetzt – du stehst wieder auf freiem Boden (10 m zurück).", "#7fe7d2");
+    return true;
   }
 
   teleportTo(x: number, z: number, label?: string) {
@@ -30007,12 +30306,15 @@ export class Engine {
       const markCount = this.npcs.length + this.enemies.length;
       if (markCount !== this.plateMarkCount || this.frame % 30 === 0) {
         this.plateMarkCount = markCount;
-        const mark = (group: THREE.Object3D) => {
+        const mark = (group: THREE.Object3D, npc = false) => {
           for (const child of group.children)
-            if (child.name === "nameplate") child.userData.plateManaged = true;
+            if (child.name === "nameplate") {
+              child.userData.plateManaged = true;
+              if (npc) child.userData.plateNpc = true;
+            }
         };
         mark(this.player);
-        for (const n of this.npcs) mark(n.group);
+        for (const n of this.npcs) mark(n.group, true);
         for (const e of this.enemies) mark(e.group);
       }
       const tmpV = this.plateTmpV;
@@ -30031,9 +30333,13 @@ export class Engine {
         }
         spr.getWorldPosition(tmpV);
         const dist = tmpV.distanceTo(this.camera.position);
+        // Stufe 47: NPC-Schilder bis 85 m (vorher 52 m – NPCs waren
+        // kaum zu finden), Gegner/Spieler bleiben bei 52 m.
         const fade = this.menuMode || this.previewMode
           ? 0
-          : plateFadeOpacity(dist, 2.2, 5.5, 38, 52);
+          : spr.userData.plateNpc
+            ? plateFadeOpacity(dist, 2.2, 5.5, 68, 85)
+            : plateFadeOpacity(dist, 2.2, 5.5, 38, 52);
         (spr.material as THREE.SpriteMaterial).opacity =
           fade * ((spr.userData.plateBaseOpacity as number | undefined) ?? 1);
         spr.visible = fade > 0.02;
@@ -30198,6 +30504,31 @@ export class Engine {
     this.playerBody.scale.y = 1;
     const move = this.uiOpen || this.transitioning ? new THREE.Vector3() : this.moveVector();
     const moving = move.lengthSq() > 0.01;
+    // Stufe 47: sichere Positionen merken (für Charakter zurücksetzen)
+    if (this.grounded && !this.swimming && this.now - this.safeTrailAt > 0.4) {
+      this.safeTrailAt = this.now;
+      const pp = this.player.position;
+      const last = this.safeTrail[this.safeTrail.length - 1];
+      if (!last || Math.hypot(pp.x - last.x, pp.z - last.z) > 0.8) {
+        this.safeTrail.push({ x: pp.x, y: pp.y, z: pp.z, rot: this.player.rotation.y, at: this.now });
+        if (this.safeTrail.length > 70) this.safeTrail.shift();
+      }
+    }
+    // Stufe 47: Feststeck-Erkennung – Lauf-Input, aber keine Bewegung.
+    if (moving && this.grounded && !this.swimming) {
+      const pp = this.player.position;
+      if (!this.stuckCheck) this.stuckCheck = { x: pp.x, z: pp.z, at: this.now };
+      else if (this.now - this.stuckCheck.at > 3.5) {
+        const movedDist = Math.hypot(pp.x - this.stuckCheck.x, pp.z - this.stuckCheck.z);
+        if (movedDist < 0.45 && this.now - this.stuckHintAt > 30) {
+          this.stuckHintAt = this.now;
+          this.hooks.toast("🧭 Festgesteckt? Menü (oben rechts) → „Charakter zurücksetzen“ setzt dich 10 m zurück auf freien Boden.", "#ffb74d");
+        }
+        this.stuckCheck = { x: pp.x, z: pp.z, at: this.now };
+      }
+    } else {
+      this.stuckCheck = null;
+    }
     // Stufe 7: Wasserstand/Tiefe an der Spielerposition
     const waterLvl = this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.adminFly
       ? null
@@ -30319,6 +30650,17 @@ export class Engine {
         this.player.position.z,
         GUILD_HALL.z - GUILD_HALL.d / 2 + 0.6,
         GUILD_HALL.z + GUILD_HALL.d / 2 - 0.6,
+      );
+    } else if (this.race) {
+      // Stufe 47 (Rainer-Fix): Die Renn-Instanz liegt bei x=1500 – die
+      // normale Weltgrenzen-Klemme (x ≤ 335, z ≤ 330) hat den Spieler
+      // beim Rennstart in die Weltecke gerissen (Spawn im Boden, kein
+      // Bewegen). Rennen bekommt eigene Grenzen um die Instanz.
+      this.player.position.x = THREE.MathUtils.clamp(
+        this.player.position.x, RACE_INSTANCE.x - 192, RACE_INSTANCE.x + 192,
+      );
+      this.player.position.z = THREE.MathUtils.clamp(
+        this.player.position.z, RACE_INSTANCE.z - 192, RACE_INSTANCE.z + 192,
       );
     } else if (this.inHouseInstance) {
       this.player.position.x = THREE.MathUtils.clamp(
@@ -31112,7 +31454,7 @@ export class Engine {
         npc.questMarkerState = want;
         if (want) {
           npc.questMarker = questMarkerSprite(want);
-          npc.questMarker.position.y = 3.45;
+          npc.questMarker.position.y = 3.72;
           npc.group.add(npc.questMarker);
         }
       }
@@ -31121,7 +31463,7 @@ export class Engine {
       const marker = npc.questMarker;
       if (!marker) continue;
       const phase = (npc.home.x * 0.37 + npc.home.z * 0.53) % (Math.PI * 2);
-      marker.position.y = 3.45 + Math.sin(this.now * 2.4 + phase) * 0.13;
+      marker.position.y = 3.72 + Math.sin(this.now * 2.4 + phase) * 0.13;
       const base = npc.questMarkerState === "active" ? 0.8 : 1.05;
       const pulse = npc.questMarkerState === "active" ? 1 : 1 + Math.sin(this.now * 3.2 + phase) * 0.09;
       marker.scale.set(base * pulse, base * pulse, 1);
@@ -31158,40 +31500,50 @@ export class Engine {
         }
       }
     }
-    // Sprechblasen: NPCs in der Nähe grüßen den Spieler in der Welt
-    if (!this.menuMode) {
-      this.bubbleTimer -= dt;
-      if (this.bubbleTimer <= 0) {
-        this.bubbleTimer = 6 + Math.random() * 6;
-        const near = this.npcs.filter(
-          (n) => n.greetings.length > 0 &&
-            n.group.position.distanceTo(this.player.position) < 24 &&
-            this.now > n.bubbleUntil,
-        );
-        const npc = near[Math.floor(Math.random() * near.length)];
-        if (npc) {
-          if (npc.bubble) {
-            npc.group.remove(npc.bubble);
-            (npc.bubble.material as THREE.SpriteMaterial).map?.dispose();
-            (npc.bubble.material as THREE.SpriteMaterial).dispose();
-          }
-          const text = npc.greetings[Math.floor(Math.random() * npc.greetings.length)] ?? "Hallo!";
-          npc.bubble = bubbleSprite(text);
-          npc.bubble.position.y = 3.55;
-          npc.group.add(npc.bubble);
-          npc.bubbleUntil = this.now + 4.2;
-          this.hooks.chat(npc.name, text, "NPC");
-          // Stufe 44/46: Begrüßung mit NPC-Stimme, leiser mit Entfernung.
-          if (!this.currentDialog) speakGreeting(npc.name, text, npc.group.position.distanceTo(this.player.position));
-        }
-      }
+    // Stufe 47 (Rainer): NPC sagt etwas, wenn man ihm NAHE kommt –
+    // aber nicht alle paar Sekunden das Gleiche. Regeln:
+    //  • Nur beim Betreten des Nahbereichs (unter 8 m), nicht im Stehen.
+    //  • Erst wieder, wenn man über 13 m weg war UND 2 Minuten Pause
+    //    seit dem letzten Spruch dieses NPCs vergangen sind.
+    //  • Sprüche rotieren der Reihe nach – nie zweimal derselbe.
+    //  • Global mindestens 14 s zwischen zwei NPC-Sprüchen (kein Chor).
+    if (!this.menuMode && !this.previewMode) {
       for (const npc of this.npcs) {
-        if (!npc.bubble) continue;
-        // Stufe 28: Sprechblase fadet nah/fern wie Nameplates.
-        const bDist = npc.group.position.distanceTo(this.camera.position);
-        const bFade = this.previewMode ? 0 : plateFadeOpacity(bDist, 2.2, 5.5, 24, 33);
-        (npc.bubble.material as THREE.SpriteMaterial).opacity = bFade;
-        npc.bubble.visible = this.now < npc.bubbleUntil && bFade > 0.02;
+        if (npc.bubble) {
+          // Stufe 28: Sprechblase fadet nah/fern wie Nameplates.
+          const bDist = npc.group.position.distanceTo(this.camera.position);
+          const bFade = plateFadeOpacity(bDist, 2.2, 5.5, 24, 33);
+          (npc.bubble.material as THREE.SpriteMaterial).opacity = bFade;
+          npc.bubble.visible = this.now < npc.bubbleUntil && bFade > 0.02;
+        }
+        if (npc.greetings.length === 0) continue;
+        const dist = npc.group.position.distanceTo(this.player.position);
+        if (dist > 13) { npc.greetNear = false; continue; }
+        if (dist >= 8 || npc.greetNear) continue;
+        npc.greetNear = true; // Nahbereich betreten – ab jetzt „war schon da“
+        if (this.currentDialog || this.uiOpen) continue;
+        if (this.now - (npc.greetAt ?? -999) < 120) continue; // 2 Min. Pause je NPC
+        if (this.now - this.lastGreetAt < 14) continue; // kein Chor
+        npc.greetAt = this.now;
+        this.lastGreetAt = this.now;
+        const idx = (npc.greetIdx ?? 0) % npc.greetings.length;
+        npc.greetIdx = idx + 1;
+        const text = npc.greetings[idx] ?? "Hallo!";
+        if (npc.bubble) {
+          npc.group.remove(npc.bubble);
+          (npc.bubble.material as THREE.SpriteMaterial).map?.dispose();
+          (npc.bubble.material as THREE.SpriteMaterial).dispose();
+        }
+        npc.bubble = bubbleSprite(text);
+        npc.bubble.position.y = 3.85;
+        npc.group.add(npc.bubble);
+        npc.bubbleUntil = this.now + 4.6;
+        // NPC schaut den Spieler beim Grüßen an
+        const dir = this.player.position.clone().sub(npc.group.position);
+        npc.group.rotation.y = Math.atan2(dir.x, dir.z);
+        this.hooks.chat(npc.name, text, "NPC");
+        // Begrüßung mit NPC-Stimme, leiser mit Entfernung.
+        speakGreeting(npc.name, text, dist);
       }
     }
     const isNight = this.clock > 20.5 || this.clock < 5.5;
@@ -31652,7 +32004,7 @@ export class Engine {
     };
     const crafting: EvDef = {
       id: "handwerksfest", kind: "crafting", title: "🔨 Handwerks-Fest in Grauwacht",
-      desc: "Stelle in 4 Minuten 8 Gegenstände an beliebigen Stationen her (Crafting-Menü). Jedes hergestellte Stück zählt.",
+      desc: "Stelle in 4 Minuten 8 Gegenstände an beliebigen Stationen bei den Meistern her. Jedes hergestellte Stück zählt.",
       x: 0, z: 72, type: "wolf", name: "", count: 0, elite: false, target: 8, seconds: 240, route: [],
     };
     const seasonal: EvDef =
@@ -31725,7 +32077,7 @@ export class Engine {
       objective = "Fische fangen (Taste Y) – schwer & selten zählt mehr";
       progress = `${Math.floor(ev.progress)}/${ev.target} Punkte`;
     } else if (ev.kind === "crafting") {
-      objective = "Gegenstände herstellen (Crafting-Menü)";
+      objective = "Gegenstände an Stationen herstellen";
       progress = `${Math.floor(ev.progress)}/${ev.target} hergestellt`;
     } else {
       objective = "Alle Angreifer besiegen";
@@ -31815,7 +32167,7 @@ export class Engine {
     else this.refreshWorldEventHud();
   }
 
-  /** Handwerks-Fest: hergestellte Stücke zählen (aus dem Crafting-Menü). */
+  /** Handwerks-Fest: hergestellte Stücke zählen (an Stationen). */
   onCrafted(count: number) {
     this.craftAnimUntil = this.now + 1.15; // Hammer-/Werk-Animation (Stufe 10)
     const ev = this.worldEvent;

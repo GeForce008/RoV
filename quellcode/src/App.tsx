@@ -983,7 +983,7 @@ export function App() {
   const [liveStand, setLiveStand] = useState<WeltOverridesInfo | null>(null);
   const [liveBusy, setLiveBusy] = useState(false);
   const [editorInfo, setEditorInfo] = useState<ReturnType<Engine["getEditorInfo"]>>({
-    selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
+    draftSavedAt: null, draftRestoredAt: null, selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
@@ -1773,14 +1773,14 @@ export function App() {
   const reloadEditorPage = useCallback(() => {
     const eng = engineRef.current;
     const changes = eng?.editorActive ? eng.getEditorInfo().changeCount : 0;
-    if (changes > 0 && !window.confirm(`Editor neu laden? ${changes} nicht veröffentlichte Änderung(en) gehen verloren. Vorher ggf. „Nur Export“ speichern.`)) return;
+    if (changes > 0 && !window.confirm(`Editor neu laden? ${changes} nicht veröffentlichte Änderung(en) sind als Entwurf gesichert und werden automatisch wiederhergestellt.`)) return;
     window.location.replace(reloadUrlWithCacheBust(window.location.href));
   }, []);
   const reloadLiveData = useCallback(async () => {
     const eng = engineRef.current;
     if (!eng || liveBusy) return;
     const changes = eng.editorActive ? eng.getEditorInfo().changeCount : 0;
-    if (changes > 0 && !window.confirm(`Live-Daten neu laden? ${changes} eigene Änderung(en) bleiben, aber Objekte, die andere geändert haben, werden auf den Live-Stand gesetzt. Vorher ggf. „Nur Export“ speichern.`)) return;
+    if (changes > 0 && !window.confirm(`⚠️ Live-Daten neu laden? Deine ${changes} nicht veröffentlichten Änderung(en) werden dadurch auf den Live-Stand zurückgesetzt! Sie bleiben nur als Entwurf gesichert und kommen beim nächsten Editor-Start zurück. Wirklich neu laden?`)) return;
     setLiveBusy(true);
     try {
       const info = await eng.reloadLiveWeltOverrides();
@@ -3637,6 +3637,7 @@ export function App() {
                       <div className="absolute left-0 top-[calc(100%+6px)] z-[95] max-h-[calc(100vh-70px)] w-[300px] overflow-y-auto whitespace-normal rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-2 shadow-2xl" role="menu" aria-label={`Editor-Menü ${label}`}>
                         {id==="datei" && (<>
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={liveBusy} onClick={() => { setEditorMenu(null); void reloadLiveData(); }}>{liveBusy?"⏳ Live-Daten laden …":"🔄 Live-Daten neu laden"}</button>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); if (window.confirm("Entwurf verwerfen und Live-Stand laden? Nicht veröffentlichte Änderungen gehen verloren.")) void engine.editorDiscardDraftAndReloadLive(); }}>🗑️ Entwurf verwerfen, Live laden</button>
                           <label className="btn-dark mb-1 flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 text-sm font-bold">📂 Import (JSON)
                             <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => {
                               const file=e.target.files?.[0]; e.target.value=""; setEditorMenu(null); if(!file) return;
@@ -3684,7 +3685,7 @@ export function App() {
                   </div>
                 ))}
                 <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#cfe0d4]">
-                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
+                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{(editorInfo as any).draftSavedAt?` · 💾 Entwurf ${new Date((editorInfo as any).draftSavedAt).toLocaleTimeString("de-DE")}`:""}{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
                 </span>
                 <button type="button" data-bauplan-button="kopfleiste" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setEditorMenu(null); setBauplanSeite(0); setBauplanOpen(true); }}>📐 Baupläne</button>

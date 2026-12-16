@@ -3,6 +3,37 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – v4.8.1 / Editor v1.8.4: Mauern + Festung Sturmwacht neu (Ronny + Muse, Spiel+Editor, NICHT veröffentlicht)
+
+- **Basis:** `c3a709f` (Stufe 48/v4.8 live, Editor v1.8.3).
+  Arbeitsbeginn war `d775195`; Head vor Paketbau erneut geprüft,
+  Änderung auf Stufe 48 neu aufgesetzt statt sie zu überschreiben.
+- **Handwerksviertel:** Westmauer Süd + Südmauer werden im Code
+  gar nicht mehr gebaut (keine Meshes, keine Kollision). Nord/Ost/
+  West-Nord sind jetzt je EIN Editor-Objekt (Typ `mauer`, stabile
+  IDs `mauer:handwerksviertel-nord/-ost/-west-nord`) statt
+  Auto-Deko – auch die >90-m-Mauern, die die Auto-Registrierung
+  übersprungen hatte. Kollision gehört zum Objekt.
+- **Festung Sturmwacht neu** auf freier Fläche roh (88,-38)
+  nördlich des alten, von Ronny eingerissenen Standorts (88,14),
+  der leer bleibt. 5 Mauern, Westtor, 4 Ecktürme, Bergfried,
+  Banner, Fackeln, Schrein – alle editor-bearbeitbar mit stabilen
+  IDs `*:festung-sturmwacht-*`, Kollision am Objekt. POI/Region/
+  Schrein/Teleport/NPC Brann/Festungswächter/Belagerung/Invasion/
+  Straßen/Karte zeigen auf den neuen Standort.
+- **Overrides:** Firestore-Basis (Vorarbeit 2026-12-16) erhalten.
+  Nur entfernt: Löschungen von Ort-/Region-Marker + Festungs-
+  wächter (sonst löscht der Alt-Match die neue Festung) und die
+  Collider-Löschungen der bleibenden Viertelmauern (Kollision
+  wieder am Objekt). West/Süd-Löschungen bleiben.
+- Audio 499 extern `voice-audio-1..8.js?v=481`, Cloud genau
+  einmal im Spiel, Editor ohne Audio, kein Editor-Button im Spiel.
+- **NICHT veröffentlicht** – Paket liegt bereit, Live-Gang erst
+  nach Ronnys Sichtprüfung + Head-Prüfung. Firestore-Hinweis:
+  Spiel lädt neueren Firestore-Stand vor GitHub-Datei; Overrides
+  müssen in Firestore `welt/live` landen (Editor-Veröffentlichen),
+  die Datei allein reicht nicht.
+
 ## 2026-12-16 – Stufe 48 / v4.8 LIVE: Rainers 9 Fixes (Rainer + Muse, nur Spiel)
 
 - Rainer-Freigabe „ja hau es in gibhub rein“ nach Stufe 48 im

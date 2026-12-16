@@ -1026,6 +1026,7 @@ export function App() {
   const [bauplanOpen, setBauplanOpen] = useState(false);
   const [bauplanKategorie, setBauplanKategorie] = useState<string>("Häuser");
   const [bauplanSuche, setBauplanSuche] = useState("");
+  const [bauplanSeite, setBauplanSeite] = useState(0);
   const [bauplanThumbs, setBauplanThumbs] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!bauplanOpen) return;
@@ -3775,7 +3776,7 @@ export function App() {
                 <button
                   type="button"
                   className="btn-gold min-h-11 w-full rounded-lg text-sm font-black"
-                  onClick={() => setBauplanOpen(true)}
+                  onClick={() => { setBauplanSeite(0); setBauplanOpen(true); }}
                 >📐 Bauplan wählen …</button>
                 {(() => {
                   const plan = bauplanFuerPaletteTyp(editorInfo.placeTyp);
@@ -3799,29 +3800,33 @@ export function App() {
                       <input
                         type="search" value={bauplanSuche} placeholder="🔎 Bauplan suchen (z. B. Fischerhaus, Tanne, Brunnen) …"
                         className="mb-2 min-h-10 w-full rounded-lg border border-[#3a4a42] bg-black/60 px-3 text-sm text-[#e8f0e8]"
-                        onChange={(e) => setBauplanSuche(e.target.value)}
+                        onChange={(e) => { setBauplanSuche(e.target.value); setBauplanSeite(0); }}
                       />
                       <div className="mb-2 flex flex-wrap gap-1.5">
                         {BAUPLAN_KATEGORIEN.map((kat) => (
                           <button key={kat} type="button"
                             className={`min-h-9 rounded-lg px-3 text-xs font-bold ${bauplanKategorie === kat && !bauplanSuche.trim() ? "btn-gold" : "btn-dark"}`}
-                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); }}
+                            onClick={() => { setBauplanKategorie(kat); setBauplanSuche(""); setBauplanSeite(0); }}
                           >{kat}</button>
                         ))}
                       </div>
-                      <div className="grid flex-1 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
-                        {BAUPLAENE
-                          .filter((plan) => bauplanSuche.trim()
-                            ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
-                            : plan.kategorie === bauplanKategorie)
+                      {(() => {
+                        const gefiltert = BAUPLAENE.filter((plan) => bauplanSuche.trim()
+                          ? `${plan.name} ${plan.kategorie} ${plan.beschreibung}`.toLowerCase().includes(bauplanSuche.trim().toLowerCase())
+                          : plan.kategorie === bauplanKategorie);
+                        const seiten = Math.max(1, Math.ceil(gefiltert.length / 4));
+                        const seite = Math.min(bauplanSeite, seiten - 1);
+                        return (<>
+                      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-bauplan-seite={seite}>
+                        {gefiltert.slice(seite * 4, seite * 4 + 4)
                           .map((plan) => (
                             <button key={plan.id} type="button"
                               className={`overflow-hidden rounded-xl border text-left ${editorInfo.placeTyp === plan.id ? "border-[#ffd54f] bg-[#2a2410]" : "border-[#3a4a42] bg-black/50"}`}
                               onClick={() => { engine.setEditorPlaceTyp(plan.id); setBauplanOpen(false); }}
                             >
                               {bauplanThumbs[plan.id]
-                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-28 w-full object-cover" />
-                                : <div className="flex h-28 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
+                                ? <img src={bauplanThumbs[plan.id]} alt={`Vorschau ${plan.name}`} className="h-40 w-full object-cover" />
+                                : <div className="flex h-40 w-full items-center justify-center bg-[#87b5cc] text-xs font-bold text-[#234]">3D-Vorschau lädt …</div>}
                               <div className="p-2">
                                 <div className="text-[13px] font-black text-[#ffe082]">{plan.name}</div>
                                 <div className="text-[11px] font-bold text-[#cfe0d4]">{plan.groesse}</div>
@@ -3830,6 +3835,14 @@ export function App() {
                             </button>
                           ))}
                       </div>
+                      <div className="mt-3 flex items-center gap-2">
+                        <button type="button" className="btn-dark min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={seite <= 0} onClick={() => setBauplanSeite(seite - 1)}>← Zurück</button>
+                        <span className="flex-1 text-center text-xs font-bold text-[#9db3a8]">Seite {seite + 1} von {seiten} · {gefiltert.length} Baupläne</span>
+                        <button type="button" className="btn-gold min-h-10 rounded-lg px-4 text-sm font-black disabled:opacity-40"
+                          disabled={seite >= seiten - 1} onClick={() => setBauplanSeite(seite + 1)}>Weiter →</button>
+                      </div>
+                      </>); })()}
                       <p className="mt-2 text-[11px] text-[#9db3a8]">
                         Nach der Wahl folgt ein halbtransparenter Bauplan (Ghost) der Maus: grün = frei, rot = Kollision/Wasser.
                         R drehen, +/− Größe, Klick setzt mit fester Kollision, Esc bricht ab.

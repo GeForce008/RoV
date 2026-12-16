@@ -40,7 +40,7 @@ export const PRODUCTION_LABEL = "Produktion von Boses";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts, aktuell Editor v1.1 – der Editor aktualisiert sich
 // unabhängig über die live geladene editor.html).
-export const GAME_VERSION = "Auralis v4.6 – Stufe 46";
+export const GAME_VERSION = "Auralis v4.7 – Stufe 47";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;

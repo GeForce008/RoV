@@ -3,6 +3,30 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Stufe 47.1 / v4.7.1: Menüoberfläche komplett überarbeitet (Ronny + Muse, nur Spiel)
+
+- Ronny: ESC-Menü komplett unübersichtlich, Medieval-UI als Stil-
+  Referenz (Magnific) – eigener CSS-Look dunkel/Messing/Ornamente,
+  keine fremden Assets kopiert.
+- **ESC-Menü neu:** Kategorien-Spalte links (Mein Held / Berufe &
+  Dienste / Welt & Leute / System) mit großen Medieval-Buttons
+  (Charakter, Inventar, Quests, Karte, Berufe, Haus, Einstellungen,
+  Hilfe u. a.), aktive Kategorie gold. Die zwei horizontalen
+  Scroll-Leisten (Haupt-Tabs + Kategorie-Leiste) sind raus – kein
+  Hin-und-her-Scrollen, keine Überlappung. Handy: Kategorien als
+  kompaktes Raster oben, Inhalt darunter.
+- Hauptmenü/HUD-Buttons und Menü-Karten im gleichen Medieval-Rahmen
+  (Messing-Doppelrahmen, Diamant-Ornamente, Serifenschrift).
+- Kein Editor-Button zurück im Spiel, Editor v1.8 unverändert,
+  `welt-overrides.json` unverändert. Stufe-47-Inhalte (Dienste bei
+  NPCs, kein Kauf-Cap, NPC-Grüße) erhalten, Audio 499 extern
+  `voice-audio-1..8.js?v=471`, Cloud einmal.
+- Neuer Test `test-menue.ts`, Typecheck/Build/Stufe-47/Editor-Boot/
+  Cloud-Tests grün, Schutz-Check 17/17. Basis-Head `24c6a99`
+  (Editor v1.8). Ehrlich offen: Sichtprüfung Ronny (ESC-Menü,
+  Screenshots für Feinschliff); Headless-Screenshot hier nicht
+  möglich, Vorschau-Datei liegt bei.
+
 ## 2026-12-16 – Editor v1.8: auf Stufe-47-Stand + Bauplan-Fenster (Ronny + Muse, nur Editor)
 
 - Ronny: Editor immer up to date mit aktueller Spielversion, neue

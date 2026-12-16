@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.0.4 – Editor v1.9.4 Autosave-Entwurf/Crash-Schutz, Memory-Fixes; Audio 499 extern",
+  "description": "Auralis v5.0.5 – Editor v1.9.5 Kollision-Audit aller Bauobjekte; Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -50,8 +50,9 @@
     "test:editor-v191": "bun ./scripts/test-editor-v191.ts",
     "test:editor-v192": "bun ./scripts/test-editor-v192.ts",
     "test:editor-v193": "bun ./scripts/test-editor-v193.ts",
-    "test:editor-v194": "bun ./scripts/test-editor-v194.ts"
+    "test:editor-v194": "bun ./scripts/test-editor-v194.ts",
+    "test:editor-v195": "bun ./scripts/test-editor-v195.ts"
   },
   "type": "module",
-  "version": "5.0.4"
+  "version": "5.0.5"
 }

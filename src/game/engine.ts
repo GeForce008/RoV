@@ -22,7 +22,7 @@ import { debugLog, installDebugLog, loadPhase, loadProgress, loadSummary, memInf
 import { buildWeltOverrides, mergeBericht, mergeWeltOverrides3, stabileObjektId, uploadWeltOverrides, weltOverridesLeer } from "./weltOverrides";
 import { cacheBustUrl, EDITOR_VERSION, hasEditorMarker, isEditorAppLocation, weltOverridesInfo, weltOverridesUrls, type WeltOverridesInfo } from "./editorBoot";
 import {
-  analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld,
+  analyzeColliderFix, autoColliderLocals, gateColliderLocals, localFromWorld, paletteColliderLocals,
   matchColliderChange, planColliderFix, specOf, specsEqual, worldFromLocal,
   type ColliderChange, type ColliderFixBericht, type ColliderFixOptionen,
   type ColliderSpec, type LocalCollider,
@@ -1432,6 +1432,8 @@ interface EditorColliderLink {
   baseR: number;
   /** Oberkante über Boden am Original-Ort (top folgt Gelände+Scale). */
   topAboveGround: number;
+  /** Unterkante über Boden (v1.9.5, Dach/Fenster hoch gesetzt). */
+  baseAboveGround?: number;
   /** Original-active (z. B. Haustür offen/zu), wird mit !deleted UND-verknüpft. */
   activeOrig?: () => boolean;
   /** Stufe 40: für Palette-/Import-Objekt neu erzeugt (nicht zugeordnet). */
@@ -1453,7 +1455,7 @@ interface EditorColliderRecord {
    *  Duplikat/eigenständig), existiert in der Originalwelt nicht. */
   origSpec: EditorColliderSpec | null;
   /** Standard-Link ohne Feinjustierung (Reset-Ziel). */
-  origLink: Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround"> | null;
+  origLink: Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround" | "baseAboveGround"> | null;
   /** Automatisch ergänzt (Haus/Mauer/Tor/… ohne Collider): Spiel
    *  erzeugt ihn selbst, Export nur bei Änderung/Löschung. */
   auto?: boolean;
@@ -2892,6 +2894,9 @@ export function resolveCollisions(
       // (hoch) blockieren weiterhin.
       if (pos.y !== undefined && c.top !== undefined && c.base !== undefined
         && c.top - c.base <= 2.3 && pos.y > c.top - 0.3) continue;
+      // Editor v1.9.5: Unter einem hoch gesetzten Collider (Dach auf
+      // Wänden, Fenster) geht man durch – Kopf unter Unterkante.
+      if (pos.y !== undefined && c.base !== undefined && pos.y + 1.7 < c.base) continue;
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
       const reach = (c.kind === "circle" ? c.r : Math.max(c.hw, c.hd)) + radius;
@@ -18899,7 +18904,7 @@ export class Engine {
 
   private makeEditorColliderLink(
     eo: EditorObject, c: Collider, owned = false,
-    local?: Partial<Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround">>,
+    local?: Partial<Pick<EditorColliderLink, "lx" | "lz" | "dRot" | "baseHw" | "baseHd" | "baseR" | "topAboveGround" | "baseAboveGround">>,
     recordOpts?: { id?: string; origSpec?: EditorColliderSpec | null; auto?: boolean },
   ): EditorColliderLink {
     const orig = eo.orig ?? { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
@@ -18917,6 +18922,7 @@ export class Engine {
       baseHd: c.kind === "box" ? c.hd / os : 0,
       baseR: c.kind === "circle" ? c.r / os : 0,
       topAboveGround: (c.top ?? terrainHeight(c.x, c.z) + 3) - terrainHeight(c.x, c.z),
+      baseAboveGround: (c.base ?? terrainHeight(c.x, c.z)) - terrainHeight(c.x, c.z),
       activeOrig: c.active,
       owned,
       ...local,
@@ -18940,7 +18946,7 @@ export class Engine {
       rec.origLink = {
         lx: link.lx, lz: link.lz, dRot: link.dRot,
         baseHw: link.baseHw, baseHd: link.baseHd, baseR: link.baseR,
-        topAboveGround: link.topAboveGround,
+        topAboveGround: link.topAboveGround, baseAboveGround: link.baseAboveGround,
       };
     }
     // Gelöscht (Objekt oder Collider einzeln) = keine Kollision,
@@ -19136,8 +19142,8 @@ export class Engine {
       for (const local of locals) {
         const spec = this.localColliderSpec(eo, local, true);
         const c: Collider = spec.kind === "box"
-          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
-          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) };
         this.colliders.push(c);
         const idx = (eo.colliders?.length ?? 0);
         this.makeEditorColliderLink(eo, c, true, {
@@ -19223,6 +19229,8 @@ export class Engine {
       }
       c.top = terrainHeight(c.x, c.z)
         + link.topAboveGround * (scale / (eo.orig.scale || 1)) + yDelta;
+      c.base = terrainHeight(c.x, c.z)
+        + (link.baseAboveGround ?? 0) * (scale / (eo.orig.scale || 1)) + yDelta;
     }
     invalidateColliderGrid();
     this.editorColliderVizDirty = true;
@@ -19246,8 +19254,8 @@ export class Engine {
     eo.colliders ??= [];
     for (const spec of specs) {
       const c: Collider = spec.kind === "box"
-        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3 }
-        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3 };
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top ?? terrainHeight(spec.x, spec.z) + 3, base: spec.base ?? terrainHeight(spec.x, spec.z) };
       this.colliders.push(c);
       this.makeEditorColliderLink(eo, c, true, undefined, {
         id: spec.id,
@@ -19278,8 +19286,8 @@ export class Engine {
     const origScale = eo.orig?.scale || 1;
     for (const spec of specs) {
       const c: Collider = spec.kind === "box"
-        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
-        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) };
       this.colliders.push(c);
       const loc = localFromWorld(spec.x, spec.z, at);
       const link = this.makeEditorColliderLink(eo, c, true, {
@@ -19306,44 +19314,11 @@ export class Engine {
     this.syncEditorColliders(eo);
   }
 
-  /** Standard-Collider je Palette-Typ (lokale Maße aus
-   *  buildEditorPaletteObject), als absolute Spezifikation am
-   *  aktuellen Objekt-Transform. NPC/Gegner/Teich/Weg: bewusst keine. */
+  /** Standard-Collider je Bauplan (Editor v1.9.5 Audit: ALLE
+   *  Bauobjekte haben Kollision, Logik in colliderEditor
+   *  paletteColliderLocals; Ausnahmen Weg/Teich/Collider selbst). */
   private paletteColliderSpecs(typ: string, eo: EditorObject): EditorColliderSpec[] {
-    type Local =
-      | { kind: "box"; lx: number; lz: number; hw: number; hd: number; topAbove: number }
-      | { kind: "circle"; lx: number; lz: number; r: number; topAbove: number };
-    const defs: Record<string, Local[]> = {
-      haus: [{ kind: "box", lx: 0, lz: 0, hw: 3.5, hd: 3, topAbove: 6.4 }],
-      baum: [{ kind: "circle", lx: 0, lz: 0, r: 0.45, topAbove: 5 }],
-      felsen: [{ kind: "circle", lx: 0, lz: 0, r: 1.3, topAbove: 2 }],
-      mauer: [{ kind: "box", lx: 0, lz: 0, hw: 1.8, hd: 0.75, topAbove: 5.6 }],
-      palisade: [{ kind: "box", lx: 0, lz: 0, hw: 1.8, hd: 0.3, topAbove: 4.2 }],
-      tor: [
-        { kind: "circle", lx: -4.6, lz: 0, r: 2.1, topAbove: 8.4 },
-        { kind: "circle", lx: 4.6, lz: 0, r: 2.1, topAbove: 8.4 },
-      ],
-      station: [{ kind: "box", lx: 0, lz: 0, hw: 1.3, hd: 0.7, topAbove: 2.8 }],
-      schrein: [{ kind: "circle", lx: 0, lz: 0, r: 0.9, topAbove: 3.8 }],
-      deko: [{ kind: "box", lx: 0, lz: 0, hw: 0.8, hd: 0.55, topAbove: 1.1 }],
-      berg: [{ kind: "circle", lx: 0, lz: 0, r: 9, topAbove: 14 }],
-      turm: [{ kind: "circle", lx: 0, lz: 0, r: 2.2, topAbove: 9 }],
-      schiff: [{ kind: "box", lx: 0, lz: 0, hw: 1.9, hd: 5.8, topAbove: 3.2 }],
-      wand: [{ kind: "box", lx: 0, lz: 0, hw: 3, hd: 0.25, topAbove: 3.2 }],
-    };
-    // Editor v1.3: Bauplan-Variante bestimmt die feste Kollision.
-    const plan = bauplanFuerPaletteTyp(typ);
-    const basisTyp = parsePaletteTyp(typ).typ;
-    let list = defs[basisTyp];
-    if (plan && basisTyp !== "tor") {
-      if (basisTyp === "haus" || basisTyp === "mauer" || basisTyp === "palisade"
-        || basisTyp === "station" || basisTyp === "deko")
-        list = [{ kind: "box", lx: 0, lz: 0, hw: plan.breite / 2, hd: plan.tiefe / 2, topAbove: plan.hoehe }];
-      else if (basisTyp === "baum" || basisTyp === "felsen" || basisTyp === "schrein"
-        || basisTyp === "berg" || basisTyp === "turm")
-        list = [{ kind: "circle", lx: 0, lz: 0, r: Math.max(0.4, Math.min(plan.breite, plan.tiefe) / 2 * (basisTyp === "baum" ? 0.22 : 0.85)), topAbove: plan.hoehe }];
-    }
-    if (!list) return [];
+    const list = paletteColliderLocals(typ);
     const x = eo.obj.position.x;
     const z = eo.obj.position.z;
     const rot = eo.obj.rotation.y;
@@ -19355,10 +19330,12 @@ export class Engine {
       const lz = d.lz * scale;
       const wx = x + lx * cos + lz * sin;
       const wz = z - lx * sin + lz * cos;
-      const top = terrainHeight(wx, wz) + d.topAbove * scale;
+      const ground = terrainHeight(wx, wz);
+      const top = ground + d.topAbove * scale;
+      const base = ground + (d.baseAbove ?? 0) * scale;
       return d.kind === "box"
-        ? { kind: "box" as const, x: wx, z: wz, hw: d.hw * scale, hd: d.hd * scale, rot, top }
-        : { kind: "circle" as const, x: wx, z: wz, r: d.r * scale, top };
+        ? { kind: "box" as const, x: wx, z: wz, hw: d.hw * scale, hd: d.hd * scale, rot: rot + d.dRot, top, base }
+        : { kind: "circle" as const, x: wx, z: wz, r: d.r * scale, top, base };
     });
   }
 
@@ -19624,7 +19601,7 @@ export class Engine {
       link: rec.link ? {
         lx: rec.link.lx, lz: rec.link.lz, dRot: rec.link.dRot,
         baseHw: rec.link.baseHw, baseHd: rec.link.baseHd, baseR: rec.link.baseR,
-        topAboveGround: rec.link.topAboveGround,
+        topAboveGround: rec.link.topAboveGround, baseAboveGround: rec.link.baseAboveGround,
       } : null,
     };
   }
@@ -19660,6 +19637,7 @@ export class Engine {
       c.r = THREE.MathUtils.clamp(spec.r, 0.1, 40);
     }
     c.top = spec.top ?? terrainHeight(c.x, c.z) + 3;
+    c.base = spec.base ?? c.base ?? terrainHeight(c.x, c.z);
     if (rec.owner && rec.link) {
       const eo = rec.owner;
       const scale = eo.obj.scale.x || 1;
@@ -19731,8 +19709,8 @@ export class Engine {
       spec.x += 2; spec.z += 2;
       if (spec.top !== undefined) spec.top += terrainHeight(spec.x, spec.z) - terrainHeight(src.collider.x, src.collider.z);
       const c: Collider = spec.kind === "box"
-        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
-        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+        ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+        : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) };
       this.colliders.push(c);
       if (src.owner) {
         const link = this.makeEditorColliderLink(src.owner, c, true, undefined, { origSpec: null });
@@ -20098,8 +20076,8 @@ export class Engine {
         if (!change.neu) { fehler.push(`Collider unbekannt: ${change.id}`); continue; }
         const spec = change.neu;
         const c: Collider = spec.kind === "box"
-          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
-          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) };
         this.colliders.push(c);
         rec = this.registerColliderRecord(c, {
           id: change.id,
@@ -20636,8 +20614,8 @@ export class Engine {
       if (!rec && snap.spec) {
         const spec = snap.spec;
         const c: Collider = spec.kind === "box"
-          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top }
-          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top };
+          ? { kind: "box", x: spec.x, z: spec.z, hw: spec.hw, hd: spec.hd, rot: spec.rot, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) }
+          : { kind: "circle", x: spec.x, z: spec.z, r: spec.r, top: spec.top, base: spec.base ?? terrainHeight(spec.x, spec.z) };
         this.colliders.push(c);
         rec = this.registerColliderRecord(c, { id: snap.id, origSpec: snap.origSpec, auto: snap.auto });
         c.active = () => !rec!.deleted;

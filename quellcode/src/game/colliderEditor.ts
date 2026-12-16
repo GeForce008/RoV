@@ -13,8 +13,8 @@
 // colliderAenderungen bleiben lesbar (Stufe-40-Verhalten).
 
 export type ColliderSpec =
-  | { kind: "box"; id?: string; x: number; z: number; hw: number; hd: number; rot: number; top?: number }
-  | { kind: "circle"; id?: string; x: number; z: number; r: number; top?: number };
+  | { kind: "box"; id?: string; x: number; z: number; hw: number; hd: number; rot: number; top?: number; base?: number }
+  | { kind: "circle"; id?: string; x: number; z: number; r: number; top?: number; base?: number };
 
 export type ColliderChange = {
   id: string;
@@ -28,15 +28,15 @@ export type ColliderChange = {
 };
 
 export type ColliderLike =
-  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; top?: number }
-  | { kind: "circle"; x: number; z: number; r: number; top?: number };
+  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; top?: number; base?: number }
+  | { kind: "circle"; x: number; z: number; r: number; top?: number; base?: number };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export function specOf(c: ColliderLike, id?: string): ColliderSpec {
   return c.kind === "box"
-    ? { kind: "box", ...(id ? { id } : {}), x: r2(c.x), z: r2(c.z), hw: r2(c.hw), hd: r2(c.hd), rot: r2(c.rot), top: r2(c.top ?? 0) }
-    : { kind: "circle", ...(id ? { id } : {}), x: r2(c.x), z: r2(c.z), r: r2(c.r), top: r2(c.top ?? 0) };
+    ? { kind: "box", ...(id ? { id } : {}), x: r2(c.x), z: r2(c.z), hw: r2(c.hw), hd: r2(c.hd), rot: r2(c.rot), top: r2(c.top ?? 0), ...(c.base !== undefined ? { base: r2(c.base) } : {}) }
+    : { kind: "circle", ...(id ? { id } : {}), x: r2(c.x), z: r2(c.z), r: r2(c.r), top: r2(c.top ?? 0), ...(c.base !== undefined ? { base: r2(c.base) } : {}) };
 }
 
 export function specsEqual(a: ColliderSpec | null | undefined, b: ColliderSpec | null | undefined, tol = 0.06): boolean {
@@ -132,8 +132,8 @@ export function matchColliderChange(
 /** Lokale Standard-Collider je Objekt-Typ (Auto-Ergänzung, Stufe 41).
  *  Maße in Metern im Objekt-Rahmen; hw/hd = Halbbreiten. */
 export type LocalCollider =
-  | { kind: "box"; lx: number; lz: number; hw: number; hd: number; dRot: number; topAbove: number }
-  | { kind: "circle"; lx: number; lz: number; r: number; topAbove: number };
+  | { kind: "box"; lx: number; lz: number; hw: number; hd: number; dRot: number; topAbove: number; baseAbove?: number }
+  | { kind: "circle"; lx: number; lz: number; r: number; topAbove: number; baseAbove?: number };
 
 export function autoColliderLocals(
   typ: string,
@@ -537,4 +537,75 @@ export function planColliderFix(
     gesamt: resetIds.length + restoreIds.length
       + ergaenzenObjectIds.length + deleteIds.length,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Editor v1.9.5: Kollision für ALLE Bauobjekte (Ronny-Audit 2026-12-16).
+// Jeder Bauplan aus dem Katalog bekommt hier seine feste Kollision –
+// vorher fehlten Steg, Dach, Tür, Fenster, NPC und Gegner komplett,
+// Holztor/Schiff/Boot hatten falsche Maße und Häuser/Wand-vorne waren
+// Vollblöcke, die die Türöffnung zumauerten. Ausnahmen bewusst ohne
+// Collider: Weg (begehbar), Teich (Wasser/Schwimmen) und die beiden
+// Collider-Baupläne selbst (sie SIND die Kollision).
+import { bauplanFuerPaletteTyp, parsePaletteTyp } from "./bauplanKatalog";
+
+export const BAUPLAN_OHNE_KOLLISION = new Set(["weg", "teich", "kollider-box", "kollider-zylinder"]);
+
+export function paletteColliderLocals(paletteTyp: string): LocalCollider[] {
+  const { typ, variante } = parsePaletteTyp(paletteTyp);
+  const plan = bauplanFuerPaletteTyp(paletteTyp);
+  const B = plan?.breite ?? 2, T = plan?.tiefe ?? 2, H = plan?.hoehe ?? 3;
+  const box = (lx: number, lz: number, hw: number, hd: number, topAbove: number, baseAbove = 0): LocalCollider =>
+    ({ kind: "box", lx, lz, hw, hd, dRot: 0, topAbove, baseAbove });
+  const circ = (lx: number, lz: number, r: number, topAbove: number, baseAbove = 0): LocalCollider =>
+    ({ kind: "circle", lx, lz, r, topAbove, baseAbove });
+  switch (typ) {
+    case "haus": {
+      // Wände mit Türöffnung vorne (+z) statt Vollblock.
+      const hw = Math.max(1.4, B / 2 - 0.35), hd = Math.max(1.4, T / 2 - 0.35);
+      const gap = Math.min(1.6, hw * 0.45), seg = (hw - gap) / 2, t = 0.22;
+      return [
+        box(0, -hd, hw, t, H), box(-hw, 0, t, hd, H), box(hw, 0, t, hd, H),
+        box(-(gap + seg), hd, seg, t, H), box(gap + seg, hd, seg, t, H),
+      ];
+    }
+    case "baum": return [circ(0, 0, 0.42, Math.max(3, H * 0.7))];
+    case "felsen":
+      return variante === "gruppe"
+        ? [circ(-1.3, 0.4, 1.15, H), circ(1.25, -0.5, 1.0, H), circ(0.1, 1.15, 0.85, H)]
+        : [circ(0, 0, Math.max(0.5, Math.min(B, T) * 0.38), H)];
+    case "mauer": case "palisade": return [box(0, 0, B / 2, Math.max(0.28, T / 2), H)];
+    case "tor":
+      return variante === "holz"
+        ? [circ(-3.1, 0, 0.45, H), circ(3.1, 0, 0.45, H)]
+        : [circ(-4.6, 0, 2.1, H), circ(4.6, 0, 2.1, H)];
+    case "turm": return [circ(0, 0, Math.max(1.2, Math.min(B, T) / 2 - 0.2), H)];
+    case "deko":
+      if (variante === "reitring") return [circ(-2.3, 0, 0.25, H), circ(2.3, 0, 0.25, H)];
+      if (variante === "laterne" || variante === "schild") return [circ(0, 0, 0.28, H)];
+      if (variante === "brunnen" || variante === "brunnen-wasser") return [circ(0, 0, B / 2 - 0.15, 1.25)];
+      if (variante === "blumen") return [box(0, 0, B / 2, T / 2, 0.6)];
+      return [box(0, 0, B / 2 * 0.92, Math.max(0.16, T / 2 * 0.92), H)];
+    case "station": return [box(0, 0, B / 2 * 0.92, Math.max(0.3, T / 2 * 0.92), Math.min(H, 3.2))];
+    case "schrein": return [circ(0, 0, 0.9, H)];
+    case "berg": return [circ(0, 0, 11, 14)];
+    case "npc": return [circ(0, 0, 0.38, 2.2)];
+    case "gegner": return [circ(0, 0, 0.45, 2.4)];
+    case "schiff": return [box(0, 0, Math.max(0.7, B / 2 - 0.2), Math.max(1.2, T / 2 - 0.4), 3.2)];
+    case "steg": // Deck begehbar, Pfosten kollidieren
+      return [-5, 0, 5].flatMap((lz) => [circ(-1.35, lz, 0.22, H), circ(1.35, lz, 0.22, H)]);
+    case "wand": {
+      if (variante === "vorne") { // Türöffnung frei
+        const gap = 0.75, seg = (B / 2 - gap) / 2;
+        return [box(-(gap + seg), 0, seg, 0.2, H), box(gap + seg, 0, seg, 0.2, H)];
+      }
+      return [box(0, 0, B / 2, Math.max(0.18, T / 2), H)];
+    }
+    case "dach": // baseAbove 0 am Objekt: auf Wänden gesetzt blockiert
+      // es nicht den Innenraum darunter (Höhen-Check in resolveCollisions)
+      return [box(0, 0, B / 2 * 0.95, T / 2 * 0.95, H)];
+    case "tuer": return [box(0, 0, B / 2, 0.14, H)];
+    case "fenster": return [box(0, 0, B / 2, 0.12, H)];
+    default: return [];
+  }
 }

@@ -2517,6 +2517,7 @@ export function App() {
     if (Math.abs(state.pos.x - 1500) < 20 && Math.abs(state.pos.z - 1260) < 20) {
       state.pos = { x: 0, z: 79 * WORLD_SCALE };
     }
+    applyDeviceMenuSettings(state as unknown as { settings: Record<string, unknown> });
     eng.state = state;
     eng.setPreviewMode(false);
     eng.menuMode = true; // während des Ladebildschirms noch Menü-Kamera
@@ -5155,6 +5156,176 @@ function PasswordInput(props: {
   );
 }
 
+// ── Hauptmenü neu (v4.7.2, Ronny): Account → Charakter → Server ──────────
+// Kein Account = erst Anmelde-Maske. Serverauswahl erst NACH Charakter.
+// Hilfe / Einstellungen (inkl. Steuerung + Account) / Über uns als Fenster.
+const DEVICE_KEYBINDS_KEY = "auralis-hauptmenue-keybinds-v1";
+const DEVICE_SETTINGS_KEY = "auralis-hauptmenue-settings-v1";
+function readDeviceKeybinds(): Record<KeybindId, string> | null {
+  try {
+    const raw = localStorage.getItem(DEVICE_KEYBINDS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    const out = { ...DEFAULT_KEYBINDS };
+    for (const id of Object.keys(DEFAULT_KEYBINDS) as KeybindId[]) {
+      const k = (parsed[id] ?? "").toLowerCase();
+      if (/^[a-z0-9]$/.test(k) && !RESERVED_KEYS.has(k)) out[id] = k;
+    }
+    return out;
+  } catch { return null; }
+}
+function readDeviceSettings(): { muted?: boolean; sensitivity?: number; uiScale?: number } | null {
+  try {
+    const raw = localStorage.getItem(DEVICE_SETTINGS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+/** Im Hauptmenü gesetzte Steuerung/Einstellungen einmalig auf den Charakter anwenden. */
+function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
+  const kb = readDeviceKeybinds();
+  if (kb) { state.settings.keybinds = kb; try { localStorage.removeItem(DEVICE_KEYBINDS_KEY); } catch { /* egal */ } }
+  const ds = readDeviceSettings();
+  if (ds) {
+    if (typeof ds.muted === "boolean") state.settings.muted = ds.muted;
+    if (typeof ds.sensitivity === "number") state.settings.sensitivity = ds.sensitivity;
+    if (typeof ds.uiScale === "number") state.settings.uiScale = ds.uiScale;
+    try { localStorage.removeItem(DEVICE_SETTINGS_KEY); } catch { /* egal */ }
+  }
+}
+
+const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 47 / v4.7 – Dienste in der Welt, Menü nur Info",
+    punkte: [
+      "Craften nur an Stationen bei den Meistern, Markt & Lager bei Händler Bero / Lagerverwalterin Greta, Reittiere & Rennen im Stall (Frieda, Grauwacht), Begleiter bei Jäger Wulfhart, Barbierhaus mit Lotta, Häuser nur bei Maklerin Freya.",
+      "Kein Kauf-Cap beim NPC-Händler (×1/×10/×50), Rennen-Spawn behoben, „Charakter zurücksetzen“ (10 m) im Menü, NPCs grüßen nur beim Näherkommen und sind besser sichtbar.",
+      "Sprachausgabe (499 Zeilen) und Cloud-Konten bleiben erhalten; neue NPCs sind noch nicht eigens vertont.",
+    ],
+  },
+  {
+    titel: "v4.7.1 – Menüoberfläche Medieval",
+    punkte: ["ESC-Menü mit Kategorien-Spalte links statt Scroll-Leisten, dunkler Medieval-Look mit Messing-Rahmen."],
+  },
+  {
+    titel: "v4.7.2 – Hauptmenü & Login neu",
+    punkte: ["Ablauf Account → Charakter → Server, Hilfe-/Einstellungen-/Über-uns-Fenster, Steuerung mit Tastatur-Grafik direkt im Hauptmenü einstellbar."],
+  },
+];
+
+function MenuModal(props: { titel: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label={props.titel} onClick={props.onClose}>
+      <div className={`plate max-h-[92dvh] w-full overflow-y-auto rounded-2xl p-5 ${props.wide ? "max-w-3xl" : "max-w-xl"}`} onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="game-font text-xl font-bold text-[#ffe082]">◆ {props.titel} ◆</div>
+          <button type="button" aria-label="Fenster schließen" className="btn-dark flex min-h-10 w-10 items-center justify-center rounded-lg" onClick={props.onClose}><X size={18} /></button>
+        </div>
+        {props.children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function HilfeFenster({ onClose }: { onClose: () => void }) {
+  return (
+    <MenuModal titel="Hilfe" onClose={onClose} wide>
+      <div className="text-sm leading-relaxed text-[#cfe0d4]">
+        <p><b className="text-[#ffe082]">{GAME_VERSION}</b> · {PRODUCTION_LABEL}</p>
+        <p className="mt-2">Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen (auch mutiert), 2 Raids, Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt pro Account.</p>
+        <div className="game-font mt-4 font-bold text-[#c9a24b]">So geht es los (Tutorial)</div>
+        <ol className="mt-1 list-decimal space-y-1 pl-5">
+          <li>Account anmelden oder registrieren – Charaktere gehören zu deinem Account.</li>
+          <li>Charakter auswählen oder neu erstellen, danach Server wählen und starten.</li>
+          <li>Quests nur beim NPC annehmen/abgeben: goldenes ! / ? über dem Kopf, <b>E</b> drücken. Questlog auf <b>J</b> ist nur Übersicht.</li>
+          <li>Dienste gibt es in der Welt bei den NPCs (Stall, Barbier, Maklerin, Händler, Meister) – das ESC-Menü ist nur Info.</li>
+          <li>Steuerung jederzeit unter <b>Einstellungen → Steuerung</b> hier im Hauptmenü oder im Spiel ändern.</li>
+        </ol>
+        <div className="game-font mt-4 font-bold text-[#c9a24b]">Was du aktuell machen kannst</div>
+        <p className="mt-1">Hauptstory & Gebiets-Quests, Dungeons/Expeditionen/Raids, Angeln ★1–★5, Haus & Lager in 4 Stufen, Reiten ab Level 20 + Reitrennen, Fährstege, Basar mit 8 Ständen, Gilden, Fraktionskrieg und Endgame. Ehrlich: Mitspieler/Kampf sind simuliert, echtes Echtzeit-Multiplayer kommt mit dem Dedicated Server.</p>
+        <div className="game-font mt-4 font-bold text-[#c9a24b]">Aktueller Changelog</div>
+        {CHANGELOG_AKTUELL.map((c) => (
+          <div key={c.titel} className="mt-2 rounded-lg border border-[#c9a24b]/50 bg-black/30 px-3 py-2">
+            <b className="text-[#ffe082]">{c.titel}</b>
+            <ul className="mt-1 list-disc space-y-1 pl-5">{c.punkte.map((p) => <li key={p}>{p}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </MenuModal>
+  );
+}
+
+const KEYBOARD_ROWS = ["1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm"];
+function SteuerungEditor() {
+  const [kb, setKb] = useState<Record<KeybindId, string>>(() => readDeviceKeybinds() ?? { ...DEFAULT_KEYBINDS });
+  const [capturing, setCapturing] = useState<KeybindId | null>(null);
+  const [msg, setMsg] = useState("");
+  function assign(id: KeybindId, key: string) {
+    if (!/^[a-z0-9]$/.test(key) || RESERVED_KEYS.has(key)) { setMsg(`Taste „${key.toUpperCase()}“ ist reserviert (Bewegung/Menüs).`); return; }
+    const clash = (Object.keys(kb) as KeybindId[]).find((x) => x !== id && kb[x] === key);
+    if (clash) { setMsg(`Taste „${key.toUpperCase()}“ ist schon für „${KEYBIND_LABELS[clash]}“ belegt.`); return; }
+    const next = { ...kb, [id]: key };
+    setKb(next); setCapturing(null);
+    try { localStorage.setItem(DEVICE_KEYBINDS_KEY, JSON.stringify(next)); } catch { /* egal */ }
+    setMsg(`„${KEYBIND_LABELS[id]}“ liegt jetzt auf ${key.toUpperCase()} – wird beim Spielstart übernommen.`);
+  }
+  useEffect(() => {
+    if (!capturing) return undefined;
+    const onKey = (e: KeyboardEvent) => { e.preventDefault(); if (e.key !== "Escape") assign(capturing, e.key.toLowerCase()); else setCapturing(null); };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capturing, kb]);
+  const boundBy = new Map(Object.entries(kb).map(([id, k]) => [k, id as KeybindId]));
+  return (
+    <div>
+      <p className="text-sm text-[#cfe0d4]">Aktion anklicken, dann Taste drücken – oder direkt auf eine Taste in der Tastatur-Grafik klicken. Gold = belegt, grau = reserviert (WASD/Menüs).</p>
+      <div className="mt-3 space-y-1.5" aria-label="Tastatur-Grafik">
+        {KEYBOARD_ROWS.map((row, ri) => (
+          <div key={row} className="flex justify-center gap-1.5" style={{ paddingLeft: ri * 14 }}>
+            {row.split("").map((k) => {
+              const bound = boundBy.get(k);
+              const reserved = RESERVED_KEYS.has(k);
+              return (
+                <button key={k} type="button" disabled={!capturing || reserved}
+                  aria-label={`Taste ${k.toUpperCase()}${bound ? `, belegt für ${KEYBIND_LABELS[bound]}` : reserved ? ", reserviert" : ""}`}
+                  title={bound ? KEYBIND_LABELS[bound] : reserved ? "Reserviert" : k.toUpperCase()}
+                  className={`flex h-11 w-10 items-center justify-center rounded-md border text-sm font-bold ${bound ? "border-[#c9a24b] bg-[#c9a24b]/25 text-[#ffe082]" : reserved ? "border-[#2a3a33] bg-black/40 text-[#5f7268]" : "border-[#3a4a42] bg-black/30 text-[#cfe0d4]"} ${capturing && !reserved ? "cursor-pointer hover:border-[#ffe082]" : ""}`}
+                  onClick={() => capturing && assign(capturing, k)}>
+                  {k.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <div className="flex justify-center gap-1.5 pt-1 text-[11px] text-[#9db3a8]">
+          <span className="rounded-md border border-[#2a3a33] bg-black/40 px-6 py-2">Leertaste = Ausweichen</span>
+          <span className="rounded-md border border-[#2a3a33] bg-black/40 px-4 py-2">Esc = Menü</span>
+          <span className="rounded-md border border-[#2a3a33] bg-black/40 px-4 py-2">Maus = Kamera</span>
+        </div>
+      </div>
+      <div className="mt-4 space-y-1.5">
+        {(Object.keys(KEYBIND_LABELS) as KeybindId[]).map((id) => (
+          <div key={id} className="flex items-center justify-between gap-3 rounded-md bg-black/30 px-3 py-1.5 text-sm">
+            <span className="text-[#cfe0d4]">{KEYBIND_LABELS[id]}</span>
+            <button type="button" aria-pressed={capturing === id}
+              className={`${capturing === id ? "btn-gold" : "btn-dark"} min-h-9 min-w-24 rounded-md px-3 text-xs font-bold`}
+              onClick={() => { setCapturing(capturing === id ? null : id); setMsg(""); }}>
+              {capturing === id ? "Taste drücken …" : `Taste ${kb[id].toUpperCase()} ändern`}
+            </button>
+          </div>
+        ))}
+      </div>
+      {msg && <div className="mt-2 rounded-md bg-black/40 px-3 py-2 text-sm font-bold text-[#ffe0b2]" role="status">{msg}</div>}
+      <button type="button" className="btn-dark mt-3 min-h-10 rounded-md px-4 text-sm font-bold"
+        onClick={() => { setKb({ ...DEFAULT_KEYBINDS }); try { localStorage.setItem(DEVICE_KEYBINDS_KEY, JSON.stringify(DEFAULT_KEYBINDS)); } catch { /* egal */ } setMsg("Standard-Belegung wiederhergestellt."); }}>
+        Standard-Belegung
+      </button>
+      <p className="mt-3 text-xs leading-relaxed text-[#9db3a8]">Feste Tasten: WASD bewegen · Maus Kamera · Linksklick Angriff · rechte Maustaste Blocken · Leertaste Ausweichen · Shift Sprint · 1–3 Fähigkeiten · I Inventar · J Questlog · M Karte · C Charakter · Esc Menü. Handy: Joystick + Buttons.</p>
+    </div>
+  );
+}
+
 function MenuScreen(props: {
   characters: { id: string; name: string; level: number; faction: string; updated_at: string }[];
   loading: boolean;
@@ -5170,10 +5341,15 @@ function MenuScreen(props: {
   onDelete: (id: string) => void;
   onCreate: (server: string) => void;
 }) {
+  const account = props.account;
+  const [step, setStep] = useState<"account" | "charakter" | "server">(account ? "charakter" : "account");
+  const [selectedChar, setSelectedChar] = useState<string | null>(null);
+  const [pendingCreate, setPendingCreate] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [fenster, setFenster] = useState<"hilfe" | "einstellungen" | "ueber" | null>(null);
+  const [settingsTab, setSettingsTab] = useState<"allgemein" | "steuerung" | "account">("allgemein");
   const [showCredits, setShowCredits] = useState(false);
   const [showInstall, setShowInstall] = useState(false);
-  // Stufe 10: echtes lokales Account-System mit Prüfung
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
@@ -5185,7 +5361,6 @@ function MenuScreen(props: {
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
   const [serverId, setServerId] = useState("grauwacht");
-  // Account-Verwaltung
   const [showPwChange, setShowPwChange] = useState(false);
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -5193,706 +5368,308 @@ function MenuScreen(props: {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [deletePw, setDeletePw] = useState("");
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [devSettings, setDevSettings] = useState(() => readDeviceSettings() ?? {});
   const selectedServer = serverDef(serverId);
   const selectedLoad = serverLoad(selectedServer);
-  const account = props.account;
+  const char = props.characters.find((c) => c.id === selectedChar) ?? null;
+
+  useEffect(() => { if (!account) { setStep("account"); setSelectedChar(null); setPendingCreate(false); } }, [account]);
 
   async function submitAuth() {
     if (authBusy) return;
-    setAuthError("");
-    setAuthNotice("");
-    if (authMode === "register" && password.trim() !== password2.trim()) {
-      setAuthError("Die beiden Passwörter stimmen nicht überein – bitte gleich eingeben.");
-      return;
-    }
+    setAuthError(""); setAuthNotice("");
+    if (authMode === "register" && password.trim() !== password2.trim()) { setAuthError("Die beiden Passwörter stimmen nicht überein – bitte gleich eingeben."); return; }
     setAuthBusy(true);
     try {
-      const result = authMode === "register"
-        ? await registerAccount(username, email, password)
-        : await loginAccount(identifier, password);
-      if (!result.ok) {
-        setAuthError(result.error);
-        return;
-      }
-      // Stufe 18: Firebase-Account mit denselben Daten anlegen/anmelden
-      // (Spiegel; Spiel-Login bleibt maßgeblich, Fallback inklusive).
+      const result = authMode === "register" ? await registerAccount(username, email, password) : await loginAccount(identifier, password);
+      if (!result.ok) { setAuthError(result.error); return; }
       void firebaseEnsureAccount(result.account.email, password, result.account.username);
-      setPassword("");
-      setPassword2("");
+      setPassword(""); setPassword2("");
       props.onAuth(result.account, remember);
-      setAuthNotice(
-        authMode === "register"
-          ? `Account „${result.account.username}“ erstellt und eingeloggt.${result.claimed > 0 ? ` ${result.claimed} vorhandene(r) Charakter(e) wurde(n) deinem Account zugeordnet.` : ""}`
-          : `Willkommen zurück, ${result.account.username}!${result.claimed > 0 ? ` ${result.claimed} vorhandene(r) Charakter(e) wurde(n) deinem Account zugeordnet.` : ""}`,
-      );
-    } catch {
-      setAuthError("Anmeldung fehlgeschlagen – bitte erneut versuchen.");
-    } finally {
-      setAuthBusy(false);
-    }
+      setAuthNotice(authMode === "register" ? `Account „${result.account.username}“ erstellt und eingeloggt.` : `Willkommen zurück, ${result.account.username}!`);
+      setStep("charakter");
+    } catch { setAuthError("Anmeldung fehlgeschlagen – bitte erneut versuchen."); }
+    finally { setAuthBusy(false); }
   }
-
   async function submitPasswordChange() {
     if (!account || authBusy) return;
-    setAuthError("");
-    setAuthNotice("");
-    if (newPw.trim() !== newPw2.trim()) {
-      setAuthError("Die beiden neuen Passwörter stimmen nicht überein.");
-      return;
-    }
+    setAuthError(""); setAuthNotice("");
+    if (newPw.trim() !== newPw2.trim()) { setAuthError("Die beiden neuen Passwörter stimmen nicht überein."); return; }
     setAuthBusy(true);
     try {
       const result = await changeAccountPassword(account, currentPw, newPw);
-      if (!result.ok) {
-        setAuthError(result.error);
-        return;
-      }
+      if (!result.ok) { setAuthError(result.error); return; }
       props.onAuth(result.account, remember);
-      setCurrentPw("");
-      setNewPw("");
-      setNewPw2("");
-      setShowPwChange(false);
+      setCurrentPw(""); setNewPw(""); setNewPw2(""); setShowPwChange(false);
       setAuthNotice("Passwort geändert. Ab jetzt gilt nur noch das neue Passwort.");
-    } finally {
-      setAuthBusy(false);
-    }
+    } finally { setAuthBusy(false); }
   }
-
   async function submitDeleteAccount() {
     if (!account || authBusy) return;
-    setAuthError("");
-    setAuthNotice("");
-    if (!deleteConfirmed) {
-      setAuthError("Bitte bestätige mit dem Häkchen, dass Account und Charaktere gelöscht werden sollen.");
-      return;
-    }
+    setAuthError(""); setAuthNotice("");
+    if (!deleteConfirmed) { setAuthError("Bitte bestätige mit dem Häkchen, dass Account und Charaktere gelöscht werden sollen."); return; }
     setAuthBusy(true);
     try {
       const deletion = await deleteAccountAny(account, deletePw);
-      if (!deletion.ok) {
-        setAuthError(deletion.error);
-        return;
-      }
+      if (!deletion.ok) { setAuthError(deletion.error); return; }
       await props.onDeleteAccount(account);
-      setDeletePw("");
-      setDeleteConfirmed(false);
-      setShowDeleteAccount(false);
+      setDeletePw(""); setDeleteConfirmed(false); setShowDeleteAccount(false); setFenster(null);
       setAuthNotice("Account gelöscht. Du kannst dich jederzeit neu registrieren.");
-    } finally {
-      setAuthBusy(false);
-    }
+    } finally { setAuthBusy(false); }
+  }
+  function saveDevSettings(patch: Record<string, unknown>) {
+    const next = { ...devSettings, ...patch };
+    setDevSettings(next);
+    try { localStorage.setItem(DEVICE_SETTINGS_KEY, JSON.stringify(next)); } catch { /* egal */ }
   }
 
-  const inputClass =
-    "mt-1 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-base text-[#e8dcc0] outline-none focus:border-[#c9a24b]";
+  const inputClass = "mt-1 min-h-11 w-full rounded-md border border-[#3a4a42] bg-black/40 px-3 text-base text-[#e8dcc0] outline-none focus:border-[#c9a24b]";
+  const steps: { id: typeof step; label: string }[] = [
+    { id: "account", label: "1 · Account" },
+    { id: "charakter", label: "2 · Charakter" },
+    { id: "server", label: "3 · Server" },
+  ];
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-gradient-to-t from-black/85 via-black/25 to-transparent pb-safe">
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col justify-end px-3 pb-6 pt-14 sm:px-4">
-        <div className="text-center">
-          <div className="game-font text-5xl font-bold tracking-[0.14em] text-[#e8dcc0] sm:text-6xl sm:tracking-[0.18em]" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.9)" }}>
-            AURALIS
+      <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 pb-6 pt-6 sm:px-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="game-font text-5xl font-bold tracking-[0.14em] text-[#e8dcc0] sm:text-6xl" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.9)" }}>AURALIS</div>
+            <div className="game-font mt-1 text-lg italic text-[#c9a24b]">Eine neue Welt wartet auf deine Klinge</div>
+            <div className="mt-1 text-sm font-bold text-[#ffe082]">{GAME_VERSION} · {PRODUCTION_LABEL}</div>
           </div>
-          <div className="game-font mt-1 text-lg italic text-[#c9a24b]">Eine neue Welt wartet auf deine Klinge</div>
-          <div className="mt-1 text-sm font-bold text-[#ffe082]">{PRODUCTION_LABEL}</div>
-          <p className="mx-auto mt-3 max-w-xl text-sm text-[#cfe0d4]">
-            Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit
-            Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen
-            (auch mutiert), 2 Raids, Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt.
-          </p>
+          <nav className="flex flex-wrap gap-2" aria-label="Hauptmenü">
+            <button type="button" className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-4 font-bold" onClick={() => setFenster("hilfe")}><HelpCircle size={18} /> Hilfe</button>
+            <button type="button" className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-4 font-bold" onClick={() => setFenster("einstellungen")}><Settings size={18} /> Einstellungen</button>
+            <button type="button" className="btn-dark flex min-h-11 items-center gap-2 rounded-lg px-4 font-bold" onClick={() => setFenster("ueber")}><Info size={18} /> Über uns</button>
+          </nav>
         </div>
 
-        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="plate rounded-xl p-4 text-left">
-            {/* Stufe 10: Account mit echter Prüfung (lokal auf dem Gerät) */}
-            <div className="game-font mb-2 flex flex-wrap items-center gap-2 text-base font-bold text-[#c9a24b]">
-              <User size={18} /> Account
-              <span className="rounded-full bg-[#2a3a33] px-2 py-0.5 text-[11px] font-bold text-[#a8e6ff]">
-                Passwort nur als Hash · Charaktere pro Account
-              </span>
-            </div>
-            {authError && (
-              <div className="mb-2 rounded-md bg-red-900/50 px-3 py-2 text-sm font-bold text-red-100" role="alert">
-                {authError}
-              </div>
-            )}
-            {authNotice && (
-              <div className="mb-2 rounded-md bg-green-900/50 px-3 py-2 text-sm font-bold text-green-100" role="status">
-                {authNotice}
-              </div>
-            )}
-            {!account ? (
-              <div>
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Login oder Registrierung">
-                  <button
-                    type="button"
-                    aria-pressed={authMode === "login"}
-                    className={`${authMode === "login" ? "btn-gold" : "btn-dark"} min-h-10 rounded-md text-sm font-bold`}
-                    onClick={() => { setAuthMode("login"); setAuthError(""); }}
-                  >
-                    Einloggen
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={authMode === "register"}
-                    className={`${authMode === "register" ? "btn-gold" : "btn-dark"} min-h-10 rounded-md text-sm font-bold`}
-                    onClick={() => { setAuthMode("register"); setAuthError(""); }}
-                  >
-                    Registrieren
-                  </button>
-                </div>
-                {authMode === "register" ? (
-                  <>
-                    <label className="mt-3 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Benutzername</span>
-                      <input
-                        aria-label="Benutzername"
-                        value={username}
-                        {...FIELDS.registerAccount.username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        className={inputClass}
-                        autoComplete="username"
-                        placeholder="z. B. Rainer"
-                      />
-                    </label>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">E-Mail-Adresse</span>
-                      <input
-                        aria-label="E-Mail-Adresse"
-                        type="email"
-                        value={email}
-                        {...FIELDS.registerAccount.email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className={inputClass}
-                        autoComplete="email"
-                        placeholder="name@beispiel.de"
-                      />
-                    </label>
-                  </>
-                ) : (
-                  <label className="mt-3 block text-sm">
-                    <span className="font-bold text-[#cfe0d4]">E-Mail-Adresse oder Benutzername</span>
-                    <input
-                      aria-label="E-Mail-Adresse oder Benutzername"
-                      value={identifier}
-                      {...FIELDS.loginAccount.identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      className={inputClass}
-                      autoComplete="username"
-                      placeholder="name@beispiel.de oder Benutzername"
-                    />
-                  </label>
-                )}
-                <label className="mt-2 block text-sm">
-                  <span className="font-bold text-[#cfe0d4]">Passwort</span>
-                  <PasswordInput
-                    label="Passwort"
-                    value={password}
-                    fieldProps={{ ...FIELDS.registerAccount.password }}
-                    onChange={setPassword}
-                    onEnter={() => { if (authMode === "login") void submitAuth(); }}
-                    className={inputClass}
-                    autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                  />
-                </label>
-                {authMode === "register" && (
-                  <label className="mt-2 block text-sm">
-                    <span className="font-bold text-[#cfe0d4]">Passwort wiederholen</span>
-                    <PasswordInput
-                      label="Passwort wiederholen"
-                      value={password2}
-                      fieldProps={{ ...FIELDS.registerAccount.password }}
-                      onChange={setPassword2}
-                      onEnter={() => void submitAuth()}
-                      className={inputClass}
-                      autoComplete="new-password"
-                    />
-                  </label>
-                )}
-                <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[#cfe0d4]">
-                  <input
-                    type="checkbox"
-                    aria-label="Eingeloggt bleiben"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                    className="h-5 w-5 accent-[#c9a24b]"
-                  />
-                  Eingeloggt bleiben (30 Tage auf diesem Gerät)
-                </label>
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  className="btn-gold game-font mt-1 min-h-12 w-full rounded-lg text-lg disabled:opacity-50"
-                  onClick={() => void submitAuth()}
-                >
-                  {authBusy
-                    ? "Bitte warten …"
-                    : authMode === "login"
-                      ? "Einloggen & Server wählen"
-                      : "Account erstellen & einloggen"}
-                </button>
-                <div className="mt-2 text-xs leading-relaxed text-[#9db3a8]">
-                  Dein Account wird <b>dauerhaft gespeichert</b> – in dieser Version auf dem
-                  Server, in der Download-Version lokal auf deinem Gerät. Das Passwort liegt
-                  nur als gesalzener Hash vor, nie im Klartext. Falsches Passwort oder
-                  unbekannte E-Mail werden abgelehnt. Groß-/Kleinschreibung und Leerzeichen
-                  bei E-Mail/Benutzername sind egal; mit dem Auge-Symbol siehst du dein
-                  Passwort. Charaktere gehören zu deinem Account –
-                  ein anderer Account sieht andere Charaktere. Dein vorhandener Charakter
-                  von vor Stufe 10 wird deinem Account zugeordnet, wenn du dich als
-                  <b> Rainer</b> auf dem Gerät/Browser registrierst, auf dem er
-                  gespeichert ist (Besitz-Nachweis aus deinem Browser-Speicher).
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-                  <div className="text-sm">
-                    Eingeloggt als <b className="text-[#ffe082]">{account.username}</b>
-                    <span className="block text-xs text-[#9db3a8]">
-                      {account.email} · {account.source === "server" ? "Server-Account" : "Account lokal auf diesem Gerät"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-dark min-h-9 rounded-md px-3 text-xs font-bold"
-                    onClick={() => {
-                      props.onLogout();
-                      setAuthNotice("Abgemeldet. Melde dich mit E-Mail/Benutzername und Passwort wieder an.");
-                      setAuthError("");
-                    }}
-                  >
-                    Abmelden
-                  </button>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={showPwChange}
-                    className="btn-dark min-h-10 flex-1 rounded-md px-3 text-xs font-bold"
-                    onClick={() => { setShowPwChange((v) => !v); setShowDeleteAccount(false); }}
-                  >
-                    Passwort ändern
-                  </button>
-                  <button
-                    type="button"
-                    aria-expanded={showDeleteAccount}
-                    className="min-h-10 flex-1 rounded-md border border-red-900 bg-red-950/60 px-3 text-xs font-bold text-red-200"
-                    onClick={() => { setShowDeleteAccount((v) => !v); setShowPwChange(false); }}
-                  >
-                    Account löschen
-                  </button>
-                </div>
-                {showPwChange && (
-                  <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
-                    <label className="block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Aktuelles Passwort</span>
-                      <PasswordInput label="Aktuelles Passwort" value={currentPw}
-                        fieldProps={{ ...FIELDS.changePassword.currentPassword }}
-                        onChange={setCurrentPw} className={inputClass} autoComplete="current-password" />
-                    </label>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Neues Passwort</span>
-                      <PasswordInput label="Neues Passwort" value={newPw}
-                        fieldProps={{ ...FIELDS.changePassword.newPassword }}
-                        onChange={setNewPw} className={inputClass} autoComplete="new-password" />
-                    </label>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Neues Passwort wiederholen</span>
-                      <PasswordInput label="Neues Passwort wiederholen" value={newPw2}
-                        fieldProps={{ ...FIELDS.changePassword.newPassword }}
-                        onChange={setNewPw2} className={inputClass} autoComplete="new-password" />
-                    </label>
-                    <button type="button" disabled={authBusy} className="btn-gold mt-3 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-50"
-                      onClick={() => void submitPasswordChange()}>
-                      {authBusy ? "Bitte warten …" : "Passwort ändern"}
-                    </button>
-                  </div>
-                )}
-                {showDeleteAccount && (
-                  <div className="mt-2 rounded-lg border border-red-900 bg-red-950/40 p-3">
-                    <div className="text-sm font-bold text-red-200">
-                      Account „{account.username}“ wirklich löschen?
-                    </div>
-                    <div className="mt-1 text-xs leading-relaxed text-red-200/80">
-                      Damit werden auch alle Charaktere dieses Accounts endgültig gelöscht.
-                      Das kann nicht rückgängig gemacht werden.
-                    </div>
-                    <label className="mt-2 block text-sm">
-                      <span className="font-bold text-[#cfe0d4]">Passwort zur Bestätigung</span>
-                      <PasswordInput label="Passwort zur Löschbestätigung" value={deletePw}
-                        fieldProps={{ ...FIELDS.deleteAccount.password }}
-                        onChange={setDeletePw} className={inputClass} autoComplete="current-password" />
-                    </label>
-                    <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-red-100">
-                      <input type="checkbox" aria-label="Löschung von Account und Charakteren bestätigen"
-                        checked={deleteConfirmed} onChange={(e) => setDeleteConfirmed(e.target.checked)}
-                        className="h-5 w-5 accent-red-500" />
-                      Ja, Account und alle seine Charaktere endgültig löschen
-                    </label>
-                    <button type="button" disabled={authBusy} className="mt-1 min-h-11 w-full rounded-md bg-red-900 text-sm font-bold text-red-100 disabled:opacity-50"
-                      onClick={() => void submitDeleteAccount()}>
-                      {authBusy ? "Bitte warten …" : "Account endgültig löschen"}
-                    </button>
-                  </div>
-                )}
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 47">
+          <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
+          <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
+          <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
+        </div>
 
-                {/* Serverauswahl mit simulierter Auslastung & Warteschlange */}
-                <div className="game-font mb-2 mt-4 flex items-center gap-2 text-base font-bold text-[#c9a24b]">
-                  <Server size={18} /> Serverauswahl
-                  <span className="text-xs font-normal text-[#9db3a8]">Auslastung & Warteschlange simuliert</span>
-                </div>
-                <div className="flex flex-col gap-2" role="radiogroup" aria-label="Server wählen">
-                  {GAME_SERVERS.map((srv) => {
-                    const st = serverLoad(srv);
-                    const active = srv.id === serverId;
-                    return (
-                      <button
-                        key={srv.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        aria-label={`Server ${srv.name}, ${srv.kind}, Auslastung ${st.label} ${st.load} Prozent${st.queue > 0 ? `, Warteschlange ${st.queue}` : ""}`}
-                        className={`rounded-lg border px-3 py-2 text-left ${active ? "border-[#c9a24b] bg-[#c9a24b]/10" : "border-[#3a4a42] bg-black/30"}`}
-                        onClick={() => setServerId(srv.id)}
-                      >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-bold text-[#e8dcc0]">
-                            {srv.name}{" "}
-                            <span className="rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] font-bold text-[#a8e6ff]">{srv.kind}</span>
-                          </span>
-                          <span className="text-xs text-[#9db3a8]">
-                            {srv.region} · {st.label} ({st.load} %)
-                            {st.queue > 0 ? <span className="font-bold text-[#ffb74d]"> · Warteschlange: {st.queue}</span> : ""}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-black/60" aria-hidden="true">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${st.load}%`,
-                              background: st.load >= 90 ? "#e53935" : st.load >= 70 ? "#ffb74d" : "#66bb6a",
-                            }}
-                          />
-                        </div>
-                        <div className="mt-1 text-xs text-[#9db3a8]">{srv.desc}</div>
+        <div className="mt-4 flex flex-wrap gap-2" aria-label="Ablauf">
+          {steps.map((s) => {
+            const erreichbar = s.id === "account" || (s.id === "charakter" && !!account) || (s.id === "server" && !!account && (!!char || pendingCreate));
+            return (
+              <button key={s.id} type="button" disabled={!erreichbar} aria-current={step === s.id ? "step" : undefined}
+                className={`${step === s.id ? "btn-gold" : "btn-dark"} min-h-11 flex-1 rounded-lg px-3 font-bold disabled:opacity-40`}
+                onClick={() => erreichbar && setStep(s.id)}>{s.label}</button>
+            );
+          })}
+        </div>
+
+        {authError && <div className="mt-3 rounded-md bg-red-900/50 px-3 py-2 text-sm font-bold text-red-100" role="alert">{authError}</div>}
+        {authNotice && <div className="mt-3 rounded-md bg-green-900/50 px-3 py-2 text-sm font-bold text-green-100" role="status">{authNotice}</div>}
+
+        <div className="plate mx-auto mt-4 w-full max-w-2xl rounded-xl p-5">
+          {step === "account" && !account && (
+            <div>
+              <div className="game-font mb-3 flex items-center gap-2 text-lg font-bold text-[#c9a24b]"><User size={20} /> Erst Account anmelden</div>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Login oder Registrierung">
+                <button type="button" aria-pressed={authMode === "login"} className={`${authMode === "login" ? "btn-gold" : "btn-dark"} min-h-11 rounded-md font-bold`} onClick={() => { setAuthMode("login"); setAuthError(""); }}>Einloggen</button>
+                <button type="button" aria-pressed={authMode === "register"} className={`${authMode === "register" ? "btn-gold" : "btn-dark"} min-h-11 rounded-md font-bold`} onClick={() => { setAuthMode("register"); setAuthError(""); }}>Registrieren</button>
+              </div>
+              {authMode === "register" ? (
+                <>
+                  <label className="mt-3 block text-sm"><span className="font-bold text-[#cfe0d4]">Benutzername</span>
+                    <input aria-label="Benutzername" value={username} {...FIELDS.registerAccount.username} onChange={(e) => setUsername(e.target.value)} className={inputClass} autoComplete="username" placeholder="z. B. Rainer" /></label>
+                  <label className="mt-2 block text-sm"><span className="font-bold text-[#cfe0d4]">E-Mail-Adresse</span>
+                    <input aria-label="E-Mail-Adresse" type="email" value={email} {...FIELDS.registerAccount.email} onChange={(e) => setEmail(e.target.value)} className={inputClass} autoComplete="email" placeholder="name@beispiel.de" /></label>
+                </>
+              ) : (
+                <label className="mt-3 block text-sm"><span className="font-bold text-[#cfe0d4]">E-Mail-Adresse oder Benutzername</span>
+                  <input aria-label="E-Mail-Adresse oder Benutzername" value={identifier} {...FIELDS.loginAccount.identifier} onChange={(e) => setIdentifier(e.target.value)} className={inputClass} autoComplete="username" placeholder="name@beispiel.de oder Benutzername" /></label>
+              )}
+              <label className="mt-2 block text-sm"><span className="font-bold text-[#cfe0d4]">Passwort</span>
+                <PasswordInput label="Passwort" value={password} fieldProps={{ ...FIELDS.registerAccount.password }} onChange={setPassword} onEnter={() => { if (authMode === "login") void submitAuth(); }} className={inputClass} autoComplete={authMode === "register" ? "new-password" : "current-password"} /></label>
+              {authMode === "register" && (
+                <label className="mt-2 block text-sm"><span className="font-bold text-[#cfe0d4]">Passwort wiederholen</span>
+                  <PasswordInput label="Passwort wiederholen" value={password2} fieldProps={{ ...FIELDS.registerAccount.password }} onChange={setPassword2} onEnter={() => void submitAuth()} className={inputClass} autoComplete="new-password" /></label>
+              )}
+              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[#cfe0d4]">
+                <input type="checkbox" aria-label="Eingeloggt bleiben" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-5 w-5 accent-[#c9a24b]" />
+                Eingeloggt bleiben (30 Tage auf diesem Gerät)
+              </label>
+              <button type="button" disabled={authBusy} className="btn-gold game-font mt-1 min-h-12 w-full rounded-lg text-lg disabled:opacity-50" onClick={() => void submitAuth()}>
+                {authBusy ? "Bitte warten …" : authMode === "login" ? "Einloggen & Charakter wählen" : "Account erstellen & Charakter wählen"}
+              </button>
+              <p className="mt-2 text-xs leading-relaxed text-[#9db3a8]">Passwort nur als gesalzener Hash, nie Klartext. Charaktere gehören zu deinem Account – ein anderer Account sieht andere Charaktere. Danach geht es zur Charakterauswahl, erst dann zur Serverauswahl.</p>
+            </div>
+          )}
+
+          {step === "account" && account && (
+            <div className="text-center">
+              <div className="game-font text-lg font-bold text-[#c9a24b]">Eingeloggt als {account.username}</div>
+              <p className="mt-1 text-sm text-[#9db3a8]">{account.email} · {account.source === "server" ? "Server-Account" : "Account lokal auf diesem Gerät"} · Account-Einstellungen findest du unter Einstellungen → Account.</p>
+              <button type="button" className="btn-gold game-font mt-4 min-h-12 w-full rounded-lg text-lg" onClick={() => setStep("charakter")}>Weiter zur Charakterauswahl</button>
+            </div>
+          )}
+
+          {step === "charakter" && account && (
+            <div>
+              <div className="game-font mb-1 text-lg font-bold text-[#c9a24b]">Charakter auswählen ({props.characters.length}/{CHARACTER_SLOTS})</div>
+              <p className="mb-3 text-sm text-[#9db3a8]">Erst Charakter, danach Server – so wie es sich gehört, {account.username}.</p>
+              {props.loading && <div className="py-3 text-sm text-[#9db3a8]">Spielstände werden geladen …</div>}
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: CHARACTER_SLOTS }, (_, slot) => {
+                  const c = props.characters[slot];
+                  if (!c) return (
+                    <button key={`empty-${slot}`} type="button" aria-pressed={pendingCreate}
+                      aria-label={`Freier Charakterplatz ${slot + 1}: neuen Charakter erstellen`}
+                      className={`${pendingCreate ? "btn-gold" : "btn-dark"} flex min-h-14 items-center gap-2 rounded-lg border-dashed px-3 text-left`}
+                      onClick={() => { setPendingCreate(true); setSelectedChar(null); }}>
+                      <UserPlus size={20} /><span><b>Freier Platz {slot + 1} – neuer Charakter</b><span className="block text-xs opacity-80">Erstellen, danach Server wählen</span></span>
+                    </button>
+                  );
+                  const active = selectedChar === c.id;
+                  return (
+                    <div key={c.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${active ? "border-[#c9a24b] bg-[#c9a24b]/15" : "border-[#3a4a42] bg-black/30"}`}>
+                      <button type="button" aria-pressed={active} aria-label={`Charakter ${c.name} auswählen`} className="min-w-0 flex-1 text-left"
+                        onClick={() => { setSelectedChar(c.id); setPendingCreate(false); }}>
+                        <span className="block truncate font-bold text-[#e8dcc0]"><span className="mr-1.5 rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Platz {slot + 1}</span>{c.name} {active ? "◆ ausgewählt" : ""}</span>
+                        <span className="block text-xs text-[#9db3a8]">Level {c.level} · {FACTIONS[c.faction as FactionId]?.name ?? c.faction} · {new Date(c.updated_at).toLocaleDateString("de-DE")}</span>
                       </button>
-                    );
-                  })}
-                </div>
-                {selectedLoad.queue > 0 && (
-                  <div className="mt-2 rounded-md bg-[#ffb74d]/15 px-3 py-2 text-xs leading-relaxed text-[#ffe0b2]">
-                    Server {selectedServer.name} ist voll – simulierte Warteschlange: {selectedLoad.queue} Spieler.
-                    In der Vorschau darfst du trotzdem direkt spielen; mit dem echten Backend zählt die Schlange.
-                  </div>
-                )}
+                      {confirmDelete === c.id ? (
+                        <>
+                          <button type="button" className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => setConfirmDelete(null)}>Abbrechen</button>
+                          <button type="button" className="min-h-9 rounded-md bg-red-900 px-2 text-xs font-bold text-red-100" onClick={() => { props.onDelete(c.id); setConfirmDelete(null); if (selectedChar === c.id) setSelectedChar(null); }}>Wirklich löschen</button>
+                        </>
+                      ) : (
+                        <button type="button" aria-label={`${c.name} löschen`} className="btn-dark flex min-h-10 w-10 items-center justify-center rounded-md" onClick={() => setConfirmDelete(c.id)}><Trash2 size={16} /></button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <button type="button" disabled={!char && !pendingCreate} className="btn-gold game-font mt-4 min-h-12 w-full rounded-lg text-lg disabled:opacity-40" onClick={() => setStep("server")}>
+                {char ? `Mit ${char.name} weiter zur Serverauswahl` : pendingCreate ? "Neuen Charakter erstellen – weiter zur Serverauswahl" : "Bitte erst Charakter auswählen"}
+              </button>
+            </div>
+          )}
 
-                {/* Charakterplätze dieses Accounts */}
-                <div className="game-font mb-2 mt-4 text-base font-bold text-[#c9a24b]">
-                  Deine Charaktere auf {selectedServer.name} ({props.characters.length}/{CHARACTER_SLOTS})
-                </div>
-                {props.loading && <div className="py-3 text-sm text-[#9db3a8]">Spielstände werden geladen …</div>}
-                {!props.loading && props.characters.length === 0 && (
-                  <div className="mb-2 rounded-md bg-black/30 px-3 py-2 text-sm text-[#cfe0d4]">
-                    Dieser Account hat noch keine Charaktere – erstelle unten deinen ersten Helden.
-                  </div>
-                )}
-                <div className="flex flex-col gap-2">
-                  {Array.from({ length: CHARACTER_SLOTS }, (_, slot) => {
-                    const c = props.characters[slot];
-                    if (!c) {
-                      return (
-                        <button
-                          key={`empty-${slot}`}
-                          type="button"
-                          aria-label={`Freier Charakterplatz ${slot + 1}: neuen Charakter erstellen`}
-                          className="btn-dark flex min-h-12 items-center gap-2 rounded-lg border-dashed px-3 text-left text-sm"
-                          onClick={() => props.onCreate(serverId)}
-                        >
-                          <UserPlus size={18} className="text-[#c9a24b]" />
-                          <span>
-                            <b>Freier Platz {slot + 1}</b>
-                            <span className="block text-xs text-[#9db3a8]">Neuen Charakter erstellen</span>
-                          </span>
-                        </button>
-                      );
-                    }
-                    return (
-                      <div key={c.id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-bold">
-                            <span className="mr-1.5 rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Platz {slot + 1}</span>
-                            {c.name}
-                          </div>
-                          <div className="text-xs text-[#9db3a8]">
-                            Level {c.level} · {FACTIONS[c.faction as FactionId]?.name ?? c.faction} ·{" "}
-                            {new Date(c.updated_at).toLocaleDateString("de-DE")}
-                          </div>
-                        </div>
-                        {confirmDelete === c.id ? (
-                          <>
-                            <button type="button" className="btn-dark min-h-9 rounded-md px-2 text-xs" onClick={() => setConfirmDelete(null)}>
-                              Abbrechen
-                            </button>
-                            <button
-                              type="button"
-                              className="min-h-9 rounded-md bg-red-900 px-2 text-xs font-bold text-red-100"
-                              onClick={() => props.onDelete(c.id)}
-                            >
-                              Wirklich löschen
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={`${c.name} spielen`}
-                              disabled={props.playLoading}
-                              className="btn-gold flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm disabled:opacity-50"
-                              onClick={() => props.onPlay(c.id, serverId)}
-                            >
-                              <Play size={16} /> {props.playLoading ? "Lädt …" : "Spielen"}
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`${c.name} löschen`}
-                              className="btn-dark flex min-h-10 w-10 items-center justify-center rounded-md"
-                              onClick={() => setConfirmDelete(c.id)}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {props.characters.length >= CHARACTER_SLOTS && (
-                  <div className="mt-2 text-xs text-[#ffb74d]">
-                    Alle {CHARACTER_SLOTS} Charakterplätze sind belegt – lösche einen Charakter, um einen neuen zu erstellen.
-                  </div>
-                )}
+          {step === "server" && account && (char || pendingCreate) && (
+            <div>
+              <div className="game-font mb-1 flex items-center gap-2 text-lg font-bold text-[#c9a24b]"><Server size={20} /> Serverauswahl</div>
+              <p className="mb-3 text-sm text-[#9db3a8]">{char ? `Charakter: ${char.name} (Level ${char.level})` : "Neuer Charakter wird erstellt"} · Auslastung & Warteschlange simuliert.</p>
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Server wählen">
+                {GAME_SERVERS.map((srv) => {
+                  const st = serverLoad(srv);
+                  const active = srv.id === serverId;
+                  return (
+                    <button key={srv.id} type="button" role="radio" aria-checked={active}
+                      aria-label={`Server ${srv.name}, ${srv.kind}, Auslastung ${st.label} ${st.load} Prozent${st.queue > 0 ? `, Warteschlange ${st.queue}` : ""}`}
+                      className={`rounded-lg border px-3 py-2 text-left ${active ? "border-[#c9a24b] bg-[#c9a24b]/10" : "border-[#3a4a42] bg-black/30"}`}
+                      onClick={() => setServerId(srv.id)}>
+                      <span className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="font-bold text-[#e8dcc0]">{srv.name} <span className="rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] font-bold text-[#a8e6ff]">{srv.kind}</span></span>
+                        <span className="text-xs text-[#9db3a8]">{srv.region} · {st.label} ({st.load} %){st.queue > 0 ? <span className="font-bold text-[#ffb74d]"> · Warteschlange: {st.queue}</span> : ""}</span>
+                      </span>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-black/60" aria-hidden="true">
+                        <span className="block h-full rounded-full" style={{ width: `${st.load}%`, background: st.load >= 90 ? "#e53935" : st.load >= 70 ? "#ffb74d" : "#66bb6a" }} />
+                      </span>
+                      <span className="mt-1 block text-xs text-[#9db3a8]">{srv.desc}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-            <div className="mt-3 text-center text-xs leading-relaxed text-[#9db3a8]">
-              Steuerung: WASD bewegen · Maus bewegt die Kamera (keine Taste nötig) · F7/Esc = Cursor frei ·
-              Linksklick = Angriff · R = schwerer Angriff ·
-              Leertaste = Ausweichen · rechte Maustaste gehalten = Blocken · Aktionsleiste unten mittig: 1–3 Fähigkeiten, 4 schwer, 7 Heil, 8 Mana, 9 Reiten · X Waffenwechsel · E Interagieren (auch Haustür) · J Questlog (nur Übersicht, Quests nur beim NPC !/?) ·
-              T = aufs Reittier auf-/absteigen (Ställe in Grauwacht, Salzhafen & Yumara) · K = Begleiter.
-              Alles Weitere steckt im Menü-Button oben rechts. Auf dem Handy: Joystick + Buttons.
-            </div>
-            <div className="plate-soft mt-3 rounded-lg px-3 py-2.5 text-left text-[13px] leading-relaxed text-[#ffe0b2]" role="note" aria-label="Stufe 47 ist live">
-              <b>✅ Stufe 47 / v4.7 ist live</b> – Menü nur noch Info und schöner
-              gruppiert (Maklerhaus &amp; Barbier raus aus dem Menü), Craften nur an
-              Stationen bei den Meistern, Markt &amp; Lager nur bei Händler Bero /
-              Lagerverwalterin Greta im Lagerhaus, Reittiere &amp; Rennen nur im Stall
-              (neu in Grauwacht, Stallmeisterin Frieda), Begleiter bei Jäger Wulfhart
-              im Jägerhaus, neues Barbierhaus (Lotta), Häuser nur bei Maklerin Freya.
-              Beim NPC-Händler gibt es <b>kein Kauf-Cap</b> mehr (×1/×10/×50).
-              Rennen-Spawn behoben (kein Spawn im Boden), neuer Button
-              „Charakter zurücksetzen“ (10 m) im Menü, NPCs grüßen nur beim
-              Näherkommen mit Pause &amp; Abwechslung und sind besser sichtbar
-              (Schilder bis 85 m, Bodenringe). Sprachausgabe (499 Zeilen) und
-              Cloud-Konten bleiben erhalten; neue NPCs sind noch nicht eigens vertont.
-            </div>
-            <div className="mt-2 text-center text-[11px] text-[#7d9489]">
-              Stufe 22 (v2.3): 🛣️ Wege überlappen sich nicht mehr (saubere
-              Kreuzungen, Bordsteine enden vor der Kreuzung, Schotter-Übergang
-              ins Gras) und brechen nicht mehr an Böschungen ab – Stadtgelände
-              geglättet, Wege folgen als Rampe dem Gelände und schließen bündig
-              an Plätze und Haustüren an. 🏠 Häuser berühren sich nirgends mehr:
-              Grauwacht und Handwerksviertel größer, alle Häuser weiter
-              auseinander. 🔤 Schrift größer, schärfer und kontrastreicher
-              (Namensschilder, HUD, Sprechblasen), Bild schärfer (höhere
-              Auflösung),
-              UI-Größe bis 145 % einstellbar. ⌨️ Taste 6 (Dodge) und Taste 5
-              (Block) aus der Aktionsleiste entfernt: Ausweichen geht
-              automatisch mit Leertaste, Blocken mit gehaltener rechter
-              Maustaste. 🧪 Neue klare Icons: roter Heilflakon mit Kreuz,
-              blauer Manaflakon mit Stern. 🧍 Kein NPC mehr in der Hauswand:
-              Standplätze und Patrouillen werden auf freie Plätze gelegt,
-              Wege führen nicht mehr durch Wände (Wachen laufen um das
-              Rathaus statt hindurch). ⚔️ Raid-/Gruppen-Mates finden jetzt
-              per Wegfindung um Wände und durch Türen zum Ziel und
-              teleportieren zum Spieler, wenn sie doch festhängen. 🎛️ Neuer
-              Inventar-Fenster wie in New World (Taste I): Ausrüstung und
-              Werte links, alle Taschen als Raster rechts, Suche/Filter/
-              Sortierung, Gewicht und Traglast, Ziehen zum Anlegen,
-              Verkaufen oder Wegwerfen. 🎛️ HUD-Editor in Hilfe →
-              Einstellungen: Minimap, Chat,
-              Questanzeige, Aktionsleiste und mehr per Ziehen verschieben,
-              größer/kleiner machen, ein-/ausblenden und zurücksetzen –
-              wird gespeichert.
-              Stufe 21 (v2.2): 🏙️ Grauwacht noch größer – Häuser weiter auseinander
-              (Gasthaus, Markthalle, Wohnhaus Bram, Lina und Bäckerei nach außen
-              versetzt, größere Palisade, größere sichere Zone), alles schöner und
-              detaillierter: Balkone mit Blumen über den Eingängen, Dachgauben,
-              Fensterläden und Blumenkästen an allen großen Gebäuden, Balkon und
-              Gaube an Wohnhäusern, mehr Laternen, Bänke, Beete, Bäume, Gärten und
-              Banner in der Stadt. 🏠 Neues Maklerhaus am Marktplatz mit großem
-              Schild „HÄUSER KAUFEN“ und Maklerin Freya (vertont): alle freien
-              Häuser und Grundstücke mit Preis, Größe und Lage auf der Karte
-              ansehen, Besichtigung per Hinzoomen oder Hinlaufen (goldener
-              Lichtstrahl, Marker auf Minimap und Weltkarte), vor Ort kaufen oder
-              abbrechen – danach wirst du sauber zurück zum Maklerhaus teleportiert,
-              genau dorthin, wo du gestartet bist. Kein Festhängen, kein Goldverlust
-              bei Fehlern; Grundstücks-Besitz bleibt serverseitig einmalig.
-              Stufe 20 (v2.1): 🗼 Turm vor dem Haus repariert – Tortürme flankieren
-              jetzt das Handwerksviertel-Tor, Ecktürme stehen nur an Mauerecken und
-              der Rathausturm an der Rathaus-Ecke; alle Türme mit Abstandsprüfung zu
-              Häusern/Türen, Verkaufshäuser aus Mauer/Fluss auf freie Plätze versetzt.
-              🖥️ Leben, Mana, Ausdauer und XP unten mittig über der Aktionsleiste wie
-              WoW, oben links nur noch Name/Level klein, Attributpunkte im Menü unter
-              „Charakter &amp; Attribute“ statt auf dem Bildschirm. 🦘 Sprung/Landung
-              richtig repariert: Physik nutzt die sichtbare Geländeoberfläche, harte
-              Boden-Klemme in jedem Schritt, Sprungpose und Ausweich-Hechtsprung
-              statt Rolle durch den Boden – nie mehr kurz unter der Map. 🛣️ Stadtwege
-              strukturiert: Hauptstraße durchs Tor, Alleen vom Marktplatz zu jeder
-              Haustür mit Vorplatz, Nordring um das Rathaus, Südstraße mit Abzweigen,
-              Bordsteine und Straßenböden folgen dem Gelände; Statue, Zäune, Laternen
-              und Stationen stehen nicht mehr auf den Straßen.
-              🧍 Neue Charakteransicht im Menü (Charakter &amp; Attribute):
-              eigene Figur in der Mitte, Ausrüstungsplätze für Helm, Brust,
-              Handschuhe, Beine, Stiefel, Ring, Amulett und beide Waffen zum
-              Reinziehen oder Antippen, jedes Teil mit eigenem Icon, Sets mit
-              gleicher Farbe/Emblem, Set-Fortschritt und Wertevergleich.
-              Stufe 19 (v2.0): 🐛 Bugfixes & Struktur – Ufer ohne Löcher, Fluss/Quelle/Wasserfall
-              korrekt im Flussbett, Stege/Kais mit Rampen ans Land angeschlossen, Weizen auf
-              Geländehöhe statt unter Erde/Terrassen, keine Bäume in Häusern, NPCs an Land statt
-              im Wasser, Sprung/Landung ohne Einsinken, Kamera über dem Boden. 📜 Quests nur noch
-              beim NPC annehmen/abgeben (!/? über dem Kopf, E drücken); Questlog auf J ist nur
-              Übersicht (Ziele, Fortschritt, Belohnungen), Aufträge/Meisterquests werden
-              automatisch gutgeschrieben. 🏠 Häuser deutlich größer, klar getrennt, große Türen
-              und begehbare Innenräume; jeder Beruf eigenes erkennbares Haus mit Sachen drinnen
-              und draußen (Schmied mit Esse/Amboss/Erz, Bäcker & Koch mit Öfen, Sägewerk,
-              Gerberei, Alchemie, Schneiderei, Juwelier, Waffenbauer), Dekoration vor den
-              Häusern, Straßen/Plätze/Viertel-Schilder in Grauwacht und Handwerksviertel.
-              🖥️ UI wie WoW: Aktionsleiste unten mittig mit großen Symbolen und Tasten 1–9,
-              kompakte Spielerbalken, Minimap oben rechts, Chat unten links einklappbar,
-              Questanzeige rechts einklappbar, mehr freier Bildschirm. 👑 Admin-Modus klar
-              einrichten: Menü → „Admin-Modus einrichten“, eigenen Code zweimal eingeben,
-              danach nur mit diesem Code öffnen, Code im Admin-Modus änderbar.
-              Stufe 18 (v1.9): 🏭 Persönliches Berufshaus-System vertieft – 12 Grundstücke in
-              Grauwacht, Grünau, Salzhafen, Rebenhain, Yumara, Blattheim und Sturmhafen, jedes
-              serverseitig nur einmal vergeben (kein Doppelbesitz, ein Grundstück pro Account).
-              8 Berufe (Schmied, Waffenbauer, Holz-/Lederverarbeiter, Alchemist, Koch,
-              Schneider, Juwelier) mit eigener Station, Werkzeugen und Produktionsketten aus
-              echten Rohstoffen, 4 Ausbaustufen (kleine Werkstatt → Meisterwerkstatt) mit
-              sichtbarem Gebäudewachstum, Mitarbeiter mit Lohn und Auto-Produktion, Lager,
-              Verkaufsstand mit Tages-Nachfrage, Haus-Shop und Auftragsbrett für echte Spieler,
-              Zugangsrechte (privat/Besucher/Mitarbeiter + persönliche Rechte), Besuche bei
-              anderen Berufshäusern, Name/Dach-/Bannerfarben und Grundstücksverkauf mit
-              Rückzahlung. Ehrlich: NPC-Kundschaft/Mitarbeiter simuliert, Echtzeit-Besucher im
-              Haus braucht den Dedicated Server. 🏰 Raid-UI aufgeräumt: Gruppenliste
-              kompakt/einklappbar, Quest- und Welt-Event-Anzeigen im Dungeon/Raid
-              ausgeblendet, Boss-Balken mit Prozent. 🧭 Gruppen-Mates finden Wege um
-              Wände und durch Türen, greifen nur mit Sichtlinie an und teleportieren
-              notfalls zum Spieler, statt an Wänden zu kleben. 🔐 Login repariert
-              (kein Neu-Registrieren, Auge-Symbol am Passwort) und 🤝 erster Sponsor
-              GeForce008 mit Logo auf Partner-Seite und im Hauptmenü. ⚖️ Balance:
-              Mindestlevel für Dungeons/Raids, Leveldifferenz zählt (Lv. 1 macht gegen
-              Lv. 19 kaum Schaden und bekommt viel mehr), Heilung reduziert (Mate-Heilung,
-              Tränke mit Abklingzeit). 🔥 Firebase vorbereitet (Authentication + Firestore-Spiegel für Profil,
-              Charakter, Präsenz, Chat, Freunde, Gilden, Markt, Berufshäuser) – im
-              Firebase-Projekt muss noch Authentication (E-Mail/Passwort) + Firestore
-              aktiviert werden, bis dahin läuft ehrlich der Auralis-Server-Fallback
-              (Status + Anleitung im Online-Menü).
-              Stufe 17 (v1.8): ❗ Quest-NPCs mit goldenem ! über dem Kopf – Quest direkt beim NPC per Dialog (E) annehmen/abgeben mit Belohnungsvorschau und Belohnungs-Fenster (? = abgabebereit,
-              graues ? = läuft, auch auf Minimap & Weltkarte), 🧭 Minimap-Pfeil zeigt jetzt exakt
-              in Laufrichtung (optional rotierende Karte in den Einstellungen), 🗺️ neue Live-Weltkarte
-              (M) mit echtem Gelände, Wegen, Fluss und Küsten statt Farb-Ovalen, Filtern für Quests/
-              Städte/Dungeons/Angelstellen/Händler/Schnellreise und Live-Positionen von dir, Gruppe,
-              echten Spielern und Welt-Events. 🌊 Silberfluss als Kanal mit Ufern und Brücken, kein
-              Streifen-Wasser mehr, Häuser/Straßen trocken. 🌿 Realistischere Vegetation (Grashalme,
-              Blumen mit Stiel, Blatt-Texturen), Tiere bleiben an Land. 🦘 Sprung-Physik repariert
-              (kein Einsinken unter die Map). ⚔️ Gruppen-Mates kämpfen jetzt aktiv mit: Tank spottet
-              und hält Aggro, Heilerin heilt, DPS fokussiert – in Dungeon, Raid, Außenposten-Rush
-              und bei Weltbossen. Ehrlich: echte Spieler weiterhin per Abruf alle 2,5 s statt
-              Echtzeit-Server, Browser-Grafik bleibt unter UE5.
-              Stufe 16 (v1.7): 🌊 Überschwemmungen repariert (Häuser/Straßen/Plätze trocken,
-              Wasser nur in Flussbett, See, Meer und Hafenbecken), 🚪 „Spiel verlassen“-Button
-              im Menü (speichert + meldet ab, PC & Handy), 🎣 Angelstellen mit Levelsystem
-              (bessere Stelle = besserer Loot, legendärer Loot ab Angel-Level 200),
-              🏰 Dungeon-Fixes (kein endloses Nachspawnen, keine Schüsse durch Wände/Etagen,
-              sichtbare Angriffe deiner Mates) und 🌐 Multiplayer: andere echte Spieler sind
-              jetzt in der Welt sichtbar (Position über den Server, Namen über den Köpfen,
-              gemeinsamer Chat). Ehrlich: Position per Abruf alle paar Sekunden statt
-              Echtzeit-Server; Kampf/Gegner/Mates bleiben lokal simuliert, bis der Dedicated
-              Server kommt. Stufe 15: 🌐 Online-Backend & Finale – Freunde, Gilden,
-              Gruppen-Anmeldungen, Markt-Angebote, Chat und Rangliste echt über den Server,
-              Story-Kapitel 8 „Das Tor von Auralis“. Stufe 14: ✨ Feinschliff, Balance & Performance – alle Feedbackpunkte geprüft
-              (Charaktervorschau, Wasser/Fluss, Schiffe, Renn-Animation, Angeln nur am Wasser,
-              kein Meldungs-Spam, Loot-Fenster & echte Truhen, Portal nach Grauwacht, Accounts,
-              Wachen ohne Moonwalk, Maus F7/Esc, Sprachausgabe), Balance für XP/Gold/Loot
-              (legendär ab Stufe 50), FPS-Anzeige, Tastenbelegung,
-              UI-Skalierung, Barrierefreiheit und Tutorial. Stufe 13: ⚔ PvP, Kriege & Endgame – Arenen 1v1/3v3/5v5, PvP-Saison mit
-              Rangliste und Belohnungen, Duell-Turnier, Kopfgeld-System für geflaggte Rivalen und
-              erweiterter Außenposten-Rush mit Versorgungslager. Gebietskrieg mit Belagerungsgeräten
-              (Katapult, Rammbock, Balliste, Palisade), Festungs-Upgrades bis zur Zitadelle,
-              Kriegserklärungen mit Zeitfenster und Fraktions-Strategiekarte. Mutierte Expeditionen
-              in 3 Stufen mit Affixen, wöchentliche Raid-Herausforderung, Expertise-Meilensteine,
-              legendäre Waffenquests und Endgame-Händler (Ehrenmarken, Leerenessenz, Kriegssiegel).
-              Dazu Story-Kapitel 7 „Krieg der Fraktionen“ und neue Nebenquests. Gegner und
-              Mitspieler sind ehrlich simuliert.
-              Accounts, Freunde, Gilden, Markt, Chat, Rangliste und andere Spieler in der
-              Welt (Position per Server-Abruf) sind echt; Kampf, Gegner, Mates,
-              Serverauslastung und Raidgruppe sind simuliert – Echtzeit-Multiplayer kommt
-              mit dem Dedicated Server.
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            <SponsorWindow />
-            <div className="plate rounded-xl p-3.5">
-              <div className="game-font mb-2.5 flex items-center gap-2 text-base font-bold text-[#c9a24b]">
-                <Info size={18} /> Anwendung
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-pressed={props.isFullscreen}
-                  className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={props.onToggleFullscreen}
-                >
-                  {props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
-                  {props.isFullscreen ? "Fenster" : "Vollbild"}
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={() => setShowCredits(true)}
-                >
-                  <Award size={17} /> Credits
-                </button>
-                <button
-                  type="button"
-                  className="btn-gold col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={() => setShowInstall(true)}
-                >
-                  ⬇ Als Anwendung installieren
-                </button>
-                <button
-                  type="button"
-                  className="btn-dark col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold"
-                  onClick={props.onShowPartners}
-                >
-                  <Handshake size={17} /> Unsere Partner ansehen
+              {selectedLoad.queue > 0 && <div className="mt-2 rounded-md bg-[#ffb74d]/15 px-3 py-2 text-xs text-[#ffe0b2]">Server {selectedServer.name} ist voll – simulierte Warteschlange: {selectedLoad.queue}. In der Vorschau darfst du trotzdem direkt spielen.</div>}
+              <div className="mt-4 flex gap-2">
+                <button type="button" className="btn-dark min-h-12 flex-1 rounded-lg font-bold" onClick={() => setStep("charakter")}>Zurück zum Charakter</button>
+                <button type="button" disabled={props.playLoading} className="btn-gold game-font flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-lg text-lg disabled:opacity-50"
+                  onClick={() => char ? props.onPlay(char.id, serverId) : props.onCreate(serverId)}>
+                  <Play size={19} /> {props.playLoading ? "Lädt …" : char ? `Auf ${selectedServer.name} spielen` : `Charakter auf ${selectedServer.name} erstellen`}
                 </button>
               </div>
-              <div className="mt-3 border-t border-[#3a4a42] pt-2.5 text-center text-xs leading-relaxed text-[#9db3a8]">
-                <span className="font-bold text-[#ffe082]">{GAME_VERSION}</span>
-                <br />
-                {PRODUCTION_LABEL}
-              </div>
             </div>
-          </div>
+          )}
         </div>
+        <div className="mt-3 text-center text-xs text-[#7d9489]">{GAME_VERSION} · {PRODUCTION_LABEL} · Hilfe, Einstellungen & Über uns oben rechts</div>
       </div>
+
+      {fenster === "hilfe" && <HilfeFenster onClose={() => setFenster(null)} />}
+      {fenster === "einstellungen" && (
+        <MenuModal titel="Einstellungen" onClose={() => setFenster(null)} wide>
+          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Einstellungen Bereiche">
+            {([["allgemein", "Allgemein"], ["steuerung", "Steuerung"], ...(account ? [["account", "Account"] as const] : [])] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={settingsTab === id}
+                className={`${settingsTab === id ? "btn-gold" : "btn-dark"} min-h-11 flex-1 rounded-lg px-3 font-bold`}
+                onClick={() => setSettingsTab(id)}>{label}</button>
+            ))}
+          </div>
+          {settingsTab === "allgemein" && (
+            <div className="space-y-3 text-sm text-[#cfe0d4]">
+              <p>Diese Einstellungen werden beim Spielstart auf deinen Charakter übernommen. Grafik, Audio und mehr gibt es zusätzlich im Spiel unter ESC → Einstellungen.</p>
+              <button type="button" aria-pressed={!!devSettings.muted} className="btn-dark flex min-h-11 w-full items-center justify-center gap-2 rounded-lg font-bold" onClick={() => saveDevSettings({ muted: !devSettings.muted })}>
+                {devSettings.muted ? <VolumeX size={17} /> : <Volume2 size={17} />} Ton: {devSettings.muted ? "Stumm" : "An"}
+              </button>
+              <label className="block font-bold">Mausempfindlichkeit: {(devSettings.sensitivity ?? 1).toFixed(1)}
+                <input aria-label="Mausempfindlichkeit" type="range" min={0.4} max={2} step={0.1} value={devSettings.sensitivity ?? 1} onChange={(e) => saveDevSettings({ sensitivity: Number(e.target.value) })} className="mt-1 w-full accent-[#c9a24b]" /></label>
+              <label className="block font-bold">UI-Größe: {Math.round((devSettings.uiScale ?? 1) * 100)} %
+                <input aria-label="UI-Größe" type="range" min={0.85} max={1.45} step={0.05} value={devSettings.uiScale ?? 1} onChange={(e) => saveDevSettings({ uiScale: Number(e.target.value) })} className="mt-1 w-full accent-[#c9a24b]" /></label>
+              <button type="button" aria-pressed={props.isFullscreen} className="btn-dark flex min-h-11 w-full items-center justify-center gap-2 rounded-lg font-bold" onClick={props.onToggleFullscreen}>
+                {props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {props.isFullscreen ? "Fenster" : "Vollbild"}
+              </button>
+            </div>
+          )}
+          {settingsTab === "steuerung" && <SteuerungEditor />}
+          {settingsTab === "account" && account && (
+            <div className="text-sm text-[#cfe0d4]">
+              <p>Eingeloggt als <b className="text-[#ffe082]">{account.username}</b> · {account.email} · {account.source === "server" ? "Server-Account" : "Account lokal auf diesem Gerät"}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className="btn-dark min-h-11 flex-1 rounded-lg font-bold" onClick={() => { props.onLogout(); setFenster(null); setAuthNotice("Abgemeldet. Melde dich mit E-Mail/Benutzername und Passwort wieder an."); }}>Abmelden</button>
+                <button type="button" aria-expanded={showPwChange} className="btn-dark min-h-11 flex-1 rounded-lg font-bold" onClick={() => { setShowPwChange((v) => !v); setShowDeleteAccount(false); }}>Passwort ändern</button>
+                <button type="button" aria-expanded={showDeleteAccount} className="min-h-11 flex-1 rounded-lg border border-red-900 bg-red-950/60 font-bold text-red-200" onClick={() => { setShowDeleteAccount((v) => !v); setShowPwChange(false); }}>Account löschen</button>
+              </div>
+              {showPwChange && (
+                <div className="mt-3 rounded-lg border border-[#3a4a42] bg-black/30 p-3">
+                  <label className="block"><span className="font-bold">Aktuelles Passwort</span>
+                    <PasswordInput label="Aktuelles Passwort" value={currentPw} fieldProps={{ ...FIELDS.changePassword.currentPassword }} onChange={setCurrentPw} className={inputClass} autoComplete="current-password" /></label>
+                  <label className="mt-2 block"><span className="font-bold">Neues Passwort</span>
+                    <PasswordInput label="Neues Passwort" value={newPw} fieldProps={{ ...FIELDS.changePassword.newPassword }} onChange={setNewPw} className={inputClass} autoComplete="new-password" /></label>
+                  <label className="mt-2 block"><span className="font-bold">Neues Passwort wiederholen</span>
+                    <PasswordInput label="Neues Passwort wiederholen" value={newPw2} fieldProps={{ ...FIELDS.changePassword.newPassword }} onChange={setNewPw2} className={inputClass} autoComplete="new-password" /></label>
+                  <button type="button" disabled={authBusy} className="btn-gold mt-3 min-h-11 w-full rounded-md font-bold disabled:opacity-50" onClick={() => void submitPasswordChange()}>{authBusy ? "Bitte warten …" : "Passwort ändern"}</button>
+                </div>
+              )}
+              {showDeleteAccount && (
+                <div className="mt-3 rounded-lg border border-red-900 bg-red-950/40 p-3">
+                  <div className="font-bold text-red-200">Account „{account.username}“ wirklich löschen? Alle Charaktere werden endgültig gelöscht.</div>
+                  <label className="mt-2 block"><span className="font-bold">Passwort zur Bestätigung</span>
+                    <PasswordInput label="Passwort zur Löschbestätigung" value={deletePw} fieldProps={{ ...FIELDS.deleteAccount.password }} onChange={setDeletePw} className={inputClass} autoComplete="current-password" /></label>
+                  <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-red-100">
+                    <input type="checkbox" aria-label="Löschung von Account und Charakteren bestätigen" checked={deleteConfirmed} onChange={(e) => setDeleteConfirmed(e.target.checked)} className="h-5 w-5 accent-red-500" />
+                    Ja, Account und alle seine Charaktere endgültig löschen
+                  </label>
+                  <button type="button" disabled={authBusy} className="mt-1 min-h-11 w-full rounded-md bg-red-900 font-bold text-red-100 disabled:opacity-50" onClick={() => void submitDeleteAccount()}>{authBusy ? "Bitte warten …" : "Account endgültig löschen"}</button>
+                </div>
+              )}
+            </div>
+          )}
+        </MenuModal>
+      )}
+      {fenster === "ueber" && (
+        <MenuModal titel="Über uns" onClose={() => setFenster(null)} wide>
+          <p className="text-sm leading-relaxed text-[#cfe0d4]"><b className="text-[#ffe082]">{PRODUCTION_LABEL}</b> · {GAME_VERSION}. Alle Namen, Karten und Inhalte von Auralis sind eigenständig. Danke an alle Spieler und Partner.</p>
+          <div className="mt-4"><SponsorWindow /></div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" className="btn-gold col-span-2 min-h-12 rounded-lg font-bold" onClick={() => setShowInstall(true)}>⬇ Als Anwendung installieren</button>
+            <button type="button" className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={() => { setFenster(null); props.onShowPartners(); }}><Handshake size={17} /> Unsere Partner</button>
+            <button type="button" aria-pressed={props.isFullscreen} className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={props.onToggleFullscreen}>{props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {props.isFullscreen ? "Fenster" : "Vollbild"}</button>
+            <button type="button" className="btn-dark col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={() => setShowCredits(true)}><Award size={17} /> Credits</button>
+          </div>
+        </MenuModal>
+      )}
       {showCredits && <CreditsModal onClose={() => setShowCredits(false)} />}
       {showInstall && <InstallModal onClose={() => setShowInstall(false)} />}
     </div>
   );
 }
+
 
 const EYE_SWATCHES = ["#4a3220", "#2e5a3c", "#2a4a7a", "#6a7a7a", "#7a4a1a", "#3a3a3a"];
 const OUTFIT_SWATCHES = ["#3d4a42", "#5a2e2e", "#2e3a5a", "#4a3a1a", "#2e4a3a", "#3a2a4a"];

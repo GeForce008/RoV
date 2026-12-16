@@ -3,6 +3,22 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.8.3: Kollision selbst erstellen, Kamera/Zoom (Ronny + Muse, nur Editor)
+
+- **Kollision erstellen:** Buttons Box-/Zylinder-Kollision im
+  Kollision-Panel, erscheint vor der Kamera, sofort ausgewählt.
+  Länge/Breite/Höhe (Zylinder Radius/Höhe) per Slider + Zahl,
+  ziehen/R drehen/Entf löschen/Strg+D duplizieren wie Objekt.
+- **Kamera-Sprung-Fix:** Yaw war Pi (Blick weg vom Objekt, 180 Grad
+  verdreht). Jetzt Kamera vor/über Objekt, Blick direkt darauf,
+  Abstand nach Objektgröße (Objekt + Kollision + Home).
+- **Mausrad = Zoom** rein/raus, Kamera-Tempo auf **Numpad +/−**.
+- **Hilfe:** Einstellungs-Button Steuerung anpassen (Tempo-Slider,
+  Tastenübersicht).
+- Basis `bac3c3f`, Spiel/index/welt unverändert. Typecheck/Build
+  (Titel Welt-Editor v1.8.3), test-editor-v183 8 Checks,
+  Editor-Boot grün. Sichtprüfung Ronny offen.
+
 ## 2026-12-16 – v4.7.2: Hauptmenü/Login komplett neu (Ronny + Muse, nur Spiel)
 
 - Ronny: Hauptmenü/Login/Serverauswahl hässlich und unübersichtlich.

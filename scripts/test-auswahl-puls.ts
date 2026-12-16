@@ -7,7 +7,7 @@ const boot = readFileSync(new URL("../src/game/editorBoot.ts", import.meta.url),
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✔" : "✘ FAIL"} ${name}`); if (!ok) fails++; };
 
-check("Version Editor v1.8.3", boot.includes('"Editor v1.8.3"') && boot.includes('"1.8.3"'));
+check("Version Editor v1.8.5", boot.includes('"Editor v1.8.5"') && boot.includes('"1.8.5"'));
 check("Puls-Gruppe vorhanden", engine.includes("editorPulse"));
 check("Huelle Fuellung + Kanten", engine.includes("pulseFill") && engine.includes("pulseEdge") && engine.includes("EdgesGeometry"));
 check("Fade in/out Sinus", engine.includes("Math.sin(performance.now() / 300)"));

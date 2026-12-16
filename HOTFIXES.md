@@ -3,6 +3,47 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Stufe 49 / v4.9: Tasche groß, Haus exakt, Dungeon-Teleporter (Rainer + Muse, nur Spiel)
+
+- **Basis:** `3814223` (Spiel v4.8.3 Ladebildschirm, Editor v1.8.5).
+  Rainer: „Ja, mit frischem GitHub-Code Stufe 49 live bringen“.
+  Backup `backup/stufe-48.3`, Staging `stufe-49`, dann Merge auf
+  `main`. Editor/`editor.html`/`welt-overrides.json` unverändert.
+- **1 Charakter-Fenster:** Tasche nicht mehr rechts gequetscht.
+  Große Charakter-Show oben (Plätze links/rechts, Figur Mitte),
+  Tasche darunter über die volle Breite mit großen Kacheln
+  (AW-Differenz + Platzname). Klick legt weiter sofort an,
+  Hover/Fokus vergleicht.
+- **2 Haus-Innenraum exakt:** Wird je Ausbaustufe komplett neu
+  gebaut statt skaliert (alter Ausbau abgebaut). Außen-/Trenn-
+  wände bündig, Boden/Decke exakt auf Raummaß, Möbel bündig,
+  Kollision genau auf der sichtbaren Wand, Spieler-/Kamera-
+  Klemme auf die gebaute Stufe – keine unsichtbaren Wände, kein
+  falscher zweiter Raum. Minimap-Grundriss exakt wie gebaut.
+  Gemeinsame Dateien `App.tsx`/`engine.ts` nur im Spiel-Teil.
+- **3 Teleporter am Dungeon-/Raid-Ende:** Hinter dem Endboss
+  zurück genau dorthin, wo man reingegangen ist (Welt-Portal
+  oder Grauwacht/Dungeonfinder), wie am Anfang.
+- Erhalten: v4.8.1 Mauern/Festung, Editor v1.8.5 + Audit,
+  v4.8.2 Lazyload, v4.8.3 Ladebildschirm, Rainers Mapping/
+  Overrides, Cloud-Overlay genau einmal, Audio 499 Zeilen
+  extern `voice-audio-1..8.js?v=49`, kein Audio im Editor.
+  Root-`src/App.tsx`/`engine.ts`/`sponsors.ts` aus `quellcode/`
+  synchronisiert.
+- Tests: Typecheck grün, `test:stufe49` (Root + quellcode),
+  Stufe 48/47/41, Hauptmenü, Menü, Editor-Boot/Audit, Lazyload,
+  Ladescreen, Welt-Overrides-Merge/Löschungen/Objekt-Merge,
+  Bauplan, Schiffe grün; Inline-Skripte `node --check` ok;
+  Schutz-Check 17/17. Ehrlich rot/vorbestehend: `test-collider`
+  (erwartet Editor v1.3/Spiel v4.3), `test-mauern-festung`
+  1 Check (Region Sturmwacht in `state.ts` noch roh 88,14 –
+  v4.8.1 unvollständig, hier nicht angefasst), Root-Kopie
+  `test-loeschungen` falscher Pfad (quellcode-Kopie grün),
+  `tools/test-cloud.mjs` hier ohne jsdom nicht lauffähig.
+- Offen: Rainers Sicht-/Hörprüfung (Tasche, Haus Stufe 3/4,
+  Teleporter, Stimme). Neue NPCs nicht eigens vertont,
+  Mitspieler/Kampf simuliert (echtes Multiplayer = Server).
+
 ## 2026-12-16 – v4.8.3: Echter Ladebildschirm, 3D aus beim Weltbau (Ronny + Muse, nur Spiel)
 
 - **Basis:** `41731de` (Spiel v4.8.2, Editor v1.8.5).

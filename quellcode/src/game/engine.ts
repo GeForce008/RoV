@@ -3502,12 +3502,18 @@ export class Engine {
   // Einrichtung (wird aus dem Spielstand aufgebaut), Statuslampe & Schilder.
   private houseDoor: THREE.Group | null = null;
   private houseInterior: THREE.Group | null = null;
-  // Stufe 42/46: Haus-Instanz wächst je Ausbaustufe (Basiswerte Stufe 2),
-  // Anbau außen am Spielerhaus wird je Stufe gebaut.
+  // Stufe 42/49: Haus & Lager wachsen zusammen. Stufe 49 (Rainer):
+  // Der Innenraum wird je Ausbaustufe EXAKT neu gebaut (Wände, Boden,
+  // Decke, Möbel und Kollisionen in denselben Maßen, bündig aufeinander)
+  // statt die ganze Gruppe zu skalieren – das Skalieren ließ Wände,
+  // Schilder und platzierte Möbel versetzt stehen und erzeugte
+  // unsichtbare Wände, die nicht zur sichtbaren Wand passten.
   private houseInstanceGroup: THREE.Group | null = null;
-  private houseInstanceColliders: { c: Collider; x: number; z: number; hw: number; hd: number; r: number }[] = [];
-  private houseInstanceFloor: { hw: number; hd: number } | null = null;
-  private houseInstanceSpots: { pos: THREE.Vector3; x: number; z: number }[] = [];
+  private houseInstanceColliders: Collider[] = [];
+  private houseInstanceFloor: { x: number; z: number; hw: number; hd: number; rot: number; y: number; scaled?: boolean } | null = null;
+  private houseInstanceSpots: { pos: THREE.Vector3 }[] = [];
+  private houseInstanceBuiltStage = -1;
+  private houseInteriorBuiltStage = -1;
   private houseAnnex: THREE.Group | null = null;
   private houseStageSign: THREE.Sprite | null = null;
   private houseLamp: THREE.Mesh | null = null;
@@ -3590,6 +3596,8 @@ export class Engine {
     stage: number; // 0 Raum1, 1 Zwischenboss, 2 Runen, 3 Endboss, 4 fertig
     runes: number;
     checkpoint: { x: number; z: number };
+    /** Stufe 49: Wo der Spieler reingegangen ist – Ziel des End-Teleporters. */
+    returnTo: { x: number; z: number; label: string };
     rewarded: boolean;
     startedAt: number;
     mutationId?: string;
@@ -3605,6 +3613,7 @@ export class Engine {
     stage: number; // 0 Trash, 1 Boss1, 2 Trash, 3 Boss2 (Runen), 4 Boss3, 5 fertig
     runes: number;
     checkpoint: { x: number; z: number };
+    returnTo: { x: number; z: number; label: string };
     rewarded: boolean;
     startedAt: number;
   } | null = null;
@@ -4088,10 +4097,11 @@ export class Engine {
   /** Durch die offene Haustür in die große Innenraum-Instanz. */
   enterHouseInstance() {
     if (!this.houseAccessFor(true) || this.inHouseInstance || this.inGuildHall || this.inDungeon || this.inRaid) return;
+    const stageScale = houseStageDef(houseStageOf(this.state) || 1).interiorScale;
     this.transitionTeleport(
       "Betrete dein Haus …",
       HOUSE_INSTANCE.x,
-      HOUSE_INSTANCE.z + 8.6 * houseStageDef(houseStageOf(this.state) || 1).interiorScale,
+      HOUSE_INSTANCE.z + (HOUSE_INSTANCE.d / 2) * stageScale - 4.4,
       0,
       () => {
         this.inHouseInstance = true;
@@ -4391,34 +4401,21 @@ export class Engine {
   }
 
   /**
-   * Stufe 42: Haus & Lager in 4 Stufen sichtbar machen – der Innenraum
-   * wächst mit der Ausbaustufe (Gruppen + Kollisionen + Boden +
-   * Interaktionspunkte werden um das Raumzentrum skaliert) und außen
-   * wächst ein Anbau (Lagerflügel) an der Südwand des Spielerhauses.
-   * Stufe 1 = kleines Haus ohne Anbau, Stufe 4 = Meisterhaus.
+   * Stufe 42/49: Haus & Lager in 4 Stufen sichtbar machen – der
+   * Innenraum wächst mit der Ausbaustufe und wird dafür in den exakten
+   * Maßen der Stufe neu gebaut (keine Gruppen-Skalierung mehr, siehe
+   * Felder oben); außen wächst ein Anbau (Lagerflügel) an der Südwand
+   * des Spielerhauses. Stufe 1 = kleines Haus ohne Anbau, Stufe 4 =
+   * Meisterhaus.
    */
   private applyHouseStageVisuals() {
     const stage = houseStageOf(this.state);
-    const scale = houseStageDef(stage || 1).interiorScale;
-    if (this.houseInstanceGroup) this.houseInstanceGroup.scale.set(scale, 1, scale);
-    if (this.houseInterior) this.houseInterior.scale.set(scale, 1, scale);
-    for (const base of this.houseInstanceColliders) {
-      base.c.x = HOUSE_INSTANCE.x + (base.x - HOUSE_INSTANCE.x) * scale;
-      base.c.z = HOUSE_INSTANCE.z + (base.z - HOUSE_INSTANCE.z) * scale;
-      if (base.c.kind === "box") {
-        base.c.hw = base.hw * scale;
-        base.c.hd = base.hd * scale;
-      } else {
-        base.c.r = base.r * scale;
-      }
+    const builtStage = stage || 1;
+    if (this.houseInstanceGroup && this.houseInstanceBuiltStage !== builtStage) {
+      this.buildHouseInstance();
     }
-    if (this.houseInstanceFloor) {
-      this.houseInstanceFloor.hw = (HOUSE_INSTANCE.w / 2) * scale;
-      this.houseInstanceFloor.hd = (HOUSE_INSTANCE.d / 2) * scale;
-    }
-    for (const spot of this.houseInstanceSpots) {
-      spot.pos.x = HOUSE_INSTANCE.x + (spot.x - HOUSE_INSTANCE.x) * scale;
-      spot.pos.z = HOUSE_INSTANCE.z + (spot.z - HOUSE_INSTANCE.z) * scale;
+    if (this.houseInterior && this.houseInteriorBuiltStage !== builtStage) {
+      this.buildHouseInterior();
     }
     // Anbau außen (Südwand des Spielerhauses am Westtor)
     if (this.houseAnnex) {
@@ -6420,14 +6417,48 @@ export class Engine {
    * Nur das Spielerhaus nutzt diese Dimension; NPC-Häuser betritt man direkt.
    */
   private buildHouseInstance() {
-    const { x: cx, z: cz, w: W, d: D } = HOUSE_INSTANCE;
+    // Alten Ausbau vollständig abbauen (Gruppe, Kollisionen, Boden,
+    // Interaktionspunkte), damit nichts vom kleineren Haus stehen bleibt.
+    if (this.houseInstanceGroup) {
+      this.scene.remove(this.houseInstanceGroup);
+      this.houseInstanceGroup = null;
+    }
+    if (this.houseInstanceColliders.length > 0) {
+      const old = new Set<Collider>(this.houseInstanceColliders);
+      this.colliders = this.colliders.filter((c) => !old.has(c));
+      this.houseInstanceColliders = [];
+    }
+    if (this.houseInstanceFloor) {
+      this.floors = this.floors.filter((f) => f !== this.houseInstanceFloor);
+      this.houseInstanceFloor = null;
+    }
+    if (this.houseInstanceSpots.length > 0) {
+      const oldPos = new Set(this.houseInstanceSpots.map((sp) => sp.pos));
+      this.interactables = this.interactables.filter((i) => !oldPos.has(i.pos));
+      this.houseInstanceSpots = [];
+    }
+    const colliderStart = this.colliders.length;
+    const floorStart = this.floors.length;
+    const { x: cx, z: cz } = HOUSE_INSTANCE;
+    const stage = houseStageOf(this.state) || 1;
+    const S = houseStageDef(stage).interiorScale;
+    const W = HOUSE_INSTANCE.w * S;
+    const D = HOUSE_INSTANCE.d * S;
     const g = new THREE.Group();
     g.position.set(cx, 0, cz);
     const hw = W / 2;
     const hd = D / 2;
     const wallH = 4.6;
-    const colliderStart = this.colliders.length;
-    const floorStart = this.floors.length;
+    // Raum-Anker: Trennwände fest bei x = ±6, Seitenräume wachsen mit.
+    const westCx = (-hw - 6) / 2; // Mitte Küche/Lager
+    const eastCx = (6 + hw) / 2; // Mitte Schlaf-/Arbeitsraum
+    const sideW = hw - 6; // Breite der Seitenräume
+    const kitchenCz = -hd / 2;
+    const lagerCz = hd / 2;
+    const bedroomCz = (-hd + 2) / 2;
+    const studyCz = (2 + hd) / 2;
+    const diningZ = hd - 9.6; // Esstisch im Wohnraum (Süden)
+    const fireZ = -hd; // Kamin an der Nordwand
 
     // ── Texturen ──────────────────────────────────────────────────────────
     const woodFloor = new THREE.MeshStandardMaterial({
@@ -6534,20 +6565,22 @@ export class Engine {
     const lightWood = mat(0x9a7448, 0.85);
 
     // ── Boden, Teppiche, Deckenbalken ─────────────────────────────────────
-    this.boxMat(g, W + 1, 0.2, D + 1, 0, -0.1, 0, woodFloor);
+    // Boden und Decke exakt auf Raummaß: keine Bodenstreifen mehr, die
+    // über die Wand hinaus ins Dunkel ragen (Stufe 49).
+    this.boxMat(g, W, 0.2, D, 0, -0.1, 0, woodFloor);
     this.addFloor(cx, cz, W, D, 0, 0.08); // Boden + Teppiche: Füße obenauf
-    this.boxMat(g, 11, 0.06, 8, -11.5, 0.03, -7.5, tiles); // Küche
-    this.boxMat(g, 7.5, 0.07, 10, 0, 0.04, -3, rugMat); // Wohnraum
-    this.boxMat(g, 3, 0.07, 7, 0, 0.04, 8.5, rugMat); // Eingangsläufer
-    this.boxMat(g, 8, 0.07, 6, 11.5, 0.04, -6.5, rugMat); // Schlafzimmer
-    for (let i = -3; i <= 3; i++) {
-      this.addBox(g, 0.35, 0.4, D, i * 4.6, wallH + 0.1, 0, 0x4a3520);
+    this.boxMat(g, sideW, 0.06, hd, westCx, 0.03, kitchenCz, tiles); // Küche: exakt der Raum
+    this.boxMat(g, 7.5, 0.07, 10, 0, 0.04, -hd + 10, rugMat); // Wohnraum
+    this.boxMat(g, 3, 0.07, 7, 0, 0.04, hd - 4.5, rugMat); // Eingangsläufer
+    this.boxMat(g, Math.min(8, sideW - 2), 0.07, 6, eastCx, 0.04, bedroomCz - 1, rugMat); // Schlafzimmer
+    const beamCount = Math.max(3, Math.round(W / 4.6));
+    for (let i = 0; i < beamCount; i++) {
+      const bx = -hw + ((i + 0.5) * W) / beamCount;
+      this.addBox(g, 0.35, 0.4, D, bx, wallH + 0.1, 0, 0x4a3520);
     }
     this.addBox(g, W, 0.35, 0.35, 0, wallH + 0.32, 0, 0x4a3520);
-    // Stufe 48 (Rainer): komplette Decke über dem ganzen Innenraum –
-    // vorher war über den Balken nur Dunkelheit, die erweiterten
-    // Räume wirkten unfertig/abgeschnitten.
-    this.boxMat(g, W + 1, 0.22, D + 1, 0, wallH + 0.55, 0, plaster);
+    // Komplette Decke über dem ganzen Innenraum, exakt auf Raummaß.
+    this.boxMat(g, W, 0.22, D, 0, wallH + 0.55, 0, plaster);
 
     // ── Wände (mit Kollision) ─────────────────────────────────────────────
     const wall = (
@@ -6557,28 +6590,31 @@ export class Engine {
       this.boxMat(g, w, wallH, d, x, wallH / 2, z, material);
       this.addBoxCollider(cx + x, cz + z, w, d);
     };
-    // Außenwände; Südwand mit Ausgangstür in der Mitte
-    wall(0, -hd, W, 0.4, stoneWall);
-    wall(-hw, 0, 0.4, D, stoneWall);
-    wall(hw, 0, 0.4, D, stoneWall);
-    wall(-(hw / 2 + 0.85), hd, hw - 1.7, 0.4, stoneWall);
-    wall(hw / 2 + 0.85, hd, hw - 1.7, 0.4, stoneWall);
-    this.boxMat(g, 1.7, wallH - 2.5, 0.4, 0, 2.5 + (wallH - 2.5) / 2, hd, stoneWall);
-    // Ausgangstür (geschlossen dargestellt, E = verlassen)
-    this.addBox(g, 1.55, 2.5, 0.14, 0, 1.25, hd - 0.05, 0x5d4023);
-    this.addBox(g, 1.55, 0.18, 0.2, 0, 2.1, hd - 0.05, 0x4a3520);
-    this.addBox(g, 1.55, 0.18, 0.2, 0, 0.45, hd - 0.05, 0x4a3520);
+    // Außenwände bündig auf der Raumkante: Wandmitte 0,2 m innen,
+    // Außenfläche exakt auf ±hw/±hd (Boden-/Deckenkante). Ecken stoßen
+    // ohne Überlappung und ohne Lücke aneinander. Südwand mit Ausgangstür.
+    wall(0, -hd + 0.2, W, 0.4, stoneWall); // Nord
+    wall(-hw + 0.2, 0, 0.4, D - 0.8, stoneWall); // West, zwischen Nord/Süd
+    wall(hw - 0.2, 0, 0.4, D - 0.8, stoneWall); // Ost
+    wall((-hw - 0.85) / 2, hd - 0.2, hw - 0.85, 0.4, stoneWall); // Süd links der Tür
+    wall((hw + 0.85) / 2, hd - 0.2, hw - 0.85, 0.4, stoneWall); // Süd rechts der Tür
+    this.boxMat(g, 1.7, wallH - 2.5, 0.4, 0, 2.5 + (wallH - 2.5) / 2, hd - 0.2, stoneWall);
+    // Ausgangstür (geschlossen dargestellt, E = verlassen), exakt in der Öffnung
+    this.addBox(g, 1.55, 2.5, 0.14, 0, 1.25, hd - 0.2, 0x5d4023);
+    this.addBox(g, 1.55, 0.18, 0.2, 0, 2.1, hd - 0.2, 0x4a3520);
+    this.addBox(g, 1.55, 0.18, 0.2, 0, 0.45, hd - 0.2, 0x4a3520);
     const exitKnob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), mat(0xc9a24b, 0.3, 0.85));
-    exitKnob.position.set(0.58, 1.15, hd - 0.18);
+    exitKnob.position.set(0.58, 1.15, hd - 0.33);
     g.add(exitKnob);
-    this.addBoxCollider(cx, cz + hd, 1.7, 0.45);
+    this.addBoxCollider(cx, cz + hd - 0.2, 1.7, 0.4);
     const exitSign = nameSprite("Ausgang · E", "#ffe9b0", 0.8);
-    exitSign.position.set(0, 3.0, hd - 0.7);
+    exitSign.position.set(0, 3.0, hd - 0.9);
     exitSign.visible = true;
     g.add(exitSign);
-    // Trennwände mit Türöffnungen
+    // Trennwände mit Türöffnungen, von Außenwand-Innenfläche zu
+    // Außenwand-Innenfläche – sie enden exakt an der Außenwand.
     const partitionX = (x: number, gaps: number[], material: THREE.Material) => {
-      const edges = [-hd, ...gaps.flatMap((gz) => [gz - 0.85, gz + 0.85]), hd];
+      const edges = [-hd + 0.4, ...gaps.flatMap((gz) => [gz - 0.85, gz + 0.85]), hd - 0.4];
       for (let i = 0; i < edges.length; i += 2) {
         const a = edges[i]!;
         const b = edges[i + 1]!;
@@ -6590,16 +6626,18 @@ export class Engine {
         this.addBox(g, 0.44, 2.5, 0.16, x, 1.25, gz + 0.85, 0x4a3520);
       }
     };
-    partitionX(-6, [-6, 6], plaster); // Küche/Lager | Wohnraum
-    partitionX(6, [-6, 8], wallpaper); // Wohnraum | Schlaf-/Arbeitsraum
-    // Querwände Küche|Lager und Schlaf|Arbeit
+    partitionX(-6, [kitchenCz, lagerCz], plaster); // Küche/Lager | Wohnraum
+    partitionX(6, [bedroomCz, studyCz], wallpaper); // Wohnraum | Schlaf-/Arbeitsraum
+    // Querwände Küche|Lager und Schlaf|Arbeit, exakt zwischen Außen- und Trennwand
     const partitionZ = (z: number, x0: number, x1: number, gapX: number, material: THREE.Material) => {
       wall((x0 + gapX - 0.85) / 2, z, gapX - 0.85 - x0, 0.32, material);
       wall((gapX + 0.85 + x1) / 2, z, x1 - gapX - 0.85, 0.32, material);
       this.boxMat(g, 1.7, wallH - 2.5, 0.32, gapX, 2.5 + (wallH - 2.5) / 2, z, material);
+      this.addBox(g, 0.16, 2.5, 0.44, gapX - 0.85, 1.25, z, 0x4a3520);
+      this.addBox(g, 0.16, 2.5, 0.44, gapX + 0.85, 1.25, z, 0x4a3520);
     };
-    partitionZ(0, -hw, -6, -11.5, plaster);
-    partitionZ(2, 6, hw, 11.5, wallpaper);
+    partitionZ(0, -hw + 0.4, -6, westCx, plaster);
+    partitionZ(2, 6, hw - 0.4, eastCx, wallpaper);
 
     // ── Fenster mit Tageslicht + Vorhängen, Bilder ────────────────────────
     const winGlow = new THREE.MeshStandardMaterial({
@@ -6621,11 +6659,11 @@ export class Engine {
       this.addBox(grp, 0.42, 2.5, 0.1, 1.12, 0.05, 0.1, 0x7a2e2e);
       g.add(grp);
     };
-    for (const wx of [-12, -3.5, 3.5, 12]) windowAt(wx, -hd + 0.24, 0);
-    for (const wx of [-12, 12]) windowAt(wx, hd - 0.24, Math.PI);
-    for (const wz of [-7, 6]) {
-      windowAt(-hw + 0.24, wz, Math.PI / 2);
-      windowAt(hw - 0.24, wz, -Math.PI / 2);
+    for (const wx of [westCx, -3.5, 3.5, eastCx]) windowAt(wx, -hd + 0.44, 0);
+    for (const wx of [westCx, eastCx]) windowAt(wx, hd - 0.44, Math.PI);
+    for (const wz of [-hd + 6, hd - 7]) {
+      windowAt(-hw + 0.44, wz, Math.PI / 2);
+      windowAt(hw - 0.44, wz, -Math.PI / 2);
     }
     const painting = (x: number, z: number, ry: number, c1: number, c2: number) => {
       const grp = new THREE.Group();
@@ -6639,9 +6677,9 @@ export class Engine {
       this.addBox(grp, 1.65, 0.34, 0.12, 0, -0.38, 0.01, 0x2f5a2e);
       g.add(grp);
     };
-    painting(-6.25, -1, -Math.PI / 2, 0x87b5cc, 0xffe082);
-    painting(6.25, 0, Math.PI / 2, 0xe8a06a, 0xfff2d8);
-    painting(11.5, -hd + 0.28, 0, 0x5a7a9a, 0xe8dcc0);
+    painting(-6.21, -1, -Math.PI / 2, 0x87b5cc, 0xffe082);
+    painting(6.21, 0, Math.PI / 2, 0xe8a06a, 0xfff2d8);
+    painting(eastCx, -hd + 0.45, 0, 0x5a7a9a, 0xe8dcc0);
 
     // ── Möbel-Helfer ──────────────────────────────────────────────────────
     const table = (x: number, z: number, w = 2.4, d = 1.3) => {
@@ -6661,6 +6699,7 @@ export class Engine {
         this.boxMat(grp, 0.08, 0.5, 0.08, lx, 0.25, lz, darkWood);
       }
       g.add(grp);
+      this.addBoxCollider(cx + x, cz + z, 0.56, 0.54);
     };
     const shelf = (x: number, z: number, ry: number, withBooks = true) => {
       const grp = new THREE.Group();
@@ -6717,25 +6756,25 @@ export class Engine {
     };
 
     // ── Wohnraum: Kamin, Sofa, Esstisch ───────────────────────────────────
-    roomSign("Wohnraum", 0, -9.5);
-    this.boxMat(g, 3.4, 3.6, 1.1, 0, 1.8, -hd + 0.75, stoneWall);
-    this.addBox(g, 1.9, 1.5, 0.7, 0, 0.85, -hd + 1.15, 0x241a12);
-    this.addBox(g, 3.8, 0.22, 1.35, 0, 2.35, -hd + 0.8, 0x4a3520);
-    this.addBoxCollider(cx, cz - hd + 0.8, 3.5, 1.3);
+    roomSign("Wohnraum", 0, -hd + 3.5);
+    this.boxMat(g, 3.4, 3.6, 1.1, 0, 1.8, fireZ + 0.95, stoneWall);
+    this.addBox(g, 1.9, 1.5, 0.7, 0, 0.85, fireZ + 1.35, 0x241a12);
+    this.addBox(g, 3.8, 0.22, 1.35, 0, 2.35, fireZ + 1.0, 0x4a3520);
+    this.addBoxCollider(cx, cz + fireZ + 0.95, 3.4, 1.1);
     const fire = new THREE.Mesh(
       new THREE.SphereGeometry(0.55, 12, 10),
       new THREE.MeshStandardMaterial({ color: 0xff8f00, emissive: 0xff6d00, emissiveIntensity: 2.8 }),
     );
-    fire.position.set(0, 0.72, -hd + 1.25);
+    fire.position.set(0, 0.72, fireZ + 1.45);
     fire.scale.set(1.25, 0.85, 0.7);
     g.add(fire);
     const fireLight = new THREE.PointLight(0xff9d3c, 26, 20, 1.6);
-    fireLight.position.set(0, 1.7, -hd + 2.4);
+    fireLight.position.set(0, 1.7, fireZ + 2.6);
     g.add(fireLight);
     for (const lx of [-2.6, 2.6]) {
       const log = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.5, 8), mat(0x5d4023));
       log.rotation.z = Math.PI / 2;
-      log.position.set(lx, 0.26, -hd + 1.3);
+      log.position.set(lx, 0.26, fireZ + 1.5);
       g.add(log);
     }
     // Sofa + Sessel + Couchtisch vor dem Kamin
@@ -6754,13 +6793,13 @@ export class Engine {
       const cos = Math.abs(Math.cos(ry));
       this.addBoxCollider(cx + x, cz + z, cos > 0.5 ? len : 1.1, cos > 0.5 ? 1.1 : len);
     };
-    sofa(0, -6.2, Math.PI, 3.6, 0x5a3a4a);
-    sofa(-3.6, -8.2, Math.PI / 2, 1.7, 0x2a6b5e);
-    sofa(3.6, -8.2, -Math.PI / 2, 1.7, 0x2a6b5e);
-    table(0, -8.2, 1.9, 1.0);
+    sofa(0, fireZ + 6.8, Math.PI, 3.6, 0x5a3a4a);
+    sofa(-3.6, fireZ + 4.8, Math.PI / 2, 1.7, 0x2a6b5e);
+    sofa(3.6, fireZ + 4.8, -Math.PI / 2, 1.7, 0x2a6b5e);
+    table(0, fireZ + 4.8, 1.9, 1.0);
     // Esstisch mit Stühlen + Kerzen
-    table(0, 3.4, 3.4, 1.6);
-    for (const [chx, chz, ry] of [[-1.2, 2.1, 0], [0, 2.1, 0], [1.2, 2.1, 0], [-1.2, 4.7, Math.PI], [0, 4.7, Math.PI], [1.2, 4.7, Math.PI]] as [number, number, number][]) {
+    table(0, diningZ, 3.4, 1.6);
+    for (const [chx, chz, ry] of [[-1.2, diningZ - 1.3, 0], [0, diningZ - 1.3, 0], [1.2, diningZ - 1.3, 0], [-1.2, diningZ + 1.3, Math.PI], [0, diningZ + 1.3, Math.PI], [1.2, diningZ + 1.3, Math.PI]] as [number, number, number][]) {
       chair(chx, chz, ry);
     }
     for (const kx of [-1.1, 0, 1.1]) {
@@ -6768,79 +6807,83 @@ export class Engine {
         new THREE.SphereGeometry(0.11, 8, 8),
         new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.4 }),
       );
-      candle.position.set(kx, 1.22, 3.4);
+      candle.position.set(kx, 1.22, diningZ);
       g.add(candle);
-      this.addBox(g, 0.09, 0.3, 0.09, kx, 1.05, 3.4, 0xe8dcc0);
+      this.addBox(g, 0.09, 0.3, 0.09, kx, 1.05, diningZ, 0xe8dcc0);
     }
-    shelf(-5.55, 10.5, Math.PI / 2);
-    shelf(5.55, -10.5, -Math.PI / 2);
-    plant(-5.2, -11.8, 1.25);
-    plant(5.2, 11.8, 1.1);
-    lampLight(0, -4, 3.5, 18);
+    shelf(-5.55, hd - 2.5, Math.PI / 2);
+    shelf(5.55, -hd + 2.5, -Math.PI / 2);
+    plant(-5.2, -hd + 1.2, 1.25);
+    plant(5.2, hd - 1.2, 1.1);
+    lampLight(0, -hd + 9, 3.5, 18);
 
     // ── Küche (Nordwest) ──────────────────────────────────────────────────
-    roomSign("Küche", -11.5, -9.5);
-    // Arbeitszeile an Nord- und Westwand
-    this.boxMat(g, 9.5, 1.05, 1.15, -11.5, 0.53, -hd + 0.85, lightWood);
-    this.boxMat(g, 9.7, 0.1, 1.3, -11.5, 1.1, -hd + 0.85, mat(0x8a8578, 0.5));
-    this.addBoxCollider(cx - 11.5, cz - hd + 0.85, 9.6, 1.25);
-    this.boxMat(g, 1.15, 1.05, 7, -hw + 0.85, 0.53, -7.5, lightWood);
-    this.addBoxCollider(cx - hw + 0.85, cz - 7.5, 1.25, 7);
+    roomSign("Küche", westCx, -hd + 3.5);
+    // Arbeitszeile bündig an Nord- und Westwand (Innenfläche = Wandfläche)
+    const counterLen = Math.min(11, sideW - 1.6);
+    this.boxMat(g, counterLen, 1.05, 1.15, westCx, 0.53, -hd + 0.98, lightWood);
+    this.boxMat(g, counterLen + 0.2, 0.1, 1.3, westCx, 1.1, -hd + 0.98, mat(0x8a8578, 0.5));
+    this.addBoxCollider(cx + westCx, cz - hd + 0.98, counterLen, 1.15);
+    const westCounterLen = Math.max(3.5, hd - 6);
+    this.boxMat(g, 1.15, 1.05, westCounterLen, -hw + 0.98, 0.53, -hd + 1.6 + westCounterLen / 2, lightWood);
+    this.addBoxCollider(cx - hw + 0.98, cz - hd + 1.6 + westCounterLen / 2, 1.15, westCounterLen);
     // Herd mit Töpfen, Spüle, Hängeschränke
-    this.addBox(g, 1.7, 0.12, 1.0, -14.5, 1.18, -hd + 0.85, 0x2a2a2a, 0.4, 0.6);
-    for (const [px, pz] of [[-14.9, -hd + 0.65], [-14.1, -hd + 1.05]] as [number, number][]) {
+    const herdX = westCx - counterLen / 2 + 1.2;
+    const sinkX = westCx + counterLen / 2 - 1.2;
+    this.addBox(g, 1.7, 0.12, 1.0, herdX, 1.18, -hd + 0.98, 0x2a2a2a, 0.4, 0.6);
+    for (const [px, pz] of [[herdX - 0.4, -hd + 0.78], [herdX + 0.4, -hd + 1.18]] as [number, number][]) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.36, 12), mat(0x5a5e63, 0.35, 0.85));
       pot.position.set(px, 1.42, pz);
       g.add(pot);
     }
-    this.addBox(g, 1.5, 0.14, 0.9, -9.5, 1.16, -hd + 0.85, 0x9aa5ad, 0.3, 0.8);
-    this.addBox(g, 0.09, 0.55, 0.09, -9.5, 1.45, -hd + 0.5, 0x9aa5ad, 0.3, 0.8);
-    for (const sx of [-15, -12.5, -8]) {
-      this.boxMat(g, 2.1, 1.15, 0.55, sx, 3.15, -hd + 0.5, wood);
+    this.addBox(g, 1.5, 0.14, 0.9, sinkX, 1.16, -hd + 0.98, 0x9aa5ad, 0.3, 0.8);
+    this.addBox(g, 0.09, 0.55, 0.09, sinkX, 1.45, -hd + 0.63, 0x9aa5ad, 0.3, 0.8);
+    for (const sx of [herdX, westCx, sinkX]) {
+      this.boxMat(g, 2.1, 1.15, 0.55, sx, 3.15, -hd + 0.68, wood);
     }
     // Küchentisch, Stühle, Vorräte
-    table(-11.5, -6.2, 2.8, 1.5);
-    chair(-12.4, -7.4, 0);
-    chair(-10.6, -7.4, 0);
-    chair(-12.4, -5.0, Math.PI);
-    chair(-10.6, -5.0, Math.PI);
-    for (const [bx, bz] of [[-15.8, -2.2], [-14.9, -2.2], [-15.35, -3.1]] as [number, number][]) {
+    table(westCx, kitchenCz + 0.3, 2.8, 1.5);
+    chair(westCx - 0.9, kitchenCz - 0.9, 0);
+    chair(westCx + 0.9, kitchenCz - 0.9, 0);
+    chair(westCx - 0.9, kitchenCz + 1.5, Math.PI);
+    chair(westCx + 0.9, kitchenCz + 1.5, Math.PI);
+    for (const [bx, bz] of [[-hw + 1.2, -2.2], [-hw + 2.1, -2.2], [-hw + 1.65, -3.1]] as [number, number][]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.38, 0.95, 12), mat(0x7a5636));
       barrel.position.set(bx, 0.48, bz);
       barrel.castShadow = true;
       g.add(barrel);
       this.addCircleCollider(cx + bx, cz + bz, 0.45);
     }
-    plant(-7.2, -11.8, 0.95);
-    lampLight(-11.5, -6.5, 3.5, 16);
+    plant(-7.2, -hd + 1.2, 0.95);
+    lampLight(westCx, kitchenCz, 3.5, 16);
 
     // ── Lager & Werkbank (Südwest) ────────────────────────────────────────
-    roomSign("Lager & Werkbank", -11.5, 9.5);
-    // Werkbank + Amboss + Werkzeugwand
-    this.boxMat(g, 4.2, 0.18, 1.4, -11.5, 1.02, hd - 1.0, wood);
-    this.boxMat(g, 4.0, 0.85, 1.2, -11.5, 0.45, hd - 1.0, darkWood);
-    this.addBoxCollider(cx - 11.5, cz + hd - 1.0, 4.2, 1.4);
-    this.addBox(g, 0.85, 0.42, 0.42, -12.6, 1.32, hd - 1.0, 0x5a5e63, 0.3, 0.9);
-    this.addBox(g, 0.5, 0.3, 0.34, -12.6, 1.02, hd - 1.0, 0x3a3e43, 0.4, 0.8);
-    this.boxMat(g, 4.4, 1.7, 0.12, -11.5, 2.6, hd - 0.32, lightWood);
+    roomSign("Lager & Werkbank", westCx, hd - 3.5);
+    // Werkbank + Amboss + Werkzeugwand, bündig an der Südwand
+    this.boxMat(g, 4.2, 0.18, 1.4, westCx, 1.02, hd - 1.1, wood);
+    this.boxMat(g, 4.0, 0.85, 1.2, westCx, 0.45, hd - 1.1, darkWood);
+    this.addBoxCollider(cx + westCx, cz + hd - 1.1, 4.2, 1.4);
+    this.addBox(g, 0.85, 0.42, 0.42, westCx - 1.1, 1.32, hd - 1.1, 0x5a5e63, 0.3, 0.9);
+    this.addBox(g, 0.5, 0.3, 0.34, westCx - 1.1, 1.02, hd - 1.1, 0x3a3e43, 0.4, 0.8);
+    this.boxMat(g, 4.4, 1.7, 0.12, westCx, 2.6, hd - 0.46, lightWood);
     for (let i = 0; i < 6; i++) {
-      this.addBox(g, 0.09, 0.75, 0.09, -13.2 + i * 0.68, 2.6, hd - 0.45, 0x8a9299, 0.35, 0.85);
-      this.addBox(g, 0.3, 0.12, 0.09, -13.2 + i * 0.68, 3.0, hd - 0.45, 0x6b4a2a);
+      this.addBox(g, 0.09, 0.75, 0.09, westCx - 1.7 + i * 0.68, 2.6, hd - 0.59, 0x8a9299, 0.35, 0.85);
+      this.addBox(g, 0.3, 0.12, 0.09, westCx - 1.7 + i * 0.68, 3.0, hd - 0.59, 0x6b4a2a);
     }
-    shelf(-hw + 0.55, 5.5, Math.PI / 2, false);
-    shelf(-hw + 0.55, 9.5, Math.PI / 2, false);
+    shelf(-hw + 0.61, lagerCz - 1, Math.PI / 2, false);
+    shelf(-hw + 0.61, lagerCz + 3, Math.PI / 2, false);
     // Kisten & Fässer
     const crate = (x: number, z: number, s: number, y = 0) => {
       this.boxMat(g, s, s, s, x, y + s / 2, z, lightWood);
       this.boxMat(g, s + 0.06, 0.12, s + 0.06, x, y + s / 2, z, darkWood);
       if (y === 0) this.addBoxCollider(cx + x, cz + z, s, s);
     };
-    crate(-8.2, 11.8, 1.15);
-    crate(-8.2, 11.8, 0.85, 1.15);
-    crate(-9.6, 11.9, 0.95);
+    crate(-7.2, hd - 1.2, 1.15);
+    crate(-7.2, hd - 1.2, 0.85, 1.15);
+    crate(-7.3, hd - 2.6, 0.95);
     crate(-7.6, 3.2, 1.0);
     crate(-7.6, 4.5, 0.8);
-    for (const [bx, bz] of [[-15.9, 11.9], [-14.9, 12.1]] as [number, number][]) {
+    for (const [bx, bz] of [[-hw + 1.1, 1.3], [-hw + 2.1, 1.5]] as [number, number][]) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 1.05, 12), mat(0x6b4a2a));
       barrel.position.set(bx, 0.53, bz);
       g.add(barrel);
@@ -6848,78 +6891,85 @@ export class Engine {
     }
 
     // ── Schlafraum (Nordost) ──────────────────────────────────────────────
-    roomSign("Schlafraum", 11.5, -9.5);
-    // Doppelbett mit Decke & Kissen
-    this.boxMat(g, 2.5, 0.55, 3.6, 13.8, 0.35, -9.5, darkWood);
-    this.boxMat(g, 2.3, 0.35, 3.35, 13.8, 0.78, -9.5, mat(0xe8dcc0, 0.95));
-    this.boxMat(g, 2.34, 0.2, 2.3, 13.8, 0.95, -8.9, mat(0x2a6b5e, 0.95));
-    this.boxMat(g, 0.95, 0.24, 0.6, 13.25, 1.02, -10.9, mat(0xffffff, 0.95));
-    this.boxMat(g, 0.95, 0.24, 0.6, 14.35, 1.02, -10.9, mat(0xffffff, 0.95));
-    this.boxMat(g, 2.5, 1.5, 0.22, 13.8, 1.1, -11.35, darkWood);
-    this.addBoxCollider(cx + 13.8, cz - 9.5, 2.5, 3.6);
-    for (const nx of [12.1, 15.5]) {
-      this.boxMat(g, 0.75, 0.75, 0.65, nx, 0.38, -11.2, wood);
+    roomSign("Schlafraum", eastCx, -hd + 3.5);
+    // Doppelbett mit Decke & Kissen, Kopfende bündig an der Nordwand
+    const bedX = hw - 2.8;
+    const bedZ = -hd + 3.5;
+    this.boxMat(g, 2.5, 0.55, 3.6, bedX, 0.35, bedZ, darkWood);
+    this.boxMat(g, 2.3, 0.35, 3.35, bedX, 0.78, bedZ, mat(0xe8dcc0, 0.95));
+    this.boxMat(g, 2.34, 0.2, 2.3, bedX, 0.95, bedZ + 0.6, mat(0x2a6b5e, 0.95));
+    this.boxMat(g, 0.95, 0.24, 0.6, bedX - 0.55, 1.02, bedZ - 1.4, mat(0xffffff, 0.95));
+    this.boxMat(g, 0.95, 0.24, 0.6, bedX + 0.55, 1.02, bedZ - 1.4, mat(0xffffff, 0.95));
+    this.boxMat(g, 2.5, 1.5, 0.22, bedX, 1.1, -hd + 0.51, darkWood);
+    this.addBoxCollider(cx + bedX, cz + bedZ, 2.5, 3.6);
+    for (const nx of [bedX - 1.7, bedX + 1.7]) {
+      this.boxMat(g, 0.75, 0.75, 0.65, nx, 0.38, -hd + 0.73, wood);
+      this.addBoxCollider(cx + nx, cz - hd + 0.73, 0.75, 0.65);
       const candle = new THREE.Mesh(
         new THREE.SphereGeometry(0.1, 8, 8),
         new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.2 }),
       );
-      candle.position.set(nx, 1.0, -11.2);
+      candle.position.set(nx, 1.0, -hd + 0.73);
       g.add(candle);
     }
-    // Kleiderschrank, Kommode, Spiegel, Sessel
-    this.boxMat(g, 3.2, 3.0, 0.85, 9.2, 1.5, -hd + 0.65, darkWood);
-    this.addBox(g, 0.08, 2.7, 0.06, 9.2, 1.5, -hd + 1.1, 0xc9a24b, 0.4, 0.7);
-    this.addBoxCollider(cx + 9.2, cz - hd + 0.65, 3.2, 0.9);
-    this.boxMat(g, 2.2, 1.1, 0.7, hw - 0.6, 0.55, -4.5, wood);
-    this.addBoxCollider(cx + hw - 0.6, cz - 4.5, 0.75, 2.2);
+    // Kleiderschrank, Kommode, Spiegel, Sessel – bündig an den Wänden
+    this.boxMat(g, 2.8, 3.0, 0.85, 8.0, 1.5, -hd + 0.83, darkWood);
+    this.addBox(g, 0.08, 2.7, 0.06, 8.0, 1.5, -hd + 1.28, 0xc9a24b, 0.4, 0.7);
+    this.addBoxCollider(cx + 8.0, cz - hd + 0.83, 2.8, 0.85);
+    this.boxMat(g, 0.7, 1.1, 2.2, hw - 0.75, 0.55, -4.5, wood);
+    this.addBoxCollider(cx + hw - 0.75, cz - 4.5, 0.7, 2.2);
     const mirror = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, 1.9, 1.05),
       new THREE.MeshStandardMaterial({ color: 0xcfe6f2, metalness: 0.9, roughness: 0.12 }),
     );
-    mirror.position.set(hw - 0.3, 2.1, -4.5);
+    mirror.position.set(hw - 0.44, 2.1, -4.5);
     g.add(mirror);
     sofa(9.0, -3.6, Math.PI / 2, 1.7, 0x7a3b2a);
-    plant(15.9, -1.6, 1.05);
-    lampLight(11.5, -6.5, 3.5, 14);
+    plant(hw - 1.1, -1.6, 1.05);
+    lampLight(eastCx, bedroomCz, 3.5, 14);
 
     // ── Arbeits- & Trophäenraum (Südost) ──────────────────────────────────
-    roomSign("Arbeitszimmer", 11.5, 9.5);
-    table(11.5, 8.6, 3.0, 1.5);
-    chair(11.5, 7.3, 0);
+    roomSign("Arbeitszimmer", eastCx, hd - 3.5);
+    table(eastCx, studyCz + 1.1, 3.0, 1.5);
+    chair(eastCx, studyCz - 0.2, 0);
     // Pergamente & Bücher auf dem Schreibtisch
-    this.addBox(g, 0.85, 0.04, 0.6, 11.1, 1.02, 8.6, 0xe8dcc0);
-    this.addBox(g, 0.6, 0.04, 0.45, 12.2, 1.02, 8.9, 0xd8c9a8);
+    this.addBox(g, 0.85, 0.04, 0.6, eastCx - 0.4, 1.02, studyCz + 1.1, 0xe8dcc0);
+    this.addBox(g, 0.6, 0.04, 0.45, eastCx + 0.7, 1.02, studyCz + 1.4, 0xd8c9a8);
     for (let i = 0; i < 3; i++) {
-      this.addBox(g, 0.42, 0.11, 0.32, 10.2, 1.05 + i * 0.12, 8.2, [0xb84a32, 0x2a6b5e, 0x5a4a8a][i]!);
+      this.addBox(g, 0.42, 0.11, 0.32, eastCx - 1.3, 1.05 + i * 0.12, studyCz + 0.7, [0xb84a32, 0x2a6b5e, 0x5a4a8a][i]!);
     }
-    shelf(hw - 0.55, 6.0, -Math.PI / 2);
-    shelf(hw - 0.55, 10.0, -Math.PI / 2);
+    shelf(hw - 0.61, studyCz - 1.5, -Math.PI / 2);
+    shelf(hw - 0.61, studyCz + 2.5, -Math.PI / 2);
     // Rüstungsständer
-    this.boxMat(g, 0.16, 2.0, 0.16, 7.6, 1.0, 11.6, darkWood);
-    this.addBox(g, 0.85, 1.0, 0.48, 7.6, 1.45, 11.6, 0x6a7a82, 0.35, 0.85);
+    this.boxMat(g, 0.16, 2.0, 0.16, 7.6, 1.0, hd - 1.4, darkWood);
+    this.addBox(g, 0.85, 1.0, 0.48, 7.6, 1.45, hd - 1.4, 0x6a7a82, 0.35, 0.85);
     const helm = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), mat(0x8a9299, 0.3, 0.9));
-    helm.position.set(7.6, 2.25, 11.6);
+    helm.position.set(7.6, 2.25, hd - 1.4);
     g.add(helm);
-    this.addCircleCollider(cx + 7.6, cz + 11.6, 0.5);
-    plant(15.9, 11.9, 1.15);
-    lampLight(11.5, 8.5, 3.5, 15);
-    // Stufe 48: Jeder Raum + Eingang eigenes Licht, damit nach der
-    // Erweiterung keine Ecke/Wand mehr schwarz (unsichtbar) ist.
-    lampLight(-11.5, 6.5, 3.5, 16); // Lager & Werkbank
-    lampLight(0, 9.5, 3.5, 16); // Eingang
-    lampLight(11.5, -3.5, 3.5, 14); // Schlafraum-Süd
-    lampLight(-11.5, -3.5, 3.5, 14); // Küche-Süd
+    this.addCircleCollider(cx + 7.6, cz + hd - 1.4, 0.5);
+    plant(hw - 1.1, hd - 1.1, 1.15);
+    lampLight(eastCx, studyCz + 1, 3.5, 15);
+    // Jeder Raum + Eingang eigenes Licht, damit keine Ecke/Wand
+    // schwarz (unsichtbar) ist.
+    lampLight(westCx, lagerCz, 3.5, 16); // Lager & Werkbank
+    lampLight(0, hd - 3.5, 3.5, 16); // Eingang
+    lampLight(eastCx, bedroomCz + 3, 3.5, 14); // Schlafraum-Süd
+    lampLight(westCx, kitchenCz + 3, 3.5, 14); // Küche-Süd
 
     // Ausgang & Ausruhen als Interaktionen
+    const exitPos = new THREE.Vector3(cx, 0, cz + hd - 1.4);
+    this.houseInstanceSpots.push({ pos: exitPos });
     this.interactables.push({
-      pos: (() => { const p = new THREE.Vector3(cx, 0, cz + hd - 1.4); this.houseInstanceSpots.push({ pos: p, x: p.x, z: p.z }); return p; })(),
+      pos: exitPos,
       radius: 2.6,
       when: () => this.inHouseInstance,
       label: "Haus verlassen (zurück nach Grauwacht)",
       action: () => this.exitHouseInstance(),
     });
+    const restPos = new THREE.Vector3(cx, 0, cz - hd + 3.2);
+    this.houseInstanceSpots.push({ pos: restPos });
     this.interactables.push({
-      pos: (() => { const p = new THREE.Vector3(cx, 0, cz - hd + 3.2); this.houseInstanceSpots.push({ pos: p, x: p.x, z: p.z }); return p; })(),
+      pos: restPos,
       radius: 3.0,
       when: () => this.inHouseInstance,
       label: "Am Kamin ausruhen",
@@ -6936,17 +6986,13 @@ export class Engine {
     });
 
     this.scene.add(g);
-    // Stufe 42/46: Basiswerte merken, damit der Raum je Ausbaustufe wächst.
+    // Stufe 49: Gebaute Stufe + eigene Kollisionen/Boden merken, damit
+    // ein Ausbau den Innenraum exakt neu bauen kann (Abbau oben).
     this.houseInstanceGroup = g;
-    this.houseInstanceColliders = this.colliders.slice(colliderStart).map((c) => ({
-      c,
-      x: c.x,
-      z: c.z,
-      hw: c.kind === "box" ? c.hw : 0,
-      hd: c.kind === "box" ? c.hd : 0,
-      r: c.kind === "circle" ? c.r : 0,
-    }));
+    this.houseInstanceColliders = this.colliders.slice(colliderStart);
     this.houseInstanceFloor = this.floors[floorStart] ?? null;
+    this.houseInstanceBuiltStage = stage;
+    // Anbau/Schild außen an die Stufe angleichen.
     this.applyHouseStageVisuals();
   }
 
@@ -7611,60 +7657,71 @@ export class Engine {
   private buildHouseInterior() {
     if (this.houseInterior) this.scene.remove(this.houseInterior);
     const { x: cx, z: cz } = HOUSE_INSTANCE;
+    // Stufe 49: Dieselben exakten Maße wie buildHouseInstance – die
+    // Einrichtung sitzt bündig an den Wänden der gebauten Stufe und
+    // wird nicht mehr mit einer Gruppe skaliert/versetzt.
+    const stage = houseStageOf(this.state) || 1;
+    const S = houseStageDef(stage).interiorScale;
+    const hw = (HOUSE_INSTANCE.w * S) / 2;
+    const hd = (HOUSE_INSTANCE.d * S) / 2;
+    const westCx = (-hw - 6) / 2;
+    const eastCx = (6 + hw) / 2;
+    const lagerCz = hd / 2;
+    const diningZ = hd - 9.6;
     const g = new THREE.Group();
     g.position.set(cx, 0, cz);
     const wood = 0x6b4a2a;
     const darkWood = 0x4a3520;
     const extras: (() => void)[] = [
-      () => { // Wandteppich im Wohnraum
-        this.addBox(g, 2.6, 2.0, 0.08, -5.8, 2.7, 1.5, 0x5a4a8a);
-        this.addBox(g, 2.2, 1.6, 0.09, -5.8, 2.7, 1.5, 0xc9a24b);
+      () => { // Wandteppich im Wohnraum, bündig an der Trennwand x = -6
+        this.addBox(g, 0.08, 2.0, 2.6, -5.8, 2.7, 1.5, 0x5a4a8a);
+        this.addBox(g, 0.09, 1.6, 2.2, -5.79, 2.7, 1.5, 0xc9a24b);
       },
       () => { // Schaukelstuhl am Kamin
-        this.addBox(g, 0.8, 0.14, 0.8, 3.4, 0.55, -10.6, wood);
-        this.addBox(g, 0.8, 1.1, 0.13, 3.4, 1.15, -11.0, wood);
-        this.addBox(g, 0.9, 0.1, 1.15, 3.4, 0.08, -10.6, darkWood);
+        this.addBox(g, 0.8, 0.14, 0.8, 3.4, 0.55, -hd + 2.4, wood);
+        this.addBox(g, 0.8, 1.1, 0.13, 3.4, 1.15, -hd + 2.0, wood);
+        this.addBox(g, 0.9, 0.1, 1.15, 3.4, 0.08, -hd + 2.4, darkWood);
       },
-      () => { // Kräuterregal in der Küche
-        this.addBox(g, 2.4, 0.1, 0.55, -11.5, 2.15, -12.55, wood);
+      () => { // Kräuterregal in der Küche, bündig an der Nordwand
+        this.addBox(g, 2.4, 0.1, 0.55, westCx, 2.15, -hd + 0.68, wood);
         for (let i = 0; i < 6; i++) {
           const pot = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.55, 7), mat(0x4a8a3a));
-          pot.position.set(-12.5 + i * 0.42, 2.5, -12.55);
+          pot.position.set(westCx - 1.0 + i * 0.42, 2.5, -hd + 0.68);
           g.add(pot);
         }
       },
-      () => { // Truhe im Schlafzimmer
-        this.addBox(g, 1.7, 0.85, 0.9, 8.2, 0.43, -11.9, wood);
-        this.addBox(g, 1.78, 0.24, 0.98, 8.2, 0.97, -11.9, darkWood);
-        this.addBox(g, 0.24, 0.3, 0.08, 8.2, 0.8, -11.42, 0xc9a24b, 0.35, 0.8);
+      () => { // Truhe am Fußende des Betts (Bettmitte x = hw - 2,8)
+        this.addBox(g, 1.7, 0.85, 0.9, hw - 2.8, 0.43, -hd + 5.8, wood);
+        this.addBox(g, 1.78, 0.24, 0.98, hw - 2.8, 0.97, -hd + 5.8, darkWood);
+        this.addBox(g, 0.24, 0.3, 0.08, hw - 2.8, 0.8, -hd + 6.28, 0xc9a24b, 0.35, 0.8);
       },
-      () => { // Waffenschrank im Arbeitszimmer
-        this.addBox(g, 2.4, 2.7, 0.55, 11.5, 1.35, 12.55, darkWood);
+      () => { // Waffenschrank im Arbeitszimmer, bündig an der Südwand
+        this.addBox(g, 2.4, 2.7, 0.55, eastCx, 1.35, hd - 0.68, darkWood);
         for (let i = 0; i < 4; i++) {
-          this.addBox(g, 0.09, 1.7, 0.09, 10.7 + i * 0.55, 1.45, 12.2, 0xc7d0d6, 0.3, 0.9);
+          this.addBox(g, 0.09, 1.7, 0.09, eastCx - 0.8 + i * 0.55, 1.45, hd - 1.03, 0xc7d0d6, 0.3, 0.9);
         }
       },
       () => { // Große Pflanze + Bodenvase im Eingang
         const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.9, 10), mat(0x2a6b5e, 0.4));
-        vase.position.set(-4.6, 0.45, 11.6);
+        vase.position.set(-4.6, 0.45, hd - 1.4);
         g.add(vase);
         for (let i = 0; i < 6; i++) {
           const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.5, 6), mat(0x3a6b35));
           const a = (i / 6) * Math.PI * 2;
-          leaf.position.set(-4.6 + Math.sin(a) * 0.25, 1.6, 11.6 + Math.cos(a) * 0.25);
+          leaf.position.set(-4.6 + Math.sin(a) * 0.25, 1.6, hd - 1.4 + Math.cos(a) * 0.25);
           leaf.rotation.set(Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45);
           g.add(leaf);
         }
       },
       () => { // Zweiter Teppich + Kissenecke im Lager
-        this.addBox(g, 4.5, 0.07, 3.4, -11.5, 0.04, 5.2, 0x2a4a6a);
-        this.addBox(g, 0.85, 0.3, 0.85, -12.6, 0.2, 5.2, 0xc9a24b);
-        this.addBox(g, 0.85, 0.3, 0.85, -10.5, 0.2, 5.6, 0xb84a32);
+        this.addBox(g, 4.5, 0.07, 3.4, westCx, 0.04, lagerCz - 1.3, 0x2a4a6a);
+        this.addBox(g, 0.85, 0.3, 0.85, westCx - 1.1, 0.2, lagerCz - 1.3, 0xc9a24b);
+        this.addBox(g, 0.85, 0.3, 0.85, westCx + 1.0, 0.2, lagerCz - 0.9, 0xb84a32);
       },
       () => { // Kronleuchter über dem Esstisch
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.07, 8, 24), mat(0xc9a24b, 0.35, 0.85));
         ring.rotation.x = Math.PI / 2;
-        ring.position.set(0, 3.15, 3.4);
+        ring.position.set(0, 3.15, diningZ);
         g.add(ring);
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2;
@@ -7672,7 +7729,7 @@ export class Engine {
             new THREE.SphereGeometry(0.09, 8, 8),
             new THREE.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xff9d3c, emissiveIntensity: 2.4 }),
           );
-          candle.position.set(Math.sin(a) * 0.95, 3.32, 3.4 + Math.cos(a) * 0.95);
+          candle.position.set(Math.sin(a) * 0.95, 3.32, diningZ + Math.cos(a) * 0.95);
           g.add(candle);
         }
       },
@@ -7964,7 +8021,7 @@ export class Engine {
     const petDef = companionDef(this.state.housePet);
     if (petDef && this.state.ownedCompanions.includes(petDef.id)) {
       const pet = this.makeCompanionModel(petDef.kind, petDef.color, petDef.accent);
-      pet.position.set(3.4, 0, -9.6);
+      pet.position.set(3.4, 0, -hd + 3.4);
       pet.rotation.y = -0.6;
       const petName = this.state.companionNames[petDef.id] || petDef.name;
       const label = nameSprite(`${petDef.icon} ${petName}`, "#ffe9b0", 0.8);
@@ -7972,7 +8029,7 @@ export class Engine {
       label.visible = true;
       pet.add(label);
       const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.22, 14), mat(0x7a2e2e, 0.9));
-      cushion.position.set(3.4, 0.11, -9.6);
+      cushion.position.set(3.4, 0.11, -hd + 3.4);
       g.add(cushion);
       g.add(pet);
     }
@@ -7983,11 +8040,12 @@ export class Engine {
         new THREE.CylinderGeometry(0.16, 0.09, 0.38, 10),
         mat(0xc9a24b, 0.25, 0.9),
       );
-      cup.position.set(-1.5 + i * 0.6, 2.66, -12.2);
+      cup.position.set(-1.5 + i * 0.6, 2.66, -hd + 1.0);
       g.add(cup);
     }
     this.scene.add(g);
     this.houseInterior = g;
+    this.houseInteriorBuiltStage = stage;
   }
 
   /**
@@ -14369,7 +14427,7 @@ export class Engine {
         action: () => this.openDungeonChest(def),
       });
       // Portal nach Grauwacht im Bossraum (nach dem Endboss benutzbar)
-      this.buildCityPortal(cx - 9, cz - 42, () => this.portalToGrauwacht());
+      this.buildCityPortal(cx - 9, cz - 42, () => this.portalToGrauwacht()); // Stufe 49: End-Teleporter
       // Ausgangsportal am Eingang (Abbruch)
       const portal = new THREE.Mesh(
         new THREE.TorusGeometry(2.2, 0.3, 10, 26),
@@ -27742,7 +27800,9 @@ export class Engine {
     });
     this.dungeonRun = {
       def, difficulty, stage: 0, runes: 0,
-      checkpoint: { x: cx, z: cz + 38 }, rewarded: false, startedAt: this.now,
+      checkpoint: { x: cx, z: cz + 38 },
+      returnTo: this.instanceReturnPoint(def.entrance),
+      rewarded: false, startedAt: this.now,
       mutationId: mutation?.id, mutationName: mutation?.name,
       mutationTier: mutTier, affixIds, affixNames: affixes.map((a) => a.name),
     };
@@ -27933,14 +27993,39 @@ export class Engine {
     this.questEvent("kill", run.def.id);
     this.questEvent("dungeon", run.def.id, 1, mutated ? ["any", "mutiert"] : ["any"]);
     this.addGuildWarScore(mutated ? 14 : 8);
-    this.hooks.toast(`🏆 Expedition abgeschlossen: ${run.def.name} (${mutated ? `Mutiert Stufe ${mutTier} · ${run.mutationName}${run.affixNames?.length ? ` · Affixe: ${run.affixNames.join(", ")}` : ""}` : hard ? "Schwer" : "Normal"}, ${minutes} Min.)! +${gold} Gold, +${tokens} Marken, +${shards} Umbral-Splitter${mutated ? `, +${mutTier} Leerenessenz` : ""}, ${gear.name} (AW ${gear.score})${newExpertise ? ` · Neue Expertise ${s.expertise}!` : ""}. Öffne die Truhe!`, "#ffe082");
+    this.hooks.toast(`🏆 Expedition abgeschlossen: ${run.def.name} (${mutated ? `Mutiert Stufe ${mutTier} · ${run.mutationName}${run.affixNames?.length ? ` · Affixe: ${run.affixNames.join(", ")}` : ""}` : hard ? "Schwer" : "Normal"}, ${minutes} Min.)! +${gold} Gold, +${tokens} Marken, +${shards} Umbral-Splitter${mutated ? `, +${mutTier} Leerenessenz` : ""}, ${gear.name} (AW ${gear.score})${newExpertise ? ` · Neue Expertise ${s.expertise}!` : ""}. Öffne die Truhe – der 🌀 Teleporter dahinter bringt dich zurück nach ${run.returnTo.label}!`, "#ffe082");
     this.hooks.chat("System", `${s.name} hat die Expedition „${run.def.name}“ abgeschlossen!`, "System");
     this.hooks.chat("Brann (Tank, simuliert)", "Starker Lauf! Truhe nicht vergessen.", "Gruppe");
     this.sound("levelup");
     void e;
   }
 
-  /** Leuchtendes Portal nach Grauwacht am Ende von Dungeon/Raid. */
+  /**
+   * Stufe 49 (Rainer): Einstiegspunkt merken, damit der Teleporter am
+   * Dungeon-/Raid-Ende genau dorthin zurückbringt, wo man reingegangen
+   * ist (Portal in der Welt oder Dungeonfinder in Grauwacht) – wie am
+   * Anfang. Ohne gültigen Einstiegspunkt: Grauwacht.
+   */
+  private instanceReturnPoint(entrance: { x: number; z: number; label: string }): { x: number; z: number; label: string } {
+    const p = this.player.position;
+    if (p.x > INSTANCE_X || this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
+      return { x: 0, z: W(79), label: "Grauwacht" };
+    }
+    const nearEntrance = Math.hypot(p.x - entrance.x, p.z - entrance.z) < 14;
+    return {
+      x: Math.round(p.x * 10) / 10,
+      z: Math.round(p.z * 10) / 10,
+      label: nearEntrance ? entrance.label : this.zoneName,
+    };
+  }
+
+  /** Zielbeschriftung des End-Teleporters (Einstiegspunkt oder Grauwacht). */
+  private endPortalLabel(): string {
+    const back = this.dungeonRun?.returnTo ?? this.raidRun?.returnTo;
+    return back ? `🌀 Teleporter: zurück nach ${back.label} (wo du reingegangen bist)` : "🌀 Teleporter: zurück nach Grauwacht";
+  }
+
+  /** Leuchtender Teleporter am Ende von Dungeon/Raid (zurück zum Einstieg). */
   private buildCityPortal(x: number, z: number, action: () => void) {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(2.5, 0.32, 10, 30),
@@ -27960,7 +28045,7 @@ export class Engine {
     light.position.set(x, 3, z + 2);
     this.scene.add(light);
     if (this.perfReady) this.perfCollectLights(); // Stufe 40: s. Truhen-Glow
-    const sign = nameSprite("🌀 Portal nach Grauwacht", "#7fe7d2", 1.15);
+    const sign = nameSprite("🌀 Teleporter zurück", "#7fe7d2", 1.15);
     sign.position.set(x, 6.6, z);
     this.scene.add(sign);
     for (const side of [-3.1, 3.1]) {
@@ -27975,13 +28060,13 @@ export class Engine {
     }
     this.interactables.push({
       pos: new THREE.Vector3(x, 0, z),
-      label: "Portal nach Grauwacht betreten",
+      label: () => this.endPortalLabel(),
       radius: 4.6,
       action,
     });
   }
 
-  /** Durchs Portal zurück in die Hauptstadt (Gruppe simuliert mitgenommen). */
+  /** Durch den End-Teleporter zurück zum Einstiegspunkt (Gruppe simuliert mitgenommen). */
   private portalToGrauwacht() {
     const dungeon = this.dungeonRun;
     const raid = this.raidRun;
@@ -27996,7 +28081,8 @@ export class Engine {
       return;
     }
     const from = dungeon?.def.name ?? raid?.def.name ?? "der Expedition";
-    this.transitionTeleport("Durchs Portal nach Grauwacht …", 0, W(79), Math.PI, () => {
+    const back = dungeon?.returnTo ?? raid?.returnTo ?? { x: 0, z: W(79), label: "Grauwacht" };
+    this.transitionTeleport(`Durch den Teleporter zurück nach ${back.label} …`, back.x, back.z, Math.PI, () => {
       this.inDungeon = false;
       this.inRaid = false;
       this.dungeonRun = null;
@@ -28005,7 +28091,7 @@ export class Engine {
       this.clearParty();
       for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
       this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
-      this.hooks.toast(`🌀 Willkommen zurück in Grauwacht! Deine Gruppe (simuliert) ist aus ${from} mitgekommen.`, "#7fe7d2");
+      this.hooks.toast(`🌀 Willkommen zurück in ${back.label} – genau dort, wo du reingegangen bist! Deine Gruppe (simuliert) ist aus ${from} mitgekommen.`, "#7fe7d2");
       this.hooks.chat("Brann (Tank, simuliert)", "Gut gekämpft! Wir sehen uns in der Taverne.", "Gruppe");
     });
   }
@@ -28140,7 +28226,9 @@ export class Engine {
     spawn("boss", 0, -60, { name: def.bosses[2]!.name, level: base + 5, hpMult: scale * 3.4, dmgMult: scale * 1.5, raidBoss: 3, scale: 2.3 });
     this.raidRun = {
       def, stage: 0, runes: 0,
-      checkpoint: { x: cx, z: cz + 62 }, rewarded: false, startedAt: this.now,
+      checkpoint: { x: cx, z: cz + 62 },
+      returnTo: this.instanceReturnPoint(def.entrance),
+      rewarded: false, startedAt: this.now,
     };
     this.inRaid = true;
     this.inDungeon = true;
@@ -28255,7 +28343,7 @@ export class Engine {
         }
       }
     }
-    this.hooks.toast(`👑 RAID ABGESCHLOSSEN: ${run.def.name} (${minutes} Min.)! +${gold} Gold, +${tokens} Marken, +${shards} Umbral-Splitter, +3 Leerenessenz, ${gear.name} (AW ${gear.score})${newExpertise ? ` · Neue Expertise ${s.expertise}!` : ""}. Öffne die Raid-Truhe!`, "#ffe082");
+    this.hooks.toast(`👑 RAID ABGESCHLOSSEN: ${run.def.name} (${minutes} Min.)! +${gold} Gold, +${tokens} Marken, +${shards} Umbral-Splitter, +3 Leerenessenz, ${gear.name} (AW ${gear.score})${newExpertise ? ` · Neue Expertise ${s.expertise}!` : ""}. Öffne die Raid-Truhe – der 🌀 Teleporter dahinter bringt dich zurück nach ${run.returnTo.label}!`, "#ffe082");
     this.hooks.chat("System", `${s.name} hat den Raid „${run.def.name}“ abgeschlossen!`, "System");
     this.hooks.chat("Sturmbart (Tank, simuliert)", "Endboss liegt! Starker Raid, alle. Truhe nicht vergessen!", "Gruppe");
     // Wöchentliche Raid-Belohnung (einmal pro Kalenderwoche)
@@ -31071,15 +31159,19 @@ export class Engine {
         this.player.position.z, RACE_INSTANCE.z - 192, RACE_INSTANCE.z + 192,
       );
     } else if (this.inHouseInstance) {
+      // Stufe 49: Klemme exakt auf die gebaute Ausbaustufe – vorher
+      // Basismaß, dadurch unsichtbare Wände (Stufe 3/4) bzw. Durchlaufen
+      // der sichtbaren Wand (Stufe 1).
+      const hs = houseStageDef(houseStageOf(this.state) || 1).interiorScale;
       this.player.position.x = THREE.MathUtils.clamp(
         this.player.position.x,
-        HOUSE_INSTANCE.x - HOUSE_INSTANCE.w / 2 + 0.6,
-        HOUSE_INSTANCE.x + HOUSE_INSTANCE.w / 2 - 0.6,
+        HOUSE_INSTANCE.x - (HOUSE_INSTANCE.w / 2) * hs + 0.6,
+        HOUSE_INSTANCE.x + (HOUSE_INSTANCE.w / 2) * hs - 0.6,
       );
       this.player.position.z = THREE.MathUtils.clamp(
         this.player.position.z,
-        HOUSE_INSTANCE.z - HOUSE_INSTANCE.d / 2 + 0.6,
-        HOUSE_INSTANCE.z + HOUSE_INSTANCE.d / 2 - 0.6,
+        HOUSE_INSTANCE.z - (HOUSE_INSTANCE.d / 2) * hs + 0.6,
+        HOUSE_INSTANCE.z + (HOUSE_INSTANCE.d / 2) * hs - 0.6,
       );
     } else {
       this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -378 * WORLD_SCALE, 335 * WORLD_SCALE);
@@ -31489,8 +31581,11 @@ export class Engine {
     if (this.inHouseInstance || this.inGuildHall) {
       // Kamera bleibt im Innenraum, statt hinter der Wand zu stecken
       const room = this.inGuildHall ? GUILD_HALL : HOUSE_INSTANCE;
-      camPos.x = THREE.MathUtils.clamp(camPos.x, room.x - room.w / 2 + 0.5, room.x + room.w / 2 - 0.5);
-      camPos.z = THREE.MathUtils.clamp(camPos.z, room.z - room.d / 2 + 0.5, room.z + room.d / 2 - 0.5);
+      const roomScale = this.inHouseInstance
+        ? houseStageDef(houseStageOf(this.state) || 1).interiorScale
+        : 1;
+      camPos.x = THREE.MathUtils.clamp(camPos.x, room.x - (room.w / 2) * roomScale + 0.5, room.x + (room.w / 2) * roomScale - 0.5);
+      camPos.z = THREE.MathUtils.clamp(camPos.z, room.z - (room.d / 2) * roomScale + 0.5, room.z + (room.d / 2) * roomScale - 0.5);
       camPos.y = Math.min(camPos.y, this.inGuildHall ? 6.4 : 4.35);
     }
     // Stufe 28: Kamera nicht in die Dungeon-/Raid-Decke clippen

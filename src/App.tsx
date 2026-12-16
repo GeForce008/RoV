@@ -953,9 +953,10 @@ export function App() {
   const [screen, setScreen] = useState<"splash" | "partners" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "splash");
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [worldLoad, setWorldLoad] = useState<{ percent: number; label: string }>({ percent: 0, label: "Welt wird geladen …" });
+  const worldLoadRef = useRef(worldLoad);
   useEffect(() => {
-    const onP = (e: Event) => setWorldLoad((e as CustomEvent).detail);
-    const onR = () => setWorldLoad({ percent: 100, label: "Fertig" });
+    const onP = (e: Event) => { worldLoadRef.current = (e as CustomEvent).detail; setWorldLoad(worldLoadRef.current); };
+    const onR = () => { worldLoadRef.current = { percent: 100, label: "Fertig" }; setWorldLoad(worldLoadRef.current); };
     const onE = (e: Event) => {
       const msg = (e as CustomEvent).detail?.message ?? "Unbekannter Fehler beim Weltbau.";
       if (IS_EDITOR_APP) setEditorBoot({ phase: "fehler", text: `Welt konnte nicht gebaut werden: ${msg}` });
@@ -1954,7 +1955,9 @@ export function App() {
       // Grundriss der Innenraum-Instanz statt Weltkarte
       const cx = 1500;
       const cz = -420;
-      const s = (W * 0.86) / 36;
+      // Stufe 49: Grundriss wächst mit der Ausbaustufe von Haus & Lager.
+      const hs = houseStageDef(houseStageOf(eng.state) || 1).interiorScale;
+      const s = (W * 0.86) / (36 * hs);
       const mx = (x: number) => C + (x - cx) * s;
       const mz = (z: number) => C + (z - cz) * s;
       g.clearRect(0, 0, W, W);
@@ -1965,32 +1968,37 @@ export function App() {
       g.fillStyle = "rgba(38,30,22,0.97)";
       g.fillRect(0, 0, W, W);
       g.fillStyle = "rgba(122,86,54,0.85)";
-      g.fillRect(mx(cx - 17), mz(cz - 13), 34 * s, 26 * s);
+      g.fillRect(mx(cx - 17 * hs), mz(cz - 13 * hs), 34 * hs * s, 26 * hs * s);
       g.strokeStyle = "#e8dcc0";
       g.lineWidth = 5;
-      g.strokeRect(mx(cx - 17), mz(cz - 13), 34 * s, 26 * s);
+      g.strokeRect(mx(cx - 17 * hs), mz(cz - 13 * hs), 34 * hs * s, 26 * hs * s);
       g.lineWidth = 3.5;
       g.strokeStyle = "rgba(232,220,192,0.75)";
+      // Stufe 49: Grundriss exakt wie gebaut – Trennwände fest bei
+      // x = ±6, Querwände bei z = 0 (West) und z = 2 (Ost), nur die
+      // Außenwände wachsen mit der Stufe.
       for (const px of [-6, 6]) {
         g.beginPath();
-        g.moveTo(mx(cx + px), mz(cz - 13));
-        g.lineTo(mx(cx + px), mz(cz + 13));
+        g.moveTo(mx(cx + px), mz(cz - 13 * hs));
+        g.lineTo(mx(cx + px), mz(cz + 13 * hs));
         g.stroke();
       }
       g.beginPath();
-      g.moveTo(mx(cx - 17), mz(cz));
+      g.moveTo(mx(cx - 17 * hs), mz(cz));
       g.lineTo(mx(cx - 6), mz(cz));
       g.moveTo(mx(cx + 6), mz(cz + 2));
-      g.lineTo(mx(cx + 17), mz(cz + 2));
+      g.lineTo(mx(cx + 17 * hs), mz(cz + 2));
       g.stroke();
+      const westCx = (-17 * hs - 6) / 2;
+      const eastCx = (6 + 17 * hs) / 2;
       g.font = "30px sans-serif";
       g.textAlign = "center";
-      g.fillText("🔥", mx(cx), mz(cz - 11) + 10);
-      g.fillText("🍳", mx(cx - 11.5), mz(cz - 6.5) + 10);
-      g.fillText("🛏️", mx(cx + 11.5), mz(cz - 6.5) + 10);
-      g.fillText("🔨", mx(cx - 11.5), mz(cz + 6.5) + 10);
-      g.fillText("📚", mx(cx + 11.5), mz(cz + 6.5) + 10);
-      g.fillText("🚪", mx(cx), mz(cz + 12) + 8);
+      g.fillText("🔥", mx(cx), mz(cz - 13 * hs + 2) + 10);
+      g.fillText("🍳", mx(cx + westCx), mz(cz - 6.5 * hs) + 10);
+      g.fillText("🛏️", mx(cx + eastCx), mz(cz - 6.5 * hs) + 10);
+      g.fillText("🧰", mx(cx + westCx), mz(cz + 6.5 * hs) + 10);
+      g.fillText("📚", mx(cx + eastCx), mz(cz + 6.5 * hs) + 10);
+      g.fillText("🚪", mx(cx), mz(cz + 13 * hs - 1) + 8);
       g.restore();
       drawPlayerArrow(g, mx(data.x), mz(data.z), -data.yaw, 1.15);
       g.strokeStyle = "rgba(201,162,75,0.95)";
@@ -2001,7 +2009,7 @@ export function App() {
       g.fillStyle = "#ffe9b0";
       g.font = "bold 21px Georgia, serif";
       g.textAlign = "center";
-      g.fillText("Dein Haus", C, 32);
+      g.fillText(`Dein Haus · Stufe ${houseStageOf(eng.state)}/4`, C, 32);
       return;
     }
     if (data.inGuildHall) {
@@ -2540,7 +2548,10 @@ export function App() {
     // Ladebildschirm wie bei Standardspielen: Fortschrittsbalken + Tipp,
     // danach startet das Spiel mit aktivem Maus-Modus.
     const tip = LOADING_TIPS[state.level % LOADING_TIPS.length] ?? LOADING_TIPS[0];
-    setLoading({ progress: 0, tip, name: state.name });
+    // v4.8.2 (Ronny): Welt erst jetzt bauen – Charakter + Server sind
+    // gewählt. War sie schon gebaut (erneutes Betreten), geht es sofort.
+    void eng.ensureWorldBuilt();
+    setLoading({ progress: eng.worldReady ? 100 : 0, tip, name: state.name });
     setScreen("loading");
     const loadStarted = performance.now();
     debugLog("LADEN", `Welt betreten: ${state.name} Lv${state.level} pos=${Math.round(state.pos.x)},${Math.round(state.pos.z)} weltBereit=${eng.worldReady}`);
@@ -2548,13 +2559,16 @@ export function App() {
     // statt Fake-Balken. Ist die Welt schon da, geht es sofort los.
     const stepLoading = () => {
       const elapsed = performance.now() - loadStarted;
-      const progress = eng.worldReady ? 100 : Math.min(99, elapsed / 40);
-      setLoading({ progress: Math.floor(progress), tip: eng.worldReady ? tip : `Welt lädt … ${worldLoad.label} (${worldLoad.percent}%)`, name: state.name });
+      // v4.8.2: echter Phasen-Fortschritt aus dem Weltbau, kein Zeit-Fake.
+      const progress = eng.worldReady ? 100 : Math.min(99, worldLoadRef.current.percent);
+      setLoading({ progress: Math.floor(progress), tip: eng.worldReady ? tip : `Welt lädt … ${worldLoadRef.current.label}`, name: state.name });
       if (!eng.worldReady) {
         requestAnimationFrame(stepLoading);
         return;
       }
       debugLog("LADEN", `Welt betreten fertig nach ${Math.round(elapsed)}ms`);
+      eng.teleportTo(state.pos.x, state.pos.z);
+      eng.snapCameraToPlayer(); // v4.8.2: kein Fade-in-Flug von der Bühne
       eng.menuMode = false;
       setLoading(null);
       setScreen("playing");
@@ -3209,7 +3223,7 @@ export function App() {
           </div>
         </div>
       )}
-      {!IS_EDITOR_APP && worldLoad.percent < 100 && (
+      {!IS_EDITOR_APP && screen === "loading" && worldLoad.percent < 100 && (
         <div className="absolute inset-x-0 bottom-0 z-50 flex justify-center pb-6" role="status" aria-label="Welt lädt">
           <div className="plate w-[min(92vw,520px)] rounded-xl p-4">
             <div className="game-font mb-1 text-base font-bold text-[#ffe082]">🌍 Welt wird geladen … {worldLoad.percent}%</div>
@@ -5137,7 +5151,7 @@ function LoadingScreen({ loading }: { loading: { progress: number; tip: string; 
         ? `${loading.name} wird vorbereitet …`
         : "Grauwacht erwacht …";
   return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-end bg-gradient-to-t from-black/95 via-black/55 to-black/25 px-4 pb-safe pt-safe" role="status" aria-label={`Lädt: ${loading.progress} Prozent`}>
+    <div className="absolute inset-0 z-50 flex flex-col items-center justify-end bg-[#070b09] px-4 pb-safe pt-safe" role="status" aria-label={`Lädt: ${loading.progress} Prozent`}>
       <div className="w-[min(94vw,620px)] pb-10 text-center">
         <div className="game-font text-4xl font-bold tracking-[0.18em] text-[#e8dcc0]" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.95)" }}>
           AURALIS
@@ -5237,6 +5251,20 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 49 / v4.9 – Tasche groß, Haus exakt, Dungeon-Teleporter",
+    punkte: [
+      "Charakter-Fenster neu sortiert: oben die große Charakter-Show mit breiten Plätzen, darunter über die volle Breite die Tasche mit AW-Unterschied unter jedem Teil – nichts mehr gequetscht oder abgeschnitten.",
+      "Haus-Innenraum wird je Ausbaustufe exakt neu gebaut statt skaliert: Außen- und Trennwände stoßen bündig aneinander, Boden/Decke enden exakt an der Wand, Möbel stehen bündig und jede Kollision sitzt genau auf der sichtbaren Wand – keine versetzten oder unsichtbaren Wände, kein zweiter Raum daneben. Minimap-Grundriss passt exakt zum gebauten Haus.",
+      "Am Dungeon- und Raid-Ende steht hinter dem Endboss ein Teleporter, der dich genau dorthin zurückbringt, wo du reingegangen bist (Welt-Portal oder Grauwacht).",
+    ],
+  },
+  {
+    titel: "v4.8.1–v4.8.3 – Mauern, Festung, Ladebildschirm",
+    punkte: [
+      "Handwerksviertel-Mauern und Festung Sturmwacht neu (editor-bearbeitbar), Editor v1.8.5. Welt wird erst beim Betreten gebaut, echter Ladebildschirm mit Fortschritt, 3D bleibt aus, bis die Welt fertig ist.",
+    ],
+  },
   {
     titel: "Stufe 48 / v4.8 – Rainers 9 Fixes",
     punkte: [
@@ -7567,18 +7595,18 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           if (g && g.slot === slot) equip(g);
           else if (g) addToast(`${g.name} passt nicht auf ${SLOT_NAMES[slot]} – es gehört auf ${SLOT_NAMES[g.slot]}.`, "#ef9a9a");
         }}
-        className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${dropOk ? "border-[#ffe082] bg-[#3a3418]/70" : "border-[#3a4a42] bg-black/30"}`}
+        className={`flex min-h-[72px] items-center gap-3 rounded-lg border px-3 py-2.5 ${dropOk ? "border-[#ffe082] bg-[#3a3418]/70" : "border-[#3a4a42] bg-black/30"}`}
       >
-        {gear ? <GearIcon gear={gear} size={44} /> : (
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-[#3a4a42] bg-black/40" aria-hidden="true">
-            <svg viewBox="0 0 50 50" width="34" height="34" opacity="0.45"><SlotGlyph slot={slot} color="#9db3a8" /></svg>
+        {gear ? <GearIcon gear={gear} size={52} /> : (
+          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-[#3a4a42] bg-black/40" aria-hidden="true">
+            <svg viewBox="0 0 50 50" width="40" height="40" opacity="0.45"><SlotGlyph slot={slot} color="#9db3a8" /></svg>
           </span>
         )}
         <div className="min-w-0 flex-1">
           <div className="text-[10px] font-bold uppercase tracking-wide text-[#9db3a8]">{SLOT_NAMES[slot]}{set ? <span style={{ color: set.color }}> · {set.name}</span> : ""}</div>
           {gear ? (
             <>
-              <div className="truncate text-xs font-bold" style={{ color: RARITY[gear.rarity]?.color }}>{gear.name}{(gear.upgradeLevel ?? 0) > 0 ? ` +${gear.upgradeLevel}` : ""}</div>
+              <div className="break-words text-sm font-bold leading-snug" style={{ color: RARITY[gear.rarity]?.color }}>{gear.name}{(gear.upgradeLevel ?? 0) > 0 ? ` +${gear.upgradeLevel}` : ""}</div>
               <div className="text-[10px] text-[#9db3a8]">AW {gear.score} · +{gear.bonus} {ATTR_NAMES[gear.attr]}</div>
             </>
           ) : <div className="text-xs text-[#7d9489]">Leer – Teil hierher ziehen</div>}
@@ -7602,12 +7630,12 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           const wid = e.dataTransfer.getData("text/auralis-weapon") as WeaponId;
           if (wid && s.ownedWeapons.includes(wid)) setWeapon(which, wid);
         }}
-        className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-2 py-1.5"
+        className="flex min-h-[72px] items-center gap-3 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2.5"
       >
-        <WeaponIcon id={id} size={44} />
+        <WeaponIcon id={id} size={52} />
         <div className="min-w-0 flex-1">
           <div className="text-[10px] font-bold uppercase tracking-wide text-[#9db3a8]">{which === "active" ? "Hauptwaffe" : "Nebenwaffe"}</div>
-          <div className="truncate text-xs font-bold" style={{ color: WEAPONS[id].color }}>{WEAPONS[id].name}</div>
+          <div className="break-words text-sm font-bold leading-snug" style={{ color: WEAPONS[id].color }}>{WEAPONS[id].name}</div>
           <div className="text-[10px] text-[#9db3a8]">Waffenlevel {s.weapons[id].level} · Schaden {WEAPONS[id].damage}</div>
         </div>
         <button type="button" className="btn-dark min-h-8 shrink-0 rounded-md px-2 text-[11px]" aria-expanded={weaponPick === which} onClick={() => setWeaponPick(weaponPick === which ? null : which)}>
@@ -7627,15 +7655,16 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
   return (
     <div className="mt-3 rounded-xl border border-[#c9a24b]/40 bg-black/25 p-3">
       <div className="game-font font-bold text-[#c9a24b]">Charakteransicht · Ausrüstung (AW {gearScore(s)})</div>
-      <div className="mt-1 text-[11px] text-[#9db3a8]">Klick auf ein Teil in der Tasche legt es sofort an – Darüberfahren vergleicht mit dem angelegten Teil, Ziehen auf einen Platz geht auch. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
-      {/* Stufe 46 (Rainer): Handy = Figur oben, Plätze breit darunter statt schmalem 3-Spalten-Grid mit senkrechtem Text. */}
-      {/* Stufe 48 (Rainer): Tasche nie abgeschnitten – 4 Spalten erst ab 1500px, sonst Tasche volle Breite darunter. */}
-      <div className="mt-3 flex min-w-0 max-w-full flex-col gap-3 min-[640px]:grid min-[640px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[640px]:items-start min-[1500px]:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
-        <div className="order-2 flex min-w-0 flex-col gap-2 min-[640px]:order-1">
+      <div className="mt-1 text-xs text-[#9db3a8]">Teile aus der Tasche unten anklicken legt sie sofort an, Darüberfahren vergleicht mit dem angelegten Teil, Ziehen auf einen Platz geht auch. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
+      {/* Stufe 49 (Rainer): Nichts quetschen. Oben die Charakter-Show
+          (Plätze links/rechts, Figur in der Mitte, alles breit und
+          lesbar), darunter über die volle Breite die Tasche. */}
+      <div className="mt-3 flex min-w-0 flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[900px]:items-start">
+        <div className="order-2 flex min-w-0 flex-col gap-2 min-[900px]:order-1">
           {slotBox("kopf")}{slotBox("brust")}{slotBox("haende")}{slotBox("ring")}
         </div>
-        <div className="menu-hero-stage order-1 flex flex-col items-center rounded-2xl px-2 py-3 min-[640px]:order-2">
-          <svg viewBox="0 0 120 240" className="h-52 w-auto max-w-[60vw] min-[640px]:h-[min(52dvh,440px)] min-[640px]:max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
+        <div className="menu-hero-stage order-1 flex min-w-0 flex-col items-center rounded-2xl px-3 py-3 min-[900px]:order-2">
+          <svg viewBox="0 0 120 240" className="h-60 w-auto max-w-[60vw] min-[900px]:h-[min(52dvh,440px)] min-[900px]:max-w-[36vw]" role="img" aria-label={`${s.name} mit angelegter Ausrüstung`}>
             <ellipse cx="60" cy="228" rx="34" ry="7" fill="#000" opacity="0.45" />
             {/* Beine & Stiefel */}
             <path d="M46 128 L56 128 L54 200 L44 200 Z" fill={worn("beine", "#4a4238")} stroke="#141a17" />
@@ -7670,12 +7699,13 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           {slotBox("amulett")}{slotBox("beine")}{slotBox("fuesse")}
           {weaponBox("active")}{weaponBox("secondary")}
         </div>
-        {/* Tasche daneben: Klick rüstet aus, Hover/Fokus vergleicht */}
-        <div className="order-4 col-span-3 min-w-0 max-w-full rounded-xl border border-[#3a4a42] bg-black/25 p-3 min-[1500px]:col-span-1">
-          <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length} Teile)</div>
-          <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil · alle Teile vollständig sichtbar, nichts abgeschnitten</div>
+      </div>
+
+      {/* Tasche darunter, volle Breite: Klick rüstet aus, Hover/Fokus vergleicht */}
+      <div className="game-font mt-5 border-t border-[#c9a24b]/30 pt-4 text-lg font-bold text-[#c9a24b]">🎒 Tasche – zum Ausrüsten ({bagGear.length} Teile)</div>
+      <div className="mt-0.5 text-xs text-[#9db3a8]">Klick = sofort anlegen · Zahl unter jedem Teil = AW-Unterschied zum angelegten Teil · alle Teile vollständig sichtbar, nichts gequetscht oder abgeschnitten</div>
       {bagGear.length === 0 && <div className="mt-1 text-sm text-[#9db3a8]">Keine weiteren Teile. Beute von Gegnern oder selbst geschmiedete Teile erscheinen hier mit eigenem Icon.</div>}
-      <div className="mt-3 grid max-w-full grid-cols-4 gap-x-2 gap-y-3 min-[520px]:grid-cols-6 min-[900px]:grid-cols-10 min-[1500px]:grid-cols-5">
+      <div className="mt-3 grid max-w-full grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-2.5">
         {bagGear.map((gear) => {
           const wornGear = s.gear.find((g) => g.id === s.equipped[gear.slot]);
           const delta = wornGear ? gear.score - wornGear.score : null;
@@ -7687,26 +7717,19 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
             onDragStart={(e) => e.dataTransfer.setData("text/auralis-gear", gear.id)}
             aria-label={`${gear.name}, ${SLOT_NAMES[gear.slot]}, AW ${gear.score}${delta !== null ? `, ${delta >= 0 ? "+" : ""}${delta} gegenüber ${wornGear!.name}` : ", Platz leer"} – klicken zum Anlegen`}
             title={`${gear.name} · ${SLOT_NAMES[gear.slot]} · AW ${gear.score} · +${gear.bonus} ${ATTR_NAMES[gear.attr]} – Klick legt an`}
-            className={`relative rounded-lg p-0.5 ${selectedId === gear.id ? "ring-2 ring-[#ffe082]" : ""}`}
+            className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-[#3a4a42]/70 bg-black/25 px-1 py-2 ${selectedId === gear.id ? "ring-2 ring-[#ffe082]" : ""}`}
             onMouseEnter={() => setSelectedId(gear.id)}
             onFocus={() => setSelectedId(gear.id)}
             onClick={() => equip(gear)}
           >
-            <GearIcon gear={gear} size={52} />
-            <span
-              className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded px-1 text-[9px] font-black"
-              style={{
-                background: delta === null ? "#2a4a3a" : delta > 0 ? "#1b5e20" : delta < 0 ? "#6a2a2a" : "#3a4a42",
-                color: delta === null || delta >= 0 ? "#a5d6a7" : "#ffcdd2",
-              }}
-            >
-              {delta === null ? "frei" : `${delta > 0 ? "+" : ""}${delta} AW`}
+            <GearIcon gear={gear} size={54} />
+            <span className="text-[11px] font-bold leading-none" style={{ color: delta === null ? "#ffe082" : delta >= 0 ? "#81c784" : "#ef9a9a" }}>
+              {delta === null ? "Platz leer" : `${delta >= 0 ? "+" : ""}${delta} AW`}
             </span>
+            <span className="max-w-full truncate text-[10px] leading-none text-[#9db3a8]">{SLOT_NAMES[gear.slot]}</span>
           </button>
           );
         })}
-      </div>
-        </div>
       </div>
 
       {selected && (
@@ -16446,7 +16469,7 @@ function terrainMapImage(): string {
   const roads: [number, number, number, number][] = [
     [0, -118, 0, 72], [-16, 72, -98, 80], [-98, 80, -162, 88],
     [-165, 92, -258, 52], [228, -48, 208, -188], [-98, 48, -84, -20],
-    [0, 72, 88, 14], [88, 14, 132, 18], [-98, 48, -72, 6], [0, 72, -38, 68],
+    [0, 72, 62, -38], [64, -8, 132, 18], [-98, 48, -72, 6], [0, 72, -38, 68],
   ];
   for (const [rx1, rz1, rx2, rz2] of roads) {
     const x1 = rx1 * WORLD_SCALE; const z1 = rz1 * WORLD_SCALE;

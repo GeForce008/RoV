@@ -6985,17 +6985,17 @@ const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
     // Stufe 47 (Rainer): Menü = nur Info, Dienste bei NPCs/Gebäuden in
     // der Welt. Maklerhaus und Barbier sind aus dem Menü raus – die
     // gibt es nur als Haus mit NPC (Freya bzw. Lotta).
-    title: "ℹ️ Info – Dienste bei NPCs in der Welt",
+    title: "Berufe & Dienste",
     items: [
-      { id: "crafting", label: "Berufe & Crafting (nur Info)", desc: "Rezepte ansehen – Craften nur an Stationen bei den Meistern", key: "B", icon: <Hammer size={19} /> },
-      { id: "markt", label: "Markt & Lager (nur Info)", desc: "Preise ansehen – Markt & Lager nur bei Bero/Greta (Lagerhaus)", icon: <ShoppingBag size={19} /> },
+      { id: "crafting", label: "Berufe", desc: "Rezepte ansehen – Craften nur an Stationen bei den Meistern", key: "B", icon: <Hammer size={19} /> },
+      { id: "markt", label: "Markt & Lager", desc: "Preise ansehen – Markt & Lager nur bei Bero/Greta (Lagerhaus)", icon: <ShoppingBag size={19} /> },
       { id: "haus", label: "Haus & Wohnen", desc: "Eigenes Haus, Möbel & Lagertruhe – Kauf bei Maklerin Freya", icon: <Home size={19} /> },
-      { id: "reittier", label: "Reittiere (nur Info)", desc: "Ansehen – Kauf & Rennen nur im Stall (Frieda)", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
-      { id: "begleiter", label: "Begleiter (nur Info)", desc: "Ansehen – Begleiter bei Jäger Wulfhart im Jägerhaus", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
+      { id: "reittier", label: "Reittiere", desc: "Ansehen – Kauf & Rennen nur im Stall (Frieda)", key: "U", icon: <span className="text-[17px] leading-none">🐴</span> },
+      { id: "begleiter", label: "Begleiter", desc: "Ansehen – Begleiter bei Jäger Wulfhart im Jägerhaus", key: "K", icon: <span className="text-[17px] leading-none">🐾</span> },
     ],
   },
   {
-    title: "🌍 Welt & Leute",
+    title: "Welt & Leute",
     items: [
       { id: "angeln", label: "Angeln", desc: "Angelstellen, Level & Schwimmen", key: "Y", icon: <span className="text-[17px] leading-none">🎣</span> },
       { id: "online", label: "Online", desc: "Gruppenfinder, Freunde & Gilden", key: "O", icon: <Users size={19} /> },
@@ -7013,7 +7013,6 @@ const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
     ],
   },
 ];
-const MENU_ITEMS: MenuItem[] = MENU_GROUPS.flatMap((g) => g.items);
 const MENU_MAIN_IDS: Exclude<Panel, null>[] = [
   "menu", "charakter", "inventar", "waffen", "quests", "karte", "einstellungen", "hilfe",
 ];
@@ -7085,17 +7084,17 @@ function PanelSheet(props: {
         aria-label={item.key ? `${item.label} (Taste ${item.key})` : item.label}
         title={item.desc}
         onClick={() => props.setPanel(item.id)}
-        className={`menu-tab ${active ? "menu-tab-active" : ""} ${main ? "menu-tab-main" : ""}`}
+        className={`menu-side-btn ${active ? "menu-side-btn-active" : ""} ${main ? "menu-side-btn-main" : ""}`}
       >
-        <span className={active ? "" : "text-[#c9a24b]"}>{item.icon}</span>
-        <span className="whitespace-nowrap">{item.label}</span>
+        <span className={`menu-side-icon ${active ? "" : "text-[#c9a24b]"}`}>{item.icon}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
         {item.id === "charakter" && s.attrPoints > 0 && (
           <span className="rounded-full bg-[#c9a24b] px-1.5 py-0.5 text-[10px] font-black text-[#1a1408]">
             {s.attrPoints}
           </span>
         )}
-        {item.key && main && (
-          <span className={`hidden rounded border px-1 py-0.5 text-[10px] lg:inline ${active ? "border-black/30 text-black/70" : "border-[#3a4a42] bg-black/40 text-[#9db3a8]"}`}>
+        {item.key && (
+          <span className={`menu-key ${active ? "menu-key-active" : ""}`}>
             {item.key}
           </span>
         )}
@@ -7117,7 +7116,7 @@ function PanelSheet(props: {
         <div className="flex items-center gap-3 border-b border-[#c9a24b]/30 px-3 py-2.5 sm:px-5">
           <div className="min-w-0 flex-1">
             <div className="text-[10px] font-black uppercase tracking-[0.22em] text-[#9db3a8]">
-              ⏸ Pause · Auralis-Menü
+              ◆ Pause · Auralis-Menü ◆
             </div>
             <div className="game-font truncate text-xl font-bold leading-tight text-[#ffe082] sm:text-2xl">
               {PANEL_TITLES[props.panel]}
@@ -7146,29 +7145,24 @@ function PanelSheet(props: {
           </button>
         </div>
 
-        {/* Haupt-Tabs oben */}
-        <nav className="menu-tabbar" role="tablist" aria-label="Menü-Bereiche">
-          {MENU_MAIN_IDS.map((id) => tabBtn(MENU_ITEMS.find((i) => i.id === id)!, true))}
-        </nav>
-        {/* Kategorien: alle übrigen Bereiche, nichts versteckt */}
-        <nav className="menu-catbar" aria-label="Weitere Menü-Kategorien">
-          {MENU_GROUPS.slice(1).map((group) => (
-            <span key={group.title} className="flex shrink-0 items-center gap-1.5">
-              <span className="whitespace-nowrap px-1 text-[10px] font-black uppercase tracking-[0.14em] text-[#7d9489]">
-                {group.title}
-              </span>
-              {group.items
-                .filter((item) => !MENU_MAIN_IDS.includes(item.id))
-                .map((item) => tabBtn(item, false))}
-              <span className="mx-1 h-5 w-px shrink-0 bg-[#3a4a42]" aria-hidden="true" />
-            </span>
+        {/* v4.7.1: Kategorien-Spalte links statt zwei Scroll-Leisten. */}
+        <div className="menu-body">
+        {!isBarber && (<nav className="menu-side" role="tablist" aria-label="Menü-Kategorien">
+          {MENU_GROUPS.map((group) => (
+            <div key={group.title} className="menu-group">
+              <div className="menu-group-title"><span aria-hidden="true">◆</span> {group.title} <span aria-hidden="true">◆</span></div>
+              <div className="menu-group-items">
+                {group.items.map((item) => tabBtn(item, MENU_MAIN_IDS.includes(item.id)))}
+              </div>
+            </div>
           ))}
-        </nav>
+          <div className="menu-side-note">Dienste wie Kaufen &amp; Craften gibt es bei den NPCs in der Welt.</div>
+        </nav>)}
 
         {/* Inhalt */}
         <div className={isMap
-          ? "flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5"
-          : "scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
+          ? "menu-content flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5"
+          : "menu-content scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
           <div className={wide || isMap ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-[920px]"}>
             {props.panel === "menu" && <MenuHomePanel {...props} />}
             {props.panel === "charakter" && <CharacterPanel {...props} />}
@@ -7210,6 +7204,7 @@ function PanelSheet(props: {
                 text="Aussehen ändern geht nur im Barbierhaus bei Barbierin Lotta vor dem Spiegel – nicht im Menü." />
             )}
           </div>
+        </div>
         </div>
 
         {/* Fuß: Speichern / Hauptmenü, immer erreichbar */}

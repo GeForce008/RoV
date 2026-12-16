@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.7 – Stufe 47: Menü nur Info/schöner gruppiert (Maklerhaus & Barbier raus), Craften nur an Stationen bei Meistern, Markt & Lager nur bei Bero/Greta (Lagerhaus), Reittiere & Rennen nur im Stall (Frieda, Grauwacht), Begleiter bei Jäger Wulfhart (Jägerhaus), Barbierhaus Lotta, Häuser nur bei Freya, NPC-Händler ohne Kauf-Cap, Rennen-Spawn behoben, Charakter zurücksetzen 10 m, NPCs grüßen beim Näherkommen mit Pause und sind besser sichtbar; Editor v1.7 getrennt, Audio 499 extern voice-audio-1..8.js",
+  "description": "Auralis v4.7.1 – Stufe 47.1: Menüoberfläche komplett überarbeitet (Medieval-Look dunkel/Messing, ESC-Menü Kategorien-Spalte links statt Scroll-Leisten, große Buttons); Stufe 47 Inhalte unverändert, Editor v1.8 getrennt, Audio 499 extern voice-audio-1..8.js",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -34,8 +34,9 @@
     "test:loeschungen": "bun ./scripts/test-loeschungen.ts",
     "test:objekt-merge": "bun ./scripts/test-objekt-merge.ts",
     "test:stufe47": "bun ./scripts/test-stufe47.ts",
-    "test:bauplan-fenster": "bun ./scripts/test-bauplan-fenster.ts"
+    "test:bauplan-fenster": "bun ./scripts/test-bauplan-fenster.ts",
+    "test:menue": "bun ./scripts/test-menue.ts"
   },
   "type": "module",
-  "version": "4.7.0"
+  "version": "4.7.1"
 }

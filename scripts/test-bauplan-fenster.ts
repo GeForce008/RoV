@@ -14,6 +14,6 @@ check("Kategorien einzeilig nowrap", app.includes("flex-nowrap") && app.includes
 check("4 Karten pro Seite grid-cols-4", app.includes("grid grid-cols-4") && app.includes("seite * 4, seite * 4 + 4"));
 check("Weiter/Zurueck vorhanden", app.includes("Weiter →") && app.includes("← Zurück"));
 check("Kein altes max-w-4xl Inline-Fenster", !app.includes("max-w-4xl flex-col rounded-2xl border border-[#c9a24b]/60 bg-[#101812] p-4"));
-check("Button oeffnet Fenster", app.includes("setBauplanOpen(true)") && app.includes("Bauplan wählen"));
+check("Button oeffnet Fenster", app.includes("setBauplanOpen(true)") && app.includes("📐 Baupläne"));
 if (fail) { console.error(`${fail} Checks fehlgeschlagen`); process.exit(1); }
 console.log("Bauplan-Fenster: alle Checks gruen");

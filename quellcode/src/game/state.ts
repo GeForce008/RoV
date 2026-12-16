@@ -486,6 +486,8 @@ export interface GameSettings {
   invertY: boolean;
   /** Stufe 17: Minimap rotiert mit der Blickrichtung (false = Norden oben). */
   minimapRotate: boolean;
+  /** Stufe 48 (Rainer): Eigenen Charakternamen über dem Kopf anzeigen. */
+  showOwnName: boolean;
   /** Frei belegbare Tasten (Aktion → Taste, Kleinbuchstabe). */
   keybinds: Record<KeybindId, string>;
   /** Stufe 22: HUD-Editor – Position (Versatz in px), Größe, Sichtbarkeit. */
@@ -590,7 +592,7 @@ export function defaultSettings(): GameSettings {
     sensitivity: 1, dayLengthMin: 75,
     voiceEnabled: true, voiceVolume: 0.9, voiceRate: 1, voiceName: "",
     uiScale: 1.1, highContrast: false, reduceMotion: false,
-    showFps: false, invertY: false, minimapRotate: false,
+    showFps: false, invertY: false, minimapRotate: false, showOwnName: true,
     keybinds: { ...DEFAULT_KEYBINDS },
     hudLayout: defaultHudLayout(),
   };
@@ -4952,6 +4954,7 @@ export function normalizeState(raw: unknown): GameState | null {
   s.settings.showFps = !!s.settings.showFps;
   s.settings.invertY = !!s.settings.invertY;
   s.settings.minimapRotate = !!s.settings.minimapRotate;
+  s.settings.showOwnName = s.settings.showOwnName !== false; // Stufe 48: Standard an, abschaltbar
   s.settings.keybinds = sanitizeKeybinds(s.settings.keybinds);
   s.settings.hudLayout = sanitizeHudLayout(s.settings.hudLayout);
   s.tutorialStep = Math.max(0, Math.min(5, Math.floor(s.tutorialStep ?? (s.level > 3 ? 5 : 0))));

@@ -29,7 +29,7 @@ import {
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
 import { fetchWeltLive, fetchWeltLiveMeta, publishWeltLive } from "./firebase";
-import { applyVoiceSettings, speakGreeting, speakStoryDialogue, speakThanks } from "./speech";
+import { applyVoiceSettings, speakGreeting, speakQuest, speakStoryDialogue, speakThanks } from "./speech";
 import { bauplanFuerPaletteTyp, parsePaletteTyp } from "./bauplanKatalog";
 import {
   clampPolygon, deformierePunkt, eigenBauplanId, polygonIstStandard,
@@ -455,6 +455,8 @@ export interface DialogState {
   voiceText?: string;
   /** Stufe 44/46: Dialogstimme einmal überspringen (Story-Dialog läuft). */
   voiceSkip?: boolean;
+  /** Stufe 48: Quest am NPC – „Vorlesen“ liest die Quest, nicht den Gruß. */
+  voiceQuest?: { giver: string; title: string; desc: string };
   options: { id: string; label: string }[];
 }
 interface DialogOption {
@@ -3009,7 +3011,9 @@ export class Engine {
   swimming = false;
   diving = false;
   airFrac = 1;
-  fishingHud: { phase: string; label: string; meter: number; zoneLo: number; zoneHi: number } | null = null;
+  fishingHud: { phase: string; label: string; meter: number; zoneLo: number; zoneHi: number; tension?: number; progress?: number; fighting?: boolean } | null = null;
+  /** Stufe 48: Linksklick/Taste/Button gehalten = einholen (New-World-Angeln). */
+  reelHeld = false;
   /** Stufe 6 HUD: Reittier + dynamisches Welt-Event. */
   mounted = false;
   worldEventHud: { title: string; desc: string; remaining: number; x: number; z: number; objective: string; progress: string; secondsLeft: number } | null = null;
@@ -3221,10 +3225,19 @@ export class Engine {
   private buffUntil = 0;
   private buffMult = 1;
   private channelUntil = 0;
-  /** Stufe 7: Angeln – Wurf-Meter → warten → Biss → Anhieb → Spannung/Einholen. */
+  /**
+   * Stufe 48 Punkt 8 (Rainer): Angeln wie in New World statt E-Meter.
+   * Auswerfen → Schwimmer wird angetäuscht (Fisch knabbert, Schwimmer
+   * zuckt) → Schwimmer verschwindet beim Biss → ziehen (Linksklick/E)
+   * → Linksklick halten und einholen, Spannung beachten, bei Kampf
+   * des Fischs loslassen. Kein FPS-abhängiges Timing-Fenster mehr.
+   */
   private fishing: {
     node: Node3D; region: FishingRegion; biteAt: number;
-    phase: "cast" | "wait" | "bite" | "reel"; castPower: number; reelUntil: number; hookedAt: number;
+    phase: "wait" | "bite" | "reel"; castPower: number; reelUntil: number; hookedAt: number;
+    teaseAt: number; teasesLeft: number; lastTeaseAt: number;
+    reelProgress: number; tension: number; fightUntil: number; nextFightAt: number;
+    perfectHook: boolean;
   } | null = null;
   private bobber: THREE.Group | null = null;
   private fishingCastPos: THREE.Vector3 | null = null;
@@ -6392,6 +6405,7 @@ export class Engine {
         c.fillRect(0, s - 26, s, 26); // Holz-Sockelleiste
       }, 6, 1),
       roughness: 0.95,
+      emissive: 0x4a3d28, emissiveIntensity: 0.35,
     });
     const stoneWall = new THREE.MeshStandardMaterial({
       map: this.canvasTexture((c, s) => {
@@ -6407,6 +6421,7 @@ export class Engine {
         }
       }, 5, 1),
       roughness: 0.95,
+      emissive: 0x35322c, emissiveIntensity: 0.4,
     });
     const wallpaper = new THREE.MeshStandardMaterial({
       map: this.canvasTexture((c, s) => {
@@ -6423,6 +6438,7 @@ export class Engine {
           }
       }, 5, 1),
       roughness: 0.95,
+      emissive: 0x22302a, emissiveIntensity: 0.45,
     });
     const tiles = new THREE.MeshStandardMaterial({
       map: this.canvasTexture((c, s) => {
@@ -6472,6 +6488,10 @@ export class Engine {
       this.addBox(g, 0.35, 0.4, D, i * 4.6, wallH + 0.1, 0, 0x4a3520);
     }
     this.addBox(g, W, 0.35, 0.35, 0, wallH + 0.32, 0, 0x4a3520);
+    // Stufe 48 (Rainer): komplette Decke über dem ganzen Innenraum –
+    // vorher war über den Balken nur Dunkelheit, die erweiterten
+    // Räume wirkten unfertig/abgeschnitten.
+    this.boxMat(g, W + 1, 0.22, D + 1, 0, wallH + 0.55, 0, plaster);
 
     // ── Wände (mit Kollision) ─────────────────────────────────────────────
     const wall = (
@@ -6622,7 +6642,7 @@ export class Engine {
       this.addCircleCollider(cx + x, cz + z, 0.34 * s);
     };
     const lampLight = (x: number, z: number, y = 3.4, intensity = 16) => {
-      const l = new THREE.PointLight(0xffd9a0, intensity, 17, 1.6);
+      const l = new THREE.PointLight(0xffd9a0, intensity, 30, 1.35); // Stufe 48: reicht auch im erweiterten Haus in jede Ecke
       l.position.set(x, y, z);
       g.add(l);
       const shade = new THREE.Mesh(
@@ -6827,6 +6847,12 @@ export class Engine {
     this.addCircleCollider(cx + 7.6, cz + 11.6, 0.5);
     plant(15.9, 11.9, 1.15);
     lampLight(11.5, 8.5, 3.5, 15);
+    // Stufe 48: Jeder Raum + Eingang eigenes Licht, damit nach der
+    // Erweiterung keine Ecke/Wand mehr schwarz (unsichtbar) ist.
+    lampLight(-11.5, 6.5, 3.5, 16); // Lager & Werkbank
+    lampLight(0, 9.5, 3.5, 16); // Eingang
+    lampLight(11.5, -3.5, 3.5, 14); // Schlafraum-Süd
+    lampLight(-11.5, -3.5, 3.5, 14); // Küche-Süd
 
     // Ausgang & Ausruhen als Interaktionen
     this.interactables.push({
@@ -9338,10 +9364,15 @@ export class Engine {
     // Stufe 43: Basar vor der Markthalle – 8 NPC-Stände mit Schildern
     // (Türweg in der Mitte bleibt frei), Angebote im Markt-Panel.
     {
-      const stallX = [-56, -51, -46, -42, -34, -30, -25, -20];
-      BAZAAR_STALLS.forEach((stall, i) => {
-        const x = stallX[i] ?? -38;
-        const z = 107;
+      // Stufe 48 (Rainer): Stände UND Schild aus denselben Daten wie
+      // die NPCs (BAZAAR_STALLS) – das Schild steht damit immer genau
+      // bei den Basar-NPCs, auch wenn Stände/NPCs verschoben werden.
+      BAZAAR_STALLS.forEach((stall) => {
+        // BAZAAR_STALLS sind schon skaliert (1326-m-Welt), der Weltbau
+        // hier ist noch roh und wird danach 1,7x skaliert – sonst
+        // stünden Stände/Schild doppelt so weit weg wie die NPCs.
+        const x = stall.x / WORLD_SCALE;
+        const z = stall.z / WORLD_SCALE + 1.9; // Stand direkt vor dem NPC
         const y = terrainHeight(x, z);
         this.addBoxCollider(x, z, 3.4, 1.8, 0);
         const g = new THREE.Group();
@@ -9359,12 +9390,20 @@ export class Engine {
         g.add(sign);
         this.scene.add(g);
       });
-      const bazaarSign = wallSign("🏺 Basar der Markthalle", "#ffd54f", 6.5, 0.85);
-      bazaarSign.position.set(-38, terrainHeight(-38, 104) + 4.4, 104);
-      this.scene.add(bazaarSign);
-      for (const px of [-41.2, -34.8]) {
-        this.addBox(this.scene, 0.18, 4.6, 0.18, px, terrainHeight(px, 104) + 2.3, 104, 0x4a3520);
-        this.addCircleCollider(px, 104, 0.32);
+      // Schild mittig über der NPC-Reihe, am Eingang vor den Ständen,
+      // von beiden Seiten lesbar (Rainer hat die NPCs selbst gestellt,
+      // das Schild gehört genau zu ihnen).
+      const signCx = (Math.min(...BAZAAR_STALLS.map((s) => s.x)) + Math.max(...BAZAAR_STALLS.map((s) => s.x))) / 2 / WORLD_SCALE;
+      const signZ = Math.max(...BAZAAR_STALLS.map((s) => s.z)) / WORLD_SCALE + 3.6;
+      const bazaarSign = wallSign("🏺 Basar der Markthalle", "#ffd54f", 7.5, 0.95);
+      bazaarSign.position.set(signCx, terrainHeight(signCx, signZ) + 4.5, signZ);
+      const bazaarSignBack = wallSign("🏺 Basar der Markthalle", "#ffd54f", 7.5, 0.95);
+      bazaarSignBack.position.copy(bazaarSign.position);
+      bazaarSignBack.rotation.y = Math.PI;
+      this.scene.add(bazaarSign, bazaarSignBack);
+      for (const px of [signCx - 3.4, signCx + 3.4]) {
+        this.addBox(this.scene, 0.2, 4.7, 0.2, px, terrainHeight(px, signZ) + 2.35, signZ, 0x4a3520);
+        this.addCircleCollider(px, signZ, 0.32);
       }
     }
     // Schmiede & Werkbank (Stufe 20: Hof südlich der Schmiede-Allee)
@@ -16499,6 +16538,8 @@ export class Engine {
     this.player.add(parts.group);
     const name = nameSprite(s.name, "#ffe9b0", 0.85);
     name.position.y = 2.75;
+    // Stufe 48 (Rainer): eigener Name in den Einstellungen abschaltbar.
+    name.visible = s.settings?.showOwnName !== false;
     this.player.add(name);
     this.equipWeaponMesh();
     if (!this.player.parent) this.scene.add(this.player);
@@ -17310,6 +17351,7 @@ export class Engine {
       role: cur.npc.role,
       voiceText: node.text,
       voiceSkip,
+      voiceQuest: qm ? { giver: qm.giver, title: qm.title, desc: qm.desc } : undefined,
       text: levelHint + questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
       options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: o.label }))],
     });
@@ -17328,11 +17370,16 @@ export class Engine {
     const prev = record[qm.id];
     record[qm.id] = { progress: prev?.progress ?? 0, claimed: false, periodKey: "accepted" };
     s.trackedQuest = qm.id;
-    // Stufe 44/46: Story-Quest annehmen -> Story-Dialog mit Sprecher-Stimmen
-    // (neue Zwischenquests noch unvertont, kein Browser-TTS).
+    // Stufe 48 (Rainer): Beim Annehmen die QUEST vorlesen – nicht
+    // denselben Begrüßungsspruch nochmal. Story-Quests mit ihrem
+    // Dialog, alle anderen mit Titel + Beschreibung in Geber-Stimme
+    // (vertonte Runtime hat Vorrang; neue NPCs noch unvertont).
+    // Der danach neu gezeigte Dialog bleibt stumm (kein Wiederholen).
+    this.suppressDialogVoiceOnce = true;
     if (qm.kind === "story") {
-      this.suppressDialogVoiceOnce = true;
       speakStoryDialogue(STORY_QUESTS.find((q) => q.id === qm.id)?.dialogue);
+    } else {
+      speakQuest(qm.giver, qm.title, qm.desc);
     }
     this.sound("chime");
     this.hooks.toast(`❗ Quest angenommen: „${qm.title}“ – Wegpunkt auf Minimap & Karte (M), Fortschritt im Questlog (J, nur Übersicht).`, "#ffe082");
@@ -17630,10 +17677,9 @@ export class Engine {
     ], "markt", false, false, "bero", ["Beste Preise in Auralis!", "Kaufen, kaufen!", "Frostkristalle? Her damit!"]);
     // Stufe 43: Basar-Händler an ihren Ständen vor der Markthalle
     {
-      const stallX = [-56, -51, -46, -42, -34, -30, -25, -20];
       const cloths = [0x7a3b5e, 0x6b4a2a, 0x4a5a6a, 0x2a6b5e, 0x2471a3, 0x8a5a2a, 0xc9a24b, 0x5a4a8a];
       BAZAAR_STALLS.forEach((stall, i) => {
-        mk(stall.npc, `Basar · ${stall.title}`, stallX[i] ?? -38, 105.1,
+        mk(stall.npc, `Basar · ${stall.title}`, stall.x / WORLD_SCALE, stall.z / WORLD_SCALE, // mk skaliert roh -> 1326 m
           cloths[i] ?? 0x5a4a3a, 0xffe0b2, [
             stall.id === "traenke"
               ? "Basar-Tränke gefällig? In höheren Gebieten gibt es stärkere – aber selbst gebraute Crafting-Tränke bleiben die besten! E öffnet den Basar."
@@ -23147,6 +23193,12 @@ export class Engine {
         }
         return;
       }
+      // Stufe 48 Angeln wie New World: Linksklick = ziehen (Biss) /
+      // halten = einholen, kein Angriff, solange geangelt wird.
+      if (this.fishing && !this.menuMode && !this.uiOpen) {
+        if (this.fishing.phase === "bite") this.fishingStrike();
+        if (this.fishing?.phase === "reel") this.reelHeld = true;
+      }
       dragging = true;
       pointerId = e.pointerId;
       lastX = e.clientX;
@@ -23187,6 +23239,7 @@ export class Engine {
         this.blocking = false;
         return;
       }
+      this.reelHeld = false; // Linksklick loslassen = Einholen pausiert
       if (!dragging || e.pointerId !== pointerId) return;
       dragging = false;
       // Angriff per Klick nur, wenn der Maus-Modus schon aktiv war –
@@ -23194,6 +23247,7 @@ export class Engine {
       if (
         !this.menuMode &&
         !this.uiOpen &&
+        !this.fishing &&
         lockedAtDown &&
         moved < 7 &&
         performance.now() - downAt < 400 &&
@@ -23702,7 +23756,14 @@ export class Engine {
     this.grounded = true;
     this.vel.set(0, 0, 0);
     this.player.rotation.y = Math.atan2(dirX, dirZ);
-    if (!this.mounted) this.toggleMount();
+    // Stufe 48 (Rainer-Fix): Rennen startet im Stall per E-Panel – dabei
+    // ist die UI offen und toggleMount() steigt NICHT auf (uiOpen-Sperre),
+    // das Rennen lief dann unberitten und wurde abgebrochen. Darum hier
+    // garantiert beritten spawnen, egal ob man vorher im Sattel saß.
+    this.mounted = true;
+    this.blocking = false;
+    if (!this.mountGroup) this.refreshMountVisual();
+    this.sound("mount");
     this.hooks.toast(`🏁 Renn-Instanz „${def.name}“ – Countdown läuft! Reite gegen 3 NPC-Reiter durch Wald und Berge. Nur Ringe in der Reihenfolge und beritten zählen. Zielzeit ${def.targetSeconds} s, Galopp mit Shift!`, "#ffe082");
     this.sound("levelup");
     return true;
@@ -23747,6 +23808,8 @@ export class Engine {
     };
     // Countdown: an der Startlinie bleiben (kein Frühstart)
     if (seconds < 0) {
+      // Stufe 48: Sicherheitsnetz – im Countdown immer beritten.
+      if (!this.mounted) { this.mounted = true; if (!this.mountGroup) this.refreshMountVisual(); }
       const startPt = race.points[0]!;
       const dStart = Math.hypot(this.player.position.x - startPt.x, this.player.position.z - startPt.z);
       if (dStart > 14) {
@@ -26067,21 +26130,41 @@ export class Engine {
       return;
     }
     this.fishingCastPos = castPos;
+    const tool = this.state.tools.angeln ?? 0;
+    const bait = this.state.fishingBait;
+    const baitSpeed = bait === "koeder_wurm" ? 0.55 : bait === "keiner" ? 1 : 0.8;
+    if (bait !== "keiner") {
+      if ((this.state.inventory[bait] ?? 0) > 0) this.state.inventory[bait]!--;
+      else { this.state.fishingBait = "keiner"; this.hooks.toast("Köder leer – ohne Köder geht es weiter. Nachkaufen im Angel-Fenster (Y).", "#ffcc80"); }
+    }
+    const weatherBite = this.weather === "Regen" ? 0.68
+      : this.weather === "Nebel" ? 0.82
+      : this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" ? 1.45
+      : 1;
     this.fishing = {
-      node, region: this.fishingRegion(node), biteAt: 0,
-      phase: "cast", castPower: 0, reelUntil: 0, hookedAt: 0,
+      node, region: this.fishingRegion(node),
+      biteAt: this.now + (3.2 + Math.random() * Math.max(1.8, 5.2 - tool * 0.45)) * baitSpeed * weatherBite,
+      phase: "wait", castPower: 0.77, reelUntil: 0, hookedAt: 0,
+      teaseAt: this.now + 1.1 + Math.random() * 1.2,
+      teasesLeft: 2 + Math.floor(Math.random() * 3), lastTeaseAt: -99,
+      reelProgress: 0, tension: 0, fightUntil: 0, nextFightAt: 0, perfectHook: false,
     };
+    this.reelHeld = false;
+    this.showBobber(node);
+    this.sound("gather");
     const lvl = fishingLevelFromXp(this.state.fishingXp).level;
     this.hooks.toast(
       spot
-        ? `🎣 ${spot.name} ★${spot.tier} (Angel-Lv. ${lvl}) – mögliche Fänge: ${spot.loot}. E im grünen Bereich = perfekter Wurf!`
-        : `🎣 Angel-Level ${lvl} – drücke E im grünen Bereich für den perfekten Wurf!`,
+        ? `🎣 ${spot.name} ★${spot.tier} (Angel-Lv. ${lvl}) – mögliche Fänge: ${spot.loot}. Beobachte den Schwimmer: Zucken = Fisch täuscht an, Verschwinden = BISS, dann ziehen!`
+        : `🎣 Ausgeworfen (Angel-Lv. ${lvl}) – Schwimmer beobachten: Zucken = antäuschen, Verschwinden = BISS, dann ziehen!`,
       "#a8e6ff",
     );
+    if (this.weather === "Regen") this.hooks.toast("🌧️ Regenwetter – die Fische beißen heute schneller!", "#a8c8dd");
   }
 
   private cancelFishing(msg?: string) {
     this.fishing = null;
+    this.reelHeld = false;
     this.fishingHud = null;
     this.clearBobber();
     if (msg) this.hooks.toast(msg, "#ef9a9a");
@@ -26116,63 +26199,31 @@ export class Engine {
     this.burst(g.position.clone().add(new THREE.Vector3(0, 0.2, 0)), "#81d4fa", 10, 1.8);
   }
 
+  /** Ziehen: nur beim Biss (Schwimmer weg) hakt der Fisch. */
   private fishingStrike() {
     const f = this.fishing;
     if (!f) return;
-    const tool = this.state.tools.angeln ?? 0;
-    if (f.phase === "cast") {
-      // Wurfkraft aus dem Meter lesen (grüne Zone = weit + seltene Fische)
-      const meter = 0.5 + 0.5 * Math.sin(this.now * 2.6);
-      f.castPower = meter;
-      f.phase = "wait";
-      const bait = this.state.fishingBait;
-      const baitSpeed = bait === "koeder_wurm" ? 0.55 : bait === "keiner" ? 1 : 0.8;
-      if (bait !== "keiner") {
-        if ((this.state.inventory[bait] ?? 0) > 0) this.state.inventory[bait]!--;
-        else { this.state.fishingBait = "keiner"; this.hooks.toast("Köder leer – ohne Köder geht es weiter. Nachkaufen im Angel-Fenster (Y).", "#ffcc80"); }
-      }
-      // Stufe 8: Bei Regen beißen Fische schneller, im Sturm/Gewitter langsamer.
-      const weatherBite = this.weather === "Regen" ? 0.68
-        : this.weather === "Nebel" ? 0.82
-        : this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" ? 1.45
-        : 1;
-      f.biteAt = this.now + (2.2 + Math.random() * Math.max(1.4, 4.6 - tool * 0.45)) * baitSpeed * weatherBite;
-      if (this.weather === "Regen") this.hooks.toast("🌧️ Regenwetter – die Fische beißen heute schneller!", "#a8c8dd");
-      this.showBobber(f.node);
-      this.sound("gather");
-      this.hooks.toast(meter > 0.62 && meter < 0.92
-        ? "🎯 Perfekter Wurf! Jetzt warten – beim Biss schnell E drücken."
-        : "🎣 Ausgeworfen … warten auf den Biss (E = einholen).", "#a8e6ff");
-      return;
-    }
     if (f.phase === "wait") {
-      this.cancelFishing("Zu früh eingeholt – der Fisch war noch nicht dran.");
+      this.cancelFishing("Zu früh gezogen – der Schwimmer war nur angetäuscht, der Fisch noch nicht dran.");
       return;
     }
     if (f.phase === "bite") {
       const reaction = this.now - f.biteAt;
       f.phase = "reel";
       f.hookedAt = this.now;
-      f.reelUntil = this.now + 4.2;
+      f.perfectHook = reaction < 0.7;
+      f.reelProgress = 0.08;
+      f.tension = 0.35;
+      f.fightUntil = 0;
+      f.nextFightAt = this.now + 1.6 + Math.random() * 1.4;
+      if (this.bobber) this.bobber.visible = true;
       this.sound("chime");
-      this.hooks.toast(reaction < 0.35
-        ? "⚡ Perfekter Anhieb! Jetzt E drücken, wenn die Spannung im grünen Bereich ist!"
-        : "🎣 Fisch dran! E drücken, wenn die Spannung im grünen Bereich ist!", "#ffe082");
+      this.hooks.toast(f.perfectHook
+        ? "⚡ Perfekt gezogen! Jetzt Linksklick HALTEN und einholen – kämpft der Fisch, kurz loslassen!"
+        : "🎣 Fisch dran! Linksklick HALTEN und einholen – kämpft der Fisch, kurz loslassen!", "#ffe082");
       return;
     }
-    // reel: Spannung im grünen Bereich = Fang, im roten = Schnur reißt (Chance)
-    const tension = 0.5 + 0.5 * Math.sin((this.now - f.hookedAt) * 4.4);
-    const zoneLo = 0.42 - tool * 0.02;
-    const zoneHi = 0.78 + tool * 0.02;
-    if (tension >= zoneLo && tension <= zoneHi) {
-      this.landFish(f, tension > 0.55 && tension < 0.68);
-    } else if (Math.random() < 0.55) {
-      this.cancelFishing("💥 Die Schnur ist gerissen! Spannung war zu hoch – im grünen Bereich einholen.");
-      this.sound("death");
-    } else {
-      this.hooks.toast("⚠ Spannung zu hoch! Warte auf den grünen Bereich …", "#ffcc80");
-      f.reelUntil = Math.min(f.reelUntil, this.now + 1.6);
-    }
+    // reel: Halten statt Drücken – E/Linksklick gehalten holt ein.
   }
 
   private landFish(f: NonNullable<typeof this.fishing>, perfect: boolean) {
@@ -26273,44 +26324,107 @@ export class Engine {
     this.cancelFishing();
   }
 
-  /** Im Spiel-Loop: Biss, Einhol-Frist, Schwimmer-Animation, HUD-Meter. */
-  private updateFishing() {
+  /** Im Spiel-Loop: Antäuschen, Biss (Schwimmer weg), Einholen mit Spannung. */
+  private updateFishing(dt = 0.016) {
     const f = this.fishing;
     if (!f) { this.fishingHud = null; return; }
     const tool = this.state.tools.angeln ?? 0;
+    const step = Math.min(dt, 0.05); // kein FPS-abhängiges Timing
+    // Antäuschen: Fisch knabbert, Schwimmer zuckt + kleine Ringe.
+    if (f.phase === "wait" && f.teasesLeft > 0 && this.now >= f.teaseAt && this.now < f.biteAt - 0.7) {
+      f.teasesLeft--;
+      f.lastTeaseAt = this.now;
+      f.teaseAt = this.now + 0.9 + Math.random() * 1.5;
+      this.sound("talk");
+      if (this.bobber) {
+        this.ring(this.bobber.position.clone().add(new THREE.Vector3(0, -0.15, 0)), "#a8e6ff", 0.8);
+        this.floatAt(this.bobber.position.clone().add(new THREE.Vector3(0, 0.7, 0)), "…", "#a8e6ff", false);
+      }
+    }
+    if (f.phase === "wait" && this.now >= f.biteAt) {
+      f.phase = "bite";
+      this.sound("chime");
+      this.floatAt(f.node.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), "❗ BISS!", "#ffe082", true);
+      if (this.bobber) {
+        // Schwimmer verschwindet unter Wasser – das ist das Zeichen.
+        this.ring(this.bobber.position.clone().add(new THREE.Vector3(0, -0.15, 0)), "#ffe082", 1.5);
+        this.burst(this.bobber.position.clone().add(new THREE.Vector3(0, 0.25, 0)), "#81d4fa", 16, 2.2);
+        this.bobber.visible = false;
+      }
+    }
+    if (f.phase === "bite" && this.now > f.biteAt + 2.6) {
+      this.cancelFishing("Der Fisch ist entwischt … wenn der Schwimmer verschwindet, ziehen (Linksklick oder E)!");
+      return;
+    }
+    // Einholen: Halten füllt Fortschritt + Spannung, Loslassen senkt sie.
+    let fighting = false;
+    if (f.phase === "reel") {
+      const kb = this.state.settings?.keybinds ?? DEFAULT_KEYBINDS;
+      const held = this.reelHeld || this.keys.has("e") || this.keys.has(kb.interact);
+      if (this.now >= f.nextFightAt) {
+        f.fightUntil = this.now + 0.9 + Math.random() * 0.8;
+        f.nextFightAt = this.now + 2.4 + Math.random() * 1.8;
+        this.floatAt(f.node.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), "💢 Fisch kämpft!", "#ffb74d", false);
+      }
+      fighting = this.now < f.fightUntil;
+      f.tension = Math.max(0, Math.min(1.15,
+        f.tension + step * (held ? (fighting ? 0.5 : 0.26) : -0.5)));
+      f.reelProgress = Math.max(0, Math.min(1,
+        f.reelProgress + step * (held ? (fighting ? 0.04 : 0.135) * (1 + tool * 0.09) : -0.012)));
+      if (f.tension >= 1.05) {
+        this.sound("death");
+        this.cancelFishing("💥 Die Schnur ist gerissen! Spannung zu hoch – beim Kampf des Fischs kurz loslassen.");
+        return;
+      }
+      if (f.reelProgress >= 1) {
+        this.landFish(f, f.perfectHook);
+        return;
+      }
+    }
+    // Schwimmer-Animation + Schnur
     if (this.bobber) {
-      const dip = f.phase === "bite" ? -0.16 : f.phase === "reel" ? -0.1 + Math.sin(this.now * 14) * 0.05 : Math.sin(this.now * 2.2) * 0.04;
-      const lvl = this.waterLevelAt(f.node.pos.x, f.node.pos.z) ?? f.node.pos.y;
-      this.bobber.position.y = lvl + 0.05 + dip;
+      const teasing = this.now - f.lastTeaseAt < 0.38;
+      const dip = f.phase === "bite" ? -0.55
+        : f.phase === "reel" ? -0.08 + Math.sin(this.now * 11) * 0.06
+        : teasing ? -0.17 + Math.sin(this.now * 26) * 0.04
+        : Math.sin(this.now * 2.2) * 0.04;
+      const cast = this.fishingCastPos ?? f.node.pos;
+      const pull = f.phase === "reel" ? f.reelProgress * 0.85 : 0;
+      const bx = cast.x + (this.player.position.x - cast.x) * pull;
+      const bz = cast.z + (this.player.position.z - cast.z) * pull;
+      const lvl = this.waterLevelAt(bx, bz) ?? cast.y;
+      this.bobber.position.set(bx, lvl + 0.05 + dip, bz);
       if (this.bobberLine) {
         const pos = this.bobberLine.geometry.attributes.position as THREE.BufferAttribute;
         pos.setXYZ(0, this.player.position.x, this.player.position.y + 1.7, this.player.position.z);
-        pos.setXYZ(1, this.bobber.position.x, this.bobber.position.y + 0.15, this.bobber.position.z);
+        pos.setXYZ(1, bx, lvl + 0.12 + Math.max(dip, -0.1), bz);
         pos.needsUpdate = true;
       }
     }
-    if (f.phase === "cast") {
-      this.fishingHud = { phase: "cast", label: "🎣 Wurf: E im grünen Bereich drücken!", meter: 0.5 + 0.5 * Math.sin(this.now * 2.6), zoneLo: 0.62, zoneHi: 0.92 };
-    } else if (f.phase === "wait") {
-      this.fishingHud = { phase: "wait", label: "🎣 Warten auf den Biss …", meter: Math.max(0, 1 - (f.biteAt - this.now) / 6), zoneLo: 0, zoneHi: 0 };
-      if (this.now >= f.biteAt) {
-        f.phase = "bite";
-        this.sound("chime");
-        this.floatAt(f.node.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), "❗ BISS!", "#ffe082", true);
-        if (this.bobber) this.ring(this.bobber.position.clone().add(new THREE.Vector3(0, -0.15, 0)), "#ffe082", 1.4);
-      }
-    } else if (f.phase === "bite") {
-      this.fishingHud = { phase: "bite", label: "❗ BISS! Jetzt E drücken!", meter: Math.max(0, 1 - (this.now - f.biteAt) / 1.15), zoneLo: 0, zoneHi: 1 };
-      if (this.now > f.biteAt + 1.15) this.cancelFishing("Der Fisch ist entwischt … beim nächsten Biss schneller E drücken!");
-    } else {
-      const tension = 0.5 + 0.5 * Math.sin((this.now - f.hookedAt) * 4.4);
+    if (f.phase === "wait") {
+      const teasing = this.now - f.lastTeaseAt < 0.9;
       this.fishingHud = {
-        phase: "reel", label: "🎣 Spannung: E im grünen Bereich = einholen!",
-        meter: tension, zoneLo: 0.42 - tool * 0.02, zoneHi: 0.78 + tool * 0.02,
+        phase: "wait",
+        label: teasing
+          ? "🎣 Der Schwimmer zuckt – Fisch täuscht an … noch nicht ziehen!"
+          : "🎣 Schwimmer beobachten … verschwindet er, sofort ziehen!",
+        meter: 0, zoneLo: 0, zoneHi: 0,
       };
-      if (this.now > f.reelUntil) this.cancelFishing("Der Fisch hat sich losgerissen …");
+    } else if (f.phase === "bite") {
+      this.fishingHud = {
+        phase: "bite", label: "❗ Schwimmer weg – BISS! Jetzt ziehen (Linksklick / E)!",
+        meter: Math.max(0, 1 - (this.now - f.biteAt) / 2.6), zoneLo: 0, zoneHi: 1,
+      };
+    } else {
+      this.fishingHud = {
+        phase: "reel",
+        label: fighting
+          ? "💢 Fisch kämpft – kurz LOSLASSEN, sonst reißt die Schnur!"
+          : "🎣 Linksklick HALTEN und einholen …",
+        meter: f.reelProgress, zoneLo: 0, zoneHi: 1,
+        tension: f.tension, progress: f.reelProgress, fighting,
+      };
     }
-    // Zu weit weg = abbrechen
     if (this.fishing && this.player.position.distanceTo(f.node.pos) > 14) {
       this.cancelFishing("Zu weit vom Angelplatz entfernt – Angeln abgebrochen.");
     }
@@ -29972,17 +30086,15 @@ export class Engine {
       if (gn.t >= 1) { gn.group.scale.setScalar(1); this.growingNodes.splice(i, 1); }
     }
     // Interaktions-Hinweis
-    this.updateFishing();
+    this.updateFishing(dt);
     this.interactLabel = this.menuMode
       ? ""
       : this.fishing
         ? this.fishing.phase === "bite"
-          ? "❗ BISS! Jetzt E drücken!"
-          : this.fishing.phase === "cast"
-            ? "🎣 Wurf-Meter läuft – E im grünen Bereich!"
-            : this.fishing.phase === "reel"
-              ? "🎣 Spannung beachten – E im grünen Bereich!"
-              : "🎣 Warten auf den Biss … (E = einholen)"
+          ? "❗ Schwimmer weg – BISS! Ziehen (Linksklick / E)!"
+          : this.fishing.phase === "reel"
+            ? "🎣 Linksklick halten = einholen · Kampf = loslassen"
+            : "🎣 Schwimmer beobachten … (E = abbrechen)"
         : (this.frame % 6 === 0 ? (this.interactLabelCache = this.nearestInteractable()?.label ?? "") : this.interactLabelCache);
     // Zone erkennen
     if (!this.menuMode) this.updateZone();
@@ -30188,7 +30300,7 @@ export class Engine {
       if (this.pollen) this.pollen.visible = worldVisible && this.vegAllowed;
       for (const cloud of this.clouds) cloud.visible = worldVisible;
     }
-    this.hemi.intensity = ((isDay ? 0.55 + Math.max(0, sunHeight) * 0.5 : 0.34) + (indoors ? 0.55 : 0)) * weatherDim;
+    this.hemi.intensity = ((isDay ? 0.55 + Math.max(0, sunHeight) * 0.5 : 0.34) + (this.inHouseInstance ? 1.15 : indoors ? 0.55 : 0)) * weatherDim; // Stufe 48: Haus hell, keine unsichtbaren Wände
     this.hemi.color.set(isDay ? 0xbfd9e8 : 0x8fa8c8);
     const sky = this.skyTmp;
     if (isDay) sky.set(0x9fc6d8).lerp(this.skyTmp2.set(0xe8a06a), dusk * 0.75);
@@ -30390,8 +30502,8 @@ export class Engine {
         (this.scene.background as THREE.Color).set(0x9fc6d8);
       } else if (this.inGuildHall || this.inHouseInstance) {
         (this.scene.fog as THREE.Fog).color.set(0x2a241c);
-        (this.scene.fog as THREE.Fog).near = 24;
-        (this.scene.fog as THREE.Fog).far = 90;
+        (this.scene.fog as THREE.Fog).near = 45;
+        (this.scene.fog as THREE.Fog).far = 160;
         (this.scene.background as THREE.Color).set(0x1c1712);
       }
       // Unterwasser: türkis-grüner Nebel, kurze Sicht
@@ -30452,14 +30564,15 @@ export class Engine {
       const markCount = this.npcs.length + this.enemies.length;
       if (markCount !== this.plateMarkCount || this.frame % 30 === 0) {
         this.plateMarkCount = markCount;
-        const mark = (group: THREE.Object3D, npc = false) => {
+        const mark = (group: THREE.Object3D, npc = false, player = false) => {
           for (const child of group.children)
             if (child.name === "nameplate") {
               child.userData.plateManaged = true;
               if (npc) child.userData.plateNpc = true;
+              if (player) child.userData.platePlayer = true;
             }
         };
-        mark(this.player);
+        mark(this.player, false, true);
         for (const n of this.npcs) mark(n.group, true);
         for (const e of this.enemies) mark(e.group);
       }
@@ -30482,7 +30595,8 @@ export class Engine {
         // Stufe 47: NPC-Schilder bis 85 m (vorher 52 m – NPCs waren
         // kaum zu finden), Gegner/Spieler bleiben bei 52 m.
         const fade = this.menuMode || this.previewMode
-          ? 0
+          || (spr.userData.platePlayer && this.state.settings?.showOwnName === false)
+          ? 0 // Stufe 48: eigener Name in Einstellungen abschaltbar
           : spr.userData.plateNpc
             ? plateFadeOpacity(dist, 2.2, 5.5, 68, 85)
             : plateFadeOpacity(dist, 2.2, 5.5, 38, 52);
@@ -31045,12 +31159,7 @@ export class Engine {
     } else if (this.fishing) {
       // Angeln: Ausholen/Werfen, ruhiges Halten, Kurbeln beim Einholen
       const phase = this.fishing.phase;
-      if (phase === "cast") {
-        const wind = Math.sin(this.now * 5.2);
-        this.armR.rotation.x = -1.9 + wind * 0.75;
-        this.armL.rotation.x = -0.7 + wind * 0.3;
-        this.playerBody.rotation.y = wind * 0.22;
-      } else if (phase === "reel" || phase === "bite") {
+      if (phase === "reel" || phase === "bite") {
         this.armR.rotation.x = -1.15 + Math.sin(this.now * 9) * 0.16;
         this.foreR.rotation.x = -0.7 + Math.sin(this.now * 13) * 0.55;
         this.armL.rotation.x = -0.95;
@@ -31646,13 +31755,13 @@ export class Engine {
         }
       }
     }
-    // Stufe 47 (Rainer): NPC sagt etwas, wenn man ihm NAHE kommt –
-    // aber nicht alle paar Sekunden das Gleiche. Regeln:
-    //  • Nur beim Betreten des Nahbereichs (unter 8 m), nicht im Stehen.
-    //  • Erst wieder, wenn man über 13 m weg war UND 2 Minuten Pause
-    //    seit dem letzten Spruch dieses NPCs vergangen sind.
+    // Stufe 48 (Rainer): NPC grüßt EINMAL, wenn man in 10 m Umkreis
+    // kommt – nicht alle 5–10 Sekunden. Regeln:
+    //  • Nur beim Betreten des 10-m-Umkreises, nicht im Stehen.
+    //  • Erst wieder, wenn man über 16 m weg war (raus aus dem Umkreis)
+    //    UND 5 Minuten Pause seit dem letzten Spruch vergangen sind.
     //  • Sprüche rotieren der Reihe nach – nie zweimal derselbe.
-    //  • Global mindestens 14 s zwischen zwei NPC-Sprüchen (kein Chor).
+    //  • Global mindestens 20 s zwischen zwei NPC-Sprüchen (kein Chor).
     if (!this.menuMode && !this.previewMode) {
       for (const npc of this.npcs) {
         if (npc.bubble) {
@@ -31664,12 +31773,12 @@ export class Engine {
         }
         if (npc.greetings.length === 0) continue;
         const dist = npc.group.position.distanceTo(this.player.position);
-        if (dist > 13) { npc.greetNear = false; continue; }
-        if (dist >= 8 || npc.greetNear) continue;
+        if (dist > 16) { npc.greetNear = false; continue; }
+        if (dist >= 10 || npc.greetNear) continue;
         npc.greetNear = true; // Nahbereich betreten – ab jetzt „war schon da“
         if (this.currentDialog || this.uiOpen) continue;
-        if (this.now - (npc.greetAt ?? -999) < 120) continue; // 2 Min. Pause je NPC
-        if (this.now - this.lastGreetAt < 14) continue; // kein Chor
+        if (this.now - (npc.greetAt ?? -999) < 300) continue; // 5 Min. Pause je NPC
+        if (this.now - this.lastGreetAt < 20) continue; // kein Chor
         npc.greetAt = this.now;
         this.lastGreetAt = this.now;
         const idx = (npc.greetIdx ?? 0) % npc.greetings.length;

@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v4.8.2 – Welt erst nach Charakter+Server laden, kein Fade-in-Kameraflug, Editor unveraendert, Audio 499 extern",
+  "description": "Auralis v4.8.3 – Echter Ladebildschirm, 3D aus waehrend Weltbau, Editor unveraendert, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -42,8 +42,9 @@
     "test:stufe48": "bun ./scripts/test-stufe48.ts",
     "test:mauern-festung": "bun ./scripts/test-mauern-festung.ts",
     "test:editor-audit": "bun ./scripts/test-editor-audit.ts",
-    "test:lazyload": "bun ./scripts/test-lazyload.ts"
+    "test:lazyload": "bun ./scripts/test-lazyload.ts",
+    "test:ladescreen": "bun ./scripts/test-ladescreen.ts"
   },
   "type": "module",
-  "version": "4.8.2"
+  "version": "4.8.3"
 }

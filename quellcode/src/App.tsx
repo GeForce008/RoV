@@ -16446,7 +16446,7 @@ function terrainMapImage(): string {
   const roads: [number, number, number, number][] = [
     [0, -118, 0, 72], [-16, 72, -98, 80], [-98, 80, -162, 88],
     [-165, 92, -258, 52], [228, -48, 208, -188], [-98, 48, -84, -20],
-    [0, 72, 88, 14], [88, 14, 132, 18], [-98, 48, -72, 6], [0, 72, -38, 68],
+    [0, 72, 62, -38], [64, -8, 132, 18], [-98, 48, -72, 6], [0, 72, -38, 68],
   ];
   for (const [rx1, rz1, rx2, rz2] of roads) {
     const x1 = rx1 * WORLD_SCALE; const z1 = rz1 * WORLD_SCALE;

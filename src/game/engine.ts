@@ -1991,7 +1991,7 @@ function terrainHeightRaw(x: number, z: number): number {
       // Zum Fluss hin nicht aufschütten (Ufer bleibt Ufer)
       w *= smooth01((riverD - 5.5) / 7);
       // Zum Hafen/Meer im Süden sanft auslaufen lassen
-      if (z > 124) w *= Math.max(0, 1 - (z - 124) / 18);
+      if (z > 124) w *= 1 - smooth01((z - 124) / 26); // v1.9.2 weich statt linearer Kante
       if (w > 0) h = h * (1 - w) + ph * w;
     }
   }
@@ -2025,14 +2025,15 @@ function terrainHeightRaw(x: number, z: number): number {
   // v1.9: Silberfluss mündet in kleinen Teich (Becken bei -48,44 auf
   // dem Flusslauf), weiche Übergänge per Smoothstep-Profil.
   const teichD = Math.hypot(x + 48, z - 44);
-  if (teichD < 20) {
-    const prof: [number, number][] = [[0, -1.9], [6, -1.7], [9.5, -1.05], [11.5, -0.55], [13.5, -0.05], [16, 0.5]];
+  if (teichD < 28) {
+    // v1.9.2: breiteres, flacheres Uferprofil – keine Klippe/abgehackte Kante
+    const prof: [number, number][] = [[0, -1.9], [6, -1.7], [9.5, -1.05], [11.5, -0.55], [14, -0.15], [17, 0.25], [21, 0.5]];
     let ph = prof[prof.length - 1]![1];
     for (let i = 1; i < prof.length; i++) if (teichD <= prof[i]![0]) {
       const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
       ph = h0 + (h1 - h0) * smooth01((teichD - r0) / (r1 - r0)); break;
     }
-    const sm = smooth01((teichD - 13.5) / 6.5);
+    const sm = smooth01((teichD - 15) / 13);
     h = ph * (1 - sm) + h * sm;
   }
   // 4) Inland-Mindesthöhe: Kein Geländepunkt im Landesinneren liegt mehr
@@ -2052,7 +2053,10 @@ function terrainHeightRaw(x: number, z: number): number {
   // über dem Meeresspiegel (-0,55), Wasser bleibt in seinen Senken.
   if (!inWaterBody) {
     const dryFloor = 0.52 + Math.sin(x * 0.11 + 1.7) * Math.cos(z * 0.09) * 0.13;
-    if (h < dryFloor) h = dryFloor;
+    // v1.9.2: Mindesthöhe am Wasserrand weich einblenden statt Stufe/Klippe
+    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 7.5, 94 - z);
+    const wDry = smooth01(waterDist / 10);
+    if (h < dryFloor) h = h + (dryFloor - h) * wDry;
   }
   // Stufe 19: Berufshaus-Grundstücke sind ebene Bauplätze (kein Schweben/
   // Einsinken am Hang), Positionen frei von anderen Häusern gewählt.
@@ -3138,6 +3142,8 @@ export class Engine {
   private editorTerrainBase: Float32Array | null = null;
   private editorMarquee: { x0: number; y0: number; x1: number; y1: number; div: HTMLDivElement } | null = null;
   private editorRoadDraft: { pts: { x: number; z: number }[]; line: THREE.Line | null } | null = null;
+  private editorRoadDraftWidth = 4.5;
+  private editorRoadDraftPaved = false;
   private editorWaypointHandles: THREE.Group | null = null;
   private editorWaypointDrag: { eo: EditorObject; index: number; planeY: number; offX: number; offZ: number } | null = null;
   /** Stufe 40: Collider im Editor sichtbar (halbtransparent rot/orange),
@@ -5520,8 +5526,10 @@ export class Engine {
       const lakeColD = Math.hypot(ox + 34, oz + 42);
       const oasisColD = Math.hypot(ox - 214, oz + 40);
       const pondColD = Math.hypot(ox - 182, oz - 84);
+      const teichColD = Math.hypot(ox + 48, oz - 44);
       const shoreD = Math.min(
         Math.abs(lakeColD - 24.5), Math.abs(oasisColD - 9.2), Math.abs(pondColD - 8.2),
+        Math.abs(teichColD - 12),
         distToRiverOld(ox, oz) - 2.4,
         oz > 88 ? Math.abs(oz - 101) : 999,
         Math.abs(Math.hypot(ox + 285, oz - 235) - 54),
@@ -5530,10 +5538,12 @@ export class Engine {
       // Stufe 25: weicher Ufer-Übergang Gras→Erde→Sand→nass, per Rauschen
       // aufgebrochen (keine harten Farbbänder); Textur-Blend im Shader unten.
       const effShoreD = shoreD + (n2 - 0.5) * 3.4 + (n - 0.5) * 1.5;
-      let shore = smooth01((8.5 - effShoreD) / 8.5) * smooth01((1.7 - h) / 1.1);
-      if (h < 0.25 && shoreD < 10) shore = Math.max(shore, smooth01((0.25 - h) / 0.85) * 0.95);
-      shore = Math.max(0, Math.min(1, shore * (0.85 + 0.3 * n)));
-      let wet = shoreD < 7.5 ? smooth01((0.18 - h) / 0.62) : 0;
+      // v1.9.2: Ufer buendig zur Hoehe – Textur folgt der Wasserlinie
+      // (h=-0,55) weich ins Wasser, kein Farbband/abgehackte Kante.
+      let shore = smooth01((11 - effShoreD) / 11) * smooth01((1.9 - h) / 1.7);
+      if (h < 0.45 && shoreD < 13) shore = Math.max(shore, smooth01((0.45 - h) / 1.15) * 0.97);
+      shore = Math.max(0, Math.min(1, shore * (0.9 + 0.2 * n)));
+      let wet = shoreD < 10 ? smooth01((0.35 - h) / 0.95) : 0;
       if (h < -0.55) wet = Math.max(wet, 0.85);
       shoreArr[i * 2] = shore;
       shoreArr[i * 2 + 1] = wet;
@@ -5608,10 +5618,14 @@ export class Engine {
       else if (inGreen && season === "fruehling") tmp.lerp(new THREE.Color(0x7fae52), 0.3);
       // Stufe 32: Biom-Boden-Texturgewichte (weiche Übergänge, echte
       // Sand-/Schnee-/Asche-/Moor-Textur statt Gras-Textur in Biomfarbe)
-      groundArr[i * 4] = Math.max(0, Math.min(1, (88 - desertD) / 40)) * (h < 13 ? 1 : 0);
+      // v1.9.2 dynamisch nach Hoehe: tief = Sand, hoch = Schnee
+      groundArr[i * 4] = Math.max(
+        Math.max(0, Math.min(1, (88 - desertD) / 40)) * (h < 13 ? 1 : 0),
+        smooth01((0.9 - h) / 1.3) * smooth01((13 - shoreD) / 13),
+      );
       groundArr[i * 4 + 1] = Math.max(
         Math.max(0, Math.min(1, (95 - frostD) / 45)),
-        h > 15 ? Math.min(1, (h - 15) / 9) : 0,
+        smooth01((h - 11) / 8),
         inGreen && season === "winter" ? 0.45 : 0,
       );
       groundArr[i * 4 + 2] = Math.max(0, Math.min(1, (112 - ashD) / 42));
@@ -5708,17 +5722,20 @@ export class Engine {
             vec3 rockTexC = texture2D(uStoneMap, wp / 3.4).rgb * vec3(1.05, 1.02, 0.98);
             float slope = 1.0 - smoothstep(0.62, 0.86, vGroundNormalY);
             groundTex = mix(groundTex, rockTexC, slope * mix(1.0, 0.25, vGroundW.y));
-            // Ufer-Blend wie Stufe 25, über den Biom-Texturen
+            // v1.9.2: Hoehen-dynamisch + Ufer buendig ins Wasser muenden
+            float hgt = vGroundWorldPos.y;
+            groundTex = mix(groundTex, sandTexC, smoothstep(0.9, -0.4, hgt) * smoothstep(0.02, 0.5, vShore.x));
+            groundTex = mix(groundTex, snowTexC, smoothstep(11.0, 19.0, hgt) * smoothstep(0.45, 0.8, vGroundNormalY));
             groundTex = mix(groundTex, dirtTexC, smoothstep(0.04, 0.55, vShore.x));
-            groundTex = mix(groundTex, sandTexC, smoothstep(0.45, 0.96, vShore.x));
-            groundTex *= mix(1.0, 0.68, vShore.y);
+            groundTex = mix(groundTex, sandTexC, smoothstep(0.4, 0.95, vShore.x));
+            groundTex *= mix(1.0, 0.62, vShore.y);
             diffuseColor.rgb *= groundTex;
           }`,
         );
       };
       // Eigener Cache-Key: Terrain-Programm nie mit Standard-Materialien
       // verwechseln (onBeforeCompile-Code steht sonst im Key).
-      groundMat.customProgramCacheKey = () => "auralis-terrain-v38";
+      groundMat.customProgramCacheKey = () => "auralis-terrain-v192";
     }
     const ground = new THREE.Mesh(geo, groundMat);
     ground.receiveShadow = true;
@@ -21504,6 +21521,22 @@ export class Engine {
     this.rebuildEditorRoad(eo);
   }
 
+  /** Editor v1.9.2: Breite/Textur für den nächsten neuen Weg wählen. */
+  editorSetRoadDraft(width: number, paved: boolean) {
+    this.editorRoadDraftWidth = THREE.MathUtils.clamp(width, 1.5, 16);
+    this.editorRoadDraftPaved = paved;
+  }
+
+  /** Editor v1.9.2: Textur eines bestehenden Wegs umschalten. */
+  editorSetRoadPaved(paved: boolean) {
+    const eo = this.editorSelected;
+    if (!eo?.road || eo.road.paved === paved) return;
+    this.pushEditorUndo(paved ? "Weg pflastern" : "Weg Erdweg", [eo]);
+    eo.road.paved = paved;
+    eo.name = paved ? "Pflasterstraße" : "Erdweg";
+    this.rebuildEditorRoad(eo);
+  }
+
   private editorRoadDraftAddPoint(x: number, z: number) {
     if (!this.editorRoadDraft) this.editorRoadDraft = { pts: [], line: null };
     this.editorRoadDraft.pts.push({ x, z });
@@ -21540,16 +21573,16 @@ export class Engine {
     const group = new THREE.Group();
     group.userData.noWorldScale = true;
     this.scene.add(group);
-    const eo = this.registerEditable(group, "weg", "Neuer Weg", {
+    const eo = this.registerEditable(group, "weg", this.editorRoadDraftPaved ? "Neue Pflasterstraße" : "Neuer Erdweg", {
       isNew: true, paletteTyp: "weg",
-      road: { pts, origPts: pts.map((pt) => ({ ...pt })), width: 4.5, origWidth: 4.5, paved: false, rebuilt: false },
+      road: { pts, origPts: pts.map((pt) => ({ ...pt })), width: this.editorRoadDraftWidth, origWidth: this.editorRoadDraftWidth, paved: this.editorRoadDraftPaved, rebuilt: false },
     });
     this.rebuildEditorRoad(eo);
     this.captureEditorOrigins();
     this.pushEditorUndoEntry({
       label: "Neuer Weg",
       objs: [{ ...this.editorSnapOf(eo), deleted: true }],
-      roads: [{ id: eo.id, pts: pts.map((pt) => ({ ...pt })), width: 4.5, deleted: true }],
+      roads: [{ id: eo.id, pts: pts.map((pt) => ({ ...pt })), width: this.editorRoadDraftWidth, deleted: true }],
     });
     this.setEditorSelection([eo], eo);
     this.hooks.toast("🛣️ Neuer Weg angelegt – Wegpunkte ziehen, Breite links einstellen.", "#a5d6a7");
@@ -22458,7 +22491,15 @@ export class Engine {
   editorDungeonList() { return DUNGEONS.map(d=>({id:d.id,name:d.name,x:d.center.x,z:d.center.z})); }
   editorJumpToDungeon(id: string) {
     const d=DUNGEONS.find(x=>x.id===id); if(!d) return;
-    this.editorLookAt(d.center.x, d.center.z, 55, 4);
+    // v1.9.2: Kamera INS Dungeon (unter Decke y=10), Blick die Halle
+    // entlang – vorher 55 m Abstand/39 m hoch ueber der Decke, man sah
+    // nur die Wasser-Ebene statt des Dungeons.
+    this.editorCamPos.set(d.center.x, 6.5, d.center.z + 38);
+    const dx = d.center.x - this.editorCamPos.x, dz = d.center.z - this.editorCamPos.z;
+    this.editorYaw = Math.atan2(-dx, -dz);
+    this.editorPitch = Math.atan2(3 - 6.5, Math.hypot(dx, dz));
+    this.editorColliderVizDirty = true;
+    this.hooks.toast(`🏰 ${d.name} – Kamera im Dungeon, WASD fliegen, Objekte anklicken.`, "#ffe082");
   }
   houseTeleportTarget(id: string, defX: number, defZ: number) {
     const eo=this.editorById.get(id==="westtor"?"spielerhaus":`haus:${id}`);
@@ -22653,6 +22694,8 @@ export class Engine {
       canRedo: this.editorRedoStack.length > 0,
       terrainCells,
       roadDraftPoints: this.editorRoadDraft?.pts.length ?? 0,
+      roadDraftWidth: this.editorRoadDraftWidth,
+      roadDraftPaved: this.editorRoadDraftPaved,
       selected: sel ? {
         id: sel.id, typ: sel.typ, name: sel.name,
         x: r2(sel.obj.position.x), z: r2(sel.obj.position.z),
@@ -22663,6 +22706,7 @@ export class Engine {
         isRoad: !!sel.road,
         roadWidth: sel.road ? r2(sel.road.width) : null,
         roadPoints: sel.road?.pts.length ?? 0,
+        roadPaved: sel.road?.paved ?? false,
         deleted: sel.deleted,
       } : null,
     };

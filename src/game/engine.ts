@@ -3084,6 +3084,11 @@ export class Engine {
   private editorUndoStack: EditorUndoEntry[] = [];
   private editorRedoStack: EditorUndoEntry[] = [];
   private editorRing: THREE.Group | null = null;
+  /** Editor v1.8.2: pulsierende Huelle um die Auswahl (Fade in/out),
+   *  damit man nach Kamera-Sprung aus der Objektliste sofort sieht,
+   *  welches Objekt gemeint ist. Nur Overlay, keine Material-Aenderung
+   *  am Objekt (Materialien sind geteilt/gebatcht). */
+  private editorPulse: THREE.Group | null = null;
   private editorRay = new THREE.Raycaster();
   // Stufe 34: Werkzeuge, Pinsel, Palette, Mehrfachauswahl, Wege, Terrain
   private editorTool: EditorTool = "verschieben";
@@ -19171,6 +19176,7 @@ export class Engine {
     mesh.scale.set(c.kind === "box" ? c.hw * 2 : c.r, h, c.kind === "box" ? c.hd * 2 : c.r);
     mesh.renderOrder = 998;
     mesh.name = "editor-collider-aktiv";
+    mesh.userData.pulseBaseScale = mesh.scale.clone(); // v1.8.2 Puls
     this.scene.add(mesh);
     this.editorColliderHighlight = mesh;
   }
@@ -19927,7 +19933,24 @@ export class Engine {
   }
 
   private refreshEditorRings() {
-    if (this.editorRing) { this.scene.remove(this.editorRing); this.editorRing = null; }
+    if (this.editorRing) {
+      this.scene.remove(this.editorRing);
+      this.editorRing.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      });
+      this.editorRing = null;
+    }
+    if (this.editorPulse) {
+      this.scene.remove(this.editorPulse);
+      this.editorPulse.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if ((o as unknown as THREE.LineSegments).isLineSegments || m.isMesh) {
+          m.geometry.dispose(); (m.material as THREE.Material).dispose();
+        }
+      });
+      this.editorPulse = null;
+    }
     if (!this.editorActive || this.editorSelection.length === 0) return;
     const group = new THREE.Group();
     for (const eo of this.editorSelection.slice(0, 300)) {
@@ -19943,10 +19966,98 @@ export class Engine {
       ring.renderOrder = 999;
       ring.position.set(eo.obj.position.x, terrainHeight(eo.obj.position.x, eo.obj.position.z) + 0.35, eo.obj.position.z);
       ring.userData.editorRingFor = eo.id;
+      ring.userData.pulseRing = true;
       group.add(ring);
     }
     this.scene.add(group);
     this.editorRing = group;
+    // Editor v1.8.2: Das Objekt selbst blinkt (Fade in/out) – halb-
+    // transparente Huelle + leuchtende Kanten um die Bounding-Box.
+    // Haupt-Auswahl zuerst, max. 24 Huellen (Performance), Rest nur Ring.
+    const pulse = new THREE.Group();
+    const ordered = this.editorSelected
+      ? [this.editorSelected, ...this.editorSelection.filter((eo) => eo !== this.editorSelected)]
+      : this.editorSelection;
+    for (const eo of ordered.slice(0, 24)) {
+      if (eo.deleted) continue;
+      const box = new THREE.Box3();
+      if (eo.road && eo.road.pts.length > 0) {
+        for (const pt of eo.road.pts)
+          box.expandByPoint(new THREE.Vector3(pt.x, terrainHeight(pt.x, pt.z), pt.z));
+        box.expandByScalar(1.2);
+      } else if (!eo.proxyOnly && eo.obj.children.length > 0) {
+        box.setFromObject(eo.obj);
+      }
+      if (box.isEmpty()) {
+        const r = Math.max(1.6, eo.pickR ?? 2);
+        const y = terrainHeight(eo.obj.position.x, eo.obj.position.z);
+        box.set(
+          new THREE.Vector3(eo.obj.position.x - r, y, eo.obj.position.z - r),
+          new THREE.Vector3(eo.obj.position.x + r, y + r * 2, eo.obj.position.z + r),
+        );
+      }
+      const size = box.getSize(new THREE.Vector3());
+      size.x = Math.max(size.x, 0.6); size.y = Math.max(size.y, 0.6); size.z = Math.max(size.z, 0.6);
+      const center = box.getCenter(new THREE.Vector3());
+      const primary = eo === this.editorSelected;
+      const color = primary ? 0xffd54f : 0x4fc3f7;
+      const geo = new THREE.BoxGeometry(size.x * 1.04 + 0.15, size.y * 1.04 + 0.15, size.z * 1.04 + 0.15);
+      const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.2, depthWrite: false, depthTest: false,
+      }));
+      fill.position.copy(center);
+      fill.renderOrder = 997;
+      fill.userData.pulseFill = true;
+      fill.userData.pulseFor = eo.id;
+      fill.userData.pulseOffset = center.clone().sub(eo.obj.position);
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false }),
+      );
+      edges.position.copy(center);
+      edges.renderOrder = 998;
+      edges.userData.pulseEdge = true;
+      edges.userData.pulseFor = eo.id;
+      edges.userData.pulseOffset = center.clone().sub(eo.obj.position);
+      pulse.add(fill, edges);
+    }
+    if (pulse.children.length > 0) {
+      this.scene.add(pulse);
+      this.editorPulse = pulse;
+    }
+  }
+
+  /** Editor v1.8.2: Auswahl-Puls (Fade in/out) + aktive Kollision
+   *  pulsieren lassen. Laeuft nur im Editor, nur fuer die Auswahl –
+   *  ein paar transparente Overlays, keine Material-Aenderung an
+   *  Objekten (geteilte/gebatchte Materialien bleiben unberuehrt,
+   *  andere Objekte veraendern sich nicht). Abwahl entfernt alles
+   *  (refreshEditorRings / refreshColliderHighlight). */
+  private updateEditorPulse() {
+    const phase = (Math.sin(performance.now() / 300) + 1) / 2; // 0..1, ~1,9 s Periode
+    if (this.editorPulse) {
+      for (const child of this.editorPulse.children) {
+        const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        if (child.userData.pulseFill) mat.opacity = 0.05 + 0.32 * phase;
+        else if (child.userData.pulseEdge) mat.opacity = 0.3 + 0.7 * phase;
+        const eo = this.editorById.get(child.userData.pulseFor as string);
+        const off = child.userData.pulseOffset as THREE.Vector3 | undefined;
+        if (eo && off && !eo.road) child.position.copy(eo.obj.position).add(off);
+      }
+    }
+    if (this.editorRing) {
+      for (const child of this.editorRing.children) {
+        const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        mat.opacity = 0.45 + 0.55 * phase;
+      }
+    }
+    if (this.editorColliderHighlight) {
+      const mat = this.editorColliderHighlight.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.12 + 0.55 * phase;
+      const s = 1 + 0.03 * phase;
+      const base = this.editorColliderHighlight.userData.pulseBaseScale as THREE.Vector3 | undefined;
+      if (base) this.editorColliderHighlight.scale.set(base.x * s, base.y, base.z * s);
+    }
   }
 
   private refreshWaypointHandles() {
@@ -21929,6 +22040,7 @@ export class Engine {
     this.camera.rotation.x = this.editorPitch;
     this.camera.rotation.z = 0;
     this.updateSky(dt);
+    this.updateEditorPulse(); // v1.8.2 Auswahl/Kollision blinken
     if (this.editorTool === "terrain" && this.editorBrushAt) {
       if (!this.editorBrushRing) {
         this.editorBrushRing = new THREE.Mesh(

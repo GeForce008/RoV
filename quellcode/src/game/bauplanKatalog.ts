@@ -19,7 +19,7 @@ export interface Bauplan {
 
 export const BAUPLAN_KATEGORIEN = [
   "Häuser", "Bäume", "Felsen", "Mauern & Tore", "Deko",
-  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Stufe 44", "Stufe 47",
+  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Stufe 44", "Stufe 47", "Neu v1.9",
 ] as const;
 
 const b = (
@@ -114,6 +114,32 @@ export const BAUPLAENE: Bauplan[] = [
   b("npc", "stallmeisterin", "Stallmeisterin (Frieda)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Stall."),
   b("npc", "jaeger", "Jäger (Wulfhart)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Jägerhaus."),
   b("npc", "lagerverwalterin", "Lagerverwalterin (Greta)", "Stufe 47", 0.8, 0.8, 2.2, "Dienst-NPC Figur Lagerhaus."),
+  // Editor v1.9: neue Gebäude, noch nicht in der Live-Welt verbaut –
+  // im Editor setzen, Veröffentlichen bringt sie in den Live-Build
+  // (Engine rendert dieselben Varianten im Spiel).
+  b("haus", "kapelle", "Kapelle", "Neu v1.9", 9, 12, 13, "Steinkapelle mit Glockenturm, Spitzbogen-Fenstern und Laternen."),
+  b("haus", "windmuehle", "Windmühle", "Neu v1.9", 8, 8, 14, "Windmühle mit vier Flügeln, Stein-Sockel und Holzgalerie."),
+  b("haus", "leuchtturm", "Leuchtturm", "Neu v1.9", 6, 6, 16, "Rot-weißer Leuchtturm mit Leuchtfeuer – für Häfen und Küsten."),
+  b("haus", "badehaus", "Badehaus", "Neu v1.9", 12, 9, 9, "Badehaus mit Ziegeldach, Säulen-Vorbau und Dampf-Schornstein."),
+  b("haus", "bibliothek", "Bibliothek", "Neu v1.9", 12, 9, 10, "Bibliothek mit Säulen, großen Fenstern und Schild."),
+  b("haus", "rathaus", "Rathaus", "Neu v1.9", 14, 10, 12, "Rathaus mit Uhrturm, Balkon und Bannern."),
+  b("haus", "wachhaus", "Wachhaus", "Neu v1.9", 10, 8, 9, "Wachhaus mit Zinnen, Schild und Laternen."),
+  b("haus", "teehaus", "Teehaus", "Neu v1.9", 9, 8, 8, "Teehaus mit grünem Dach, Balkon und Blumen."),
+  // Editor v1.9 Hausbau: Häuser selbst aus Einzelteilen bauen.
+  b("wand", "vorne", "Wand vorne (mit Türöffnung)", "Hausbau Teile", 6, 0.35, 3.2, "Vorderwand Fachwerk mit Türöffnung – drehen für alle Seiten."),
+  b("wand", "hinten", "Wand hinten", "Hausbau Teile", 6, 0.35, 3.2, "Rückwand Fachwerk geschlossen."),
+  b("wand", "links", "Wand links (Fenster)", "Hausbau Teile", 6, 0.35, 3.2, "Seitenwand links mit zwei Fenstern."),
+  b("wand", "rechts", "Wand rechts (Fenster)", "Hausbau Teile", 6, 0.35, 3.2, "Seitenwand rechts mit zwei Fenstern."),
+  b("wand", "stein", "Wand Stein", "Hausbau Teile", 6, 0.4, 3.2, "Steinwand für Keller/Erdgeschoss."),
+  b("wand", "ziegel", "Wand Ziegel", "Hausbau Teile", 6, 0.35, 3.2, "Ziegelwand."),
+  b("dach", "sattel", "Dach Sattel", "Hausbau Teile", 6.8, 6.8, 2.6, "Satteldach Ziegel – auf Wände setzen, Höhe anpassen."),
+  b("dach", "flach", "Dach flach / Boden", "Hausbau Teile", 6.4, 6.4, 0.35, "Flachdach oder Zwischendecke/Bodenplatte Holz."),
+  b("dach", "giebel", "Giebelwand", "Hausbau Teile", 6, 0.35, 2.4, "Dreieck-Giebel fürs Dachende."),
+  b("tuer", "holz", "Tür Holz", "Hausbau Teile", 1.3, 0.18, 2.4, "Holztür mit Rahmen und Knauf – in Wandöffnung setzen."),
+  b("tuer", "bogen", "Tür Bogen", "Hausbau Teile", 1.5, 0.2, 2.7, "Bogentür Stein/Holz."),
+  b("fenster", "gross", "Fenster groß", "Hausbau Teile", 1.2, 0.16, 1.5, "Fenster mit Läden und Blumenkasten."),
+  b("fenster", "klein", "Fenster klein", "Hausbau Teile", 0.8, 0.16, 0.9, "Kleines Fenster."),
+  b("fenster", "bogen", "Fenster Bogen", "Hausbau Teile", 1.1, 0.16, 1.8, "Bogenfenster wie Kapelle."),
 ];
 
 export function bauplanById(id: string): Bauplan | undefined {

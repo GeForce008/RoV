@@ -1669,7 +1669,7 @@ function terrainHeightRaw(x: number, z: number): number {
   if (z > 96) h -= (z - 96) * 0.2; // Stufe 19: sanftere Küste
   // Stillsee: echtes Becken mit Seegrund, Wasserlinie (r=23,6 → h=-0,5)
   // und Strandring – die Wasseroberfläche liegt bündig im Gelände.
-  const ld = Math.hypot(x + 34, z + 42);
+  const ld = Math.hypot((x + 34) * (x < -34 ? 0.8 : 1), z + 42); // v1.9: Ufer-Bogen links (Westen) Richtung Wasser raus
   if (ld < 40) {
     const prof: [number, number][] = [[0, -2.7], [12, -2.5], [18, -1.7], [21, -1.05], [23.6, -0.5], [25.5, -0.05], [28, 0.45], [32, 0.95]];
     let ph = prof[prof.length - 1]![1];
@@ -2022,6 +2022,19 @@ function terrainHeightRaw(x: number, z: number): number {
       h = h * (1 - fade) + carved * fade;
     }
   }
+  // v1.9: Silberfluss mündet in kleinen Teich (Becken bei -48,44 auf
+  // dem Flusslauf), weiche Übergänge per Smoothstep-Profil.
+  const teichD = Math.hypot(x + 48, z - 44);
+  if (teichD < 20) {
+    const prof: [number, number][] = [[0, -1.9], [6, -1.7], [9.5, -1.05], [11.5, -0.55], [13.5, -0.05], [16, 0.5]];
+    let ph = prof[prof.length - 1]![1];
+    for (let i = 1; i < prof.length; i++) if (teichD <= prof[i]![0]) {
+      const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
+      ph = h0 + (h1 - h0) * smooth01((teichD - r0) / (r1 - r0)); break;
+    }
+    const sm = smooth01((teichD - 13.5) / 6.5);
+    h = ph * (1 - sm) + h * sm;
+  }
   // 4) Inland-Mindesthöhe: Kein Geländepunkt im Landesinneren liegt mehr
   //    unter dem Meeresspiegel – die Ozeanfläche kann nirgends mehr durch
   //    Senken in Städten, auf Straßen oder Wiesen durchschlagen. Ausnahmen
@@ -2032,7 +2045,7 @@ function terrainHeightRaw(x: number, z: number): number {
   const pondD = Math.hypot(x - 182, z - 84);
   const edgeD = Math.max(Math.abs(x), Math.abs(z + 40));
   const inWaterBody =
-    lakeD < 27 || oasisD < 10.5 || pondD < 9 || riverD < 7.5 ||
+    lakeD < 32 || oasisD < 10.5 || pondD < 9 || teichD < 15 || riverD < 7.5 ||
     z >= 94 || edgeD > 322 || islD <= 70 || junD <= 82;
   // Stufe 17: Trockene Mindesthöhe mit sanfter Wellenform statt flacher
   // Scheibe – Städte, Dörfer, Straßen und Wiesen liegen überall deutlich
@@ -19261,6 +19274,7 @@ export class Engine {
       berg: [{ kind: "circle", lx: 0, lz: 0, r: 9, topAbove: 14 }],
       turm: [{ kind: "circle", lx: 0, lz: 0, r: 2.2, topAbove: 9 }],
       schiff: [{ kind: "box", lx: 0, lz: 0, hw: 1.9, hd: 5.8, topAbove: 3.2 }],
+      wand: [{ kind: "box", lx: 0, lz: 0, hw: 3, hd: 0.25, topAbove: 3.2 }],
     };
     // Editor v1.3: Bauplan-Variante bestimmt die feste Kollision.
     const plan = bauplanFuerPaletteTyp(typ);
@@ -20769,7 +20783,65 @@ export class Engine {
         else if (variante === "gildenhalle") { haus(18, 13, 2, mats.fachwerkB!, mats.shingleSlate!, 0x8a2a3a, { balkon: true, gauben: true, schild: true, laternen: true });
           for (const sx of [-6,6]) { box(1.4,3.4,0.12,0x8a2a3a,sx,4.2,6.65); box(1.4,0.5,0.14,0xc9a24b,sx,5.7,6.66); }
           cyl(0.06,0.06,3,0x4a3520,0,13.2,0,6); box(1.8,1,0.06,0x8a2a3a,0.95,14.2,0); }
+        else if (variante === "kapelle") { haus(9, 12, 2, mats.stoneWall!, mats.shingleSlate!, 0x8a743f, { laternen: true });
+          boxM(2.6, 7, 2.6, mats.stoneWall!, 0, 8.5, 4.2); add(new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.4, 4), mats.shingleSlate!), 0, 13.6, 4.2).rotation.y = Math.PI/4;
+          box(0.18, 1.4, 0.18, 0xc9a24b, 0, 15.9, 4.2); box(0.9, 0.18, 0.18, 0xc9a24b, 0, 16.1, 4.2); }
+        else if (variante === "windmuehle") { cyl(2.6, 3.6, 9, 0xd8cfb8, 0, 4.5, 0, 12);
+          add(new THREE.Mesh(new THREE.ConeGeometry(3.4, 3, 12), mats.shingleBrown!), 0, 10.5, 0);
+          for (let i = 0; i < 4; i++) { const f = box(0.28, 6.4, 1.1, 0xe8e0cc, 0, 9.2, 3.1); f.rotation.z = i * Math.PI / 2; f.position.x = Math.sin(i*Math.PI/2)*0; }
+          box(1.3, 2.3, 0.16, 0x5d4023, 0, 1.65, 3.55); }
+        else if (variante === "leuchtturm") { for (let i = 0; i < 5; i++) cyl(2.2 - i*0.18, 2.4 - i*0.18, 2.6, i % 2 ? 0xf2ede2 : 0xb03a30, 0, 1.3 + i*2.6, 0, 14);
+          cyl(1.5, 1.5, 1.6, 0x2a2f36, 0, 13.8, 0, 10);
+          const licht = add(new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffc94d, emissiveIntensity: 2.2 })), 0, 13.8, 0); licht.castShadow = false;
+          add(new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.6, 10), mats.shingleDark!), 0, 15.4, 0); }
+        else if (variante === "badehaus") { haus(12, 9, 2, mats.plasterSky!, mats.shingleTerra!, 0x2a6b7a, { balkon: true, schild: true, laternen: true });
+          for (const sx of [-4,-1.4,1.4,4]) cyl(0.3,0.36,4.2,0xe8e2d2,sx,2.1,5.4,10); boxM(10.5,0.4,2,mats.stone!,0,4.4,5.4); }
+        else if (variante === "bibliothek") { haus(12, 9, 2, mats.stoneWall!, mats.shingleGreen!, 0x3a5a4a, { gauben: true, schild: true, laternen: true });
+          for (const sx of [-4.5,-1.5,1.5,4.5]) cyl(0.32,0.38,4.4,0xd8d2c2,sx,2.2,5.4,10); boxM(11,0.4,2.2,mats.stone!,0,4.6,5.4); }
+        else if (variante === "rathaus") { haus(14, 10, 2, mats.fachwerkB!, mats.shingleRed!, 0x8a2a3a, { balkon: true, gauben: true, schild: true, laternen: true });
+          boxM(2.4, 5.5, 2.4, mats.fachwerkB!, 0, 10.5, 3.4); add(new THREE.Mesh(new THREE.ConeGeometry(2, 3, 4), mats.shingleRed!), 0, 14.6, 3.4).rotation.y = Math.PI/4;
+          cyl(0.75, 0.75, 0.18, 0xf2ede2, 0, 11.6, 4.65, 16).rotation.x = Math.PI/2; }
+        else if (variante === "wachhaus") { haus(10, 8, 2, mats.stoneWall!, mats.shingleDark!, 0x4a4a55, { schild: true, laternen: true });
+          for (let i = -4; i <= 4; i++) box(0.7, 0.9, 0.5, 0x8a8578, i * 1.15, 9.4, 4.1); }
+        else if (variante === "teehaus") haus(9, 8, 2, mats.plasterRose!, mats.shingleGreen!, 0x2e6b4a, { balkon: true, schild: true, laternen: true });
         else haus(9, 7.5, 2, mats.fachwerk!, mats.shingleRed!, 0x2a6b5e, { balkon: true, gauben: true, laternen: true });
+        break;
+      }
+      case "wand": {
+        const wallMat = variante === "stein" ? mats.stoneWall! : variante === "ziegel" ? mats.brickWall! : mats.fachwerk!;
+        if (variante === "vorne") { // Türöffnung mittig
+          boxM(2.3, 3.2, 0.35, wallMat, -1.85, 1.6, 0); boxM(2.3, 3.2, 0.35, wallMat, 1.85, 1.6, 0);
+          boxM(1.4, 0.8, 0.35, wallMat, 0, 2.8, 0);
+        } else boxM(6, 3.2, 0.35, wallMat, 0, 1.6, 0);
+        for (const sx of [-2.9, 2.9]) box(0.3, 3.2, 0.42, timber, sx, 1.6, 0);
+        box(6.15, 0.26, 0.45, timber, 0, 3.15, 0); box(6.15, 0.26, 0.45, timber, 0, 0.13, 0);
+        if (variante === "links" || variante === "rechts") for (const fx of [-1.7, 1.7]) fenster(fx, 1.9, 0.2, 0, 0x2a6b5e, true);
+        if (variante === "vorne") for (const fx of [-1.9, 1.9]) fenster(fx, 1.9, 0.2, 0, 0x2a6b5e, true);
+        break;
+      }
+      case "dach": {
+        if (variante === "flach") { boxM(6.4, 0.35, 6.4, mats.woodPlanks!, 0, 0.18, 0);
+          for (let i = -3; i <= 3; i++) box(6.4, 0.12, 0.18, timber, 0, 0.4, i * 0.95); }
+        else if (variante === "giebel") {
+          const shape = new THREE.Shape([new THREE.Vector2(-3, 0), new THREE.Vector2(3, 0), new THREE.Vector2(0, 2.4)]);
+          add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.35, bevelEnabled: false }), mats.fachwerk!), 0, 0, -0.18);
+          fenster(0, 0.9, 0.2, 0, 0x7a3b2a, false);
+        } else { const roof = add(new THREE.Mesh(hipRoofGeometry(6, 6, 2.6, 0.6), mats.shingleRed!), 0, 0, 0); roof.castShadow = true;
+          boxM(0.7, 1.6, 0.7, mats.brickWall!, 1.6, 2.2, 0); }
+        break;
+      }
+      case "tuer": {
+        box(1.5, 2.6, 0.14, timber, 0, 1.3, -0.04);
+        box(1.25, 2.35, 0.16, 0x5d4023, 0, 1.18, 0.03);
+        for (const py of [0.5, 1.2, 1.9]) box(1.25, 0.14, 0.05, 0x4a3520, 0, py, 0.13);
+        add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mat(0xc9a24b, 0.4, 0.8)), 0.42, 1.1, 0.16);
+        if (variante === "bogen") add(new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.16, 8, 14, Math.PI), mats.stone!), 0, 2.35, 0.05);
+        break;
+      }
+      case "fenster": {
+        const sc = variante === "klein" ? 0.7 : variante === "bogen" ? 1.25 : 1;
+        fenster(0, 0.75 * sc, 0, 0, 0x2a6b5e, variante !== "klein");
+        if (variante === "bogen") add(new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.13, 8, 14, Math.PI), mats.stone!), 0, 1.45, 0.05);
         break;
       }
       case "baum": {
@@ -22289,8 +22361,9 @@ export class Engine {
     if (this.editorKeys.has("control")) this.editorCamPos.y -= speed * dt;
     this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 900);
     this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -900, 900);
-    const minY = terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.6;
-    this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, minY, 320);
+    // v1.9: freie Kamera darf unter den Boden (Objekte darunter sehen/
+    // entfernen) – keine Boden-Klemme, nur Tiefenlimit.
+    this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, -60, 320);
     // Stufe 40: Collider-Viz nachziehen (gedrosselt, 240-m-Fenster)
     if (this.editorShowColliders && (
       (this.editorColliderVizDirty && performance.now() - this.editorColliderVizAt > 120)
@@ -23465,7 +23538,7 @@ export class Engine {
         this.editorCamPos.addScaledVector(fwd, step);
         this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 900);
         this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -900, 900);
-        this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, terrainHeight(this.editorCamPos.x, this.editorCamPos.z) + 1.6, 320);
+        this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, -60, 320); // v1.9 unter Boden erlaubt
         this.editorColliderVizDirty = true;
         return;
       }

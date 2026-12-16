@@ -1003,6 +1003,7 @@ export function App() {
   const [eigenName, setEigenName] = useState("");
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
+  const [editorHelpSettingsOpen, setEditorHelpSettingsOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
   // Editor v1.5: modulares Docking-Layout (Panels ziehen/resizen/Presets,
   // gespeichert in localStorage – siehe EditorDock.tsx).
@@ -3741,7 +3742,7 @@ export function App() {
                     <div className="mb-3 text-xl font-black text-[#ffe082]">❓ Editor-Hilfe</div>
                     <ul className="space-y-2 text-sm leading-relaxed">
                       <li><b>Layout (Editor v1.5):</b> Jedes Modul (Werkzeuge/Bauen/Bearbeiten/Objekte) an der Kopfzeile ziehen – linker/rechter Rand dockt an, Mitte schwebt frei. Kanten unten/rechts ziehen die Größe, ▾ klappt ein, ✕ blendet aus. Oben „🧩 Layout“: Presets Standard/Mapping/Kollision/Bauen, Module ein-/ausblenden, Reset. Dein Layout wird gespeichert.</li>
-                      <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Tempo ({editorInfo.speed} m/s)</li>
+                      <li><b>Fliegen:</b> WASD · <b>Leertaste hoch</b> · <b>Strg runter</b> (C geht auch) · Shift schnell · rechte Maustaste umsehen · Mausrad Zoom rein/raus · Numpad +/− Kamera-Tempo ({editorInfo.speed} m/s)</li>
                       <li><b>Objekte:</b> anklicken, linke Maustaste gedrückt halten und schieben. R drehen, +/− Größe, Entf löschen, Strg+D duplizieren.</li>
                       <li><b>Kollision ({EDITOR_VERSION}):</b> 🧱-Knopf oben zeigt Kollisions-Boxen/Zylinder (rot = gehört zu Objekt, orange = Auswahl, gelb = aktiv, hellorange = verwaist). Werkzeug <b>🧱 Kollision (7)</b> wählen, dann Collider anklicken und ziehen, R drehen, +/− Größe, Bild↑/↓ Höhe, Entf löschen, Strg+D duplizieren. Maße auch links im Kollision-Panel per Regler.</li>
                       <li><b>Verankerung:</b> Haus-/Mauer-/Tor-Collider wandern beim Schieben/Drehen/Skalieren des Objekts mit. Feinjustierung bleibt relativ zum Objekt, „Kollision ans Objekt zurücksetzen“ stellt den Standard wieder her.</li>
@@ -3754,7 +3755,20 @@ export function App() {
                       <li><b>Terrain:</b> Werkzeug Terrain wählen, Pinsel malen. <b>Setzen:</b> 📐 Bauplan-Katalog öffnen, Haus/Baum/Felsen mit 3D-Vorschau wählen, Ghost folgt der Maus (grün = frei, rot = Kollision/Wasser), R drehen, +/− Größe, Klick setzt, Esc bricht ab.</li>
                       <li><b>Fertig?</b> 🚀 Speichern &amp; Veröffentlichen – Backup-Datei + Welt direkt für alle live.</li>
                     </ul>
-                    <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
+                    <button type="button" className="btn-gold mt-4 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpSettingsOpen(!editorHelpSettingsOpen)}>⚙️ Einstellungen – Steuerung anpassen</button>
+                    {editorHelpSettingsOpen && (
+                      <div className="mt-3 rounded-xl border border-[#c9a24b]/50 bg-black/50 p-3 text-sm leading-relaxed">
+                        <label className="block font-bold">Kamera-Tempo: {editorInfo.speed} m/s
+                          <input type="range" min={4} max={160} step={1} className="w-full" value={editorInfo.speed} onChange={(ev) => engine.setEditorSpeed(Number(ev.target.value))} />
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button type="button" className="btn-dark min-h-10 rounded-lg font-bold" onClick={() => engine.setEditorSpeed(Math.max(4, editorInfo.speed * 0.8))}>Numpad − langsamer</button>
+                          <button type="button" className="btn-dark min-h-10 rounded-lg font-bold" onClick={() => engine.setEditorSpeed(Math.min(160, editorInfo.speed * 1.25))}>Numpad + schneller</button>
+                        </div>
+                        <p className="mt-2 text-[#9db3a8]">Mausrad: rein-/rauszoomen · WASD fliegen · Leertaste hoch · Strg runter · Shift schnell · rechte Maus umsehen · F anspringen · 7 Kollision-Werkzeug · R drehen · Entf löschen · Strg+D duplizieren · Strg+Z rückgängig.</p>
+                      </div>
+                    )}
+                    <button type="button" className="btn-dark mt-2 min-h-11 w-full rounded-lg font-black" onClick={() => setEditorHelpOpen(false)}>Schließen</button>
                   </div>
                 </div>
               )}
@@ -3986,6 +4000,11 @@ export function App() {
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">
                   🧱 Kollision{editorInfo.selectedCollider ? ` · ${editorInfo.selectedCollider.kind === "box" ? "Box" : "Zylinder"}` : ""}
                 </div>
+                <div className="mb-1 grid grid-cols-2 gap-1.5">
+                  <button type="button" className="btn-gold min-h-10 rounded-lg text-[11px] font-black" onClick={() => engine.editorCreateCollider("box")}>➕ Box-Kollision erstellen</button>
+                  <button type="button" className="btn-gold min-h-10 rounded-lg text-[11px] font-black" onClick={() => engine.editorCreateCollider("circle")}>➕ Zylinder-Kollision erstellen</button>
+                </div>
+                <p className="mb-1 text-[11px] leading-snug text-[#9db3a8]">Neue Kollision erscheint vor der Kamera und ist sofort ausgewählt: ziehen, R drehen, Länge/Breite/Höhe unten per Slider oder Zahl, Entf löschen, Strg+D duplizieren.</p>
                 {editorInfo.selectedCollider ? (
                   <div className="rounded-lg border border-[#c9a24b]/50 bg-black/50 p-2 text-[11px] leading-relaxed">
                     <div className="font-black text-[#ffe082]">
@@ -4023,7 +4042,7 @@ export function App() {
                           {label} (m)
                           <input
                             type="number" step={0.5}
-                            defaultValue={editorInfo.selectedCollider![field]}
+                            defaultValue={editorInfo.selectedCollider![field] ?? 1}
                             key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
                             className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
                             onBlur={(e) => {
@@ -4043,11 +4062,20 @@ export function App() {
                             onChange={(e) => engine.editorSetSelectedCollider({ breite: Number(e.target.value) })} />
                         </label>
                         <label className="block font-bold">
-                          Tiefe: {editorInfo.selectedCollider.tiefe} m
+                          Länge: {editorInfo.selectedCollider.tiefe} m
                           <input type="range" min={0.2} max={30} step={0.1} className="w-full"
                             value={editorInfo.selectedCollider.tiefe ?? 1}
                             onChange={(e) => engine.editorSetSelectedCollider({ tiefe: Number(e.target.value) })} />
                         </label>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([["breite","Breite"],["tiefe","Länge"],["hoehe","Höhe"]] as const).map(([field,label]) => (
+                            <label key={field} className="font-bold">{label} (m)
+                              <input type="number" min={0.2} max={60} step={0.1} className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
+                                defaultValue={editorInfo.selectedCollider![field] ?? 1} key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
+                                onBlur={(ev) => { const v = Number(ev.target.value); if (Number.isFinite(v) && v > 0) engine.editorSetSelectedCollider({ [field]: v }); }} />
+                            </label>
+                          ))}
+                        </div>
                         <label className="block font-bold">
                           Rotation: {editorInfo.selectedCollider.rotationDeg}°
                           <input type="range" min={-180} max={180} step={1} className="w-full"
@@ -4063,6 +4091,17 @@ export function App() {
                           value={editorInfo.selectedCollider.radius ?? 1}
                           onChange={(e) => engine.editorSetSelectedCollider({ radius: Number(e.target.value) })} />
                       </label>
+                    )}
+                    {editorInfo.selectedCollider.kind === "circle" && (
+                      <div className="grid grid-cols-2 gap-1">
+                        {([["radius","Radius"],["hoehe","Höhe"]] as const).map(([field,label]) => (
+                          <label key={field} className="font-bold">{label} (m)
+                            <input type="number" min={0.1} max={60} step={0.1} className="w-full rounded bg-[#1c2620] px-1 py-1 text-xs"
+                              defaultValue={editorInfo.selectedCollider![field] ?? 1} key={`${editorInfo.selectedCollider!.id}-${field}-${editorInfo.selectedCollider![field]}`}
+                              onBlur={(ev) => { const v = Number(ev.target.value); if (Number.isFinite(v) && v > 0) engine.editorSetSelectedCollider({ [field]: v }); }} />
+                          </label>
+                        ))}
+                      </div>
                     )}
                     <label className="block font-bold">
                       Höhe: {editorInfo.selectedCollider.hoehe} m

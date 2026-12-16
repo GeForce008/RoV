@@ -953,9 +953,10 @@ export function App() {
   const [screen, setScreen] = useState<"splash" | "partners" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "splash");
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [worldLoad, setWorldLoad] = useState<{ percent: number; label: string }>({ percent: 0, label: "Welt wird geladen …" });
+  const worldLoadRef = useRef(worldLoad);
   useEffect(() => {
-    const onP = (e: Event) => setWorldLoad((e as CustomEvent).detail);
-    const onR = () => setWorldLoad({ percent: 100, label: "Fertig" });
+    const onP = (e: Event) => { worldLoadRef.current = (e as CustomEvent).detail; setWorldLoad(worldLoadRef.current); };
+    const onR = () => { worldLoadRef.current = { percent: 100, label: "Fertig" }; setWorldLoad(worldLoadRef.current); };
     const onE = (e: Event) => {
       const msg = (e as CustomEvent).detail?.message ?? "Unbekannter Fehler beim Weltbau.";
       if (IS_EDITOR_APP) setEditorBoot({ phase: "fehler", text: `Welt konnte nicht gebaut werden: ${msg}` });
@@ -2540,7 +2541,10 @@ export function App() {
     // Ladebildschirm wie bei Standardspielen: Fortschrittsbalken + Tipp,
     // danach startet das Spiel mit aktivem Maus-Modus.
     const tip = LOADING_TIPS[state.level % LOADING_TIPS.length] ?? LOADING_TIPS[0];
-    setLoading({ progress: 0, tip, name: state.name });
+    // v4.8.2 (Ronny): Welt erst jetzt bauen – Charakter + Server sind
+    // gewählt. War sie schon gebaut (erneutes Betreten), geht es sofort.
+    void eng.ensureWorldBuilt();
+    setLoading({ progress: eng.worldReady ? 100 : 0, tip, name: state.name });
     setScreen("loading");
     const loadStarted = performance.now();
     debugLog("LADEN", `Welt betreten: ${state.name} Lv${state.level} pos=${Math.round(state.pos.x)},${Math.round(state.pos.z)} weltBereit=${eng.worldReady}`);
@@ -2548,13 +2552,16 @@ export function App() {
     // statt Fake-Balken. Ist die Welt schon da, geht es sofort los.
     const stepLoading = () => {
       const elapsed = performance.now() - loadStarted;
-      const progress = eng.worldReady ? 100 : Math.min(99, elapsed / 40);
-      setLoading({ progress: Math.floor(progress), tip: eng.worldReady ? tip : `Welt lädt … ${worldLoad.label} (${worldLoad.percent}%)`, name: state.name });
+      // v4.8.2: echter Phasen-Fortschritt aus dem Weltbau, kein Zeit-Fake.
+      const progress = eng.worldReady ? 100 : Math.min(99, worldLoadRef.current.percent);
+      setLoading({ progress: Math.floor(progress), tip: eng.worldReady ? tip : `Welt lädt … ${worldLoadRef.current.label}`, name: state.name });
       if (!eng.worldReady) {
         requestAnimationFrame(stepLoading);
         return;
       }
       debugLog("LADEN", `Welt betreten fertig nach ${Math.round(elapsed)}ms`);
+      eng.teleportTo(state.pos.x, state.pos.z);
+      eng.snapCameraToPlayer(); // v4.8.2: kein Fade-in-Flug von der Bühne
       eng.menuMode = false;
       setLoading(null);
       setScreen("playing");
@@ -3209,7 +3216,7 @@ export function App() {
           </div>
         </div>
       )}
-      {!IS_EDITOR_APP && worldLoad.percent < 100 && (
+      {!IS_EDITOR_APP && screen === "loading" && worldLoad.percent < 100 && (
         <div className="absolute inset-x-0 bottom-0 z-50 flex justify-center pb-6" role="status" aria-label="Welt lädt">
           <div className="plate w-[min(92vw,520px)] rounded-xl p-4">
             <div className="game-font mb-1 text-base font-bold text-[#ffe082]">🌍 Welt wird geladen … {worldLoad.percent}%</div>

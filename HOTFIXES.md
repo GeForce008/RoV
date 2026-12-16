@@ -3,6 +3,23 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.8.5: Alle Objekte auditiert, Steg pickbar (Ronny + Muse, nur Editor)
+
+- **Basis:** `df58240` (Spiel v4.8.1, Editor v1.8.4).
+- **Ursache Stillsee-Steg:** Einzel-Mesh-Objekte (Planken/Pfosten,
+  Auto-Deko ohne Kinder) wurden in `editorPick` ausgeschlossen
+  (`children.length > 0`) – anklickbar nur über Collider/Ring,
+  nicht verschiebbar. Jetzt auch `THREE.Mesh`-Wurzeln pickbar.
+- **Collider-Boxen** (cyan) fangen ausserhalb des Kollision-
+  Werkzeugs keine Objekt-Klicks mehr ab; Objekt gewinnt.
+- **Ziehen bewegt auch im Auswahl-Werkzeug** (Rahmen nur ins Leere).
+- **Audit:** 20 Objekttypen (haus/mauer/tor/turm/deko/steg/npc/
+  gegner/knoten/weg/schrein/station/palisade/schatz/platz/
+  grundstueck/spielerhaus/angelstelle/aussichtspunkt/sternenstein)
+  + Instanzen + Proxy-Marker + Collider: Auswahl/Verschieben/
+  Drehen/Skalieren/Löschen geprüft, `test:editor-audit` grün.
+- Spiel unverändert, kein Audio im Editor.
+
 ## 2026-12-16 – v4.8.1 / Editor v1.8.4: Mauern + Festung Sturmwacht neu (Ronny + Muse, Spiel+Editor, NICHT veröffentlicht)
 
 - **Basis:** `c3a709f` (Stufe 48/v4.8 live, Editor v1.8.3).

@@ -70,7 +70,7 @@ import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLoca
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
 import { EditorDockPanel, EDITOR_PRESET_LABELS, useEditorLayout, type EditorLayoutPreset, type EditorPanelId } from "./EditorDock";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
-import { germanVoices, speakDialog, speakGerman, speakQuest, speechSupported, stopSpeaking } from "./game/speech";
+import { germanVoices, pickGermanVoice, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
 import {
   DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
@@ -3316,7 +3316,11 @@ export function App() {
                 className="btn-dark flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-bold"
                 onClick={() => {
                   const eng = engineRef.current;
-                  if (eng) speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
+                  if (!eng) return;
+                  // Stufe 48: Bei einer Quest die Quest vorlesen,
+                  // nicht denselben Begrüßungsspruch nochmal.
+                  if (dialog.voiceQuest) speakQuest(dialog.voiceQuest.giver, dialog.voiceQuest.title, dialog.voiceQuest.desc);
+                  else speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
                 }}
               >
                 <Volume2 size={14} /> 🔊 Vorlesen
@@ -5234,6 +5238,15 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 48 / v4.8 – Rainers 9 Fixes",
+    punkte: [
+      "Zeitrennen im Stall startet auch ohne vorheriges Aufsitzen – du wirst automatisch aufs Reittier gesetzt. Tasche im Charakter-Fenster vollständig sichtbar, nichts mehr abgeschnitten.",
+      "Eigenen Namen in den Einstellungen abschaltbar. Haus-Erweiterung komplett: Decke, Licht in jedem Raum, keine schwarzen/unsichtbaren Wände. Karten-Pfeile auf Minimap und M-Karte deutlich kleiner.",
+      "NPCs grüßen nur einmal bei 10 m (5 Min. Pause), Quest-Annahme liest die Quest vor. Basar-Schild genau mittig bei den Basar-NPCs, beidseitig lesbar.",
+      "Angeln wie in New World: Schwimmer antäuschen, verschwindet beim Biss, ziehen, Linksklick halten/einholen, Spannung beachten. Deutsche Sprachausgabe: automatisch beste Stimme, „Stimme testen“ immer hörbar.",
+    ],
+  },
+  {
     titel: "Stufe 47 / v4.7 – Dienste in der Welt, Menü nur Info",
     punkte: [
       "Craften nur an Stationen bei den Meistern, Markt & Lager bei Händler Bero / Lagerverwalterin Greta, Reittiere & Rennen im Stall (Frieda, Grauwacht), Begleiter bei Jäger Wulfhart, Barbierhaus mit Lotta, Häuser nur bei Maklerin Freya.",
@@ -6233,14 +6246,49 @@ function Hud(props: {
         {engine.fishingHud && (
           <div className="plate-soft pointer-events-auto mx-auto mt-2 w-[min(84vw,420px)] rounded-lg p-2.5">
             <div className="game-font mb-1.5 text-sm font-bold text-[#a8e6ff]">{engine.fishingHud.label}</div>
-            <div className="relative h-4 overflow-hidden rounded bg-black/60">
-              {engine.fishingHud.zoneHi > engine.fishingHud.zoneLo && (
-                <div className="absolute inset-y-0 bg-[#66bb6a]/70" style={{ left: `${engine.fishingHud.zoneLo * 100}%`, width: `${(engine.fishingHud.zoneHi - engine.fishingHud.zoneLo) * 100}%` }} />
-              )}
-              <div className="absolute inset-y-0 w-1.5 rounded bg-[#ffe082] shadow" style={{ left: `calc(${engine.fishingHud.meter * 100}% - 3px)` }} />
-            </div>
-            <button type="button" className="btn-gold mt-2 min-h-10 w-full rounded-md text-sm" onClick={() => engine.interact()}>
-              🎣 E – jetzt!
+            {engine.fishingHud.phase === "reel" ? (
+              <>
+                <div className="mb-0.5 flex justify-between text-[11px] font-bold text-[#a5d6a7]">
+                  <span>🐟 Einholen</span><span>{Math.round((engine.fishingHud.progress ?? 0) * 100)} %</span>
+                </div>
+                <div className="relative h-4 overflow-hidden rounded bg-black/60">
+                  <div className="absolute inset-y-0 left-0 bg-[#66bb6a]" style={{ width: `${(engine.fishingHud.progress ?? 0) * 100}%` }} />
+                </div>
+                <div className="mb-0.5 mt-1.5 flex justify-between text-[11px] font-bold text-[#ffcc80]">
+                  <span>🧵 Schnur-Spannung</span>
+                  <span>{(engine.fishingHud.tension ?? 0) > 0.82 ? "⚠ fast gerissen – loslassen!" : engine.fishingHud.fighting ? "💢 Fisch kämpft!" : "ok"}</span>
+                </div>
+                <div className="relative h-3 overflow-hidden rounded bg-black/60">
+                  <div className="absolute inset-y-0 right-0 bg-[#c62828]/80" style={{ width: "18%" }} />
+                  <div className="absolute inset-y-0 left-0 bg-[#ffb74d]" style={{ width: `${Math.min(100, (engine.fishingHud.tension ?? 0) * 100)}%` }} />
+                </div>
+              </>
+            ) : engine.fishingHud.phase === "bite" ? (
+              <div className="relative h-3 overflow-hidden rounded bg-black/60">
+                <div className="absolute inset-y-0 left-0 bg-[#ffe082]" style={{ width: `${engine.fishingHud.meter * 100}%` }} />
+              </div>
+            ) : (
+              <div className="text-xs text-[#9db3a8]">👀 Zucken = Fisch täuscht an · Schwimmer verschwindet = BISS</div>
+            )}
+            <button
+              type="button"
+              className="btn-gold mt-2 min-h-11 w-full touch-none rounded-md text-sm select-none"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                if (engine.fishingHud?.phase === "reel") engine.reelHeld = true;
+                else engine.interact();
+                if (engine.fishingHud?.phase === "bite") engine.reelHeld = true;
+              }}
+              onPointerUp={() => { engine.reelHeld = false; }}
+              onPointerLeave={() => { engine.reelHeld = false; }}
+              onPointerCancel={() => { engine.reelHeld = false; }}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {engine.fishingHud.phase === "bite"
+                ? "🎣 Ziehen! (oder Linksklick)"
+                : engine.fishingHud.phase === "reel"
+                  ? "🎣 Halten zum Einholen – bei Kampf loslassen"
+                  : "🎣 Einholen (abbrechen)"}
             </button>
           </div>
         )}
@@ -6979,7 +7027,7 @@ function PanelSheet(props: {
         {/* Inhalt */}
         <div className={isMap
           ? "menu-content flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5"
-          : "menu-content scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
+          : "menu-content scroll-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3 pb-safe sm:px-5"}>
           <div className={wide || isMap ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-[920px]"}>
             {props.panel === "menu" && <MenuHomePanel {...props} />}
             {props.panel === "charakter" && <CharacterPanel {...props} />}
@@ -7581,7 +7629,8 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
       <div className="game-font font-bold text-[#c9a24b]">Charakteransicht · Ausrüstung (AW {gearScore(s)})</div>
       <div className="mt-1 text-[11px] text-[#9db3a8]">Klick auf ein Teil in der Tasche legt es sofort an – Darüberfahren vergleicht mit dem angelegten Teil, Ziehen auf einen Platz geht auch. Set-Teile haben gleiche Farbe und Set-Emblem.</div>
       {/* Stufe 46 (Rainer): Handy = Figur oben, Plätze breit darunter statt schmalem 3-Spalten-Grid mit senkrechtem Text. */}
-      <div className="mt-3 flex flex-col gap-3 min-[640px]:grid min-[640px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[640px]:items-start xl:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
+      {/* Stufe 48 (Rainer): Tasche nie abgeschnitten – 4 Spalten erst ab 1500px, sonst Tasche volle Breite darunter. */}
+      <div className="mt-3 flex min-w-0 max-w-full flex-col gap-3 min-[640px]:grid min-[640px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[640px]:items-start min-[1500px]:grid-cols-[260px_minmax(240px,1fr)_260px_minmax(280px,340px)]">
         <div className="order-2 flex min-w-0 flex-col gap-2 min-[640px]:order-1">
           {slotBox("kopf")}{slotBox("brust")}{slotBox("haende")}{slotBox("ring")}
         </div>
@@ -7622,11 +7671,11 @@ function CharacterDoll({ s, engine, addToast, refresh }: { s: GameState; engine:
           {weaponBox("active")}{weaponBox("secondary")}
         </div>
         {/* Tasche daneben: Klick rüstet aus, Hover/Fokus vergleicht */}
-        <div className="order-4 col-span-3 min-w-0 rounded-xl border border-[#3a4a42] bg-black/25 p-3 xl:col-span-1">
-          <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length})</div>
-          <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil</div>
+        <div className="order-4 col-span-3 min-w-0 max-w-full rounded-xl border border-[#3a4a42] bg-black/25 p-3 min-[1500px]:col-span-1">
+          <div className="game-font font-bold text-[#c9a24b]">Tasche – zum Ausrüsten ({bagGear.length} Teile)</div>
+          <div className="mt-0.5 text-[11px] text-[#9db3a8]">Klick = sofort anlegen · Zahl = AW-Unterschied zum angelegten Teil · alle Teile vollständig sichtbar, nichts abgeschnitten</div>
       {bagGear.length === 0 && <div className="mt-1 text-sm text-[#9db3a8]">Keine weiteren Teile. Beute von Gegnern oder selbst geschmiedete Teile erscheinen hier mit eigenem Icon.</div>}
-      <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
+      <div className="mt-3 grid max-w-full grid-cols-4 gap-x-2 gap-y-3 min-[520px]:grid-cols-6 min-[900px]:grid-cols-10 min-[1500px]:grid-cols-5">
         {bagGear.map((gear) => {
           const wornGear = s.gear.find((g) => g.id === s.equipped[gear.slot]);
           const delta = wornGear ? gear.score - wornGear.score : null;
@@ -10992,15 +11041,17 @@ function FishingPanel(props: PanelProps) {
         </div>
         <div className="mt-2"><Bar value={info.into} max={info.need} color="#4fc3f7" label={info.level >= 200 ? "Maximallevel!" : `${info.into} / ${info.need} XP bis Level ${info.level + 1}`} height={14} /></div>
         <p className="mt-2 text-xs leading-relaxed text-[#cfe0d4]">
-          So geht es: Am Angelplatz <b>E</b> drücken, Wurf-Meter im <span className="text-[#a5d6a7]">grünen Bereich</span> stoppen,
-          beim <b>BISS</b> schnell E drücken und dann die Spannung im grünen Bereich einholen.
+          So geht es wie in New World: Am Angelplatz <b>E</b> drücken = auswerfen. Schwimmer beobachten:
+          Zuckt er, täuscht der Fisch nur an – <b>verschwindet der Schwimmer</b>, ist <b>BISS</b>: ziehen
+          (Linksklick oder E), dann <b>Linksklick halten</b> und einholen, bis der Fisch da ist.
+          Kämpft der Fisch (Spannung steigt schnell), kurz loslassen, sonst reißt die Schnur.
           Seltene Fische brauchen höheres Angel-Level, gute Rute und den richtigen Köder.
           Gefangene Fische kannst du kochen oder bei einem Händler-NPC verkaufen (E am Stand).
         </p>
       </div>
       <div className="rounded-lg border border-[#3a4a42] bg-black/25 p-3">
         <div className="game-font font-bold">Angelrute: {rods[rodTier]?.name ?? "Einfache Angel"} (Stufe {rodTier + 1}/{rods.length})</div>
-        <p className="mt-1 text-xs text-[#cfe0d4]">Bessere Ruten: schnellere Bisse, größere grüne Spannungs-Zone, mehr seltene Fische.</p>
+        <p className="mt-1 text-xs text-[#cfe0d4]">Bessere Ruten: schnellere Bisse, schnelleres Einholen, mehr seltene Fische.</p>
         {nextRod && !nearMerchant ? (
           <div className="mt-2 rounded-md bg-black/35 px-2.5 py-2 text-xs font-bold text-[#ffe082]">
             ℹ️ {nextRod.name} ({nextRod.price} Gold) kaufst du bei einem Händler-NPC (E am Stand) – dann hier im Angel-Fenster.
@@ -16000,7 +16051,7 @@ function MountPanel({ s, engine, refresh, saveNow, close, service }: PanelProps)
       </div>
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🏁 Reitrennen</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
-        {infoMode ? "Rennen startest du beim Stallmeister im Stall. " : ""}Start drücken = eigene Renn-Instanz: Du spawnst sauber auf dem Boden mit 3 NPC-Reitern auf einer
+        {infoMode ? "Rennen startest du beim Stallmeister im Stall. " : ""}Start drücken = eigene Renn-Instanz: Du wirst automatisch aufs Reittier gesetzt (musst vorher nicht im Sattel sitzen) und spawnst sauber auf dem Boden mit 3 NPC-Reitern auf einer
         Strecke durch Wald und Berge (Countdown, auf Zeit). Nur Ringe in der Reihenfolge
         und beritten zählen – Abkürzen geht nicht. Reiten ab Level 20. Zielzeit schlagen =
         volle Belohnung + Platz-Bonus, sonst 45 % Gold. Abgeschlossene Rennen: <b className="text-[#ffe082]">{s.mountRacesDone}</b>
@@ -16242,7 +16293,7 @@ function drawPlayerArrow(
   g.save();
   g.translate(x, y);
   g.rotate(rotate);
-  g.scale(size, size);
+  g.scale(size * 0.45, size * 0.45); // Stufe 48: Pfeil deutlich kleiner (Minimap + M-Karte)
   g.strokeStyle = "rgba(255,255,255,0.95)";
   g.lineWidth = 4;
   g.setLineDash([7, 6]);
@@ -16817,7 +16868,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   style={{ ...toPct(px, pz), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 19 }}
                   aria-hidden="true"
                 >
-                  <span className="block h-14 w-14 animate-ping rounded-full border-4 border-[#ffd54f]/70" />
+                  <span className="block h-8 w-8 animate-ping rounded-full border-[3px] border-[#ffd54f]/70" />
                 </div>
                 <div
                   className="pointer-events-none absolute"
@@ -16831,7 +16882,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   role="img"
                   aria-label="Deine Position, Pfeilspitze zeigt deine Blickrichtung"
                 >
-                  <svg width="46" height="78" viewBox="0 0 46 78" style={{ overflow: "visible" }} aria-hidden="true">
+                  <svg width="24" height="41" viewBox="0 0 46 78" style={{ overflow: "visible" }} aria-hidden="true">
                     <defs>
                       <linearGradient id="playerArrowGold" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#ffffff" />
@@ -16850,7 +16901,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 </div>
                 <div
                   className="pointer-events-none absolute"
-                  style={{ ...toPct(px, pz), transform: `translate(-50%,26px) scale(${counter})`, zIndex: 20 }}
+                  style={{ ...toPct(px, pz), transform: `translate(-50%,15px) scale(${counter})`, zIndex: 20 }}
                   aria-hidden="true"
                 >
                   <span className="whitespace-nowrap rounded-full border border-[#1a1408] bg-[#ffd54f] px-2 py-0.5 text-[11px] font-black text-[#1a1408] shadow">
@@ -17652,7 +17703,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
               value={props.settings.voiceName}
               onChange={(e) => props.updateSettings({ voiceName: e.target.value })}
             >
-              <option value="">Automatisch (beste deutsche Stimme)</option>
+              <option value="">Automatisch – beste deutsche Stimme{pickGermanVoice(props.settings) ? ` (${pickGermanVoice(props.settings)!.name})` : ""}</option>
               {voices.map((v) => (
                 <option key={`${v.name}-${v.lang}`} value={v.name}>
                   {v.name} ({v.lang})
@@ -17663,22 +17714,14 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           <button
             type="button"
             className="btn-dark mt-2 flex min-h-11 items-center gap-2 rounded-md px-3 text-sm"
-            onClick={() =>
-              speakGerman(
-                "Willkommen in Auralis, Reisender. Die Wachen von Grauwacht grüßen dich, und in Yumara wartet der Dschungel auf dich.",
-                { ...props.settings, voiceEnabled: true },
-                { force: true },
-              )
-            }
+            onClick={() => speakVoiceTest(props.settings)}
           >
             <Volume2 size={16} /> Stimme testen
           </button>
           <div className="mt-1 text-xs text-[#9db3a8]">
             {!speechSupported()
-              ? "Dieser Browser unterstützt leider keine Sprachausgabe – Dialoge bleiben als Text lesbar."
-              : voices.length === 0
-                ? "Keine deutsche Stimme gefunden – es wird die Standardstimme des Browsers mit deutscher Aussprache versucht. In Chrome/Edge sind deutsche Stimmen meist vorhanden."
-                : "Vorgelesen wird nur bei Dialogstart und auf Wunsch (Button „Vorlesen“), nicht bei Chat oder Meldungen. Schließen stoppt sofort."}
+              ? "Dieser Browser bietet keine Sprachausgabe – Dialoge bleiben als Text lesbar."
+              : "Vertonte NPC-Stimmen (499 Zeilen) haben Vorrang, automatisch wird die beste deutsche Stimme deines Geräts gewählt. Gesprochen wird bei Dialogstart, Begrüßung und auf Wunsch („Vorlesen“), nicht bei Chat oder Meldungen. Aus und Stumm stoppen sofort – der Test ist immer hörbar."}
           </div>
         </div>
         </>)}
@@ -17736,9 +17779,10 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           ["reduceMotion", "Weniger Bewegung", "Keine Kamera-Schüttler und ruhigere Animationen."],
           ["showFps", "FPS-Anzeige", "Zeigt die Bildrate oben in der Mitte (Ultra-Ziel: 60 FPS). Taste F9 öffnet die Diagnose mit GPU, Draw Calls und Debug-Log-Download."],          ["invertY", "Maus-Y umkehren", "Kamera neigt sich entgegengesetzt zur Mausbewegung."],
           ["minimapRotate", "Minimap: Blickrichtung oben", "An = Karte dreht sich mit deiner Laufrichtung (Pfeil zeigt immer nach oben). Aus = Norden bleibt oben, der Pfeil zeigt deine Blickrichtung."],
+          ["showOwnName", "Eigenen Namen anzeigen", "An = dein Charaktername steht über deinem Kopf. Aus = kein eigener Name beim Laufen (andere Spieler/NPCs bleiben sichtbar)."],
         ] as const).filter(([field]) =>
           field === "invertY" ? show("steuerung")
-          : field === "minimapRotate" ? show("spiel")
+          : field === "minimapRotate" || field === "showOwnName" ? show("spiel")
           : show("grafik"),
         ).map(([field, label, desc]) => (
           <button
@@ -17996,7 +18040,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             Wasser richtig gemacht: Wellen, Himmels-Reflexion, Sonnenglanz, Uferschaum,
             Fluss mit Strömung, Wasserfall am Stillsee und Regen-Ringe. Schwimmen & Tauchen
             (V tauchen, Leertaste auftauchen, Luft-Anzeige) in See, Meer und Oase.
-            Angeln mit Levelsystem 1–200: Wurf-Meter, Spannungs-Einholen, Köder,
+            Angeln mit Levelsystem 1–200 wie in New World: Schwimmer antäuschen, Biss = Schwimmer verschwindet, ziehen und Linksklick halten/einholen, Köder,
             12 Fischarten je Region/Tageszeit, Rekorde und Trophäen (Taste Y).
             Dungeons sind jetzt echte Höhlen mit Stalaktiten, riesigen Felsen,
             Kristallen und Themen-Nebel; Stadtplätze mit Statue, Bänken, Blumen,

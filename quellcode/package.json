@@ -33,7 +33,8 @@
     "test:welt-overrides-merge": "bun ./scripts/test-welt-overrides-merge.ts",
     "test:loeschungen": "bun ./scripts/test-loeschungen.ts",
     "test:objekt-merge": "bun ./scripts/test-objekt-merge.ts",
-    "test:stufe47": "bun ./scripts/test-stufe47.ts"
+    "test:stufe47": "bun ./scripts/test-stufe47.ts",
+    "test:bauplan-fenster": "bun ./scripts/test-bauplan-fenster.ts"
   },
   "type": "module",
   "version": "4.7.0"

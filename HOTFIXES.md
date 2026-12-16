@@ -3,6 +3,15 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Editor v1.9.5 Kollision-Audit aller Bauobjekte (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Editor v1.9.4/Spiel v5.0.4. Ronny: alle Bauobjekte durchgehen, überall Kollision.
+- Audit aller 87 Baupläne: vorher KEINE Kollision bei Steg, Dach (Sattel/flach/Giebel), Tür, Fenster, NPC, Gegner. Falsche Maße: Holztor (Burgtor-Pfosten ±4,6 m), Segelboot (großes Schiff-Maß), Felsgruppe zu klein. Häuser und Wand-vorne waren Vollblöcke und mauerten die Türöffnung zu.
+- Fix: `paletteColliderLocals` in colliderEditor.ts – jeder Bauplan feste Kollision: Häuser 5 Wände mit Türöffnung, Wand-vorne 2 Segmente, Steg 6 Pfosten (Deck begehbar), NPC/Gegner Kreis, Dach/Tür/Fenster Box, Reitring 2 Pfosten (Durchgang frei), Laterne/Wegweiser Kreis, Brunnen Kreis, Boot/Tor variantengerecht. Bewusst ohne Collider: Weg (begehbar), Teich (Wasser), Collider-Baupläne selbst.
+- Höhen-Check: Collider-Unterkante (`base`) wird exportiert/mitgeführt; unter hoch gesetztem Dach/Fenster geht man durch (Kopf unter Unterkante), niedrige Deko weiter überspringbar.
+- Bereits gesetzte Objekte ohne exportierte Collider bekommen beim Laden automatisch die neuen Standard-Collider.
+- Spiel v5.0.5, Editor v1.9.5. Tests: Typecheck, test:editor-v195 (alle 87 Baupläne), Editor-Boot, Schutz-Check. Sichtprüfung offen: Steg/Dach/Tür/Fenster/NPC setzen, Kollision ansehen, durch Türöffnung laufen.
+
 ## 2026-12-16 – Editor v1.9.4 Autosave-Entwurf + Memory-/Reset-Fix (Ronny + Muse, NICHT veröffentlicht)
 
 - Basis Editor v1.9.3/Spiel v5.0.4, Head `f051d66`. Kumpel-Bericht: viel an Map gemacht, nicht gespeichert, fetter Lag, alles zurückgesetzt.

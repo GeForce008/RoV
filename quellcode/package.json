@@ -35,7 +35,8 @@
     "test:objekt-merge": "bun ./scripts/test-objekt-merge.ts",
     "test:stufe47": "bun ./scripts/test-stufe47.ts",
     "test:bauplan-fenster": "bun ./scripts/test-bauplan-fenster.ts",
-    "test:menue": "bun ./scripts/test-menue.ts"
+    "test:menue": "bun ./scripts/test-menue.ts",
+    "test:auswahl-puls": "bun ./scripts/test-auswahl-puls.ts"
   },
   "type": "module",
   "version": "4.7.1"

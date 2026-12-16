@@ -3,6 +3,68 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-16 – Stufe 48 / v4.8 LIVE: Rainers 9 Fixes (Rainer + Muse, nur Spiel)
+
+- Rainer-Freigabe „ja hau es in gibhub rein“ nach Stufe 48 im
+  Muse-Spiel. **Merge auf neuesten `main` `d775195`** (v4.7.2
+  Hauptmenü/Login neu + Editor v1.8.3), nicht auf alter Stufe-47-
+  Basis: Hauptmenü (Account → Charakter → Server), Medieval-Menü
+  v4.7.1 und Editor v1.8.3 bleiben erhalten. Backup des bisherigen
+  Live-Stands: Branch `backup/stufe-47.2` auf `d775195`, Staging
+  Branch `stufe-48` vor Live. `editor.html` und
+  `welt-overrides.json` (Ronnys Mapping, 565 Löschungen)
+  unverändert, Audio 499 Zeilen extern `voice-audio-1..8.js?v=48`,
+  Cloud-Overlay genau einmal.
+- **1 Zeitrennen:** Start im Stall per E-Panel setzte nicht auf
+  (uiOpen-Sperre in `toggleMount`). Rennen spawnt jetzt garantiert
+  beritten, Countdown-Sicherheitsnetz inklusive.
+- **2 Tasche:** Charakter-Fenster schneidet die Tasche nicht mehr
+  ab (4 Spalten erst ab 1500 px, sonst Tasche volle Breite darunter,
+  Raster statt Flex, kein horizontales Abschneiden).
+- **3 Eigener Name:** „Eigenen Namen anzeigen“ in Einstellungen
+  (Spiel), Standard an, abschaltbar (Nameplate-Fade kennt Spieler).
+- **4 Haus-Erweiterung komplett:** Decke über ganzem Innenraum,
+  Licht in jedem Raum/Eingang, Wände mit Emissive nie schwarz/
+  unsichtbar, Haus-Hemisphäre heller, Nebel weiter.
+- **5 Karten-Pfeile:** Minimap- und M-Karten-Pfeil ca. 45 % Größe,
+  Puls-Ring und „Du“-Schild angepasst, Richtung weiter klar.
+- **6 NPCs/Quest:** Gruß nur einmal beim Betreten des 10-m-
+  Umkreises, erst wieder nach >16 m Abstand + 5 Min. Pause je NPC,
+  global 20 s. Quest-Annahme und „Vorlesen“ lesen die Quest
+  (Titel+Beschreibung bzw. Story-Dialog), nicht den Gruß erneut.
+- **7 Basar-Schild:** Stände, NPCs und Schild aus denselben
+  `BAZAAR_STALLS`-Daten (Skalierung roh↔1326 m beachtet, kein
+  Doppel-Skalieren), Schild mittig vor den Ständen, beidseitig
+  lesbar.
+- **8 Angeln wie New World:** Kein E-Meter mehr. Auswerfen,
+  Schwimmer wird angetäuscht (zuckt), verschwindet beim Biss,
+  ziehen (Linksklick/E, 2,6 s Fenster), Linksklick/Taste/Button
+  halten und einholen mit Fortschritt + Schnur-Spannung, bei
+  Fisch-Kampf loslassen. Touch-Halten-Button, Köder/Wetter/
+  Angel-Level wie bisher.
+- **9 Deutsche Sprachausgabe:** Vertonte Stimmen (499) haben
+  Vorrang. „Stimme testen“ spielt jetzt garantiert eine vertonte
+  Zeile (Hauptmannin Mara), auch bei Aus/Stumm – vorher stumm
+  (`speakGerman` war No-Op). Automatisch beste deutsche Stimme
+  wird angezeigt/wählbar; Browser-Stimme nur als Fallback ohne
+  vertonte Runtime, Editor bleibt audiofrei.
+- **Quellcode-Bäume synchronisiert:** `src/` auf `quellcode/`-
+  Stand gebracht (App/theme/engine/state/speech/sponsors +
+  fehlendes `src/game/geforce008Logo.ts`), damit Root-Tests nicht
+  auf altem Stand laufen. Veraltete Test-Erwartungen angepasst
+  (Hauptmenü-Version, Auswahl-Puls Editor v1.8.3, Bauplan-Button).
+- Neuer Test `test-stufe48.ts` (quellcode + root). Schutz-Check
+  17/17, Typecheck, Build, Stufe-48/47, Hauptmenü, Menü,
+  Editor-Boot/v1.8.3/Auswahl-Puls/Bauplan(-Fenster)/Menüs/Extras/
+  Layout, Objekt-Merge, Welt-Overrides-Merge, Schiffe+Live,
+  Löschungen grün; `node --check` Bundle + Cloud/Voice-Overlay ok.
+  Ehrlich offen: Rainers Sicht-/Hörprüfung auf GitHub Pages
+  (Rennen-Start, Tasche, Haus, Basar-Schild, Angeln, Stimme
+  testen), neue NPCs nicht eigens vertont, Mitspieler simuliert,
+  `tools/test-cloud.mjs` hier ohne jsdom nicht lauffähig,
+  `test-collider.ts` erwartet noch Editor v1.3/Spiel v4.3
+  (schon vor Stufe 48 rot).
+
 ## 2026-12-16 – Editor v1.8.3: Kollision selbst erstellen, Kamera/Zoom (Ronny + Muse, nur Editor)
 
 - **Kollision erstellen:** Buttons Box-/Zylinder-Kollision im

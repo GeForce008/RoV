@@ -6227,7 +6227,8 @@ function Hud(props: {
       }
       if (e.key === "F1") {
         e.preventDefault();
-        setGfxOpen((v) => !v);
+        // v5.3.1: Maus freigeben, sonst sind die Buttons unter Pointer-Lock unerreichbar (Ronny: DX11 tot)
+        setGfxOpen((v) => { engine.setUiOpen(!v); return !v; });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -6337,8 +6338,8 @@ function Hud(props: {
         const btn = (active: boolean) => `${active ? "btn-gold" : "btn-dark"} min-h-9 rounded-md px-2 text-xs font-bold`;
         const label = (t: string) => <div className="mt-2 font-bold text-[#e8dcc0]">{t}</div>;
         const setRendererMode = async (mode: GameSettings["rendererMode"]) => {
+          if (mode === "webgpu") { setGfxMsg("WebGPU-Adapter wird getestet … (kein Wechsel, Spiel bleibt WebGL)"); setGfxMsg(await engine.testWebGPU()); return; }
           apply({ rendererMode: mode });
-          if (mode === "webgpu") { setGfxMsg(await engine.testWebGPU()); return; }
           try {
             const r = await fetch("/__auralis/renderer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
             setGfxMsg(r.ok
@@ -6348,8 +6349,14 @@ function Hud(props: {
             setGfxMsg("Renderer gespeichert – im Browser ohne Wirkung, in der PC-App nach Neustart aktiv.");
           }
         };
+        const restartApp = async () => {
+          props.onSaveTutorial();
+          setGfxMsg("PC-App startet neu …");
+          try { await fetch("/__auralis/restart", { method: "POST" }); }
+          catch { setGfxMsg("Neustart nur in der PC-App (Desktop v10) möglich – App bitte selbst neu starten."); }
+        };
         return (
-          <div className="plate absolute right-2 top-14 z-40 max-h-[86vh] w-[min(92vw,400px)] overflow-y-auto rounded-xl p-3 text-sm sm:right-3" role="dialog" aria-label="F1 Grafikoptionen">
+          <div className="plate pointer-events-auto absolute right-2 top-14 z-50 max-h-[86vh] w-[min(92vw,400px)] overflow-y-auto rounded-xl p-3 text-sm sm:right-3" role="dialog" aria-label="F1 Grafikoptionen">
             <div className="game-font text-base font-bold text-[#ffe082]">🎛️ Grafikoptionen (F1 schließt)</div>
             <div className="mt-1 text-xs text-[#cfe0d4]">
               Läuft: {d.renderer} · GPU: {d.gpu} · {d.fps} FPS · {d.drawCalls} Draw Calls · {d.triangles.toLocaleString("de-DE")} Dreiecke
@@ -6366,6 +6373,9 @@ function Hud(props: {
               DirectX 11 = alter Pfad · WebGPU nur Test (Adapter prüfen, Spiel bleibt WebGL).
               Schwarz/schlechter? Anderen Modus wählen und PC-App neu starten.
             </div>
+            <button type="button" className="btn-gold mt-2 min-h-10 w-full rounded-md px-3 font-bold" onClick={() => void restartApp()}>
+              🔄 PC-App jetzt neu starten (Renderer übernehmen)
+            </button>
             {label("Grafikqualität")}
             <div className="mt-1 grid grid-cols-4 gap-1.5">
               {(["niedrig", "mittel", "hoch", "ultra"] as const).map((q) => (
@@ -6381,7 +6391,7 @@ function Hud(props: {
               ))}
             </div>
             {label(`Sichtweite: ${set.gfxViewFar ? `${set.gfxViewFar} m` : `Auto (${d.viewFar} m)`}`)}
-            <input aria-label="Sichtweite" type="range" min={0} max={700} step={20} value={set.gfxViewFar}
+            <input aria-label="Sichtweite" type="range" min={0} max={480} step={20} value={Math.min(480, set.gfxViewFar)}
               onChange={(e) => apply({ gfxViewFar: Number(e.target.value) })} className="w-full accent-[#c9a24b]" />
             {label(`Schärfe / PixelRatio: ${set.gfxPixelRatio ? set.gfxPixelRatio.toFixed(2) : `Auto (${d.pixelRatio.toFixed(2)})`}`)}
             <input aria-label="PixelRatio" type="range" min={0} max={2} step={0.05} value={set.gfxPixelRatio}

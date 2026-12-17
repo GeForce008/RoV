@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.5 Stufe 55: Welt wirklich groesser wie New World Schritt 1+2 – Nordlande/Koenigssteppe + Ostlande/Smaragdlande, Instanzen x=4000, Radius-Laden; Audio 499 extern ?v=55",
+  "description": "Auralis v5.5.1 Engine-Profil auf Stufe 55: Bucket-Kollaps, Statik eingefroren, Update-Takt; Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -52,8 +52,9 @@
     "test:stufe53": "bun ./scripts/test-stufe53.ts",
     "test:stufe55": "bun ./scripts/test-stufe55.ts",
     "test:welt-overrides-merge": "bun ./scripts/test-welt-overrides-merge.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:engine60": "bun ./scripts/test-engine60.ts"
   },
   "type": "module",
-  "version": "5.5.0"
+  "version": "5.5.1"
 }

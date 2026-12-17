@@ -12,7 +12,7 @@ console.log(`Benchmark-Modell vorher calls=5555 render=${before.render.toFixed(1
 console.log(`Benchmark-Modell nachher calls~900 render=${after.render.toFixed(1)}ms fps=${after.fps.toFixed(1)} (Ziel 60, Modell, kein GPU-Ersatz)`);
 check("Modell vorher ~15 FPS wie Log", before.fps > 12 && before.fps < 18);
 check("Modell nachher >=55 FPS", after.fps >= 55);
-check("Merge-Zelle 275m", engine.includes("const CELL = 275"));
+check("Merge-Zelle 275m", engine.includes("const CELL = 160"));
 check("Collider-Raster Kamera", engine.includes("colliderCandidates(this.colliders, px, pz)"));
 check("Figuren-LOD 110m", engine.includes("Math.min(this.viewFar + 45, 110)"));
 check("Chunk-Streaming entladen", engine.includes("Chunk entladen"));

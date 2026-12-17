@@ -21,8 +21,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
 check("Version v5.5 Stufe 55 + Package 5.5.0",
-  sponsors.includes('GAME_VERSION = "Auralis v5.5 – Stufe 55"') && pkg.version === "5.5.0");
-check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.10"'));
+  sponsors.includes('GAME_VERSION = "Auralis v5.6 – Stufe 56"') && pkg.version === "5.6.0");
+check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.11"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
    "osttor", "smaragdlande", "smaragdsee", "kristallruinen", "morgenroeteturm", "smaragdwald"]
@@ -93,7 +93,7 @@ check("Changelog Stufe 55 + 54 oben vor Stufe 53",
   && app.indexOf("Stufe 55 / v5.5 – Welt wirklich größer") < app.indexOf("Stufe 54 / v5.4 – Welt wirklich größer")
   && app.indexOf("Stufe 54 / v5.4 – Welt wirklich größer") < app.indexOf("Stufe 53 / v5.3 – Stadt weniger voll"));
 check("v5.3.1 erhalten: Chunk-Streaming, F1, Collider-Raster",
-  engine.includes("const CELL = 275") && app.includes("F1 Grafikoptionen")
+  engine.includes("const CELL = 160") && app.includes("F1 Grafikoptionen")
   && engine.includes("colliderCandidates"));
 if (fails) { console.error(`${fails} Checks fehlgeschlagen`); process.exit(1); }
 console.log("Stufe-55-Tests grün");

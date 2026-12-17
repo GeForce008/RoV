@@ -4161,8 +4161,14 @@ export class Engine {
   /** Stufe 52: Schornsteinrauch als ein Punkte-System (kein Sprite je Haus). */
   private chimneySmoke: THREE.Points | null = null;
   private chimneySmokeBase: { x: number; y: number; z: number; phase: number }[] = [];
-  /** Stufe 52: ferne Bergkette am Horizont (Material wird Tag/Nacht getönt). */
+  /** Stufe 52: ferne Bergkette am Horizont (Material wird Tag/Nacht getönt).
+   *  Stufe 56: Die Kette wandert wie Himmel/Sterne mit dem Spieler
+   *  (Horizont-Ring), statt fest in der Welt zu stehen – sonst stehen
+   *  die grauen Bergkegel nach der Welt-Vergrößerung (Stufe 54/55)
+   *  mitten in den Nord-/Ostlanden und verdecken als riesige graue
+   *  Flächen die Welt (Rainers Screenshot). */
   private distantPeaksMat: THREE.MeshBasicMaterial | null = null;
+  private distantPeaks: THREE.Mesh | null = null;
   private lightShafts: THREE.Group | null = null;
   private leafFall: THREE.Points | null = null;
   private sfxGain: GainNode | null = null;
@@ -13642,28 +13648,42 @@ export class Engine {
       }
     }
     // ── Ferne Schneeberge am Horizont (wie im Referenzbild) ───────────────
+    // Stufe 56 (Rainer: „sehr viel davon“ + Screenshot mit riesiger grauer
+    // Fläche, Charakter halb darin, X 1060 / Z −135): Die Bergkegel standen
+    // seit Stufe 52 fest auf einem Ring um die ALTE Welt (roh r ≈ 505–580
+    // um 0/−30) und wurden von scaleWorldPositions() noch 1,7× skaliert
+    // (Laufzeit-Ring r ≈ 860–990, Kegel-Basis bis ~367 m). Nach den
+    // Nordlanden (Stufe 54) und Ostlanden (Stufe 55) lag dieser Ring mitten
+    // im bespielbaren Land – man lief in die halb durchsichtigen grauen
+    // Kegel hinein und die Welt war verdeckt, an sehr vielen Stellen.
+    // Jetzt ist die Kette ein Horizont-Ring um den SPIELER (wie
+    // Himmelskuppel und Sterne, siehe updateSky): Geometrie in echten
+    // Laufzeit-Metern um den Ursprung (noWorldScale, NICHT 1,7× skalieren),
+    // Mesh folgt dem Spieler, bleibt immer ~580 m entfernt, der nächste
+    // Bergfuß ist nie näher als ~350 m – egal, wie groß die Welt noch
+    // wird. In Instanzen (Tiefenstadt/Dungeon/Raid/Haus) ist sie aus.
     {
       const parts: THREE.BufferGeometry[] = [];
       for (let i = 0; i < 36; i++) {
         const t = i / 35;
         const a = Math.PI + (t - 0.5) * 3.7;
-        const r = 505 + rnd() * 75;
+        const r = 545 + rnd() * 70;
         const x = Math.sin(a) * r;
-        const z = Math.cos(a) * r - 30;
+        const z = Math.cos(a) * r;
         const edge = Math.abs(t - 0.5) * 2;
-        const hgt = (105 + rnd() * 95) * (1 - edge * 0.42);
-        const rad = 88 + rnd() * 72;
+        const hgt = (100 + rnd() * 88) * (1 - edge * 0.42);
+        const rad = 85 + rnd() * 60;
         parts.push(colored(
           new THREE.ConeGeometry(rad * 1.35, hgt * 0.52, 7), 0x5d7263,
-          x, hgt * 0.2 - 10, z, 0, rnd() * Math.PI, 0,
+          x, hgt * 0.2 - 12, z, 0, rnd() * Math.PI, 0,
         ));
         parts.push(colored(
           new THREE.ConeGeometry(rad, hgt, 7), i % 3 ? 0x74879c : 0x667d94,
-          x, hgt / 2 - 10, z, 0, rnd() * Math.PI, 0,
+          x, hgt / 2 - 12, z, 0, rnd() * Math.PI, 0,
         ));
         parts.push(colored(
           new THREE.ConeGeometry(rad * 0.42, hgt * 0.42, 7), 0xeef4f8,
-          x, hgt * 0.79 - 10, z, 0, rnd() * Math.PI, 0,
+          x, hgt * 0.79 - 12, z, 0, rnd() * Math.PI, 0,
         ));
       }
       const geo = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
@@ -13673,7 +13693,10 @@ export class Engine {
         });
         const peaks = new THREE.Mesh(geo, this.distantPeaksMat);
         peaks.renderOrder = -1;
-        solid.add(peaks);
+        peaks.frustumCulled = false; // wandert mit dem Spieler (updateSky)
+        peaks.userData.noWorldScale = true; // Horizont-Meter, nicht 1,7× skalieren
+        this.distantPeaks = peaks;
+        this.scene.add(peaks);
       }
     }
     // ── Schornsteinrauch über den Städten ─────────────────────────────────
@@ -18991,7 +19014,9 @@ export class Engine {
     );
     this.scene.add(this.stars);
     // Wolken (Stufe 52: mehr, größer, weicher – wie im Referenzbild)
-    for (let i = 0; i < 30; i++) {
+    // Stufe 56: über der ganzen gewachsenen Welt (Nord-/Ostlande inkl.),
+    // nicht mehr nur über der alten Karte.
+    for (let i = 0; i < 40; i++) {
       const g = new THREE.Group();
       const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.66, roughness: 1 });
       const puffs = 5 + Math.floor(Math.random() * 3);
@@ -19005,7 +19030,7 @@ export class Engine {
       const mergedCloud = mergeGeometries(parts, false);
       for (const part of parts) part.dispose();
       if (mergedCloud) g.add(new THREE.Mesh(mergedCloud, cm));
-      g.position.set((Math.random() - 0.5) * 640 * WORLD_SCALE, 100 + Math.random() * 42, (Math.random() - 0.5) * 640 * WORLD_SCALE);
+      g.position.set((-420 + Math.random() * 1440) * WORLD_SCALE, 100 + Math.random() * 42, (-820 + Math.random() * 1180) * WORLD_SCALE); // Stufe 56: ganze Welt
       this.scene.add(g);
       this.clouds.push(g);
     }
@@ -27268,8 +27293,11 @@ export class Engine {
     this.viewFar = set.gfxViewFar
       ? Math.max(120, Math.min(480, set.gfxViewFar)) // v5.3.1: F1-Sichtweite deckelt Lade-Radius (700m-Testwert im Log = 5784 Calls)
       : Math.max(120, Math.min(480, set.loadRadius ?? 300));
-    if (this.camera.far !== this.viewFar + 520) {
-      this.camera.far = this.viewFar + 520;
+    // Stufe 56: +620 statt +520, damit Horizont-Berge (~580 m),
+    // Himmelskuppel, Sonne/Mond und Sterne auch beim kleinsten
+    // Lade-Radius (120 m → Far 740) nie abgeschnitten/grau werden.
+    if (this.camera.far !== this.viewFar + 620) {
+      this.camera.far = this.viewFar + 620;
       this.camera.updateProjectionMatrix();
     }
     this.staticCullAt = 0; // Radius sofort neu anwenden
@@ -33103,6 +33131,7 @@ export class Engine {
     const addRoot = (o: THREE.Object3D | null | undefined) => { if (o) excludeRoots.add(o); };
     addRoot(this.player); addRoot(this.sun); addRoot(this.hemi); addRoot(this.skyDome);
     addRoot(this.stars); addRoot(this.water); addRoot(this.lake); addRoot(this.terrainMesh);
+    addRoot(this.distantPeaks); // Stufe 56: Horizont-Ring, nie mergen/cullen/einfrieren
     addRoot(this.extraVeg); addRoot(this.landscapeDetail); addRoot(this.lightShafts); addRoot(this.leafFall); addRoot(this.pollen);
     addRoot(this.rain); addRoot(this.mountGroup); addRoot(this.companionGroup);
     addRoot(this.houseDoor); addRoot(this.houseInterior); addRoot(this.guildHallDynamic);
@@ -33371,6 +33400,7 @@ export class Engine {
     // Jetzt echte Bounding-Box pro Top-Level-Objekt (einmalig beim Start).
     const exclude = new Set<THREE.Object3D | null>([
       this.player, this.sun, this.hemi, this.sun.target, this.skyDome, this.stars,
+      this.distantPeaks, // Stufe 56: Horizont-Ring, nie radius-cullen
       this.water, this.lake, this.extraVeg, this.landscapeDetail, this.lightShafts, this.leafFall,
       this.pollen, this.rain, this.terrainMesh, ...this.clouds, ...this.animated,
     ]);
@@ -33485,6 +33515,7 @@ export class Engine {
       const addDyn = (o: THREE.Object3D | null | undefined) => { if (o) dyn.add(o); };
       addDyn(this.player); addDyn(this.sun); addDyn(this.hemi); addDyn(this.skyDome);
       addDyn(this.stars); addDyn(this.water); addDyn(this.lake); addDyn(this.terrainMesh);
+      addDyn(this.distantPeaks); // Stufe 56: folgt dem Spieler, nie einfrieren
       addDyn(this.extraVeg); addDyn(this.landscapeDetail); addDyn(this.lightShafts);
       addDyn(this.leafFall); addDyn(this.pollen); addDyn(this.rain);
       addDyn(this.mountGroup); addDyn(this.companionGroup); addDyn(this.houseDoor);
@@ -34741,6 +34772,13 @@ export class Engine {
       for (const m of this.shaftMats) m.opacity = isDay ? 0.05 + dusk * 0.05 : 0;
     }
     // Stufe 52: ferne Berge Tag/Nacht passend tönen (nicht leuchten lassen)
+    // Stufe 56: Horizont-Ring folgt dem Spieler wie die Himmelskuppel –
+    // die grauen Bergkegel können nie wieder im bespielbaren Land stehen
+    // (Screenshot-Fehler). In Instanzen bleibt die Kette aus.
+    if (this.distantPeaks) {
+      this.distantPeaks.position.set(p.x, 0, p.z);
+      this.distantPeaks.visible = !indoors && !this.previewMode;
+    }
     if (this.distantPeaksMat) {
       this.distantPeaksMat.color.set(isDay ? 0xffffff : 0x2c3a52);
       if (dusk > 0) this.distantPeaksMat.color.lerp(new THREE.Color(0xf0c8a8), dusk * 0.45);
@@ -34797,7 +34835,7 @@ export class Engine {
     }
     for (const cloud of this.clouds) {
       cloud.position.x += dt * (this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" || this.weather === "Sandsturm" ? 7 : 2.2);
-      if (cloud.position.x > 320 * WORLD_SCALE) cloud.position.x = -320 * WORLD_SCALE;
+      if (cloud.position.x > 1040 * WORLD_SCALE) cloud.position.x = -440 * WORLD_SCALE; // Stufe 56: ganze Welt inkl. Ostlande
     }
     for (const m of this.cloudMats) {
       m.opacity = this.weather === "Klar" ? 0.42 : 0.8;

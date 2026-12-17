@@ -5349,6 +5349,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 56 / v5.6 – Graue Flächen weg",
+    punkte: [
+      "🏔️ Danke für deinen Screenshot, Rainer – gefunden und behoben: Die fernen Schneeberge am Horizont standen noch auf ihrem alten Platz um die alte Welt. Seit den Nord- und Ostlanden lag dieser Berg-Ring mitten im bespielbaren Land – darum diese riesigen grauen Flächen, in denen dein Charakter halb drin stand, und davon gab es sehr viele.",
+      "Jetzt wandert die Bergkette wie der Himmel immer mit dir mit und bleibt am Horizont (nie näher als ~350 m), egal wohin du läufst – in Nordlanden, Ostlanden und überall sonst. In Tiefenstadt, Dungeons und Raids ist sie aus. Dazu durchgetestet: Himmel, Sonne, Mond und Sterne werden bei jeder Lade-Radius-Einstellung sauber gezeigt statt abgeschnitten, und die Wolken ziehen jetzt über der ganzen gewachsenen Welt.",
+      "Die Engine-Verbesserungen aus v5.5.1 (weniger Draw Calls, Profiling) bleiben erhalten. Ehrlich: Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont – bitte an der Screenshot-Stelle (Ostlande) nachschauen, ob die graue Fläche weg ist.",
+    ],
+  },
+  {
     titel: "Stufe 55 / v5.5 – Welt wirklich größer, Schritt 2: Ostlande",
     punkte: [
       "🌿 Wie du gesagt hast: weiter bauen, bis es so groß ist wie New World. Neu im Osten: die Ostlande mit den weiten Smaragdlanden – ca. 1,1 × 1,3 km neues Land östlich von Sandmeer, Aschenlande und Nebelmoor. Durchs Osttor (oder über Aschenwacht/Nebelmoor) kommst du nach Smaragdwacht (offen gebaut, nicht vollgeklatscht, mit Gasthaus als Respawn), zum Smaragdsee mit Angelplatz, zu den Kristallruinen mit Weltboss Sylvaris, Herz des Smaragdwaldes, zum Turm der Morgenröte und bis an die Bergkette am fernen Ostrand.",

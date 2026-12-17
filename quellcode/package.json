@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.0.6 – Editor v1.9.6 Flussufer + Dorf-Kollision mitnehmen; Audio 499 extern",
+  "description": "Auralis v5.1 – Stufe 51: neutrale Tiefenstadt 480x480 m mit Tiefenbahn ab Grauwacht, allen Berufen (+50 %), Markt/Bank nur vor Ort, Quests, 20er-Raid Das Tiefenherz, feindliche Fraktions-Hauptstaedte; Basis Spiel v5.0.6/Editor v1.9.6, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -46,14 +46,8 @@
     "test:ladescreen": "bun ./scripts/test-ladescreen.ts",
     "test:stufe49": "bun ./scripts/test-stufe49.ts",
     "test:stufe50": "bun ./scripts/test-stufe50.ts",
-    "test:editor-v19": "bun ./scripts/test-editor-v19.ts",
-    "test:editor-v191": "bun ./scripts/test-editor-v191.ts",
-    "test:editor-v192": "bun ./scripts/test-editor-v192.ts",
-    "test:editor-v193": "bun ./scripts/test-editor-v193.ts",
-    "test:editor-v194": "bun ./scripts/test-editor-v194.ts",
-    "test:editor-v195": "bun ./scripts/test-editor-v195.ts",
-    "test:editor-v196": "bun ./scripts/test-editor-v196.ts"
+    "test:stufe51": "bun ./scripts/test-stufe51.ts"
   },
   "type": "module",
-  "version": "5.0.6"
+  "version": "5.1.0"
 }

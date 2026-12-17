@@ -121,7 +121,11 @@ POTION_EFFECTS,
 HEAL_POTIONS_BEST_FIRST,
 MANA_POTIONS_BEST_FIRST,
 BAZAAR_STALLS,
-npcShopForNpcName
+npcShopForNpcName,
+UNDERGROUND_CITY,
+UNDERGROUND_STATIONS,
+FACTION_TERRITORIES,
+factionTerritoryAt
 } from "./state";
 
 /** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
@@ -177,6 +181,7 @@ const POIS_RAW = [
   { id: "tempelruinen", name: "Tempelruinen von Yumara", x: 200, z: 246, icon: "🗿" },
   { id: "sonnentempel", name: "Sonnentempel (Expedition)", x: 196, z: 252, icon: "☀️" },
   { id: "sonnenarena", name: "Arena des Sonnenjaguars", x: 278, z: 262, icon: "🐆" },
+  { id: "tiefenbahnhof", name: "Tiefenbahnhof Grauwacht · Zug in die Tiefenstadt", x: -28, z: 118, icon: "🚂" },
 ] as const;
 
 export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -207,7 +212,10 @@ const INNS_RAW = [
   { id: "yumara", name: "Gasthaus „Zur Orchidee“", city: "Yumara", innkeeper: "Wirtin Lani", x: 246, z: 216 },
 ] as const;
 /** Gasthäuser in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
-export const INNS = INNS_RAW.map((inn) => ({ ...inn, x: inn.x * WORLD_SCALE, z: inn.z * WORLD_SCALE }));
+export const INNS = [
+  ...INNS_RAW.map((inn) => ({ ...inn, x: inn.x * WORLD_SCALE, z: inn.z * WORLD_SCALE })),
+  { id: "tiefenstadt", name: "Gasthaus „Zum Kristallherz“", city: "Tiefenstadt", innkeeper: "Wirtin Selma", x: 1350, z: 2185 },
+] as const;
 
 /** Schnellreise-Schreine mit Position (für Respawn am nächsten Schrein). */
 const SHRINE_POINTS_RAW = [
@@ -389,9 +397,35 @@ const RAIDS_RAW: RaidDef[] = [
     colors: { floor: 0x333a42, path: 0x4a4230, wall: 0x55606a, trim: 0xc9a24b, glow: 0xffd54f, banner: "#c9a24b" },
   },
 ];
-export const RAIDS: RaidDef[] = RAIDS_RAW.map((r) => ({
-  ...r, entrance: { ...r.entrance, x: W(r.entrance.x), z: W(r.entrance.z) },
-}));
+export const RAIDS: RaidDef[] = [
+  ...RAIDS_RAW.map((r) => ({
+    ...r, entrance: { ...r.entrance, x: W(r.entrance.x), z: W(r.entrance.z) },
+  })),
+  {
+    // Stufe 51 (Rainer): Riesiger 20er-Raid unter der neutralen
+    // Tiefenstadt. Eingang am Nordtor der Meisterhallen; in der Stadt
+    // selbst bleibt Frieden, gekämpft wird nur tief darunter.
+    id: "tiefenherz",
+    name: "Das Tiefenherz",
+    region: "Tiefenstadt · unter dem Friedensplatz",
+    recommendedLevel: 40,
+    groupSize: 20,
+    entrance: { x: 1500, z: 1965, label: "Tiefenstadt · Nordtor der Meisterhallen" },
+    center: { x: 1500, z: 2750 },
+    accent: "#7fe7d2",
+    desc: "Tief unter der neutralen Tiefenstadt schlägt das Tiefenherz. 20 Spieler (19 Mitspieler simuliert) stellen sich dem Torwächter des Tiefenherzens, der Siegelhüterin der vier Banner und dem König unter dem Berg. Endgame-Raid mit der größten Beute von Auralis.",
+    bosses: [
+      { name: "Torwächter des Tiefenherzens", mechanic: "Beschwört Kristallbrut und wirkt unterbrechbare Tiefenrufe – Adds schnell weg, Zauber mit 3 Treffern brechen." },
+      { name: "Siegelhüterin der vier Banner", mechanic: "Ihr Kristallschild fällt erst, wenn beide Tiefensiegel aktiv sind – aktiviere sie mit E, während die 20er-Gruppe sie beschäftigt." },
+      { name: "König unter dem Berg", mechanic: "Endboss: Kristall-Warnzonen, Phasen bei 66 %/33 %, Wutphase unter 20 % und der Herzschlag der Tiefe – ausweichen!" },
+    ],
+    lootItem: "tiefenherzsplitter",
+    runeName: "Tiefensiegel",
+    trashLabel: "Kristallbrut",
+    guardLabel: "Herzwächter",
+    colors: { floor: 0x22333a, path: 0x2a4a4a, wall: 0x3a4a52, trim: 0x2a9a7b, glow: 0x7fe7d2, banner: "#2a9a7b" },
+  },
+];
 export const RAID = RAIDS[0]!;
 
 /**
@@ -1275,7 +1309,7 @@ interface Enemy {
   /** Stufe 3: Weltboss-ID (gorath/skarn-welt/vess-welt/kharun). */
   worldBossId?: string;
   /** Stufe 3: PvP-Modus des Rivalen (offen/Duell/Krieg/Außenposten). */
-  pvpMode?: "open" | "duel" | "war" | "outpost" | "arena" | "bounty";
+  pvpMode?: "open" | "duel" | "war" | "outpost" | "arena" | "bounty" | "territory";
   factionName?: string;
   /** Stufe 5: Endboss der Hauptgeschichte (Malachar). */
   storyBoss?: boolean;
@@ -1589,10 +1623,14 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Sturmhafen", x: -285, z: 228, r: 36 },
   { name: "Gildenhalle", x: -38, z: 68, r: 20 },
   { name: "Handwerksviertel Grauwacht", x: 76, z: 77, r: 46 }, // Stufe 22
+  { name: "Tiefenbahnhof Grauwacht", x: -28, z: 118, r: 26 }, // Stufe 51
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
-export const SAFE_ZONES = SAFE_ZONES_RAW.map((zn) => ({ ...zn, x: W(zn.x), z: W(zn.z), r: zn.r * WORLD_SCALE }));
+export const SAFE_ZONES = [
+  ...SAFE_ZONES_RAW.map((zn) => ({ ...zn, x: W(zn.x), z: W(zn.z), r: zn.r * WORLD_SCALE })),
+  { name: "Tiefenstadt (neutral)", x: 1500, z: 2150, r: 345 }, // Stufe 51: kein Kampf
+];
 
 export function safeZoneAt(x: number, z: number): { name: string; x: number; z: number; r: number } | null {
   for (const zn of SAFE_ZONES) {
@@ -3069,6 +3107,12 @@ export class Engine {
   /** In der Innenraum-Instanz des eigenen Hauses. */
   inHouseInstance = false;
   inGuildHall = false;
+  /** Stufe 51: Spieler ist in der neutralen Tiefenstadt (kein Kampf). */
+  inUndergroundCity = false;
+  private territoryCity = "";
+  private territoryGraceUntil = 0;
+  private territoryWarnedAt = -999;
+  private territoryWaveAt = 0;
   menuMode = true;
   worldReady = false;
   /** v4.8.2 (Ronny): Weltbau erst beim Betreten (Charakter+Server gewählt),
@@ -3886,6 +3930,7 @@ export class Engine {
     // sofort (nur Held + Vorschau-Bühne), Weltbau erst in startGame()
     // nach Charakter- + Serverwahl (ensureWorldBuilt). Editor wie bisher
     // sofort komplett, sonst hätte er keine Welt zum Bearbeiten.
+    this.inUndergroundCity = this.isInUndergroundCity(state.pos.x, state.pos.z);
     if (this.editorAppMode) this.ensureWorldBuilt();
     else this.buildMenuStage();
   }
@@ -3948,6 +3993,7 @@ export class Engine {
     } else if (this.previewMode) {
       this.previewMode = false;
       const p = this.state.pos;
+      this.inUndergroundCity = this.isInUndergroundCity(p.x, p.z);
       this.player.position.set(p.x, this.groundHeightAt(p.x, p.z) + 0.03, p.z);
       this.vel.set(0, 0, 0);
     }
@@ -4251,6 +4297,59 @@ export class Engine {
         this.hooks.toast("Du stehst wieder vor der Gildenhalle in Grauwacht.", "#7fe7d2");
       },
     );
+  }
+
+  /** Stufe 51: Liegt eine Position in der Tiefenstadt (480 × 480 m)? */
+  isInUndergroundCity(x: number, z: number): boolean {
+    return Math.abs(x - UNDERGROUND_CITY.x) <= UNDERGROUND_CITY.w / 2
+      && Math.abs(z - UNDERGROUND_CITY.z) <= UNDERGROUND_CITY.d / 2;
+  }
+
+  /** Stufe 51: Mit der Tiefenbahn vom Bahnhof Grauwacht in die Tiefenstadt. */
+  enterUndergroundCity() {
+    if (this.inUndergroundCity || this.transitioning) return;
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.duelState || this.outpost || this.warActive || this.arenaState) {
+      this.hooks.toast("Verlasse zuerst die laufende Instanz bzw. den PvP-Modus, bevor du in die Tiefenstadt fährst.", "#ef9a9a");
+      return;
+    }
+    this.mounted = false;
+    this.transitionTeleport(
+      "🚂 Die Tiefenbahn fährt durch den Berg in die Tiefenstadt …",
+      UNDERGROUND_CITY.x,
+      UNDERGROUND_CITY.z + 175,
+      0,
+      () => {
+        this.inUndergroundCity = true;
+        this.questEvent("visit", "tiefenstadt");
+        this.hooks.toast("🚂 Willkommen in der Tiefenstadt – der größten Stadt von Auralis (480 × 480 m, über viermal so groß wie Grauwacht)! Neutral: kein Kampf, alle Fraktionen gemeinsam. Norden: Meisterhallen mit allen Berufen. Osten: Markt. Westen: Wohnviertel. Mitte: Friedensplatz. Die Tiefenbahn-Stationen bringen dich durch die Stadt.", "#7fe7d2");
+        this.hooks.chat("System", `${this.state.name} erreicht mit der Tiefenbahn die neutrale Tiefenstadt.`, "Stadt");
+      },
+    );
+  }
+
+  /** Stufe 51: Mit der Tiefenbahn zurück nach Grauwacht. */
+  exitUndergroundCity() {
+    if (!this.inUndergroundCity || this.transitioning) return;
+    this.mounted = false;
+    this.transitionTeleport(
+      "🚂 Die Tiefenbahn fährt zurück nach Grauwacht …",
+      W(UNDERGROUND_CITY.stationX + 7),
+      W(UNDERGROUND_CITY.stationZ - 6.2),
+      -Math.PI / 2,
+      () => {
+        this.inUndergroundCity = false;
+        this.hooks.toast("Du bist zurück am Tiefenbahnhof von Grauwacht. Draußen sind die Fraktionen wieder feindlich – pass auf dich auf!", "#7fe7d2");
+      },
+    );
+  }
+
+  /** Stufe 51: Tiefenbahn innerhalb der Stadt (Bahnhof/Zentrum/Berufe/Markt/Wohnen). */
+  rideCityTrain(x: number, z: number, label: string) {
+    if (!this.inUndergroundCity || this.transitioning) return;
+    this.mounted = false;
+    this.transitionTeleport(`🚂 Tiefenbahn: ${label} …`, x, z, 0, () => {
+      this.inUndergroundCity = true;
+    });
   }
 
   /** Banner, Wappen, Trophäen und simulierte Mitglieder an den Spielstand angleichen. */
@@ -5854,10 +5953,12 @@ export class Engine {
       ["Neue Regionen (Wüste/Frost/Asche)", 67, () => this.buildNewRegions()],
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
+      ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); }],
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
       ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
+      ["Tiefenbahnhof Grauwacht", 91, () => this.buildTiefenbahnhof()],
       ["Mauern, Palisaden & Orts-Stil", 93, () => this.buildStage32()],
       ["Deko-Paket", 95, () => this.buildDecorPack()],
       ["Himmel", 96, () => this.buildSky()],
@@ -9020,6 +9121,113 @@ export class Engine {
    *    ins Gras statt abrupter Kante an der Böschung.
    *  - Oberfläche und begehbarer Boden folgen fein dem Gelände (Rampe),
    *    Höhenunterschiede werden als Steigung gebaut, nicht als Stufe. */
+  /**
+   * Stufe 51: Tiefenbahnhof Grauwacht – nach scaleWorldPositions() in
+   * echten (skalierten) Koordinaten gebaut, wie buildStage32(), damit
+   * Zug/Bahnsteig/Kollision exakt übereinstimmen (keine unsichtbaren
+   * Wände). Zugfahrt per E in die neutrale Tiefenstadt.
+   */
+  private buildTiefenbahnhof() {
+    const signAt = (text: string, x: number, y: number, z: number, ry: number, w = 9, h = 1.15, color = "#ffe9b0") => {
+      const sign = wallSign(text, color, w, h);
+      sign.position.set(x, y, z);
+      sign.rotation.y = ry;
+      this.scene.add(sign);
+      const back = wallSign(text, color, w, h);
+      back.position.set(x, y, z);
+      back.rotation.y = ry + Math.PI;
+      this.scene.add(back);
+    };
+    // ── Tiefenbahnhof Grauwacht (Oberwelt, Südwest am Hafenweg) ─────────
+    const sx = W(UNDERGROUND_CITY.stationX);
+    const sz = W(UNDERGROUND_CITY.stationZ);
+    const sy = terrainHeight(sx, sz);
+    const sp: THREE.BufferGeometry[] = [];
+    const sg: THREE.BufferGeometry[] = [];
+    const sbox = (w: number, h: number, d: number, x: number, y: number, z: number, color: number, ry = 0) => {
+      sp.push(colored(new THREE.BoxGeometry(w, h, d), color, x, y, z, 0, ry, 0));
+    };
+    // Felsbogen / Tunnelportal im Westen
+    sp.push(colored(new THREE.SphereGeometry(11, 14, 10), 0x5d5648, sx - 24, sy + 2.5, sz, 0, 0, 0, 1, 0.78, 1.15));
+    sp.push(colored(new THREE.SphereGeometry(7.5, 12, 9), 0x6e675c, sx - 20, sy + 6.5, sz - 6, 0, 0, 0, 1, 0.8, 1));
+    sbox(3, 13, 17, sx - 17.5, sy + 6.5, sz, 0x453d33);
+    sbox(3.6, 9.5, 10.5, sx - 17.2, sy + 4.75, sz, 0x14100c);
+    sp.push(colored(new THREE.TorusGeometry(5.6, 0.85, 10, 24, Math.PI), 0xc9a24b, sx - 15.6, sy + 5.2, sz, 0, Math.PI / 2, 0));
+    sg.push(colored(new THREE.OctahedronGeometry(0.8), 0x7fe7d2, sx - 15.4, sy + 11.6, sz, 0, 0, 0, 0.55, 1.9, 0.55));
+    this.addBoxCollider(sx - 20, sz, 12, 19, 0, undefined, 13);
+    // Gleise, Bahnsteig, Dach auf Säulen
+    sbox(56, 0.35, 5.4, sx + 2, sy + 0.18, sz, 0x3a342c);
+    for (const s of [-1.55, 1.55]) sbox(56, 0.22, 0.32, sx + 2, sy + 0.45, sz + s, 0x9a958a);
+    for (let i = 0; i < 17; i++) sbox(0.7, 0.18, 4.6, sx - 24 + i * 3.4, sy + 0.38, sz, 0x4a3520);
+    sbox(40, 0.9, 6.5, sx + 2, sy + 0.45, sz - 6.2, 0x6e675c);
+    this.addFloor(sx + 2, sz - 6.2, 40, 6.5, 0, sy + 0.95);
+    for (const px of [-16, -4, 8, 20]) {
+      sp.push(colored(new THREE.CylinderGeometry(0.55, 0.7, 8.5, 10), 0x8a8578, sx + px, sy + 4.25, sz - 9.2));
+      this.addCircleCollider(sx + px, sz - 9.2, 0.75);
+    }
+    sbox(44, 0.7, 11, sx + 2, sy + 8.9, sz - 5.4, 0x37474f);
+    sbox(44, 1.1, 0.7, sx + 2, sy + 8.1, sz - 0.2, 0xc9a24b);
+    for (const px of [-12, 0, 12]) {
+      sg.push(colored(new THREE.SphereGeometry(0.3, 10, 8), 0xffca7a, sx + px, sy + 7.4, sz - 5.4));
+    }
+    const stationMesh = mergedMesh(sp, 0.9);
+    this.scene.add(stationMesh);
+    const stationGlow = new THREE.Mesh(
+      mergeGeometries(sg.map((g) => (g.index ? g.toNonIndexed() : g)), false) ?? sg[0]!,
+      new THREE.MeshBasicMaterial({ vertexColors: true }),
+    );
+    this.scene.add(stationGlow);
+    // Zug am Bahnsteig (Lok + Wagen, wie in der Tiefenstadt)
+    {
+      const tp: THREE.BufferGeometry[] = [];
+      const tg: THREE.BufferGeometry[] = [];
+      const tbox = (w: number, h: number, d: number, x: number, y: number, z: number, color: number) => {
+        tp.push(colored(new THREE.BoxGeometry(w, h, d), color, x, y, z));
+      };
+      const baseY = sy + 0.55;
+      tbox(11, 2.6, 3.6, sx - 8, baseY + 2.2, sz, 0x2a3a3a);
+      tbox(4.6, 3.6, 3.8, sx - 12.4, baseY + 3.6, sz, 0x37474f);
+      tbox(5, 0.5, 4.3, sx - 12.4, baseY + 5.65, sz, 0xc9a24b);
+      tg.push(colored(new THREE.BoxGeometry(0.3, 1.5, 2.8), 0xffd9a0, sx - 10.05, baseY + 4.3, sz));
+      tp.push(colored(new THREE.CylinderGeometry(0.55, 0.8, 2.6, 10), 0x2e2a24, sx - 4.5, baseY + 4.7, sz));
+      tp.push(colored(new THREE.SphereGeometry(0.95, 10, 8), 0xc9a24b, sx - 7.5, baseY + 3.9, sz, 0, 0, 0, 1, 0.8, 1));
+      tbox(11.6, 0.5, 4, sx - 8, baseY + 0.95, sz, 0xb84a32);
+      for (const carX of [4.5, 18.5]) {
+        tbox(12.5, 3.4, 3.9, sx + carX, baseY + 2.75, sz, carX < 10 ? 0x5a2e2e : 0x2a4a5a);
+        tbox(13.1, 0.55, 4.4, sx + carX, baseY + 4.75, sz, 0x37474f);
+        tbox(12.7, 0.45, 4.1, sx + carX, baseY + 1.15, sz, 0xc9a24b);
+        for (let i = 0; i < 5; i++) {
+          tg.push(colored(new THREE.BoxGeometry(1.5, 1.25, 0.18), 0xffd9a0, sx + carX - 4.6 + i * 2.3, baseY + 3.25, sz - 1.99));
+          tg.push(colored(new THREE.BoxGeometry(1.5, 1.25, 0.18), 0xffd9a0, sx + carX - 4.6 + i * 2.3, baseY + 3.25, sz + 1.99));
+        }
+      }
+      for (const wx of [-12.5, -8.5, -4, 0.5, 8.5, 14.5, 22.5]) {
+        for (const side of [-1.55, 1.55]) {
+          tp.push(colored(new THREE.CylinderGeometry(0.78, 0.78, 0.32, 14), 0x1c1a16, sx + wx, baseY + 0.78, sz + side, Math.PI / 2, 0, 0));
+        }
+      }
+      this.scene.add(mergedMesh(tp, 0.85));
+      const trainGlow = new THREE.Mesh(
+        mergeGeometries(tg.map((g) => (g.index ? g.toNonIndexed() : g)), false) ?? tg[0]!,
+        new THREE.MeshBasicMaterial({ vertexColors: true }),
+      );
+      this.scene.add(trainGlow);
+      this.addBoxCollider(sx + 4, sz, 44, 4.4, 0, undefined, 6);
+    }
+    signAt("🚂 Tiefenbahnhof · Zug in die neutrale Tiefenstadt", sx + 2, sy + 10.6, sz - 5.4, 0, 19, 1.5, "#7fe7d2");
+    signAt("🕊️ Tiefenstadt: kein Kampf · alle Berufe · Bank · Markt", sx + 2, sy + 3.4, sz - 10.6, 0, 15, 1.15);
+    this.interactables.push({
+      pos: new THREE.Vector3(sx + 2, 0, sz - 5),
+      label: "🚂 Tiefenbahn in die Tiefenstadt (kostenlos, neutral)",
+      radius: 9,
+      action: () => this.enterUndergroundCity(),
+    });
+    this.torch(sx - 14, sz - 8, true);
+    this.torch(sx + 18, sz - 8, true);
+    this.banner(sx - 14, sz - 11, "#7fe7d2", 0.3);
+    this.banner(sx + 18, sz - 11, "#c9a24b", -0.3);
+  }
+
   private streetStrip(x1: number, z1: number, x2: number, z2: number, width = 5, paved = true) {
     // Stufe 30: Endpunkte skalieren (Straße wird länger, Breite bleibt),
     // Geometrie folgt dem neuen Gelände; Pass lässt sie in Ruhe.
@@ -15235,7 +15443,7 @@ export class Engine {
     this.registerEditable(raidGroup, "raid-eingang", `Raid-Eingang: ${def.name}`, { id: `raid:${def.id}` });
     this.interactables.push({
       pos: new THREE.Vector3(ex, 0, ez),
-      label: `Raid betreten: ${def.name} (10 Spieler, Mindestlevel ${raidMinLevel(def)}, empfohlen Lv. ${def.recommendedLevel})`,
+      label: `Raid betreten: ${def.name} (${def.groupSize} Spieler, Mindestlevel ${raidMinLevel(def)}, empfohlen Lv. ${def.recommendedLevel})`,
       radius: 5,
       action: () => this.enterRaid(def.id),
     });
@@ -15954,6 +16162,668 @@ export class Engine {
     barrelCluster(-50, 66, 3, false);
     crateStack(50, 84, 0.4);
   }
+
+  /**
+   * Stufe 51 (Rainer): Die neutrale Tiefenstadt – 480 × 480 m, also über
+   * viermal so groß wie Grauwacht (ca. 116 m Durchmesser). Eigene
+   * Dimension bei (1500, 2150), nur per Tiefenbahn erreichbar. Kein
+   * Kampf, alle Fraktionen gemeinsam: Meisterhallen mit ALLEN Berufen
+   * (Norden), Markt der vier Banner + Bank (Osten), Wohnviertel mit
+   * Gasthaus/Barbier/Makler (Westen), Hauptbahnhof (Süden),
+   * Friedensplatz mit vier Botschaften (Mitte), Tiefenstall
+   * (Südwesten), Begleiterhaus (Nordwesten). Häuser/Deko laufen über
+   * gemergte Geometrie (wenige Draw Calls), Kollisionen exakt auf den
+   * sichtbaren Grundrissen. Dazu der Tiefenbahnhof in Grauwacht.
+   */
+  private buildUndergroundCity() {
+    const CX = UNDERGROUND_CITY.x;
+    const CZ = UNDERGROUND_CITY.z;
+    const parts: THREE.BufferGeometry[] = [];
+    const glow: THREE.BufferGeometry[] = [];
+    const hash = (a: number, b: number) => {
+      const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const box = (
+      w: number, h: number, d: number, x: number, y: number, z: number,
+      color: number, ry = 0, rz = 0, rx = 0,
+    ) => { parts.push(colored(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz)); };
+    const gbox = (
+      w: number, h: number, d: number, x: number, y: number, z: number,
+      color: number, ry = 0,
+    ) => { glow.push(colored(new THREE.BoxGeometry(w, h, d), color, x, y, z, 0, ry, 0)); };
+    const cyl = (
+      rTop: number, rBot: number, h: number, x: number, y: number, z: number,
+      color: number, seg = 10, rx = 0, rz = 0,
+    ) => { parts.push(colored(new THREE.CylinderGeometry(rTop, rBot, h, seg), color, x, y, z, rx, 0, rz)); };
+    const cone = (
+      r: number, h: number, x: number, y: number, z: number, color: number,
+      seg = 8, ry = 0, sx = 1, sz = 1, flip = false,
+    ) => {
+      parts.push(colored(
+        new THREE.ConeGeometry(r, h, seg), color, x, y, z,
+        flip ? Math.PI : 0, ry, 0, sx, 1, sz,
+      ));
+    };
+    const ball = (r: number, x: number, y: number, z: number, color: number, sy = 1) => {
+      parts.push(colored(new THREE.SphereGeometry(r, 10, 8), color, x, y, z, 0, 0, 0, 1, sy, 1));
+    };
+    const gball = (r: number, x: number, y: number, z: number, color: number) => {
+      glow.push(colored(new THREE.SphereGeometry(r, 10, 8), color, x, y, z));
+    };
+    const crystal = (x: number, y: number, z: number, s: number, color: number, tilt = 0) => {
+      glow.push(colored(
+        new THREE.OctahedronGeometry(s), color, x, y, z, tilt, hash(x, z) * 3, tilt * 0.7, 0.55, 1.9, 0.55,
+      ));
+    };
+    const signAt = (text: string, x: number, y: number, z: number, ry: number, w = 9, h = 1.15, color = "#ffe9b0") => {
+      const sign = wallSign(text, color, w, h);
+      sign.position.set(x, y, z);
+      sign.rotation.y = ry;
+      this.scene.add(sign);
+      const back = wallSign(text, color, w, h);
+      back.position.set(x, y, z);
+      back.rotation.y = ry + Math.PI;
+      this.scene.add(back);
+    };
+    /** Gebäude mit Sockel, Wänden, Dach, Tür, Fenstern, Deko + Kollision. */
+    const building = (
+      dx: number, dz: number, rot: number, w: number, d: number, h: number,
+      wall: number, roof: number, accent: number, sign?: string,
+    ) => {
+      const x = CX + dx;
+      const z = CZ + dz;
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const at = (lx: number, lz: number): [number, number] => [
+        x + lx * cos + lz * sin,
+        z - lx * sin + lz * cos,
+      ];
+      this.addBoxCollider(x, z, w, d, rot, undefined, h + 3);
+      this.registerFootprint(x, z, w + 2, d + 2, rot);
+      box(w + 1.2, 1.1, d + 1.2, x, 0.55, z, 0x5d5648, rot);
+      box(w, h, d, x, 1 + h / 2, z, wall, rot);
+      box(w + 0.7, 0.55, d + 0.7, x, 1 + h + 0.27, z, 0x4a3520, rot);
+      cone(1, Math.max(3.2, w * 0.3), x, 1 + h + 0.55 + Math.max(3.2, w * 0.3) / 2, z, roof, 4, rot + Math.PI / 4, w * 0.8, d * 0.8);
+      // Eckbalken + Gürtelband
+      for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]] as const) {
+        const [bx, bz] = at(lx, lz);
+        box(0.55, h, 0.55, bx, 1 + h / 2, bz, 0x4a3520, rot);
+      }
+      box(w + 0.25, 0.4, d + 0.25, x, 1 + h * 0.52, z, accent, rot);
+      // Tür (Front = lokales +z), Stufe, Markise, Laternen
+      const [doorX, doorZ] = at(0, d / 2 + 0.12);
+      box(2.4, 3.8, 0.24, doorX, 2.9, doorZ, 0x3a2817, rot);
+      const [stepX, stepZ] = at(0, d / 2 + 0.9);
+      box(3.6, 0.35, 1.7, stepX, 0.35, stepZ, 0x8a8578, rot);
+      const [awnX, awnZ] = at(0, d / 2 + 0.85);
+      parts.push(colored(new THREE.BoxGeometry(4.2, 0.16, 1.9), accent, awnX, 5.15, awnZ, 0.22, rot, 0));
+      for (const side of [-1.9, 1.9]) {
+        const [lx2, lz2] = at(side, d / 2 + 0.45);
+        gball(0.24, lx2, 4.35, lz2, 0xffca7a);
+      }
+      // Fenster Front (2 Ebenen) + Seiten, warm leuchtend
+      const winRows = h > 9 ? [3.4, 1 + h - 2.1] : [3.4];
+      for (const wy of winRows) {
+        for (const fx of [-w / 3.2, w / 3.2]) {
+          const [wx, wz] = at(fx, d / 2 + 0.1);
+          gbox(1.25, 1.6, 0.16, wx, wy, wz, 0xffd9a0, rot);
+          box(1.5, 0.18, 0.2, wx, wy + 0.9, wz, 0x4a3520, rot);
+          const [px2, pz2] = at(fx, d / 2 + 0.45);
+          box(1.5, 0.4, 0.5, px2, wy - 1.05, pz2, 0x6b4a2a, rot);
+          ball(0.22, px2, wy - 0.72, pz2, accent);
+        }
+        for (const side of [-1, 1]) {
+          const [wx, wz] = at(side * (w / 2 + 0.1), 0);
+          gbox(0.16, 1.6, 1.25, wx, wy, wz, 0xffd9a0, rot);
+        }
+      }
+      // Schornstein + Banner an der Front
+      const [chX, chZ] = at(w * 0.26, -d * 0.14);
+      box(0.9, 2.6, 0.9, chX, 1 + h + Math.max(3.2, w * 0.3) * 0.72, chZ, 0x7d7668, rot);
+      const [bnX, bnZ] = at(-w / 2 + 1.1, d / 2 + 0.3);
+      box(1.15, 3.1, 0.12, bnX, 1 + h - 2.2, bnZ, accent, rot);
+      gbox(1.15, 0.32, 0.14, bnX, 1 + h - 0.85, bnZ, 0xffe082, rot);
+      if (sign) {
+        const [sx2, sz2] = at(0, d / 2 + 0.55);
+        signAt(sign, sx2, 1 + h - 0.9, sz2, rot, Math.min(15, w * 0.92), 1.25);
+      }
+    };
+    const lantern = (dx: number, dz: number, tall = 4.6) => {
+      const x = CX + dx;
+      const z = CZ + dz;
+      cyl(0.09, 0.13, tall, x, tall / 2, z, 0x2e2a24, 7);
+      gball(0.34, x, tall + 0.35, z, 0xffca7a);
+      cone(0.62, 0.55, x, tall + 0.85, z, 0x2a6b5e, 8);
+      this.addCircleCollider(x, z, 0.3);
+    };
+    const tree = (dx: number, dz: number, s = 1) => {
+      const x = CX + dx;
+      const z = CZ + dz;
+      cyl(0.22 * s, 0.34 * s, 2.8 * s, x, 1.4 * s, z, 0x4a3520, 8);
+      ball(1.9 * s, x, 4.1 * s, z, 0x1f7a6b);
+      ball(1.35 * s, x + 1.1 * s, 3.3 * s, z + 0.5 * s, 0x2a9a7b);
+      ball(1.15 * s, x - 1.05 * s, 3.5 * s, z - 0.4 * s, 0x17685c);
+      crystal(x, 5.6 * s, z, 0.3 * s, 0x7fe7d2);
+      this.addCircleCollider(x, z, 0.55 * s);
+    };
+    const bench = (dx: number, dz: number, rot: number) => {
+      const x = CX + dx;
+      const z = CZ + dz;
+      box(2.6, 0.18, 0.75, x, 0.85, z, 0x6b4a2a, rot);
+      box(2.6, 0.7, 0.14, x - Math.sin(rot) * 0.36, 1.35, z - Math.cos(rot) * 0.36, 0x6b4a2a, rot);
+      for (const side of [-1.05, 1.05]) {
+        box(0.16, 0.85, 0.65, x + Math.cos(rot) * side, 0.42, z - Math.sin(rot) * side, 0x3a2e1e, rot);
+      }
+      this.addBoxCollider(x, z, 2.6, 0.85, rot);
+    };
+    const statue = (dx: number, dz: number, rot: number, accent: number) => {
+      const x = CX + dx;
+      const z = CZ + dz;
+      cyl(1.5, 1.9, 1.1, x, 0.55, z, 0x8a8578, 10);
+      box(1.15, 3.4, 0.8, x, 2.8, z, 0x9a958a, rot);
+      ball(0.52, x, 5.05, z, 0xb8b2a4);
+      box(0.28, 2.5, 0.28, x + Math.sin(rot + 0.7) * 0.95, 3.5, z + Math.cos(rot + 0.7) * 0.95, accent, rot, 0.5);
+      crystal(x, 6.15, z, 0.42, 0x7fe7d2);
+      this.addCircleCollider(x, z, 1.75);
+    };
+    const plaza = (dx: number, dz: number, r: number, color: number) => {
+      cyl(r, r, 0.22, CX + dx, 0.11, CZ + dz, color, 36);
+      parts.push(colored(
+        new THREE.TorusGeometry(r - 0.7, 0.16, 8, 48), 0xc9a24b,
+        CX + dx, 0.24, CZ + dz, Math.PI / 2, 0, 0,
+      ));
+      this.addFloor(CX + dx, CZ + dz, r * 1.7, r * 1.7, 0, 0.24);
+    };
+
+    // ── Höhle: Boden, Straßen, Plätze ────────────────────────────────────
+    box(492, 1, 492, CX, -0.42, CZ, 0x35302a);
+    this.addFloor(CX, CZ, 480, 480, 0, 0.1);
+    const road = (dx: number, dz: number, w: number, d: number, color = 0x4c463c) => {
+      box(w, 0.16, d, CX + dx, 0.08, CZ + dz, color);
+    };
+    road(0, 0, 15, 480, 0x554e42); // Nord–Süd-Allee
+    road(0, 0, 480, 15, 0x554e42); // Ost–West-Allee
+    for (const s of [-120, 120]) {
+      road(s, 0, 11, 480);
+      road(0, s, 480, 11);
+    }
+    for (const s of [-205, 205]) {
+      road(s, 0, 9, 480, 0x443e34);
+      road(0, s, 480, 9, 0x443e34);
+    }
+    // Goldlinien auf den Alleen + Kristall-Adern im Boden
+    for (const s of [-6.4, 6.4]) {
+      gbox(0.35, 0.2, 470, CX + s, 0.1, CZ, 0xc9a24b);
+      gbox(470, 0.2, 0.35, CX, 0.1, CZ + s, 0xc9a24b);
+    }
+    for (let i = 0; i < 90; i++) {
+      const dx = (hash(i, 3) - 0.5) * 450;
+      const dz = (hash(i, 7) - 0.5) * 450;
+      if (Math.abs(dx) < 12 || Math.abs(dz) < 12) continue;
+      crystal(CX + dx, 0.35, CZ + dz, 0.32 + hash(i, 11) * 0.5, i % 3 === 0 ? 0xba68c8 : 0x4fd8c8, 0.35);
+    }
+    plaza(0, 0, 44, 0x5d5648); // Friedensplatz
+    plaza(150, 0, 31, 0x5a5040); // Markt
+    plaza(-150, 0, 29, 0x4c5a4a); // Wohnplatz
+    plaza(0, 168, 30, 0x50483c); // Bahnhofsplatz
+    plaza(150, 65, 24, 0x5d5648); // Bankplatz
+    plaza(0, -152, 26, 0x554e42); // Handwerksplatz
+    plaza(-150, -150, 20, 0x44584e);
+    plaza(150, -150, 20, 0x584a3c);
+    plaza(-150, 150, 20, 0x4c5a4a);
+    plaza(150, 150, 20, 0x554a5a);
+
+    // Höhlenwände, Decke, Stalaktiten, Felsbrocken, Kristalladern
+    box(500, 78, 10, CX, 39, CZ - 245, 0x3a342c);
+    box(500, 78, 10, CX, 39, CZ + 245, 0x3a342c);
+    box(10, 78, 500, CX - 245, 39, CZ, 0x3a342c);
+    box(10, 78, 500, CX + 245, 39, CZ, 0x3a342c);
+    box(500, 6, 500, CX, 80, CZ, 0x241f1a);
+    for (let i = 0; i < 170; i++) {
+      const dx = (hash(i, 21) - 0.5) * 470;
+      const dz = (hash(i, 23) - 0.5) * 470;
+      const len = 5 + hash(i, 29) * 13;
+      cone(0.9 + hash(i, 31) * 1.6, len, CX + dx, 77 - len / 2, CZ + dz, 0x453d33, 7, 0, 1, 1, true);
+      if (i % 4 === 0) crystal(CX + dx, 76 - len, CZ + dz, 0.55, i % 8 === 0 ? 0xffca7a : 0x7fe7d2);
+    }
+    for (let i = 0; i < 130; i++) {
+      const side = i % 4;
+      const t = (hash(i, 37) - 0.5) * 460;
+      const off = 232 + hash(i, 41) * 7;
+      const dx = side === 0 ? t : side === 1 ? t : side === 2 ? -off : off;
+      const dz = side === 0 ? -off : side === 1 ? off : t;
+      const s = 2 + hash(i, 43) * 4.5;
+      ball(s, CX + dx, s * 0.42, CZ + dz, i % 5 === 0 ? 0x4c4438 : 0x3d372e, 0.72);
+      if (i % 3 === 0) crystal(CX + dx * 0.985, 3 + hash(i, 47) * 9, CZ + dz * 0.985, 0.8 + hash(i, 53), i % 6 === 0 ? 0xba68c8 : 0x4fd8c8, 0.3);
+    }
+    // Große Wandkristalle + Goldadern an allen vier Wänden
+    for (let i = 0; i < 48; i++) {
+      const side = i % 4;
+      const t = -220 + (i >> 2) * 40 + hash(i, 59) * 14;
+      const y = 12 + hash(i, 61) * 34;
+      const dx = side === 0 ? t : side === 1 ? t : side === 2 ? -238 : 238;
+      const dz = side === 0 ? -238 : side === 1 ? 238 : t;
+      crystal(CX + dx, y, CZ + dz, 1.5 + hash(i, 67) * 1.6, i % 4 === 0 ? 0xffca7a : 0x4fd8c8, 0.5);
+    }
+
+    // ── Friedensplatz: Kristallherz, Brunnen, Statuen, Bänke, Bäume ────
+    cyl(7.5, 9, 1.6, CX, 0.8, CZ, 0x8a8578, 24);
+    cyl(4.6, 5.6, 2.6, CX, 2.4, CZ, 0x6e675c, 18);
+    crystal(CX, 13.5, CZ, 4.6, 0x7fe7d2);
+    crystal(CX - 3.4, 8.5, CZ + 2.2, 2.2, 0x4fd8c8, 0.35);
+    crystal(CX + 3.6, 9.4, CZ - 2, 2.5, 0xba68c8, -0.3);
+    crystal(CX + 2.4, 7.2, CZ + 3.4, 1.7, 0xffca7a, 0.25);
+    this.addCircleCollider(CX, CZ, 8.6);
+    signAt("🕊️ Friedensplatz · neutrale Tiefenstadt", CX, 8.6, CZ + 10.5, 0, 17, 1.5, "#7fe7d2");
+    this.fountain(CX - 26, CZ + 26, 3.4);
+    this.addCircleCollider(CX - 26, CZ + 26, 3.7);
+    this.fountain(CX + 26, CZ - 26, 3.4);
+    this.addCircleCollider(CX + 26, CZ - 26, 3.7);
+    statue(-30, -30, Math.PI / 4, 0xc9a24b);
+    statue(30, 30, -Math.PI * 0.75, 0x7a5fd0);
+    statue(30, -30, -Math.PI / 4, 0xb84a32);
+    statue(-30, 30, Math.PI * 0.75, 0x2a9a7b);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const dx = Math.sin(a) * 36;
+      const dz = Math.cos(a) * 36;
+      if (Math.abs(dx) < 11 || Math.abs(dz) < 11) continue;
+      bench(dx, dz, a + Math.PI);
+      lantern(Math.sin(a) * 41, Math.cos(a) * 41, 5.4);
+    }
+    for (const [dx, dz] of [[-38, -14], [38, 14], [-14, 38], [14, -38], [-38, 20], [38, -20]] as const) tree(dx, dz, 1.25);
+
+    // Vier Botschaften diagonal um den Friedensplatz (Front zur Mitte)
+    const embassies: [number, number, number, number, string, string][] = [
+      [-64, -64, 0xe8dcc0, 0xc9a24b, "☀️ Botschaft des Sonnenbunds", "sonnenbund"],
+      [64, -64, 0x4a4266, 0x7a5fd0, "🌙 Botschaft der Nachtwacht", "nachtwacht"],
+      [-64, 64, 0xd8b8a0, 0xb84a32, "⚔️ Botschaft der Sturmklinge", "sturmklinge"],
+      [64, 64, 0x8a9a96, 0x2a9a7b, "🔒 Vierte Botschaft · noch versiegelt", "vierte"],
+    ];
+    for (const [dx, dz, wall, accent, label, id] of embassies) {
+      const rot = Math.atan2(-dx, -dz);
+      building(dx, dz, rot, 30, 24, 15, wall, accent, accent, label);
+      const fx = dx - Math.sign(dx) * 17;
+      const fz = dz - Math.sign(dz) * 17;
+      this.interactables.push({
+        pos: new THREE.Vector3(CX + fx, 0, CZ + fz),
+        label: id === "vierte"
+          ? "🔒 Vierte Botschaft – versiegelt, bis die vierte Fraktion ihre eigene Map bekommt"
+          : `${label} – Fraktionen & Stadtfrieden`,
+        radius: 6,
+        action: () => {
+          if (id === "vierte") {
+            this.hooks.toast("🔒 Die vierte Botschaft wartet versiegelt: Die vierte Fraktion bekommt später ihre eigene große Map – dann öffnet sie hier ihre Botschaft. In der Tiefenstadt sind schon jetzt alle willkommen.", "#7fe7d2");
+          } else {
+            this.hooks.openPanel("fraktion|Botschaft der Tiefenstadt");
+          }
+        },
+      });
+    }
+
+    // ── Meisterhallen (Norden): alle Berufe, Stationen davor ────────────
+    const hallWalls = [0xe0d0ae, 0xd8c8a8, 0xe8dcc0, 0xd0c0a8, 0xe4d6b8];
+    const hallRoofs = [0x7a3b2a, 0x2a6b5e, 0x4a5a6a, 0x5a4a8a, 0xb84a32];
+    UNDERGROUND_STATIONS.forEach((st, i) => {
+      building(
+        st.dx, -200, 0, 31, 25, 16,
+        hallWalls[i % hallWalls.length]!, hallRoofs[i % hallRoofs.length]!, 0xc9a24b,
+        `🔨 ${st.name} · ${st.master}`,
+      );
+      // Stationstisch mit Leuchtakzent exakt an der Stationsposition
+      const sx = CX + st.dx;
+      const sz = CZ - 170;
+      box(4.6, 1.15, 2.2, sx, 0.58, sz, 0x6b4a2a);
+      box(4.9, 0.22, 2.5, sx, 1.26, sz, 0x4a3520);
+      gball(0.34, sx + 1.5, 1.75, sz, 0xffca7a);
+      crystal(sx - 1.6, 2, sz, 0.42, 0x7fe7d2);
+      box(1.1, 2.2, 1.1, sx - 3.4, 1.1, sz + 1.6, 0x5a544c);
+      cyl(0.55, 0.7, 1.5, sx + 3.4, 0.75, sz + 1.6, 0x6b4a2a, 10);
+      this.addBoxCollider(sx, sz, 4.6, 2.2);
+      signAt(st.name, sx, 3.6, sz + 1.8, 0, 7.5, 0.95);
+      lantern(st.dx - 9, -178);
+      lantern(st.dx + 9, -178);
+    });
+    signAt("🔨 Meisterhallen · alle Berufe für alle Fraktionen (+50 %)", CX, 9.5, CZ - 158, 0, 24, 1.6, "#ffe082");
+    // Sammelberufs-Häuser (zweite Reihe) + Anglerhaus am Kristallteich
+    const gatherHouses: [number, string, string, number][] = [
+      [-160, "⛏️ Bergbau-Haus", "Erz & Silberadern findest du in der Welt (E an der Ader). Schmelzen & Schmieden: Meisterhallen im Norden.", 0x4a5a6a],
+      [-80, "🪓 Holzfäller-Haus", "Bäume fällst du in der Welt (E am Baum). Verarbeiten: Sägewerk in den Meisterhallen.", 0x2a6b5e],
+      [80, "🌿 Kräuter- & Erntehaus", "Kräuter und Pflanzen erntest du in der Welt (E an der Pflanze). Alchemie & Küche: Meisterhallen.", 0x5a7a3a],
+      [160, "🦌 Häuter-Haus", "Wild häutest du nach dem Kampf (E am Kadaver). Gerberei & Webstuhl: Meisterhallen.", 0x7a5a3a],
+    ];
+    for (const [dx, label, info, roof] of gatherHouses) {
+      building(dx, -140, 0, 24, 19, 11, 0xe0d0ae, roof, roof, label);
+      this.interactables.push({
+        pos: new THREE.Vector3(CX + dx, 0, CZ - 128),
+        label: `${label} – Sammelberuf-Info`,
+        radius: 5.5,
+        action: () => this.hooks.toast(`ℹ️ ${info}`, "#a5d6a7"),
+      });
+    }
+    building(-192, -62, Math.PI / 2, 22, 18, 11, 0xd8e4e0, 0x2471a3, 0x2471a3, "🎣 Fischerhaus der Tiefe");
+    cyl(11, 11, 0.3, CX - 192, 0.15, CZ - 34, 0x1d5a74, 28);
+    gbox(20, 0.12, 0.5, CX - 192, 0.34, CZ - 34, 0x7fd4e6);
+    for (let i = 0; i < 7; i++) crystal(CX - 200 + i * 2.8, 0.8, CZ - 25 - (i % 3), 0.5, 0x4fd8c8, 0.3);
+    this.interactables.push({
+      pos: new THREE.Vector3(CX - 180, 0, CZ - 62),
+      label: "🎣 Fischerhaus – Angeln-Info",
+      radius: 5.5,
+      action: () => this.hooks.toast("🎣 Angeln wie in New World: am Wasser in der Welt den Schwimmer auswerfen, beim Biss ziehen und mit Linksklick einholen. Fische verkochst du in der Küche der Meisterhallen.", "#a8e6ff"),
+    });
+
+    // ── Markt der vier Banner + Bank (Osten) ────────────────────────────
+    const stallColors = [0xc9a24b, 0x7a5fd0, 0xb84a32, 0x2a9a7b, 0x2471a3, 0xe57373];
+    let stallIdx = 0;
+    for (const ringR of [17, 25]) {
+      const count = ringR === 17 ? 8 : 10;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + (ringR === 17 ? 0.2 : 0);
+        const dx = 150 + Math.sin(a) * ringR;
+        const dz = Math.cos(a) * ringR;
+        if (Math.abs(dz) < 9 && dx < 150) continue; // Allee frei
+        const rot = Math.atan2(150 - dx, -dz);
+        const color = stallColors[stallIdx++ % stallColors.length]!;
+        const x = CX + dx;
+        const z = CZ + dz;
+        box(4.4, 1.15, 2.1, x, 0.58, z, 0x6b4a2a, rot);
+        parts.push(colored(new THREE.BoxGeometry(5, 0.18, 3), color, x, 3.15, z, 0.12, rot, 0));
+        for (const [lx, lz] of [[-2.3, 1.25], [2.3, 1.25], [-2.3, -1.25], [2.3, -1.25]] as const) {
+          box(0.16, 3.1, 0.16, x + lx * Math.cos(rot) + lz * Math.sin(rot), 1.55, z - lx * Math.sin(rot) + lz * Math.cos(rot), 0x4a3520);
+        }
+        box(0.85, 0.65, 0.85, x - Math.cos(rot), 1.5, z + Math.sin(rot), color, rot);
+        ball(0.42, x + Math.cos(rot) * 1.1, 1.55, z - Math.sin(rot) * 1.1, 0xffe082);
+        cyl(0.5, 0.44, 1.05, x + Math.sin(rot) * 1.9, 0.53, z + Math.cos(rot) * 1.9, 0x7a5a3a, 10);
+        gball(0.2, x, 2.65, z, 0xffca7a);
+        this.addBoxCollider(x, z, 4.4, 2.1, rot);
+      }
+    }
+    this.fountain(CX + 150, CZ, 3.8);
+    this.addCircleCollider(CX + 150, CZ, 4.1);
+    signAt("🛒 Markt der vier Banner", CX + 150, 8.2, CZ + 13, 0, 15, 1.4, "#ffe082");
+    for (const [dx, dz] of [[126, -24], [174, -24], [126, 24], [174, 24], [150, -34], [150, 34]] as const) lantern(dx, dz, 5.2);
+    // Bank der Tiefenstadt (Lagerplätze nur hier vor Ort)
+    building(150, 68, Math.PI, 46, 30, 19, 0xe8dcc0, 0x8a6a24, 0xc9a24b, "🏦 Bank der Tiefenstadt · Lagerplätze");
+    for (let i = 0; i < 6; i++) {
+      const px = 150 - 19 + i * 7.6;
+      cyl(1.05, 1.25, 15, CX + px, 7.5, CZ + 49.5, 0xd8c9a8, 12);
+      box(2.7, 0.8, 2.7, CX + px, 15.4, CZ + 49.5, 0xc9a24b);
+      this.addCircleCollider(CX + px, CZ + 49.5, 1.3);
+    }
+    cyl(3.4, 3.4, 0.7, CX + 150, 6.4, CZ + 52.6, 0xc9a24b, 24, Math.PI / 2);
+    cyl(2.5, 2.5, 0.8, CX + 150, 6.4, CZ + 52.4, 0x8a6a24, 24, Math.PI / 2);
+    gball(0.55, CX + 150, 6.4, CZ + 51.8, 0xffe082);
+    for (const side of [-14, 14]) {
+      cyl(1.7, 1.9, 1.5, CX + 150 + side, 0.75, CZ + 46, 0xc9a24b, 14);
+      ball(1.15, CX + 150 + side, 1.9, CZ + 46, 0xffe082, 0.62);
+      this.addCircleCollider(CX + 150 + side, CZ + 46, 1.9);
+    }
+    this.interactables.push({
+      pos: new THREE.Vector3(CX + 150, 0, CZ + 47),
+      label: "🏦 Bank der Tiefenstadt – Lagerplätze (nur hier vor Ort)",
+      radius: 7,
+      action: () => this.hooks.openPanel("markt|Bankierin Odessa · Bank der Tiefenstadt"),
+    });
+
+    // ── Wohnviertel (Westen): Gasthaus, Barbier, Makler, Gärten ────────
+    building(-150, 38, Math.PI, 34, 26, 16, 0xe8d8c8, 0x7a3b2a, 0xb84a32, "🍺 Gasthaus „Zum Kristallherz“");
+    building(-150, 0, Math.PI / 2, 24, 20, 12, 0xe8d0dc, 0x5a2e4a, 0xba68c8, "🪞 Barbierhaus Noa");
+    building(-150, -38, Math.PI / 2, 24, 20, 12, 0xd8e4d0, 0x2a6b5e, 0x2a9a7b, "🏠 Maklerhaus Vera");
+    this.fountain(CX - 150, CZ, 3.2);
+    this.addCircleCollider(CX - 150, CZ, 3.5);
+    signAt("🏡 Wohnviertel der Tiefenstadt", CX - 150, 7.6, CZ + 14, 0, 15, 1.3, "#a5d6a7");
+    for (const [dx, dz] of [[-126, -22], [-174, -22], [-126, 22], [-174, 22], [-150, -58], [-150, 58]] as const) {
+      lantern(dx, dz, 5);
+      tree(dx + 5, dz + 4, 1.1);
+      bench(dx - 4, dz - 3, hash(dx, dz) * 3);
+    }
+    // Pilz- und Kristallgärten im Wohnviertel
+    for (let i = 0; i < 26; i++) {
+      const dx = -196 + hash(i, 71) * 92;
+      const dz = -66 + hash(i, 73) * 132;
+      if (Math.abs(dz) < 10 || Math.hypot(dx + 150, dz) < 14) continue;
+      cyl(0.16, 0.24, 0.9, CX + dx, 0.45, CZ + dz, 0xe8dcc0, 7);
+      cone(0.75, 0.6, CX + dx, 1.15, CZ + dz, i % 3 === 0 ? 0xba68c8 : 0x2a9a7b, 10);
+      if (i % 4 === 0) crystal(CX + dx + 1.2, 0.7, CZ + dz, 0.5, 0x7fe7d2, 0.3);
+    }
+
+    // ── Tiefenstall (Südwesten) + Begleiterhaus (Nordwesten) ───────────
+    building(-170, 150, Math.PI, 36, 26, 13, 0xe0d0ae, 0x6a4a2a, 0xc9a24b, "🐴 Tiefenstall · Reittiere & Rennen");
+    for (let i = 0; i < 5; i++) {
+      const dx = -196 + i * 13;
+      box(10, 1.5, 0.25, CX + dx, 0.85, CZ + 176, 0x6b4a2a);
+      box(0.25, 1.5, 10, CX + dx - 5, 0.85, CZ + 181, 0x6b4a2a);
+      ball(1.15, CX + dx, 0.75, CZ + 181, 0xd8b86a, 0.65);
+      this.addBoxCollider(CX + dx, CZ + 176, 10, 0.4);
+    }
+    building(-170, -100, Math.PI / 2, 30, 24, 14, 0xd8e8d0, 0x2e4a3a, 0xa5d6a7, "🐾 Begleiterhaus · Tierhüterin Lina");
+    for (let i = 0; i < 8; i++) {
+      const dx = -196 + hash(i, 79) * 52;
+      const dz = -128 + hash(i, 83) * 56;
+      tree(dx, dz, 0.95 + hash(i, 89) * 0.5);
+    }
+
+    // ── Hauptbahnhof (Süden): Halle, Zug, Tunnelportal ─────────────────
+    for (const px of [-34, -17, 17, 34]) {
+      cyl(1.1, 1.35, 19, CX + px, 9.5, CZ + 190, 0x8a8578, 12);
+      cyl(1.1, 1.35, 19, CX + px, 9.5, CZ + 228, 0x8a8578, 12);
+      this.addCircleCollider(CX + px, CZ + 190, 1.4);
+      this.addCircleCollider(CX + px, CZ + 228, 1.4);
+    }
+    box(86, 1.4, 46, CX, 20, CZ + 209, 0x37474f);
+    box(86, 2.2, 1.2, CX, 18.4, CZ + 187, 0xc9a24b);
+    signAt("🚂 Hauptbahnhof Tiefenstadt", CX, 15.5, CZ + 186, Math.PI, 20, 1.7, "#7fe7d2");
+    // Tunnelportal in der Südwand
+    box(30, 24, 4, CX, 12, CZ + 238, 0x453d33);
+    box(17, 15, 4.6, CX, 7.5, CZ + 237.6, 0x14100c);
+    parts.push(colored(new THREE.TorusGeometry(8.6, 1.1, 10, 24, Math.PI), 0xc9a24b, CX, 8, CZ + 235.4, 0, 0, 0));
+    crystal(CX - 12, 17, CZ + 235, 1.2, 0x7fe7d2);
+    crystal(CX + 12, 17, CZ + 235, 1.2, 0x7fe7d2);
+    // Gleise + Bahnsteig
+    box(120, 0.35, 5.4, CX, 0.18, CZ + 214, 0x3a342c);
+    for (const s of [-1.55, 1.55]) box(120, 0.22, 0.32, CX, 0.45, CZ + 214 + s, 0x9a958a);
+    for (let i = 0; i < 34; i++) box(0.7, 0.18, 4.6, CX - 58 + i * 3.5, 0.38, CZ + 214, 0x4a3520);
+    box(76, 0.9, 7, CX, 0.45, CZ + 205.5, 0x6e675c);
+    this.addFloor(CX, CZ + 205.5, 76, 7, 0, 0.95);
+    const train = (tx: number, tz: number, baseY: number, rot: number) => {
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const at = (lx: number, lz: number): [number, number] => [
+        tx + lx * cos + lz * sin,
+        tz - lx * sin + lz * cos,
+      ];
+      const tbox = (w: number, h: number, d: number, lx: number, y: number, lz: number, color: number) => {
+        const [wx, wz] = at(lx, lz);
+        box(w, h, d, wx, baseY + y, wz, color, rot);
+      };
+      const tgbox = (w: number, h: number, d: number, lx: number, y: number, lz: number, color: number) => {
+        const [wx, wz] = at(lx, lz);
+        gbox(w, h, d, wx, baseY + y, wz, color, rot);
+      };
+      // Lokomotive
+      tbox(11, 2.6, 3.6, -14, 2.2, 0, 0x2a3a3a);
+      tbox(4.6, 3.6, 3.8, -18.4, 3.6, 0, 0x37474f);
+      tbox(5, 0.5, 4.3, -18.4, 5.65, 0, 0xc9a24b);
+      tgbox(0.3, 1.5, 2.8, -16.05, 4.3, 0, 0xffd9a0);
+      const [chimX, chimZ] = at(-10.5, 0);
+      cyl(0.55, 0.8, 2.6, chimX, baseY + 4.7, chimZ, 0x2e2a24, 10);
+      const [domeX, domeZ] = at(-13.5, 0);
+      ball(0.95, domeX, baseY + 3.9, domeZ, 0xc9a24b, 0.8);
+      tgbox(0.35, 0.9, 0.9, -8.35, 2.6, 0, 0xffe082);
+      tbox(11.6, 0.5, 4, -14, 0.95, 0, 0xb84a32);
+      // Zwei Wagen mit leuchtenden Fenstern
+      for (const carX of [-1.5, 12.5]) {
+        tbox(12.5, 3.4, 3.9, carX, 2.75, 0, carX < 0 ? 0x5a2e2e : 0x2a4a5a);
+        tbox(13.1, 0.55, 4.4, carX, 4.75, 0, 0x37474f);
+        tbox(12.7, 0.45, 4.1, carX, 1.15, 0, 0xc9a24b);
+        for (let i = 0; i < 5; i++) {
+          tgbox(1.5, 1.25, 0.18, carX - 4.6 + i * 2.3, 3.25, 1.99, 0xffd9a0);
+          tgbox(1.5, 1.25, 0.18, carX - 4.6 + i * 2.3, 3.25, -1.99, 0xffd9a0);
+        }
+      }
+      for (const wx of [-18.5, -14.5, -10, -5.5, 2.5, 8.5, 16.5]) {
+        for (const side of [-1.55, 1.55]) {
+          const [px2, pz2] = at(wx, side);
+          cyl(0.78, 0.78, 0.32, px2, baseY + 0.78, pz2, 0x1c1a16, 14, Math.PI / 2);
+        }
+      }
+      this.addBoxCollider(tx, tz, 42, 4.4, rot, undefined, 6);
+      this.registerFootprint(tx, tz, 44, 7, rot);
+    };
+    train(CX - 2, CZ + 214, 0.55, 0);
+    this.interactables.push({
+      pos: new THREE.Vector3(CX, 0, CZ + 205),
+      label: "🚂 Tiefenbahn nach Grauwacht (kostenlos)",
+      radius: 8,
+      action: () => this.exitUndergroundCity(),
+    });
+    signAt("🚂 Abfahrt: Grauwacht · kostenlos", CX, 6.4, CZ + 201.5, Math.PI, 14, 1.25, "#7fe7d2");
+
+    // ── Innerstädtische Tiefenbahn-Stationen ────────────────────────────
+    const stops: { name: string; dx: number; dz: number }[] = [
+      { name: "Hauptbahnhof", dx: 14, dz: 168 },
+      { name: "Friedensplatz", dx: 20, dz: 20 },
+      { name: "Meisterhallen", dx: 14, dz: -152 },
+      { name: "Markt & Bank", dx: 120, dz: 14 },
+      { name: "Wohnviertel", dx: -120, dz: 14 },
+    ];
+    for (const stop of stops) {
+      cyl(4.6, 4.9, 0.5, CX + stop.dx, 0.25, CZ + stop.dz, 0x37474f, 20);
+      cyl(0.16, 0.2, 5.6, CX + stop.dx, 2.8, CZ + stop.dz, 0x2e2a24, 8);
+      crystal(CX + stop.dx, 6.4, CZ + stop.dz, 0.75, 0x7fe7d2);
+      signAt(`🚂 Tiefenbahn · ${stop.name}`, CX + stop.dx, 4.9, CZ + stop.dz, 0, 10.5, 1.05, "#7fe7d2");
+      this.addCircleCollider(CX + stop.dx, CZ + stop.dz, 0.45);
+      const others = stops.filter((o) => o.name !== stop.name);
+      others.forEach((dest, i) => {
+        const a = (i / others.length) * Math.PI * 2 + 0.5;
+        const px = stop.dx + Math.sin(a) * 3.6;
+        const pz = stop.dz + Math.cos(a) * 3.6;
+        cyl(0.11, 0.14, 2.5, CX + px, 1.25, CZ + pz, 0x4a3520, 7);
+        gball(0.24, CX + px, 2.75, CZ + pz, 0xffca7a);
+        this.interactables.push({
+          pos: new THREE.Vector3(CX + px, 0, CZ + pz),
+          label: `🚂 Tiefenbahn: ${stop.name} → ${dest.name}`,
+          radius: 2.6,
+          action: () => this.rideCityTrain(CX + dest.dx, CZ + dest.dz + 6, `${stop.name} → ${dest.name}`),
+        });
+      });
+    }
+
+    // ── Viele Berufs-/Wohnhäuser in den Quadranten ──────────────────────
+    const houseLabels = [
+      "🥖 Bäckerei der Tiefe", "🍺 Brauhaus Kristallkrug", "🧵 Schneiderei", "⚒️ Schmiede-Wohnhaus",
+      "🌿 Kräuterhaus", "🎣 Fischerhaus", "🪨 Steinmetz", "🔮 Glasbläser", "📚 Buchbinder",
+      "🎻 Instrumentenbauer", "🕯️ Kerzenzieher", "🧺 Korbflechter", "🍯 Honighaus", "🧀 Käserei",
+      "🍷 Weinkeller", "⚖️ Handelshaus", "🗺️ Kartenhaus", "⏳ Uhrmacher", "🧦 Wollhaus", "🏺 Töpferei",
+    ];
+    const wallPalette = [0xe8dcc0, 0xdcc8b0, 0xe4d6b8, 0xd8c8d8, 0xc8d8d0, 0xe8d0c0, 0xd0dcc8];
+    const roofPalette = [0x7a3b2a, 0x2a6b5e, 0x4a5a6a, 0x5a4a8a, 0xb84a32, 0x8a6a24];
+    let houseCount = 0;
+    for (let gx = -210; gx <= 210; gx += 30) {
+      for (let gz = -210; gz <= 210; gz += 30) {
+        const dx = gx + (hash(gx, gz) - 0.5) * 5;
+        const dz = gz + (hash(gz, gx) - 0.5) * 5;
+        if (Math.abs(dx) < 24 || Math.abs(dz) < 24) continue;
+        if (Math.abs(Math.abs(dx) - 120) < 19 || Math.abs(Math.abs(dz) - 120) < 19) continue;
+        if (Math.abs(dx) > 198 || Math.abs(dz) > 198) continue;
+        if (Math.hypot(dx, dz) < 62) continue;
+        if (dz < -122) continue; // Meisterhallen + Sammelberufe
+        if (dx > 100 && dz > -58 && dz < 98) continue; // Markt + Bank
+        if (dx < -100 && dz > -70 && dz < 72) continue; // Wohnviertel
+        if (Math.abs(dx) < 78 && dz > 128) continue; // Hauptbahnhof
+        if (dx < -118 && dz > 104) continue; // Tiefenstall
+        if (dx < -118 && dz < -72) continue; // Begleiterhaus + Teich
+        if (embassies.some(([ex, ez]) => Math.hypot(dx - ex, dz - ez) < 36)) continue;
+        const rot = Math.abs(dx) > Math.abs(dz)
+          ? (dx > 0 ? -Math.PI / 2 : Math.PI / 2)
+          : (dz > 0 ? Math.PI : 0);
+        const w = 16 + hash(gx, gz + 1) * 6;
+        const d = 14 + hash(gx + 1, gz) * 5;
+        const h = 8.5 + hash(gx + 2, gz + 2) * 5.5;
+        const label = houseCount % 3 === 0
+          ? houseLabels[houseCount % houseLabels.length]
+          : undefined;
+        building(
+          dx, dz, rot, w, d, h,
+          wallPalette[houseCount % wallPalette.length]!,
+          roofPalette[houseCount % roofPalette.length]!,
+          roofPalette[(houseCount + 2) % roofPalette.length]!,
+          label,
+        );
+        houseCount++;
+      }
+    }
+    // Laternen-Alleen, Bäume und Bänke entlang der Straßen
+    for (let t = -228; t <= 228; t += 24) {
+      if (Math.abs(t) > 16) {
+        lantern(10.5, t);
+        lantern(-10.5, t + 12);
+        lantern(t, 10.5);
+        lantern(t + 12, -10.5);
+      }
+      if (Math.abs(t) > 30 && Math.abs(Math.abs(t) - 120) > 14) {
+        tree(15, t + 6, 1.05);
+        tree(t + 6, -15, 1.05);
+      }
+    }
+    for (const s of [-120, 120]) {
+      for (let t = -216; t <= 216; t += 36) {
+        if (Math.abs(t) < 16 || Math.abs(Math.abs(t) - 120) < 14) continue;
+        lantern(s + 8, t);
+        lantern(t, s + 8);
+      }
+    }
+    for (const [dx, dz] of [[-150, -150], [150, -150], [-150, 150], [150, 150]] as const) {
+      this.fountain(CX + dx, CZ + dz, 3);
+      this.addCircleCollider(CX + dx, CZ + dz, 3.3);
+      statue(dx + 12, dz + 12, hash(dx, dz) * 3, 0xc9a24b);
+      tree(dx - 13, dz + 8, 1.2);
+      tree(dx + 8, dz - 13, 1.2);
+      bench(dx - 9, dz - 9, 0.7);
+      lantern(dx + 15, dz - 6, 5.2);
+      lantern(dx - 15, dz + 6, 5.2);
+    }
+    signAt("🕊️ Tiefenstadt · 480 × 480 m · neutral für alle Fraktionen", CX, 11, CZ + 178, Math.PI, 26, 1.8, "#7fe7d2");
+    // Kristall-Lichter der Viertel (wenige, große Reichweite)
+    if (!this.lowPower) {
+      const lights: [number, number, number, number][] = [
+        [0, 0, 0x7fe7d2, 900], [150, 0, 0xffca7a, 650], [-150, 0, 0xa5d6a7, 650],
+        [0, -180, 0xffb74d, 800], [0, 200, 0x7fe7d2, 700], [150, 65, 0xffe082, 550],
+        [-150, 150, 0xffca7a, 450], [-150, -110, 0xa5d6a7, 450],
+      ];
+      for (const [dx, dz, color, intensity] of lights) {
+        const l = new THREE.PointLight(color, intensity, 150, 1.55);
+        l.position.set(CX + dx, 26, CZ + dz);
+        this.scene.add(l);
+      }
+    }
+    const solid = mergedMesh(parts, 0.88);
+    this.scene.add(solid);
+    const glowMesh = new THREE.Mesh(
+      mergeGeometries(glow.map((g) => (g.index ? g.toNonIndexed() : g)), false) ?? glow[0]!,
+      new THREE.MeshBasicMaterial({ vertexColors: true }),
+    );
+    this.scene.add(glowMesh);
+
+    // Tiefenbahnhof-Grundriss früh registrieren (Vegetation/Mauern frei
+    // halten); der Bahnhof selbst wird nach der Welt-Skalierung in echten
+    // Koordinaten gebaut (buildTiefenbahnhof), damit Visuals und
+    // Kollision exakt übereinstimmen.
+    this.registerFootprint(UNDERGROUND_CITY.stationX, UNDERGROUND_CITY.stationZ, 52, 22, 0);
+    this.streetStrip(-8, 104, UNDERGROUND_CITY.stationX + 10, UNDERGROUND_CITY.stationZ - 4, 5);
+    // Stufe 51: Warnschilder an den Fraktions-Hauptstädten
+    const capSign = (x: number, z: number, text: string, ry: number) => {
+      const y = terrainHeight(x, z);
+      this.addBox(this.scene, 0.22, 3.6, 0.22, x, y + 1.8, z, 0x4a3520);
+      signAt(text, x, y + 3.6, z, ry, 13, 1.25, "#ffb74d");
+      this.addCircleCollider(x, z, 0.35);
+    };
+    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – Fremde werden beschossen!", Math.PI);
+    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – Fremde werden beschossen!", Math.PI / 2);
+    capSign(-58, -66, "🌙 Ruinen von Karath · Nachtwacht – Fremde werden beschossen!", -Math.PI / 4);
+  }
+
 
   private buildSky() {
     // Himmels-Kuppel mit Farbverlauf (Horizont -> Zenit)
@@ -17845,9 +18715,9 @@ export class Engine {
       patrol?: { x: number; z: number }[],
       fixedY?: number, fixedRot?: number,
     ) => {
-      // Stufe 30: NPC-Literale sind alte Koordinaten
-      x *= WORLD_SCALE; z *= WORLD_SCALE;
-      if (patrol) patrol = patrol.map((wp) => ({ x: wp.x * WORLD_SCALE, z: wp.z * WORLD_SCALE }));
+      // Stufe 30: NPC-Literale sind alte Koordinaten (Instanzen x>700 nie skalieren, Stufe 51)
+      if (x <= 700) { x *= WORLD_SCALE; z *= WORLD_SCALE; }
+      if (patrol) patrol = patrol.map((wp) => (wp.x <= 700 ? { x: wp.x * WORLD_SCALE, z: wp.z * WORLD_SCALE } : wp));
       // Stufe 22: kein NPC steht im Wasser oder in einer Hauswand;
       // Patrouillen-Wegpunkte werden ebenfalls auf freie Plätze gelegt.
       // Stufe 43/46: Fährkapitäne stehen fest auf ihrem Steg (fixedY).
@@ -18293,6 +19163,112 @@ export class Engine {
         greetings: ["Hey! Viel Erfolg da draußen!", "o7", "Schon in der Frostmark gewesen?", "Suche Gruppe für Karath!"],
         bubble: null, bubbleUntil: 0,
       });
+    }
+    // ── Stufe 51: Tiefenbahn + neutrale Tiefenstadt (nur freundliche NPCs) ──
+    {
+      const CX = UNDERGROUND_CITY.x;
+      const CZ = UNDERGROUND_CITY.z;
+      const cityY = 0.12;
+      // Schaffnerin am Tiefenbahnhof Grauwacht (Questgeberin der Kette)
+      mk("Schaffnerin Mila", "🚂 Tiefenbahn · Zug in die Tiefenstadt", -24, 111.5, 0x2a4a4a, 0x7fe7d2, [
+        "Einsteigen, bitte! Die Tiefenbahn fährt kostenlos in die neutrale Tiefenstadt – 480 × 480 Meter, über viermal so groß wie Grauwacht. Dort ist kein Kampf: Alle Fraktionen sind friedlich, alle Berufe an einem Ort.",
+        "Draußen sind die Fraktionen feindlich: Nur deine eigene Hauptstadt und die Tiefenstadt sind sicher. Fremde Fraktionsstädte beschießen dich!",
+      ], "quests", false, true, "schaffnerin", ["Einsteigen, bitte!", "Tiefenstadt, Endstation Frieden!", "Kostenlos für alle Fraktionen!"]);
+      mk("Schaffner Bram", "🚂 Hauptbahnhof Tiefenstadt", CX + 8, CZ + 200, 0x2a4a4a, 0x7fe7d2, [
+        "Willkommen am Hauptbahnhof der Tiefenstadt! Rückfahrt nach Grauwacht: E am Zug. Innerstädtische Tiefenbahn-Stationen stehen an allen Vierteln – die Leuchtpfosten zeigen die Ziele.",
+      ], undefined, false, false, "schaffner", ["Willkommen in der Tiefe!", "Rückfahrt nach Grauwacht gefällig?"], undefined, cityY, Math.PI);
+      mk("Friedenshüterin Alba", "🕊️ Hüterin des Stadtfriedens", CX + 12, CZ + 14, 0x2a6b5e, 0x7fe7d2, [
+        "Ich hüte den Frieden der Tiefenstadt: Hier kämpft niemand – keine Waffen, keine Duelle, kein PvP. Alle Fraktionen handeln, craften und wohnen hier gemeinsam.",
+        "Norden: Meisterhallen mit allen Berufen. Osten: Markt der vier Banner und die Bank. Westen: Wohnviertel. Süden: Hauptbahnhof. Die vierte Botschaft wartet noch versiegelt auf die kommende vierte Fraktion.",
+        "Tief unter uns schlägt das Tiefenherz – Endgame für 20 Spieler. Erst wenn du stark genug bist (empfohlen Lv. 40), öffnet sich das Nordtor.",
+      ], "quests", false, true, "friedenshueterin", ["Frieden für alle Fraktionen!", "Keine Waffen am Friedensplatz!", "Das Herz schlägt tief …"], undefined, cityY, Math.PI * 0.75);
+      // Zehn Berufsmeister an den Stationen (Crafting-Panel)
+      const masterCloth = [0x5a3a2a, 0x4a3a2a, 0x3a4a5a, 0x2a5a3a, 0x6a4a2a, 0x5a2e4a, 0x2a4a6a, 0x7a4a2a, 0x4a5a6a, 0x3a2a5a];
+      UNDERGROUND_STATIONS.forEach((st, i) => {
+        const female = /in\b|meisterin|köchin/.test(st.master);
+        mk(st.master, `🔨 ${st.name} · Meisterhallen (+50 %)`, CX + st.dx + 4.5, CZ - 166, masterCloth[i]!, 0xffe082, [
+          `Willkommen an meiner Station (${st.name})! In den Meisterhallen arbeiten alle Fraktionen gemeinsam – mit +50 % Berufs-XP, dem besten Bonus von Auralis. E an der Station oder bei mir öffnet das Handwerk.`,
+        ], "crafting", false, female, "meister", [`${st.name} gefällig?`, "Alle Fraktionen, ein Handwerk!"], undefined, cityY, 0);
+      });
+      // Dienste der Stadt (nur vor Ort, wie überall in Auralis)
+      mk("Händlerin Aya", "🛒 Markt der vier Banner", CX + 158, CZ, 0x7a3b5e, 0xffe082, [
+        "Markt der vier Banner: Hier handeln alle Fraktionen friedlich miteinander. Spielermarkt, Aufträge und Karawanen – E öffnet den Handel. Lagerplätze gibt es in der Bank gleich südlich, nur dort vor Ort!",
+      ], "markt", false, true, "haendlerin", ["Vier Banner, ein Markt!", "Beste Preise der Tiefe!"], undefined, cityY + 0.2, 0);
+      mk("Lagerverwalter Bram", "🧰 Lagerhaus Tiefenstadt · Markt & Lager", CX + 150, CZ + 35, 0x4a5a6a, 0xffe0b2, [
+        "Markt und Lager hier bei mir – aber Ein-/Auslagern geht nur vor Ort am Lagerhaus bzw. in der Bank, niemals über das Menü oder aus der Ferne.",
+      ], "markt", false, false, "lagerverwalter", ["Ordnung muss sein!", "Bank ist gleich südlich!"], undefined, cityY, Math.PI);
+      mk("Bankierin Odessa", "🏦 Bank der Tiefenstadt · Lagerplätze", CX + 150, CZ + 52, 0x8a6a24, 0xffe082, [
+        "Willkommen in der Bank der Tiefenstadt! Deine Lagerplätze hier sind wie eine Bank in WoW: sicher verwahrt, aber Zugriff nur hier vor Ort in der Bank – nicht über das Menü und nicht aus der Ferne.",
+        "Jedes Lagerhaus in Auralis ist getrennt. Was hier liegt, liegt nur hier – plane deine Reisen mit der Tiefenbahn!",
+      ], "markt", false, true, "bankierin", ["Sicher verwahrt in der Tiefe!", "Nur vor Ort, versprochen!"], undefined, cityY, Math.PI);
+      mk("Bankier Kaspar", "🏦 Bank der Tiefenstadt", CX + 138, CZ + 52, 0x5a4a2a, 0xc9a24b, [
+        "Gold, Waren, Wertsachen: In der Bank der Tiefenstadt ist alles sicher. E bei Odessa oder an der Banktür öffnet deine Lagerplätze.",
+      ], "markt", false, false, "bankier", ["Tresor geprüft!", "Alles sicher!"], undefined, cityY, Math.PI);
+      mk("Wirtin Selma", "🍺 Gasthaus „Zum Kristallherz“ · Respawn", CX - 150, CZ + 35, 0x7a4a2a, 0xffe0b2, [
+        "Willkommen im Kristallherz! Mit E an meiner Tür setzt du mein Gasthaus als Respawn. Hier schlafen alle Fraktionen unter einem Dach – friedlich, versprochen.",
+      ], "quests", false, true, "wirtin", ["Ein Bett gefällig?", "Kristallbier gefällig?"], undefined, cityY, Math.PI);
+      mk("Barbierin Noa", "🪞 Barbierhaus · Aussehen ändern", CX - 142, CZ, 0x5a2e4a, 0xe8b8d8, [
+        "Neuer Look gefällig? In der Tiefenstadt frisieren wir alle Fraktionen – E öffnet den Barbier.",
+      ], "barbier", false, true, "barbierin", ["Frisur sitzt, Held bereit!"], undefined, cityY + 0.2, Math.PI / 2);
+      mk("Maklerin Vera", "🏠 Maklerhaus · Häuser & Grundstücke", CX - 150, CZ - 35, 0x2a6b5e, 0xc9a24b, [
+        "Häuser und Grundstücke in ganz Auralis – mit Besichtigung und Rücktransport. E öffnet das Maklerhaus.",
+      ], "makler", false, true, "maklerin", ["Ein Haus gefällig?"], undefined, cityY, Math.PI / 2);
+      mk("Stallmeisterin Runa", "🐴 Tiefenstall · Reittiere & Rennen", CX - 170, CZ + 150, 0x6a4a2a, 0xc9a24b, [
+        "Reittiere und Rennen im Tiefenstall! In der Stadt selbst reitest du langsam und friedlich – Rennen gibt es hier bei mir.",
+      ], "reittier", false, true, "stallmeisterin", ["Ein Pferd gefällig?", "Rennen startet hier!"], undefined, cityY, Math.PI);
+      mk("Tierhüterin Lina", "🐾 Begleiter & Haustiere", CX - 170, CZ - 100, 0x2e4a3a, 0xa5d6a7, [
+        "Begleiter und Haustiere gibt es bei mir im Nordwesten – E öffnet die Auswahl. Alle Fraktionen sind willkommen.",
+      ], "begleiter", false, true, "tierhueterin", ["Ein Begleiter gefällig?"], undefined, cityY, Math.PI / 2);
+      // Botschafter der drei Fraktionen + Hüterin der vierten Botschaft
+      mk("Botschafterin Selene", "☀️ Botschaft des Sonnenbunds", CX - 47, CZ - 47, 0xc9a24b, 0xffe082, [
+        "Der Sonnenbund grüßt dich in der neutralen Tiefenstadt. Hier gilt Frieden – draußen verteidigt Grauwacht sich gegen jede fremde Fraktion. Betrittst du als Fremder unsere Hauptstadt, beschießen dich Wachen und Verteidiger!",
+      ], "fraktion", false, true, "botschafterin", ["Licht über Auralis!"], undefined, cityY, Math.PI / 4);
+      mk("Botschafter Nyx", "🌙 Botschaft der Nachtwacht", CX + 47, CZ - 47, 0x3a2a5a, 0x7a5fd0, [
+        "Die Nachtwacht wacht auch in der Tiefe. Die Ruinen von Karath sind unser Gebiet – Fremde werden dort beschossen. Hier in der Tiefenstadt aber gilt der Stadtfrieden für alle.",
+      ], "fraktion", false, false, "botschafter", ["Wir wachen, wenn andere schlafen."], undefined, cityY, -Math.PI / 4);
+      mk("Botschafterin Runa", "⚔️ Botschaft der Sturmklinge", CX - 47, CZ + 47, 0xb84a32, 0xffb74d, [
+        "Die Sturmklinge hisst hier friedlich die Flagge – aber Salzhafen verteidigen wir mit Kanonen und Klingen. Fremde Fraktionen werden in unserer Hauptstadt beschossen!",
+      ], "fraktion", false, true, "botschafterin", ["Freiheit wird erkämpft!"], undefined, cityY, Math.PI * 0.75);
+      mk("Hüterin der vierten Botschaft", "🔒 Vierte Botschaft · versiegelt", CX + 47, CZ + 47, 0x2a6b5e, 0x7fe7d2, [
+        "Diese Botschaft wartet versiegelt: Die vierte Fraktion bekommt später ihre eigene große Map – dann öffnet sie hier ihre Tore. Bis dahin halte ich den Platz frei.",
+      ], "fraktion", false, true, "hueterin", ["Noch versiegelt …"], undefined, cityY, -Math.PI * 0.75);
+      // Neutrale Tiefenwachen auf Patrouille (freundlich, kein Kampf)
+      const patrols: { x: number; z: number }[][] = [
+        [{ x: CX, z: CZ - 60 }, { x: CX, z: CZ + 60 }, { x: CX + 60, z: CZ }, { x: CX - 60, z: CZ }],
+        [{ x: CX + 120, z: CZ - 120 }, { x: CX + 120, z: CZ + 120 }, { x: CX - 120, z: CZ + 120 }, { x: CX - 120, z: CZ - 120 }],
+        [{ x: CX, z: CZ - 170 }, { x: CX + 150, z: CZ }, { x: CX, z: CZ + 170 }, { x: CX - 150, z: CZ }],
+        [{ x: CX + 205, z: CZ - 205 }, { x: CX + 205, z: CZ + 205 }, { x: CX - 205, z: CZ + 205 }, { x: CX - 205, z: CZ - 205 }],
+      ];
+      patrols.forEach((patrol, i) => {
+        mk(`Tiefenwache ${["Ivo", "Mira", "Tomas", "Elif"][i]}`, "🕊️ Tiefenwache · neutral", patrol[0]!.x, patrol[0]!.z, 0x2a4a4a, 0x7fe7d2, [
+          "Wir hüten den Stadtfrieden: In der Tiefenstadt kämpft niemand – alle Fraktionen sind hier sicher. Draußen dagegen beschießen fremde Hauptstädte jeden Eindringling.",
+        ], undefined, false, i % 2 === 1, "tiefenwache", ["Stadtfrieden!", "Alles ruhig in der Tiefe."], patrol, cityY, 0);
+      });
+      // Bewohner, Händler und Handwerker in ihren Vierteln (wandernd)
+      const residents: [string, string, number, number, number, string][] = [
+        ["Bäckerin Pia", "🥖 Bäckerei der Tiefe", -90, 60, 0xe8c8a0, "Kristallbrot, frisch aus dem Tiefenofen!"],
+        ["Brauermeister Fenn", "🍺 Brauhaus Kristallkrug", 90, 90, 0x7a4a2a, "Kristallbier für alle vier Banner!"],
+        ["Schneiderin Lene", "🧵 Schneiderei", -90, -60, 0x5a2e4a, "Stoffe aus allen Fraktionen, ein Kleid!"],
+        ["Steinmetz Goran", "🪨 Steinmetz", 180, -90, 0x6e675c, "Die Höhle trägt die Stadt – ich trage die Steine."],
+        ["Glasbläserin Ilka", "🔮 Glasbläserin", 90, -90, 0x2471a3, "Kristallglas, geblasen im Licht der Tiefe."],
+        ["Buchbinder Anselm", "📚 Buchbinder", -180, 60, 0x4a3a5a, "Jede Fraktion schreibt ihre Geschichte – ich binde sie."],
+        ["Instrumentenbauerin Noa", "🎻 Instrumentenbauerin", -60, 150, 0x6a4a2a, "Musik kennt keine Fraktionen!"],
+        ["Töpferin Sana", "🏺 Töpferei", 60, 150, 0xb84a32, "Ton aus der Tiefe, gebrannt am Kristallfeuer."],
+        ["Kartenzeichner Milo", "🗺️ Kartenhaus", 180, 150, 0x2a5a3a, "480 mal 480 Meter – ich habe jeden Winkel kartiert!"],
+        ["Uhrmacherin Vera", "⏳ Uhrmacherin", -180, -150, 0x8a6a24, "Die Tiefenbahn fährt pünktlich wie ein Uhrwerk."],
+        ["Honighändlerin Berta", "🍯 Honighaus", 60, -60, 0xc9a24b, "Tiefenhonig von den Kristallbienen!"],
+        ["Käserin Olga", "🧀 Käserei", -60, -150, 0xe8dcc0, "Käse reift in der Tiefe am besten."],
+        ["Weinhändler Rurik", "🍷 Weinkeller", 150, 120, 0x5a2e2e, "Wein aus Rebenhain, gelagert in der Tiefe."],
+        ["Kerzenzieherin Asta", "🕯️ Kerzenzieherin", -120, 180, 0xe8b8d8, "Licht für die längsten Gassen der Stadt."],
+        ["Korbflechter Jaro", "🧺 Korbflechter", 120, -180, 0x7a5a3a, "Körbe für Markt, Bank und Meisterhallen!"],
+        ["Handelsherrin Sia", "⚖️ Handelshaus", 180, 30, 0x2a4a6a, "Vier Banner, ein Preis – so handelt die Tiefe."],
+      ];
+      for (const [name, role, dx, dz, cloth, line] of residents) {
+        mk(name, role, CX + dx, CZ + dz, cloth, 0xffe0b2, [
+          line,
+          "In der Tiefenstadt leben alle Fraktionen friedlich zusammen – draußen ist das anders, da beschießen fremde Hauptstädte jeden Eindringling.",
+        ], undefined, true, /in\b|meisterin/.test(name), "bewohner", [line], undefined, cityY, undefined);
+      }
     }
   }
 
@@ -25879,6 +26855,10 @@ export class Engine {
   }
 
   attack(heavy: boolean) {
+    if (this.inUndergroundCity) {
+      this.hooks.toast("🕊️ Die Tiefenstadt ist neutral – hier wird nicht gekämpft. Alle Fraktionen sind hier friedlich.", "#7fe7d2");
+      return;
+    }
     if (this.swimming) {
       this.hooks.toast("🏊 Im Wasser kannst du nicht kämpfen – schwimm ans Ufer!", "#a8e6ff");
       return;
@@ -26001,6 +26981,10 @@ export class Engine {
   }
 
   ability(index: number) {
+    if (this.inUndergroundCity) {
+      this.hooks.toast("🕊️ Die Tiefenstadt ist neutral – Kampffähigkeiten sind hier gesperrt.", "#7fe7d2");
+      return;
+    }
     if (this.swimming) {
       this.hooks.toast("🏊 Fähigkeiten gehen im Wasser nicht.", "#a8e6ff");
       return;
@@ -27402,6 +28386,7 @@ export class Engine {
     this.inGuildHall =
       Math.abs(x - GUILD_HALL.x) < 40 && Math.abs(z - GUILD_HALL.z) < 40;
     if (this.inGuildHall && !wasGuildHall) this.syncGuildHallVisuals();
+    this.inUndergroundCity = this.isInUndergroundCity(x, z);
     this.player.position.set(x, this.groundHeightAt(x, z) + 0.03, z);
     this.vy = 0;
     this.grounded = true;
@@ -28602,7 +29587,7 @@ export class Engine {
    */
   private instanceReturnPoint(entrance: { x: number; z: number; label: string }): { x: number; z: number; label: string } {
     const p = this.player.position;
-    if (p.x > INSTANCE_X || this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
+    if ((p.x > INSTANCE_X && !this.inUndergroundCity) || this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
       return { x: 0, z: W(79), label: "Grauwacht" };
     }
     const nearEntrance = Math.hypot(p.x - entrance.x, p.z - entrance.z) < 14;
@@ -28729,6 +29714,22 @@ export class Engine {
       { name: "Runa", role: "DPS", cloth: 0x4a2a2a, trim: 0xffab91, weapon: "feuerstab", female: true },
       { name: "Dornfels", role: "DPS", cloth: 0x3a3630, trim: 0xc9a24b, weapon: "zweihandaxt", female: false },
     ];
+    // Stufe 51: 20er-Raid (Tiefenherz) = 19 simulierte Mitspieler
+    // (3 Tanks, 4 Heiler, 12 DPS + du), 10er-Raid bleibt 9 (2/2/5).
+    if (def.groupSize >= 20) {
+      defs.push(
+        { name: "Kristallwache Orin", role: "Tank", cloth: 0x2a4a4a, trim: 0x7fe7d2, weapon: "hammer", female: false },
+        { name: "Selene", role: "Heiler", cloth: 0x4a5a2a, trim: 0xffe082, weapon: "lebensstab", female: true },
+        { name: "Tiefenruferin Alba", role: "Heiler", cloth: 0x2a3a5a, trim: 0x7fe7d2, weapon: "lebensstab", female: true },
+        { name: "Fenn", role: "DPS", cloth: 0x3a4a2a, trim: 0xa5d6a7, weapon: "bogen", female: false },
+        { name: "Lira", role: "DPS", cloth: 0x5a2e4a, trim: 0xf2a7c3, weapon: "feuerstab", female: true },
+        { name: "Garrick", role: "DPS", cloth: 0x4a3a2a, trim: 0xffb74d, weapon: "schwert", female: false },
+        { name: "Sylvara", role: "DPS", cloth: 0x2e4a3a, trim: 0x7fe7d2, weapon: "rapier", female: true },
+        { name: "Thokk", role: "DPS", cloth: 0x3a2a1e, trim: 0xb84a32, weapon: "zweihandaxt", female: false },
+        { name: "Mirela", role: "DPS", cloth: 0x3a2a5a, trim: 0xba68c8, weapon: "leerenhandschuh", female: true },
+        { name: "Joren", role: "DPS", cloth: 0x2a4a5a, trim: 0xa8e6ff, weapon: "bogen", female: false },
+      );
+    }
     for (const d of defs) {
       const hash = d.name.split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 19);
       const parts = this.humanoid({
@@ -28757,7 +29758,10 @@ export class Engine {
       const max = 520 + this.state.level * 55;
       this.party.push({ name: d.name, role: d.role, group: parts.group, hp: max, maxHp: max, cd: 1 + Math.random(), healCd: 4, limbs: parts, weapon: d.weapon, swingUntil: 0, gaitPhase: Math.random() * 6 });
     }
-    this.hooks.chat("Brann (Tank, simuliert)", `Raidgruppe steht: 2 Tanks, 2 Heiler, 5 DPS. ${def.bosses[0]!.name} zuerst – Adds weg, Zauber unterbrechen!`, "Gruppe");
+    const tanks = defs.filter((d) => d.role === "Tank").length;
+    const healers = defs.filter((d) => d.role === "Heiler").length;
+    const dps = defs.filter((d) => d.role === "DPS").length;
+    this.hooks.chat("Brann (Tank, simuliert)", `Raidgruppe steht: ${tanks} Tanks, ${healers} Heiler, ${dps} DPS (${def.groupSize} Spieler, Mitspieler simuliert). ${def.bosses[0]!.name} zuerst – Adds weg, Zauber unterbrechen!`, "Gruppe");
     this.hooks.chat("Liora (Heilerin, simuliert)", "Ich und Mirabel heilen. Bleibt in Reichweite und raus aus den Warnzonen!", "Gruppe");
   }
 
@@ -28797,23 +29801,29 @@ export class Engine {
       (rune.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15;
     }
     this.chestLooted = false;
+    // 20er-Raid: doppelte Gruppen-DPS = doppelte Gegner-HP (Dauer bleibt fair)
+    const hpScale = def.groupSize / 10;
     const spawn = (type: EnemyType, dx: number, dz: number, opts: Parameters<Engine["makeEnemy"]>[3] = {}) =>
-      this.makeEnemy(type, cx + dx, cz + dz, { hpMult: scale, dmgMult: scale, raidId: def.id, ...opts });
+      this.makeEnemy(type, cx + dx, cz + dz, {
+        dmgMult: scale, raidId: def.id, ...opts,
+        hpMult: (opts.hpMult ?? scale) * hpScale,
+      });
     const base = def.recommendedLevel;
     const storm = def.id === "sturmthron";
+    const deep = def.id === "tiefenherz";
     // Raum 1: Raid-Trash
-    spawn(storm ? "elite" : "verdorben", -10, 46, { name: storm ? "Sturmwächter" : "Leerenkultist", level: base, hpMult: scale * 2.2, raidTrash: true });
-    spawn(storm ? "elite" : "verdorben", 10, 46, { name: storm ? "Sturmwächter" : "Leerenkultist", level: base, hpMult: scale * 2.2, raidTrash: true });
-    spawn("skelett", -5, 42, { name: storm ? "Siegel-Skelett" : "Thronwächter-Skelett", level: base, hpMult: scale * 2.2, raidTrash: true });
-    spawn("skelett", 5, 42, { name: storm ? "Siegel-Skelett" : "Thronwächter-Skelett", level: base, hpMult: scale * 2.2, raidTrash: true });
-    spawn("schamane", 0, 50, { name: storm ? "Sturmrufer" : "Leerenrufer", level: base + 1, hpMult: scale * 2.4, raidTrash: true });
+    spawn(storm || deep ? "elite" : "verdorben", -10, 46, { name: deep ? "Kristallbrut" : storm ? "Sturmwächter" : "Leerenkultist", level: base, hpMult: scale * 2.2, raidTrash: true });
+    spawn(storm || deep ? "elite" : "verdorben", 10, 46, { name: deep ? "Kristallbrut" : storm ? "Sturmwächter" : "Leerenkultist", level: base, hpMult: scale * 2.2, raidTrash: true });
+    spawn("skelett", -5, 42, { name: deep ? "Herzwächter-Skelett" : storm ? "Siegel-Skelett" : "Thronwächter-Skelett", level: base, hpMult: scale * 2.2, raidTrash: true });
+    spawn("skelett", 5, 42, { name: deep ? "Herzwächter-Skelett" : storm ? "Siegel-Skelett" : "Thronwächter-Skelett", level: base, hpMult: scale * 2.2, raidTrash: true });
+    spawn("schamane", 0, 50, { name: deep ? "Tiefenrufer" : storm ? "Sturmrufer" : "Leerenrufer", level: base + 1, hpMult: scale * 2.4, raidTrash: true });
     // Boss 1
     spawn("elite", 0, 18, { name: def.bosses[0]!.name, level: base + 2, hpMult: scale * 9, dmgMult: scale * 1.6, raidBoss: 1, scale: 1.7 });
     // Raum 3: verstärkte Wachen
-    spawn(storm ? "elite" : "verdorben", -12, -4, { name: def.guardLabel, level: base + 1, hpMult: scale * 2.6, raidTrash: true });
-    spawn(storm ? "elite" : "verdorben", 12, -4, { name: def.guardLabel, level: base + 1, hpMult: scale * 2.6, raidTrash: true });
-    spawn("schamane", -6, -10, { name: storm ? "Sturmpriester" : "Leerenpriester", level: base + 2, hpMult: scale * 2.8, raidTrash: true });
-    spawn("schamane", 6, -10, { name: storm ? "Sturmpriester" : "Leerenpriester", level: base + 2, hpMult: scale * 2.8, raidTrash: true });
+    spawn(storm || deep ? "elite" : "verdorben", -12, -4, { name: def.guardLabel, level: base + 1, hpMult: scale * 2.6, raidTrash: true });
+    spawn(storm || deep ? "elite" : "verdorben", 12, -4, { name: def.guardLabel, level: base + 1, hpMult: scale * 2.6, raidTrash: true });
+    spawn("schamane", -6, -10, { name: deep ? "Kristallpriester" : storm ? "Sturmpriester" : "Leerenpriester", level: base + 2, hpMult: scale * 2.8, raidTrash: true });
+    spawn("schamane", 6, -10, { name: deep ? "Kristallpriester" : storm ? "Sturmpriester" : "Leerenpriester", level: base + 2, hpMult: scale * 2.8, raidTrash: true });
     // Boss 2 (Schild-Mechanik)
     spawn("schamane", 0, -32, { name: def.bosses[1]!.name, level: base + 3, hpMult: scale * 14, dmgMult: scale * 1.7, raidBoss: 2, scale: 1.8 });
     // Boss 3 (Endboss)
@@ -28827,12 +29837,13 @@ export class Engine {
     this.inRaid = true;
     this.inDungeon = true;
     this.transitionTeleport(
-      `Raid: ${def.name} (10 Spieler, Gruppe simuliert) …`,
+      `Raid: ${def.name} (${def.groupSize} Spieler, Gruppe simuliert) …`,
       cx, cz + 62, 0,
       () => {
         this.spawnRaidParty(def);
-        this.hooks.toast(`👑 Raid „${def.name}“: Räume die ${def.trashLabel} weg! Deine 9 Mitspieler sind simuliert (2 Tanks, 2 Heiler, 5 DPS).`, def.accent);
-        this.hooks.chat("System", `${this.state.name} betritt den Raid „${def.name}“ mit simulierter 10er-Gruppe.`, "System");
+        const comp = def.groupSize >= 20 ? "3 Tanks, 4 Heiler, 12 DPS" : "2 Tanks, 2 Heiler, 5 DPS";
+        this.hooks.toast(`👑 Raid „${def.name}“ (${def.groupSize} Spieler): Räume die ${def.trashLabel} weg! Deine ${def.groupSize - 1} Mitspieler sind simuliert (${comp}).`, def.accent);
+        this.hooks.chat("System", `${this.state.name} betritt den Raid „${def.name}“ mit simulierter ${def.groupSize}er-Gruppe.`, "System");
       },
     );
   }
@@ -28875,10 +29886,11 @@ export class Engine {
     }
     this.chestLooted = true;
     this.questEvent("treasure", "schatz"); // Stufe 27: Raid-Truhe
-    const gold = 500 + Math.round(Math.random() * 400);
+    const big = run.def.groupSize >= 20;
+    const gold = (big ? 1500 : 500) + Math.round(Math.random() * (big ? 1000 : 400));
     this.state.gold += gold;
-    this.addItem("edelstein", 3);
-    this.addItem("umbralsplitter", 30);
+    this.addItem("edelstein", big ? 8 : 3);
+    this.addItem("umbralsplitter", big ? 80 : 30);
     if (run.def.lootItem !== "umbralsplitter") this.addItem(run.def.lootItem, 1);
     const gear = rollGear(Math.max(this.state.level, run.def.recommendedLevel), 0.9, run.def.setId);
     noteExpertise(this.state, gear);
@@ -28886,8 +29898,8 @@ export class Engine {
     this.animateChestOpen(`raid:${raidId}`);
     this.hooks.onLoot?.(`Raid-Truhe: ${run.def.name}`, [
       { icon: "🪙", name: "Gold", detail: "", color: "#ffd54f", count: gold },
-      { icon: "💎", name: "Edelstein", detail: "", color: "#81d4fa", count: 3 },
-      { icon: "🔮", name: "Umbral-Splitter", detail: "", color: "#ba68c8", count: 30 },
+      { icon: "💎", name: "Edelstein", detail: "", color: "#81d4fa", count: big ? 8 : 3 },
+      { icon: "🔮", name: "Umbral-Splitter", detail: "", color: "#ba68c8", count: big ? 80 : 30 },
       ...(run.def.lootItem !== "umbralsplitter"
         ? [{ icon: ITEMS[run.def.lootItem]?.icon ?? "🎒", name: ITEMS[run.def.lootItem]?.name ?? run.def.lootItem, detail: "Raid-Beute", color: "#ffb74d", count: 1 }]
         : []),
@@ -28910,19 +29922,20 @@ export class Engine {
     if (s.raidBestMinutes === 0 || minutes < s.raidBestMinutes) s.raidBestMinutes = minutes;
     const bestForRaid = s.raidBestMinutesById[run.def.id] ?? 0;
     if (bestForRaid === 0 || minutes < bestForRaid) s.raidBestMinutesById[run.def.id] = minutes;
-    const gold = 900;
-    const tokens = 160;
-    const shards = 45;
+    const big = run.def.groupSize >= 20;
+    const gold = big ? 2400 : 900;
+    const tokens = big ? 420 : 160;
+    const shards = big ? 110 : 45;
     s.gold += gold;
     s.factionTokens += tokens;
     s.factionRep += 200;
     this.addItem("umbralsplitter", shards);
-    this.gainXp(1500);
+    this.gainXp(big ? 2400 : 1500);
     const gear = rollGear(Math.max(s.level, run.def.recommendedLevel), 0.85, run.def.setId);
     s.gear.push(gear);
     const newExpertise = noteExpertise(s, gear);
     this.addGuildWarScore(20);
-    s.voidEssence += 3;
+    s.voidEssence += big ? 8 : 3;
     this.questEvent("dungeon", run.def.id, 1, ["any"]);
     this.questEvent("raid", run.def.id, 1, ["any"]);
     // Stufe 13: wöchentliche Raid-Herausforderung erfüllt?
@@ -28937,7 +29950,7 @@ export class Engine {
         }
       }
     }
-    this.hooks.toast(`👑 RAID ABGESCHLOSSEN: ${run.def.name} (${minutes} Min.)! +${gold} Gold, +${tokens} Marken, +${shards} Umbral-Splitter, +3 Leerenessenz, ${gear.name} (AW ${gear.score})${newExpertise ? ` · Neue Expertise ${s.expertise}!` : ""}. Öffne die Raid-Truhe – der 🌀 Teleporter dahinter bringt dich zurück nach ${run.returnTo.label}!`, "#ffe082");
+    this.hooks.toast(`👑 RAID ABGESCHLOSSEN: ${run.def.name} (${minutes} Min.)! +${gold} Gold, +${tokens} Marken, +${shards} Umbral-Splitter, +${big ? 8 : 3} Leerenessenz, ${gear.name} (AW ${gear.score})${newExpertise ? ` · Neue Expertise ${s.expertise}!` : ""}. Öffne die Raid-Truhe – der 🌀 Teleporter dahinter bringt dich zurück nach ${run.returnTo.label}!`, "#ffe082");
     this.hooks.chat("System", `${s.name} hat den Raid „${run.def.name}“ abgeschlossen!`, "System");
     this.hooks.chat("Sturmbart (Tank, simuliert)", "Endboss liegt! Starker Raid, alle. Truhe nicht vergessen!", "Gruppe");
     // Wöchentliche Raid-Belohnung (einmal pro Kalenderwoche)
@@ -28948,9 +29961,9 @@ export class Engine {
       const weeklyGear = rollGear(Math.max(s.level, run.def.recommendedLevel), 0.97, run.def.setId);
       s.gear.push(weeklyGear);
       noteExpertise(s, weeklyGear);
-      s.gold += 1500;
-      this.addItem("umbralsplitter", 60);
-      this.hooks.toast(`🎁 Wöchentliche Raid-Belohnung (${run.def.name}): +1500 Gold, +60 Umbral-Splitter und ${weeklyGear.name} (AW ${weeklyGear.score}${weeklyGear.rarity >= 4 ? ", LEGENDÄR!" : ""})! Nächste Woche wieder verfügbar.`, "#ba68c8");
+      s.gold += big ? 4000 : 1500;
+      this.addItem("umbralsplitter", big ? 150 : 60);
+      this.hooks.toast(`🎁 Wöchentliche Raid-Belohnung (${run.def.name}): +${big ? 4000 : 1500} Gold, +${big ? 150 : 60} Umbral-Splitter und ${weeklyGear.name} (AW ${weeklyGear.score}${weeklyGear.rarity >= 4 ? ", LEGENDÄR!" : ""})! Nächste Woche wieder verfügbar.`, "#ba68c8");
       this.hooks.chat("System", `${s.name} erhält die wöchentliche Raid-Belohnung für „${run.def.name}“.`, "System");
     } else {
       this.hooks.toast(`Wöchentliche Belohnung für „${run.def.name}“ hast du diese Woche schon erhalten – der andere Raid hat eine eigene Wochenbelohnung.`, "#9db3a8");
@@ -29017,7 +30030,7 @@ export class Engine {
     this.dungeonHud = {
       name: `👑 Raid: ${def.name}`,
       objective: objectives[run.stage] ?? objectives[5]!,
-      difficulty: "10 Spieler · Gruppe simuliert",
+      difficulty: `${def.groupSize} Spieler · Gruppe simuliert`,
     };
   }
 
@@ -29128,6 +30141,7 @@ export class Engine {
 
   /** Offenes PvP an/aus: Rivalen der anderen Fraktionen streifen durch die Welt. */
   setPvpEnabled(enabled: boolean) {
+    if (enabled && this.inUndergroundCity) { this.hooks.toast("🕊️ In der neutralen Tiefenstadt gibt es kein PvP – alle Fraktionen sind hier friedlich.", "#7fe7d2"); return; }
     if (enabled && this.inDungeon) { this.hooks.toast("Offenes PvP geht nur außerhalb von Expeditionen.", "#ef9a9a"); return; }
     if (!enabled && (this.arenaState || this.duelState || this.outpost || this.warActive)) {
       this.hooks.toast("PvP lässt sich während Arena, Duell, Außenposten-Rush oder Gebietskrieg nicht deaktivieren – beende zuerst den Kampf (Aufgeben geht im PvP-Menü).", "#ef9a9a");
@@ -29147,7 +30161,7 @@ export class Engine {
 
   private spawnOpenPvpRivals() {
     // Stufe 13: Während Arena/Duell/Rush/Krieg keine offenen Rivalen nachspawnen.
-    if (!this.state.pvp || this.inDungeon || this.menuMode) return;
+    if (!this.state.pvp || this.inDungeon || this.menuMode || this.inUndergroundCity) return;
     if (this.arenaState || this.duelState || this.outpost || this.warActive) return;
     const existing = this.enemies.filter((e) => e.pvpMode === "open" && e.state !== "dead").length;
     if (existing >= 3) return;
@@ -29168,8 +30182,8 @@ export class Engine {
 
   /** Duell: Herausforderung senden, Rivale nimmt an, Countdown, Arena. */
   startDuel() {
-    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
-      this.hooks.toast("Verlasse zuerst die Instanz, um dich zu duellieren.", "#ef9a9a");
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
+      this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keine Duelle." : "Verlasse zuerst die Instanz, um dich zu duellieren.", "#ef9a9a");
       return;
     }
     if (this.duelState || this.enemies.some((e) => e.duel && e.state !== "dead")) {
@@ -29318,8 +30332,8 @@ export class Engine {
    * Niederlage = du fällst unter 20 % Leben.
    */
   startArena(modeId: string, tournament = false) {
-    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
-      this.hooks.toast("Verlasse zuerst die Instanz für die Arena.", "#ef9a9a");
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
+      this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für die Arena.", "#ef9a9a");
       return;
     }
     if (this.arenaState || this.duelState || this.outpost || this.warActive) {
@@ -29440,8 +30454,8 @@ export class Engine {
       this.hooks.toast("Kein aktives Kopfgeld – nimm eins im Fraktions-Menü → PvP & Krieg an.", "#ef9a9a");
       return;
     }
-    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
-      this.hooks.toast("Verlasse zuerst die Instanz für die Kopfgeld-Jagd.", "#ef9a9a");
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
+      this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für die Kopfgeld-Jagd.", "#ef9a9a");
       return;
     }
     if (this.enemies.some((e) => e.pvpMode === "bounty" && e.state !== "dead")) {
@@ -29587,7 +30601,7 @@ export class Engine {
 
   /** Außenposten-Rush: Punkte einnehmen und halten, Punkte sammeln. */
   startOutpostRush() {
-    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) { this.hooks.toast("Verlasse zuerst die Instanz für den Außenposten-Rush.", "#ef9a9a"); return; }
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) { this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für den Außenposten-Rush.", "#ef9a9a"); return; }
     if (this.outpost) {
       this.hooks.toast("Der Außenposten-Rush läuft bereits!");
       return;
@@ -29719,8 +30733,8 @@ export class Engine {
   }
 
   startWar() {
-    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) {
-      this.hooks.toast("Verlasse zuerst die Instanz für den Gebietskrieg.", "#ef9a9a");
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
+      this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für den Gebietskrieg.", "#ef9a9a");
       return;
     }
     if (this.warActive) {
@@ -31018,7 +32032,7 @@ export class Engine {
    */
   private updateDiscovery() {
     if (this.previewMode || this.editorActive) return;
-    if (this.inDungeon || this.inRaid || this.inGuildHall || this.inHouseInstance) return;
+    if (this.inDungeon || this.inRaid || this.inGuildHall || this.inHouseInstance || this.inUndergroundCity) return;
     const p = this.player.position;
     if (p.x > INSTANCE_X) return;
     const cellKey = `${Math.floor(p.x / 17)}:${Math.floor(p.z / 17)}`;
@@ -31045,6 +32059,88 @@ export class Engine {
     }
   }
 
+  /**
+   * Stufe 51 (Rainer): Nur eigene Fraktion + neutrale Tiefenstadt sind
+   * sicher. In einer fremden Fraktions-Hauptstadt beschießen dich
+   * Stadtwachen und Verteidiger (simulierte Spieler). Warnung an der
+   * Grenze + kurze Gnadenfrist (auch für alte Charaktere, die dort
+   * ausloggten), danach Verteidiger-Wellen, bis du das Gebiet verlässt.
+   */
+  private updateFactionTerritory() {
+    const p = this.player.position;
+    const defenders = this.enemies.filter((e) => e.pvpMode === "territory");
+    const clearDefenders = (message?: string) => {
+      if (defenders.length === 0) return;
+      for (const e of defenders) this.scene.remove(e.group);
+      this.enemies = this.enemies.filter((e) => e.pvpMode !== "territory");
+      if (message) this.hooks.toast(message, "#a5d6a7");
+    };
+    if (
+      this.previewMode || this.menuMode || this.inUndergroundCity || this.inDungeon ||
+      this.inRaid || this.inHouseInstance || this.inGuildHall || this.state.hp <= 0 || p.x > 700
+    ) {
+      clearDefenders();
+      this.territoryCity = "";
+      return;
+    }
+    for (const t of FACTION_TERRITORIES) {
+      if (t.faction === this.state.faction) continue;
+      const d = Math.hypot(p.x - t.x, p.z - t.z);
+      if (d > t.r && d < t.r + 20 && this.now - this.territoryWarnedAt > 25) {
+        this.territoryWarnedAt = this.now;
+        this.hooks.toast(
+          `⚠ Fremdes Fraktionsgebiet: ${t.city} gehört ${FACTIONS[t.faction].name}. Betrittst du die Stadt, beschießen dich Stadtwachen und Spieler-Verteidiger! Sicher sind nur deine eigene Hauptstadt und die neutrale Tiefenstadt.`,
+          "#ffb74d",
+        );
+      }
+    }
+    const territory = factionTerritoryAt(p.x, p.z);
+    const hostile = territory && territory.faction !== this.state.faction ? territory : null;
+    if (!hostile) {
+      if (this.territoryCity) {
+        clearDefenders(`Du hast ${this.territoryCity} verlassen – die Verteidiger lassen von dir ab.`);
+        this.territoryCity = "";
+      }
+      return;
+    }
+    if (this.territoryCity !== hostile.city) {
+      this.territoryCity = hostile.city;
+      this.territoryGraceUntil = this.now + 6;
+      this.territoryWaveAt = 0;
+      this.hooks.toast(
+        `🚨 ${hostile.city} ist feindliches Gebiet (${FACTIONS[hostile.faction].name})! Du hast 6 Sekunden, um zu fliehen – dann beschießen dich Stadtwachen und Verteidiger!`,
+        "#ef9a9a",
+      );
+      this.hooks.chat("System", `${this.state.name} betritt feindliches Gebiet: ${hostile.city} (${FACTIONS[hostile.faction].name}).`, "System");
+      this.sound("block");
+    }
+    if (this.now < this.territoryGraceUntil) return;
+    const alive = defenders.filter((e) => e.state !== "dead").length;
+    if (alive >= 4 || this.now < this.territoryWaveAt) return;
+    this.territoryWaveAt = this.now + 25;
+    const lvl = Math.max(12, this.state.level + 2);
+    const factionName = FACTIONS[hostile.faction].name;
+    const spawns: [EnemyType, string][] = [
+      ["bandit", `Stadtwache ${hostile.city} [${factionName}]`],
+      ["bandit", `Stadtwache ${hostile.city} [${factionName}]`],
+      ["schamane", `Verteidiger [${factionName}] (simuliert)`],
+      ["bandit", `Verteidiger [${factionName}] (simuliert)`],
+    ];
+    spawns.slice(alive).forEach(([type, name], i) => {
+      const a = (i / 4) * Math.PI * 2 + this.now % 3;
+      const ex = p.x + Math.sin(a) * 17;
+      const ez = p.z + Math.cos(a) * 17;
+      const foe = this.makeEnemy(type, ex, ez, {
+        name, level: lvl, hpMult: 2.4, dmgMult: 1 + this.state.level * 0.07,
+        xpMult: 0.25, pvpMode: "territory", factionName,
+      });
+      foe.state = "chase";
+      foe.shootCd = 0.8 + i * 0.5;
+    });
+    this.hooks.toast(`🏹 ${hostile.city} verteidigt sich: Stadtwachen und Spieler-Verteidiger (simuliert) beschießen dich! Fliehe aus der Stadt oder kämpfe dich raus!`, "#ef9a9a");
+    this.sound("gunshot");
+  }
+
   private updateZone() {
     if (this.previewMode) return;
     this.updateDiscovery();
@@ -31053,6 +32149,15 @@ export class Engine {
     if (this.inRaid) zone = `${this.raidRun?.def.name ?? RAID.name} (Raid)`;
     else if (this.inDungeon) zone = this.dungeonRun ? `${this.dungeonRun.def.name} (Expedition)` : "Expedition";
     else if (this.inGuildHall) zone = this.state.guild ? `Gildenhalle von ${this.state.guild}` : "Gildenhalle";
+    else if (this.inUndergroundCity) {
+      const dx = p.x - UNDERGROUND_CITY.x;
+      const dz = p.z - UNDERGROUND_CITY.z;
+      zone = dz < -135 ? "Tiefenstadt · Meisterhallen (alle Berufe)"
+        : dz > 145 ? "Tiefenstadt · Hauptbahnhof"
+        : dx > 110 ? "Tiefenstadt · Markt der vier Banner"
+        : dx < -110 ? "Tiefenstadt · Wohnviertel"
+        : "Tiefenstadt · Friedensplatz (neutral)";
+    }
     else if (this.inHouseInstance) zone = `Dein Haus (Innenraum) · Stufe ${houseStageOf(this.state)}/4`;
     else {
       let best = 62 * WORLD_SCALE;
@@ -31069,7 +32174,22 @@ export class Engine {
         Math.hypot(p.x - W(235), p.z - W(238)) > 82 * WORLD_SCALE
       ) zone = "Südmeer";
     }
-    this.inSafeZone = !this.inDungeon && !this.inRaid && !!safeZoneAt(p.x, p.z);
+    // Stufe 51: Besuchs-Quests der Tiefenstadt (Viertel/Bank/Botschaften)
+    if (this.inUndergroundCity) {
+      const dx = p.x - UNDERGROUND_CITY.x;
+      const dz = p.z - UNDERGROUND_CITY.z;
+      this.questEvent("visit", "tiefenstadt");
+      if (Math.hypot(dx, dz) < 44) this.questEvent("visit", "tiefenstadt-friedensplatz");
+      if (dz < -135) this.questEvent("visit", "tiefenstadt-meisterhallen");
+      if (dx > 110) this.questEvent("visit", "tiefenstadt-markt");
+      if (dx < -110) this.questEvent("visit", "tiefenstadt-wohnviertel");
+      if (Math.hypot(p.x - 1650, p.z - 2215) < 30) this.questEvent("visit", "tiefenstadt-bank");
+      for (const [ex, ez] of [[-47, -47], [47, -47], [-47, 47], [47, 47]] as const) {
+        if (Math.hypot(dx - ex, dz - ez) < 20) this.questEvent("visit", "tiefenstadt-botschaften");
+      }
+    }
+    this.updateFactionTerritory();
+    this.inSafeZone = this.inUndergroundCity || (!this.inDungeon && !this.inRaid && !!safeZoneAt(p.x, p.z));
     if (zone !== this.zoneName) {
       debugLog("POSITION", `Zonenwechsel ${this.zoneName} → ${zone} bei ${Math.round(p.x)},${Math.round(p.z)}${this.inSafeZone ? " (sichere Zone)" : ""}`);
       this.zoneName = zone;
@@ -31127,11 +32247,11 @@ export class Engine {
     // Stufe 28: In Dungeon/Raid/Haus scheint keine Sonne durch die Decke –
     // dunkle Höhlen-Stimmung, Leuchtmittel/Fackeln wirken. (indoors unten
     // definiert, deshalb hier direkt geprüft.)
-    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall)
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity)
       this.sun.intensity *= 0.1;
     if (isDay) this.sun.color.setHSL(0.1, 0.55 * dusk + 0.12, 0.72 - dusk * 0.12);
     else this.sun.color.set(0x9db8dd); // kühles Mondlicht statt Dunkelheit
-    const indoors = this.inHouseInstance || this.inDungeon || this.inGuildHall || this.inRaid;
+    const indoors = this.inHouseInstance || this.inDungeon || this.inGuildHall || this.inRaid || this.inUndergroundCity;
     {
       const worldVisible = !indoors && !this.previewMode;
       if (this.terrainMesh) this.terrainMesh.visible = worldVisible;
@@ -31345,6 +32465,12 @@ export class Engine {
         (this.scene.fog as THREE.Fog).near = 26;
         (this.scene.fog as THREE.Fog).far = 90;
         (this.scene.background as THREE.Color).set(0x9fc6d8);
+      } else if (this.inUndergroundCity) {
+        // Stufe 51: Kristall-Licht der Tiefenstadt statt Himmel/Wetter
+        (this.scene.fog as THREE.Fog).color.set(0x1d2b33);
+        (this.scene.fog as THREE.Fog).near = 55;
+        (this.scene.fog as THREE.Fog).far = 330;
+        (this.scene.background as THREE.Color).set(0x101c22);
       } else if (this.inGuildHall || this.inHouseInstance) {
         (this.scene.fog as THREE.Fog).color.set(0x2a241c);
         (this.scene.fog as THREE.Fog).near = 45;
@@ -31514,12 +32640,12 @@ export class Engine {
       Hitze: [60, 300],
     };
     const fogRange = fogByWeather[this.weather];
-    if (fogRange && !this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.diving) {
+    if (fogRange && !this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.inUndergroundCity && !this.diving) {
       (this.scene.fog as THREE.Fog).near = fogRange[0];
       (this.scene.fog as THREE.Fog).far = fogRange[1];
     }
     // Stufe 27: Biom-Nebel-Tönung (weich über Sky-Farbe, kein Sprung)
-    if (!this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.diving) {
+    if (!this.inDungeon && !this.inRaid && !this.inGuildHall && !this.inHouseInstance && !this.inUndergroundCity && !this.diving) {
       const fog = this.scene.fog as THREE.Fog;
       const bwFog = this.biomeWeights(this.player.position.x, this.player.position.z);
       if (bwFog.moor > 0) {
@@ -31546,7 +32672,7 @@ export class Engine {
       const ashing = this.weather === "Ascheregen";
       const sanding = this.weather === "Sandsturm"; // Stufe 27: Sand-Partikel
       const raining = this.weather === "Regen" || this.weather === "Sturm" || this.weather === "Gewitter" || snowing || ashing || sanding;
-      this.rain.visible = raining && !this.previewMode && !this.inDungeon && !this.inRaid && !this.inHouseInstance && !this.inGuildHall;
+      this.rain.visible = raining && !this.previewMode && !this.inDungeon && !this.inRaid && !this.inHouseInstance && !this.inGuildHall && !this.inUndergroundCity;
       const rainMat = this.rain.material as THREE.PointsMaterial;
       rainMat.color.set(sanding ? 0xe0b878 : snowing ? 0xffffff : ashing ? 0x8a7a6e : 0xaac8dd);
       rainMat.size = snowing ? 0.55 : sanding ? 0.38 : ashing ? 0.4 : 0.32;
@@ -31636,7 +32762,7 @@ export class Engine {
       this.stuckCheck = null;
     }
     // Stufe 7: Wasserstand/Tiefe an der Spielerposition
-    const waterLvl = this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.adminFly
+    const waterLvl = this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity || this.adminFly
       ? null
       : this.waterLevelAt(this.player.position.x, this.player.position.z);
     // Stufe 43/46: Aus dem Wasser auf Steg/Kai klettern – wer schwimmend
@@ -31767,6 +32893,18 @@ export class Engine {
       );
       this.player.position.z = THREE.MathUtils.clamp(
         this.player.position.z, RACE_INSTANCE.z - 192, RACE_INSTANCE.z + 192,
+      );
+    } else if (this.inUndergroundCity) {
+      // Stufe 51: Stadtgrenzen der Tiefenstadt (480 × 480 m)
+      this.player.position.x = THREE.MathUtils.clamp(
+        this.player.position.x,
+        UNDERGROUND_CITY.x - UNDERGROUND_CITY.w / 2 + 1.2,
+        UNDERGROUND_CITY.x + UNDERGROUND_CITY.w / 2 - 1.2,
+      );
+      this.player.position.z = THREE.MathUtils.clamp(
+        this.player.position.z,
+        UNDERGROUND_CITY.z - UNDERGROUND_CITY.d / 2 + 1.2,
+        UNDERGROUND_CITY.z + UNDERGROUND_CITY.d / 2 - 1.2,
       );
     } else if (this.inHouseInstance) {
       // Stufe 49: Klemme exakt auf die gebaute Ausbaustufe – vorher
@@ -32330,7 +33468,7 @@ export class Engine {
       }
       if ((e.state as string) === "dead") continue;
       const distToPlayer = pos.distanceTo(p);
-      const aggroRange = e.worldBossId || e.type === "boss" || e.raidBoss ? 26 : e.role === "midboss" || e.role === "endboss" ? 24 : e.type === "elite" ? 16 : e.pvpMode === "open" ? 20 : 10;
+      const aggroRange = e.worldBossId || e.type === "boss" || e.raidBoss ? 26 : e.role === "midboss" || e.role === "endboss" ? 24 : e.type === "elite" ? 16 : e.pvpMode === "open" || e.pvpMode === "territory" ? 30 : 10;
       const distHome = Math.hypot(this.player.position.x - e.home.x, this.player.position.z - e.home.z);
       // Stufe 20: Sichere Zone – offene-Welt-Gegner haben in Städten nichts
       // verloren. Wer hineingerät (Verfolgung/Wanderung), wird sofort an
@@ -32367,7 +33505,7 @@ export class Engine {
           this.hooks.toast(`⚔ ${e.name} greift dich an (offenes PvP, simulierter Spieler)!`, "#ffb74d");
         }
       }
-      if (e.state === "chase" && distToPlayer > 52 && !e.guardTarget && !e.duel && !e.war && !e.dungeonId && !e.raidBoss && !e.raidTrash && e.pvpMode !== "outpost") e.state = "return";
+      if (e.state === "chase" && distToPlayer > 52 && !e.guardTarget && !e.duel && !e.war && !e.dungeonId && !e.raidBoss && !e.raidTrash && e.pvpMode !== "outpost" && e.pvpMode !== "territory") e.state = "return";
       this.updateBossMechanics(e);
       let moveTarget: THREE.Vector3 | null = null;
       let speed = e.speed * (slowed ? 0.52 : 1);

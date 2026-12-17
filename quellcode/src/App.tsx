@@ -148,6 +148,7 @@ ITEMS,
 PROFESSIONS,
 PROFESSION_GROUPS, TRADABLE,
 WAREHOUSES,
+nearestWarehouse,
 activeTrophies,
 HOUSE_RECIPES,
 houseComfort,
@@ -5346,6 +5347,15 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 51 / v5.1 – Neutrale Tiefenstadt (480 × 480 m)",
+    punkte: [
+      "🕊️ Die neutrale Tiefenstadt ist da: Vom neuen Tiefenbahnhof in Grauwacht (Südwest, Schaffnerin Mila) fährt die Tiefenbahn kostenlos in die größte Stadt von Auralis – 480 × 480 m, über viermal so groß wie Grauwacht, voll dekoriert mit über 70 Häusern, schönen Plätzen, Brunnen, Statuen, Kristallen und Laternen. Dort ist kein Kampf und es gibt nur freundliche NPCs: alle Fraktionen gemeinsam.",
+      "Meisterhallen mit allen Berufen (+50 %) im Norden, Markt der vier Banner und Bank mit Lagerplätzen (nur vor Ort, niemals über das Menü) im Osten, Wohnviertel mit Gasthaus/Barbier/Makler, Tiefenstall und Begleiterhaus im Westen, vier Botschaften am Friedensplatz (vierte noch versiegelt), Hauptbahnhof und innerstädtische Tiefenbahn im Süden.",
+      "Kleine Tiefenstadt-Quests plus Endgame-Kette „Das Tiefenherz“ und riesiger 20er-Raid unter der Stadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert, Endboss: König unter dem Berg).",
+      "Draußen gilt: Nur deine eigene Hauptstadt und die Tiefenstadt sind sicher – fremde Fraktionsstädte warnen dich und beschießen dich dann mit Stadtwachen und Verteidigern (simuliert). Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
+    ],
+  },
+  {
     titel: "Stufe 50 / v5.0 – Neues Startbild",
     punkte: [
       "Neuer Startbildschirm statt leer und dunkel: Grauwacht mit Marktplatz und Fachwerkhäusern bei Sonnenaufgang, Berge und Schloss dahinter, dein Held groß rechts mit Schwert und Schild, Mitte groß „AURALIS“ und „Produktion von Boses“, Weiter-Knopf genau auf der Plakette. Backup vom alten Standard liegt bereit (Branch backup/stufe-49) – gefällt es dir nicht, machen wir wieder Standard.",
@@ -5412,7 +5422,7 @@ function HilfeFenster({ onClose }: { onClose: () => void }) {
     <MenuModal titel="Hilfe" onClose={onClose} wide>
       <div className="text-sm leading-relaxed text-[#cfe0d4]">
         <p><b className="text-[#ffe082]">{GAME_VERSION}</b> · {PRODUCTION_LABEL}</p>
-        <p className="mt-2">Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen (auch mutiert), 2 Raids, Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt pro Account.</p>
+        <p className="mt-2">Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen (auch mutiert), 3 Raids (inkl. 20er-Raid „Das Tiefenherz“ in der neutralen Tiefenstadt), Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt pro Account.</p>
         <div className="game-font mt-4 font-bold text-[#c9a24b]">So geht es los (Tutorial)</div>
         <ol className="mt-1 list-decimal space-y-1 pl-5">
           <li>Account anmelden oder registrieren – Charaktere gehören zu deinem Account.</li>
@@ -10144,11 +10154,17 @@ function MarketPanel(props: PanelProps) {
   // Aufträge/Angebote und Lagerinhalte nur ansehen.
   const infoMode = props.service.via !== "world";
   const [tab, setTab] = useState<"spieler" | "statistik" | "lager">(
-    props.service.context?.includes("Greta") ? "lager" : "spieler",
+    /Greta|Bram|Bank|Odessa/.test(props.service.context ?? "") ? "lager" : "spieler",
   );
   const [watchPick, setWatchPick] = useState("erz");
   const [alertDrafts, setAlertDrafts] = useState<Record<string, string>>({});
-  const [warehouse, setWarehouse] = useState("grauwacht");
+  const [warehouse, setWarehouse] = useState(() =>
+    /Bank|Odessa/.test(props.service.context ?? "")
+      ? "tiefenstadt"
+      : nearestWarehouse(s.pos).dist <= 20
+        ? nearestWarehouse(s.pos).warehouse.id
+        : "grauwacht",
+  );
   const [orderItem, setOrderItem] = useState("erz");
   const [orderKind, setOrderKind] = useState<"buy" | "sell">("sell");
   const [orderQty, setOrderQty] = useState(5);
@@ -10185,6 +10201,10 @@ function MarketPanel(props: PanelProps) {
       return { id: `${dayKey}-${i}`, seller: names[Math.floor(rnd() * names.length)] ?? "Kaelith", item, qty, unit };
     });
   })();
+  // Stufe 51 (Rainer): Lager/Bank nur vor Ort – kein Fernzugriff, kein Menü.
+  const localWarehouse = nearestWarehouse(s.pos);
+  const atWarehouse = !infoMode && localWarehouse.dist <= 20;
+  const canUseStorage = atWarehouse && warehouse === localWarehouse.warehouse.id;
   const storageHere = s.storage[warehouse] ?? {};
   const depositable = Object.entries(s.inventory).filter(([, n]) => n > 0);
   const storedItems = Object.entries(storageHere).filter(([, n]) => n > 0);
@@ -10823,7 +10843,13 @@ function MarketPanel(props: PanelProps) {
       <div className="game-font mt-5 font-bold text-[#c9a24b]">🧰 Regionale Lagerhäuser</div>
       <div className="mt-1 text-xs text-[#9db3a8]">
         Jedes Lager ist getrennt – Ware in der Frostmark liegt nicht in Grauwacht bereit.
-        {infoMode ? " Im Menü siehst du nur die Inhalte – Ein-/Auslagern bei Lagerverwalterin Greta (Lagerhaus Grauwacht) oder Händler Bero." : ""}
+        Ein-/Auslagern geht <b>nur vor Ort</b> am jeweiligen Lagerhaus bzw. in der
+        🏦 Bank der Tiefenstadt – niemals über das Menü oder aus der Ferne.
+        {canUseStorage
+          ? ` Du stehst vor Ort: ${localWarehouse.warehouse.name} (${localWarehouse.warehouse.place}).`
+          : atWarehouse
+            ? ` Du stehst bei ${localWarehouse.warehouse.name} – wähle dieses Lager, um ein-/auszulagern. Andere Lager kannst du hier nur ansehen.`
+            : ` Nächstes Lager: ${localWarehouse.warehouse.name} (${localWarehouse.warehouse.place}, ${Math.round(localWarehouse.dist)} m entfernt) – gehe dorthin und sprich mit dem Lager-NPC.`}
       </div>
       <select
         aria-label="Lagerhaus wählen"
@@ -10832,7 +10858,7 @@ function MarketPanel(props: PanelProps) {
         onChange={(e) => setWarehouse(e.target.value)}
       >
         {WAREHOUSES.map((w) => (
-          <option key={w.id} value={w.id}>{w.name}</option>
+          <option key={w.id} value={w.id}>{w.name} · {w.place}</option>
         ))}
       </select>
       <div className="mt-2 text-xs font-bold text-[#9db3a8]">Einlagern (aus deinem Inventar)</div>
@@ -10841,7 +10867,7 @@ function MarketPanel(props: PanelProps) {
         {depositable.map(([id, n]) => (
           <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
-            {!infoMode && (<>
+            {canUseStorage && (<>
             <button
               type="button" aria-label={`${ITEMS[id]?.name ?? id} einlagern`}
               className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
@@ -10870,7 +10896,7 @@ function MarketPanel(props: PanelProps) {
         {storedItems.map(([id, n]) => (
           <div key={id} className="flex items-center gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
-            {!infoMode && (<>
+            {canUseStorage && (<>
             <button
               type="button" aria-label={`${ITEMS[id]?.name ?? id} auslagern`}
               className="btn-dark min-h-9 rounded-md px-2.5 text-xs"
@@ -10994,7 +11020,7 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
               {queue === 0 && s.level >= raidMinLevel(raid) && (
                 <button type="button" className="btn-gold game-font mt-3 min-h-12 w-full rounded-lg text-base"
                   onClick={() => setRaidQueue({ id: raid.id, stage: 1 })}>
-                  👑 Raidfinder: {raid.name} (10 Spieler)
+                  👑 Raidfinder: {raid.name} ({raid.groupSize} Spieler)
                 </button>
               )}
               {queue === 1 && (
@@ -11928,7 +11954,7 @@ function OnlinePanel(props: PanelProps) {
     ...RAIDS.map((raid) => ({
       id: `raid:${raid.id}`,
       name: `Raid: ${raid.name}`,
-      size: "10 Spieler",
+      size: `${raid.groupSize} Spieler`,
       level: `Lv. ${raid.recommendedLevel}+`,
       desc: raid.desc,
     })),
@@ -13213,6 +13239,12 @@ function FactionPanel(props: PanelProps) {
               </div>
 
               <div className="game-font mt-5 font-bold text-[#c9a24b]">Gildenbank & Lager</div>
+              {!engine.inGuildHall && (
+                <div className="mt-2 rounded-lg border border-[#ffb74d]/50 bg-black/30 px-3 py-2 text-xs leading-relaxed text-[#ffcc80]">
+                  ℹ️ <b>Gildenbank nur vor Ort:</b> Ein-/Auszahlen und Gildenlager gehen nur in der
+                  Gildenhalle am Tresor – im Menü siehst du nur Bestand und Rechte.
+                </div>
+              )}
               <div className="mt-2 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-sm">
                 <div>Bank: <b className="text-[#ffe082]">{s.guildBankGold} Gold</b> · Dein Gold: {s.gold}</div>
                 <div className="mt-1.5 text-xs leading-relaxed text-[#9db3a8]">
@@ -13250,6 +13282,7 @@ function FactionPanel(props: PanelProps) {
                     ))}
                   </div>
                 )}
+                {engine.inGuildHall && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {[50, 200].map((amount) => (
                     <button
@@ -13304,12 +13337,14 @@ function FactionPanel(props: PanelProps) {
                     </button>
                   ))}
                 </div>
+                )}
                 <div className="mt-3 text-xs font-bold text-[#9db3a8]">Gildenlager (einlagern / auslagern ×1)</div>
                 <div className="mt-1 flex flex-col gap-1">
                   {bankItems.length === 0 && <div className="text-xs text-[#9db3a8]">Gildenlager ist leer.</div>}
                   {bankItems.map(([id, n]) => (
                     <div key={id} className="flex items-center gap-2 text-sm">
                       <span className="min-w-0 flex-1">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n}</span>
+                      {engine.inGuildHall && (
                       <button
                         type="button"
                         aria-label={`${ITEMS[id]?.name ?? id} aus dem Gildenlager auslagern`}
@@ -13331,11 +13366,13 @@ function FactionPanel(props: PanelProps) {
                       >
                         Auslagern
                       </button>
+                      )}
                     </div>
                   ))}
                   {depositable.map(([id, n]) => (
                     <div key={`bag-${id}`} className="flex items-center gap-2 text-sm">
                       <span className="min-w-0 flex-1 text-[#cfe0d4]">{ITEMS[id]?.icon} {ITEMS[id]?.name ?? id} × {n} (Inventar)</span>
+                      {engine.inGuildHall && (
                       <button
                         type="button"
                         aria-label={`${ITEMS[id]?.name ?? id} ins Gildenlager einlagern`}
@@ -13349,6 +13386,7 @@ function FactionPanel(props: PanelProps) {
                       >
                         Einlagern
                       </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -14155,7 +14193,7 @@ function EndgamePanel(props: PanelProps) {
     ["Höchsten Fraktionsrang erreichen", s.factionRankLevel >= 5, `Aktuell ${factionRank(s).name}`],
     ["Gildenkrieg gewinnen", s.guildWarWins > 0, `${s.guildWarWins} Siege`],
     ["Alle 6 Expeditionen abschließen", DUNGEONS.every((d) => (s.dungeonClearsById[d.id] ?? 0) > 0), `${DUNGEONS.filter((d) => (s.dungeonClearsById[d.id] ?? 0) > 0).length}/6 Expeditionen`],
-    ["Beide Raids abschließen", RAIDS.every((r) => (s.raidClearsById[r.id] ?? 0) > 0), `${RAIDS.filter((r) => (s.raidClearsById[r.id] ?? 0) > 0).length}/2 Raids`],
+    ["Alle Raids abschließen", RAIDS.every((r) => (s.raidClearsById[r.id] ?? 0) > 0), `${RAIDS.filter((r) => (s.raidClearsById[r.id] ?? 0) > 0).length}/${RAIDS.length} Raids`],
     ["Ein Ausrüstungs-Set vervollständigen", GEAR_SETS.some((g) => setProgress(s, g.id).complete), `${GEAR_SETS.filter((g) => setProgress(s, g.id).complete).length}/${GEAR_SETS.length} Sets komplett`],
     ["5 Weltbosse besiegen", s.bossKills >= 5, `${s.bossKills} Weltboss-Siege`],
     ["Mutierte Expedition Stufe 3 abschließen (3 Affixe)", s.highestMutationTier >= 3, `Höchste Stufe: ${s.highestMutationTier || "–"}`],

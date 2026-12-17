@@ -18,7 +18,7 @@ for (const id of ["stall-grauwacht", "jaeger-grauwacht", "barbier-grauwacht",
   "makler-grauwacht", "lager-grauwacht", "markt-bero"]) {
   check(`Dienst-NPC ${id}`, !!serviceNpc(id));
 }
-check("9 Dienst-NPCs", SERVICE_NPCS.length === 9);
+check("16 Dienst-NPCs (9 + 7 Tiefenstadt Stufe 51)", SERVICE_NPCS.length === 16);
 
 // Koordinaten in der 1326-m-Welt (roh × WORLD_SCALE): Wer bei Frieda
 // steht (skalierte Position), ist in Kauf-/Rennen-Reichweite (22 m),

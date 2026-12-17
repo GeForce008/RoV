@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-17 – Editor v1.9.7 Sync auf Spiel v5.1 / Stufe 51 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `ebc05fa` (Stufe 51 / v5.1 Neutrale Tiefenstadt von deinemama677, Editor v1.9.6). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.
+- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Tiefenstadt (480 × 480 m), Tiefenbahnhof Grauwacht, neue NPCs/Dienste und Raid-Umgebung sind jetzt auch im Editor sichtbar statt altem v1.9.6-Stand ohne Stadt. Keine neuen Bauplan-Katalog-Einträge in Stufe 51, deshalb keine neuen Palette-Objekte; `EDITOR_VERSION` v1.9.7 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48/49/50/51-Tests auf v1.9.7 gehoben, neuer Test `scripts/test-editor-v197.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v5.1, `quellcode/package.json` und `welt-overrides.json` nicht angefasst. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel.
+- Prüfung Stufe 51: Schutz-Check `index.html` 17/17 (1326 m, PBR, Audio 499 extern ?v=51, Cloud einmal, Save v1+v2, Editor-Overrides/Löschungen 1144, Batching/Shader), kein Rückschritt. Tests: Typecheck, Editor-Boot, Stufe 51, Löschungen, Objekt-Merge (Root), Editor v1.9.7 grün. Ehrlich: `test:objekt-merge` im `quellcode/`-Ordner vorbestehend ohne Datei (Root-Version grün); Sichtprüfung Ronny offen (Editor öffnen, Tiefenstadt/Bahnhof ansehen).
+
 ## 2026-12-17 – Stufe 51 / v5.1 Neutrale Tiefenstadt (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `0bd586a` (Spiel v5.0.6, Editor v1.9.6), Backup-Branch `backup/stufe-50.6` auf `0bd586a`, Staging-Branch `stufe-51`. Editor (`editor.html`, Blob `5af20a4`) und `welt-overrides.json` (Blob `00189b46`) unverändert; Editor-Version bleibt v1.9.6. Gemeinsame Dateien `engine.ts`/`App.tsx` nur im Spiel-Teil geändert.

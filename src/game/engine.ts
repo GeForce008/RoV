@@ -3527,7 +3527,7 @@ export class Engine {
    * Gelände, Wasser, Himmel und ferne Berge bleiben immer sichtbar.
    * Im Editor und in Instanzen (Dungeon/Tiefenstadt/Haus) bleibt alles an.
    */
-  private radiusCull: { obj: THREE.Object3D; x: number; z: number; r: number; detail: boolean; culled: boolean; wasHidden: boolean }[] = [];
+  private radiusCull: { obj: THREE.Object3D; x: number; z: number; r: number; detail: boolean; culled: boolean; wasHidden: boolean; parent?: THREE.Object3D | null; detached?: boolean }[] = []; // v5.3.1 Chunk-Streaming: ferne Chunks aus Szene loesen (RAM/Traverse runter)
   private radiusLastX = Number.NaN;
   private radiusLastZ = Number.NaN;
   private interactLabelCache = "";
@@ -5324,7 +5324,7 @@ export class Engine {
    *  seine Wege durch Wände führen. */
   private pointBlocked(x: number, z: number, margin = 0.55): boolean {
     if (!this.isClearOfBuildings(x, z, margin)) return true;
-    for (const c of this.colliders) {
+    for (const c of colliderCandidates(this.colliders, x, z)) { // v5.3.1 Raster statt Vollscan
       const dx = x - c.x;
       const dz = z - c.z;
       const reach = (c.kind === "circle" ? c.r : Math.hypot(c.hw, c.hd)) + margin;
@@ -26176,7 +26176,7 @@ export class Engine {
     // zuletzt geänderte Einstellung gewinnt (Regler in den Einstellungen
     // setzt gfxViewFar zurück auf 0).
     this.viewFar = set.gfxViewFar
-      ? Math.max(120, Math.min(700, set.gfxViewFar))
+      ? Math.max(120, Math.min(480, set.gfxViewFar)) // v5.3.1: F1-Sichtweite deckelt Lade-Radius (700m-Testwert im Log = 5784 Calls)
       : Math.max(120, Math.min(480, set.loadRadius ?? 300));
     if (this.camera.far !== this.viewFar + 520) {
       this.camera.far = this.viewFar + 520;
@@ -32086,7 +32086,7 @@ export class Engine {
     }
     type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
     const buckets = new Map<string, Bucket>();
-    const CELL = 55;
+    const CELL = 275; // v5.3.1: groessere Merge-Zellen = drastisch weniger Draw Calls (CPU-Engpass, Log renderMs unabhaengig von PixelRatio)
     const center = new THREE.Vector3();
     this.scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
@@ -32171,6 +32171,7 @@ export class Engine {
       mesh.receiveShadow = b.receive;
       mesh.renderOrder = b.order;
       mesh.frustumCulled = true;
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       mesh.name = "stufe29-merged";
       mesh.userData.perfMerged = true;
       this.scene.add(mesh);
@@ -32222,7 +32223,7 @@ export class Engine {
           if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
         }
         if (Math.max(maxX - minX, maxZ - minZ) < 130) continue; // schon lokal
-        const CELL = 55; // v5.2.1: feinere Zellen = weniger Instanzen pro Frustum/Schatten-Pass
+        const CELL = 220; // v5.3.1: groessere Instanz-Zellen, weniger Calls; GPU schafft Instanzen locker
         const cells = new Map<string, number[]>();
         for (let i = 0; i < count; i++) {
           const key = `${Math.floor(arr[i * 16 + 12]! / CELL)},${Math.floor(arr[i * 16 + 14]! / CELL)}`;
@@ -32238,6 +32239,7 @@ export class Engine {
           chunk.castShadow = mesh.castShadow;
           chunk.receiveShadow = mesh.receiveShadow;
           chunk.frustumCulled = true;
+          chunk.matrixAutoUpdate = false; chunk.updateMatrix();
           chunk.renderOrder = mesh.renderOrder;
           chunk.visible = mesh.visible;
           chunk.name = mesh.name;
@@ -32370,7 +32372,7 @@ export class Engine {
     this.perfFrame++;
     // Stufe 28.2: Schatten-Pass bei niedrigen FPS seltener (er zeichnet
     // alle Werfer im 60–72-m-Radius erneut – im Dorf der teuerste Pass).
-    const shadowEvery = this.fps < 25 ? 6 : this.fps < 35 ? 4 : this.fps < 50 ? 3 : 2;
+    const shadowEvery = this.fps < 25 ? 12 : this.fps < 35 ? 8 : this.fps < 50 ? 4 : 2; // v5.3.1 Schatten-Pass seltener bei niedrigen FPS
     if (this.renderer.shadowMap.enabled && this.perfFrame % shadowEvery === 0) {
       // Stufe 38: beide Flags – Renderer (autoUpdate=false) + Licht.
       this.renderer.shadowMap.needsUpdate = true;
@@ -32442,6 +32444,7 @@ export class Engine {
       const inInstance = px > 750 || pz > 750 || pz < -750;
       if (this.editorActive || inInstance) {
         for (const c of this.radiusCull) {
+          if (c.detached && c.parent) { c.parent.add(c.obj); c.detached = false; }
           if (c.culled && !c.wasHidden && !c.obj.userData.editorDeleted) {
             c.obj.visible = true; c.culled = false;
           }
@@ -32458,8 +32461,11 @@ export class Engine {
           if (c.wasHidden || c.obj.userData.editorDeleted) continue; // war absichtlich aus / im Editor gelöscht
           const limit = c.detail ? detailRadius : radius;
           const d = Math.hypot(c.x - px, c.z - pz) - c.r;
-          if (!c.culled && d > limit + 30) {
-            // Hysterese +30 m gegen Flackern an der Grenze; Abschalten ist billig.
+          if (d > limit + 180 && !c.detached && c.obj.parent) {
+            // v5.3.1 Chunk entladen: aus Szenengraph loesen, Geometrie bleibt
+            // im RAM-Cache fuer schnelles Wiedereinhaengen, Traverse/Matrix entfaellt.
+            c.parent = c.obj.parent; c.obj.parent.remove(c.obj); c.detached = true; c.culled = true;
+          } else if (!c.culled && d > limit + 30) {
             c.obj.visible = false; c.culled = true;
           } else if (c.culled && d < limit) {
             toLoad.push({ c, d });
@@ -32469,7 +32475,8 @@ export class Engine {
         toLoad.sort((a, b) => a.d - b.d);
         const budget = jumped ? toLoad.length : 24;
         for (let i = 0; i < Math.min(budget, toLoad.length); i++) {
-          const c = toLoad[i]!.c;
+          const c = toLoad[i]!.c as typeof this.radiusCull[number];
+          if (c.detached && c.parent) { c.parent.add(c.obj); c.detached = false; }
           c.obj.visible = true; c.culled = false;
         }
       }
@@ -33753,7 +33760,7 @@ export class Engine {
       // Welt in der Render-Liste (je Figur dutzende Meshes), obwohl
       // Namensschilder ab 52 m aus sind und Figuren jenseits 200 m
       // subpixel-klein wären. Kämpfende/Ziel-Gegner bleiben sichtbar.
-      const cullDist = Math.min(this.viewFar + 45, 200);
+      const cullDist = Math.min(this.viewFar + 45, 110); // v5.3.1 Figuren-LOD
       for (const node of this.nodes) {
         if (node.available) node.group.visible = node.pos.distanceTo(p) < cullDist;
       }
@@ -33777,7 +33784,7 @@ export class Engine {
     // Spieler/NPCs/Gegner UND statische Schilder (Angelstellen, Haeuser,
     // Loot-Labels …), die je sichtbar waren – bisher nie gezeigte
     // Schilder bleiben aus (kein ploetzliches Auftauchen aller Wegweiser).
-    if (this.frame % 2 === 0) {
+    if (this.frame % 6 === 0) {
       const markCount = this.npcs.length + this.enemies.length;
       if (markCount !== this.plateMarkCount || this.frame % 30 === 0) {
         this.plateMarkCount = markCount;
@@ -34600,7 +34607,7 @@ export class Engine {
         const ground = this.groundHeightAt(px, pz, py) + 0.7;
         let blocked = py < ground;
         if (!blocked && !this.inHouseInstance && !this.inGuildHall) {
-          for (const c of this.colliders) {
+          for (const c of colliderCandidates(this.colliders, px, pz)) { // v5.3.1 Kamera-Raster
             if (c.active && !c.active()) continue;
             const dx = px - c.x;
             const dz = pz - c.z;

@@ -2409,8 +2409,12 @@ function terrainHeightRaw(x: number, z: number): number {
   return h;
 }
 
+const matCache = new Map<string, THREE.MeshStandardMaterial>(); // v5.3.2 geteilte Materialien
 function mat(color: number, rough = 0.85, metal = 0): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const key = `${color}|${rough}|${metal}`;
+  let m = matCache.get(key);
+  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }); m.userData.sharedMat = true; matCache.set(key, m); }
+  return m;
 }
 
 
@@ -2445,10 +2449,10 @@ function mergedMesh(parts: THREE.BufferGeometry[], rough = 0.85, metal = 0): THR
   // fürs Mergen alles in nicht-indizierte Form bringen.
   const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
   const geo = mergeGeometries(flat, false);
-  const mesh = new THREE.Mesh(
-    geo ?? parts[0]!,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal }),
-  );
+  const mmKey = `vc|${rough}|${metal}`;
+  let mm = matCache.get(mmKey);
+  if (!mm) { mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal }); mm.userData.sharedMat = true; matCache.set(mmKey, mm); }
+  const mesh = new THREE.Mesh(geo ?? parts[0]!, mm);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -3174,6 +3178,7 @@ const colliderGrids = new WeakMap<readonly Collider[], { len: number; version: n
  *  (gleiche Array-Länge) – ohne Versionszähler bliebe das 16-m-Raster
  *  auf dem alten Ort stehen (unsichtbare Wand alt, keine Wand neu). */
 let colliderGridVersion = 0;
+let colliderStamp = 0; // v5.3.2
 function invalidateColliderGrid(): void { colliderGridVersion++; }
 /** Stufe 25 (Perf-Runde 1 portiert): 16-m-Raster statt Vollscan aller Collider.
  *  3×3-Zellen + Originalreihenfolge, damit das Ergebnis dem Vollscan entspricht. */
@@ -3198,15 +3203,19 @@ function colliderCandidates(colliders: readonly Collider[], x: number, z: number
   }
   const cx = Math.floor(x / 16);
   const cz = Math.floor(z / 16);
-  const seen = new Set<number>();
-  const found: [number, Collider][] = [];
+  // v5.3.2: kein Set/Sort/Map pro Aufruf (lief je Figur x2 Pässe/Frame),
+  // Dedupe per Stempel am Collider, Reihenfolge = Zellen (2 Pässe gleichen aus).
+  const stamp = ++colliderStamp;
+  const found: Collider[] = [];
   for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) {
-    for (const pair of entry.cells.get((ix + 512) * 4096 + (iz + 512)) ?? []) {
-      if (!seen.has(pair[0])) { seen.add(pair[0]); found.push(pair); }
+    const cell = entry.cells.get((ix + 512) * 4096 + (iz + 512));
+    if (!cell) continue;
+    for (const pair of cell) {
+      const c = pair[1] as Collider & { _stamp?: number };
+      if (c._stamp !== stamp) { c._stamp = stamp; found.push(c); }
     }
   }
-  found.sort((a, b) => a[0] - b[0]);
-  return found.map((pair) => pair[1]);
+  return found;
 }
 
 export function resolveCollisions(
@@ -3986,6 +3995,9 @@ export class Engine {
   private rendererReady = false;
   private frameMsEma = 16;
   private updateMsEma = 0;
+  private profEma: Record<string, number> = {}; // v5.3.2 Sektions-Profiling
+  private prof(name: string, fn: () => void) { const t = performance.now(); fn(); const d = performance.now() - t; this.profEma[name] = (this.profEma[name] ?? d) * 0.95 + d * 0.05; }
+  profSummary() { return Object.entries(this.profEma).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k}=${v.toFixed(2)}`).join(' '); }
   private renderMsEma = 0;
   private fpsLogAt = 0;
   private fpsWindowMin = 999;
@@ -18983,12 +18995,16 @@ export class Engine {
       const g = new THREE.Group();
       const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.66, roughness: 1 });
       const puffs = 5 + Math.floor(Math.random() * 3);
+      const parts: THREE.BufferGeometry[] = []; // v5.3.2 1 Call/Wolke
       for (let j = 0; j < puffs; j++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(7 + Math.random() * 10, 10, 8), cm);
-        puff.position.set(j * 8 - puffs * 4, Math.random() * 3.2, Math.random() * 7 - 3.5);
-        puff.scale.y = 0.4;
-        g.add(puff);
+        const geo = new THREE.SphereGeometry(7 + Math.random() * 10, 10, 8);
+        geo.scale(1, 0.4, 1);
+        geo.translate(j * 8 - puffs * 4, Math.random() * 3.2, Math.random() * 7 - 3.5);
+        parts.push(geo);
       }
+      const mergedCloud = mergeGeometries(parts, false);
+      for (const part of parts) part.dispose();
+      if (mergedCloud) g.add(new THREE.Mesh(mergedCloud, cm));
       g.position.set((Math.random() - 0.5) * 640 * WORLD_SCALE, 100 + Math.random() * 42, (Math.random() - 0.5) * 640 * WORLD_SCALE);
       this.scene.add(g);
       this.clouds.push(g);
@@ -21695,7 +21711,7 @@ export class Engine {
   private mergeGroupLocal(group: THREE.Object3D) {
     group.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-    type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
+    type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[]; plain?: boolean };
     const buckets = new Map<string, Bucket>();
     const meshes: THREE.Mesh[] = [];
     const walk = (o: THREE.Object3D) => {
@@ -23312,6 +23328,7 @@ export class Engine {
       }
       if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
     }
+    for (const eo of this.editorObjects) eo.obj.traverse((o) => { o.matrixAutoUpdate = true; }); // v5.3.2 Editor taut auf
     this.editorActive = true;
     this.exitMouseMode();
     this.keys.clear();
@@ -33157,9 +33174,9 @@ export class Engine {
       }
       debugLog("EDITOR", `Auto-registrierte Deko-Objekte: ${autoCount}`);
     }
-    type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[] };
+    type Bucket = { mat: THREE.Material; cast: boolean; receive: boolean; order: number; meshes: THREE.Mesh[]; plain?: boolean };
     const buckets = new Map<string, Bucket>();
-    const CELL = 275; // v5.3.1: groessere Merge-Zellen = drastisch weniger Draw Calls (CPU-Engpass, Log renderMs unabhaengig von PixelRatio)
+    const CELL = 160; // v5.3.2 Bucket-Kollaps erlaubt kleinere Zellen (Dreiecke/Schatten runter) // v5.3.1: groessere Merge-Zellen = drastisch weniger Draw Calls (CPU-Engpass, Log renderMs unabhaengig von PixelRatio)
     const center = new THREE.Vector3();
     this.scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
@@ -33197,12 +33214,17 @@ export class Engine {
         && !std.aoMap && !std.alphaMap && !std.bumpMap && !std.lightMap
         && !std.envMap && !std.displacementMap;
       const matKey = plain
-        ? `std|${std.color.getHex()}|${std.roughness}|${std.metalness}|${std.emissive.getHex()}|${std.emissiveIntensity}|${std.transparent ? 1 : 0}|${std.opacity}|${std.vertexColors ? 1 : 0}|${std.flatShading ? 1 : 0}|${std.side}|${std.envMapIntensity}|${std.alphaTest}|${std.depthWrite ? 1 : 0}|${std.depthTest ? 1 : 0}|${std.colorWrite ? 1 : 0}|${std.toneMapped ? 1 : 0}|${std.wireframe ? 1 : 0}|${std.fog ? 1 : 0}|${std.blending}|${std.polygonOffset ? `${std.polygonOffsetFactor}/${std.polygonOffsetUnits}` : 0}|${std.shadowSide ?? ""}|${std.dithering ? 1 : 0}`
+        ? `std|vc|${std.roughness}|${std.metalness}|${std.emissive.getHex()}|${std.emissiveIntensity}|${std.transparent ? 1 : 0}|${std.opacity}|${std.vertexColors ? 1 : 0}|${std.flatShading ? 1 : 0}|${std.side}|${std.envMapIntensity}|${std.alphaTest}|${std.depthWrite ? 1 : 0}|${std.depthTest ? 1 : 0}|${std.colorWrite ? 1 : 0}|${std.toneMapped ? 1 : 0}|${std.wireframe ? 1 : 0}|${std.fog ? 1 : 0}|${std.blending}|${std.polygonOffset ? `${std.polygonOffsetFactor}/${std.polygonOffsetUnits}` : 0}|${std.shadowSide ?? ""}|${std.dithering ? 1 : 0}`
         : mat.uuid;
       const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}|${matKey}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
       let b = buckets.get(key);
-      if (!b) { b = { mat, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, meshes: [] }; buckets.set(key, b); }
-      b.meshes.push(o);
+      if (!b) {
+        let bucketMat = mat;
+        if (plain) { const c = (mat as THREE.MeshStandardMaterial).clone(); c.color.set(0xffffff); c.vertexColors = true; bucketMat = c; }
+        b = { mat: bucketMat, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder, meshes: [], plain };
+        buckets.set(key, b);
+      }
+      b!.meshes.push(o);
     });
     for (const b of buckets.values()) {
       if (b.meshes.length < 2) continue; // v5.2.2: auch 2er/3er-Buckets mergen (Stadt: viele kleine Material-Gruppen blieben Einzelcalls)
@@ -33221,6 +33243,11 @@ export class Engine {
         if (!g.attributes.color) {
           const col = new Float32Array(n * 3).fill(1);
           g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        }
+        if (b.plain) { // v5.3.2 Materialfarbe in Vertex-Colors backen
+          const mc = (m.material as THREE.MeshStandardMaterial).color;
+          const ca = g.attributes.color as THREE.BufferAttribute;
+          for (let vi = 0; vi < n; vi++) ca.setXYZ(vi, ca.getX(vi) * mc.r, ca.getY(vi) * mc.g, ca.getZ(vi) * mc.b);
         }
         for (const name of Object.keys(g.attributes))
           if (!["position", "normal", "uv", "color"].includes(name)) g.deleteAttribute(name);
@@ -33449,6 +33476,51 @@ export class Engine {
       }
     });
     this.perfStats.sceneObjects = objects;
+    // v5.3.2: Statik einfrieren + leere Gruppen prunen. 24k Objekte
+    // wurden jeden Frame matrix-komponiert/traversiert, obwohl fast
+    // alles statisch ist. Dynamische Wurzeln bleiben beweglich,
+    // Editor taut seine Objekte in startEditor() wieder auf.
+    {
+      const dyn = new Set<THREE.Object3D>();
+      const addDyn = (o: THREE.Object3D | null | undefined) => { if (o) dyn.add(o); };
+      addDyn(this.player); addDyn(this.sun); addDyn(this.hemi); addDyn(this.skyDome);
+      addDyn(this.stars); addDyn(this.water); addDyn(this.lake); addDyn(this.terrainMesh);
+      addDyn(this.extraVeg); addDyn(this.landscapeDetail); addDyn(this.lightShafts);
+      addDyn(this.leafFall); addDyn(this.pollen); addDyn(this.rain);
+      addDyn(this.mountGroup); addDyn(this.companionGroup); addDyn(this.houseDoor);
+      addDyn(this.houseInterior); addDyn(this.guildHallDynamic); addDyn(this.siegeGroup); addDyn(this.bobber);
+      for (const c of this.clouds) addDyn(c);
+      for (const a of this.animated) addDyn(a);
+      for (const list of [this.npcs, this.enemies, this.wildlife, this.nodes])
+        for (const e of list) addDyn(e.group);
+      for (const sh of this.ships) addDyn(sh.group);
+      for (const b of this.birds) addDyn(b.group);
+      for (const f of this.fishSchools) addDyn(f.group);
+      for (const h of this.enterableHouses) addDyn(h.roof);
+      for (const lid of this.chestLids.values()) addDyn(lid);
+      const isDyn = (o: THREE.Object3D) => { let c: THREE.Object3D | null = o; while (c) { if (dyn.has(c)) return true; c = c.parent; } return false; };
+      let frozen = 0;
+      this.scene.updateMatrixWorld(true);
+      this.scene.traverse((o) => {
+        if (o === this.scene || isDyn(o)) return;
+        if (o.matrixAutoUpdate) { o.matrixAutoUpdate = false; o.updateMatrix(); frozen++; }
+      });
+      // Leere Gruppen (Merge hat Meshes entfernt) aus dem Graphen:
+      // weniger Traverse/Matrix/Sortierarbeit pro Frame. Editor-Objekte
+      // bleiben (convertible braucht die Wurzel).
+      let pruned = 0;
+      const prune = (o: THREE.Object3D) => {
+        for (const c of [...o.children]) prune(c);
+        if (o === this.scene || isDyn(o) || o.userData.editorObject) return;
+        const r = o as unknown as { isMesh?: boolean; isSprite?: boolean; isPoints?: boolean; isLine?: boolean; isLight?: boolean; isCamera?: boolean };
+        if (r.isMesh || r.isSprite || r.isPoints || r.isLine || r.isLight || r.isCamera) return;
+        if (o.children.length === 0 && o.parent) { o.parent.remove(o); pruned++; }
+      };
+      prune(this.scene);
+      let after = 0; this.scene.traverse(() => after++);
+      this.perfStats.sceneObjects = after;
+      debugLog("PERF", `v5.3.2 Statik eingefroren=${frozen} leereGruppenEntfernt=${pruned} SzenenObjekteJetzt=${after}`);
+    }
     debugLog("PERF", `Welt=1326m(x${WORLD_SCALE}) Gemerged=${this.perfStats.mergedMeshes}Meshes->${this.perfStats.mergedChunks}Chunks DreieckeGemerged=${this.perfStats.mergedTriangles} InstancedMeshes=${this.perfStats.instancedMeshes} Chunks=${this.perfStats.instancedChunks} InstanzenGechunked=${this.perfStats.chunkedInstances} StatischCullbar=${this.perfStats.staticCullObjects} SzenenObjekte=${objects}`);
   }
 
@@ -33468,7 +33540,7 @@ export class Engine {
     if (this.now >= this.lightRescanAt) {
       // Stufe 28.2: Szenen-Traverse nur alle 2 s statt jede Sekunde
       // (tausende Objekte; neue Lichter kommen praktisch nur beim Bauen).
-      this.lightRescanAt = this.now + 2;
+      this.lightRescanAt = this.now + 15; // v5.3.2 Traverse 24k Objekte nicht alle 2s
       this.perfCollectLights();
     }
     if (this.now >= this.lightPoolAt) {
@@ -33537,6 +33609,15 @@ export class Engine {
         this.radiusLastX = px; this.radiusLastZ = pz;
       } else {
         const radius = this.viewFar || Math.max(120, Math.min(480, this.state.settings?.loadRadius ?? 300));
+        // v5.3.2: Schatten-Werfer nur im Schattenradius (sonst Traverse im Depth-Pass)
+        for (const c of this.radiusCull) {
+          const m = c.obj as THREE.Mesh;
+          if (m.isMesh && c.obj.userData.perfMerged) {
+            const dd = Math.hypot(c.x - px, c.z - pz) - c.r;
+            const want = dd < 95;
+            if (m.castShadow !== want && c.obj.userData.perfCast !== false) m.castShadow = want;
+          }
+        }
         const detailRadius = Math.max(70, radius * 0.55);
         const jumped = !Number.isFinite(this.radiusLastX)
           || Math.hypot(px - this.radiusLastX, pz - this.radiusLastZ) > 90;
@@ -33951,7 +34032,7 @@ export class Engine {
                 this.fpsLogAt = this.now + 10;
                 const info = this.renderer.info.render;
                 const avg = this.fpsWindowN ? Math.round(this.fpsWindowSum / this.fpsWindowN) : this.fps;
-                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
+                debugLog("FPS", `avg=${avg} min=${this.fpsWindowMin === 999 ? this.fps : this.fpsWindowMin} renderer=${this.rendererBackend} calls=${this.lastDrawCalls || info.calls} dreiecke=${this.lastTriangles || Math.round(info.triangles)} pixelRatio=${this.renderer.getPixelRatio().toFixed(2)} qualitaet=${this.state.settings?.quality ?? "?"} frameMs=${this.frameMsEma.toFixed(1)} updateMs=${this.updateMsEma.toFixed(1)} renderMs=${this.renderMsEma.toFixed(1)} prof[${this.profSummary()}] pos=${Math.round(this.player.position.x)},${Math.round(this.player.position.z)} zone=${this.zoneName}`);
                 this.fpsWindowMin = 999;
                 this.fpsWindowSum = 0;
                 this.fpsWindowN = 0;
@@ -34116,9 +34197,9 @@ export class Engine {
     s.playSeconds += this.menuMode ? 0 : dt;
     if (s.buffSeconds > 0) s.buffSeconds = Math.max(0, s.buffSeconds - dt);
     if (s.fireplaceBuffSeconds > 0) s.fireplaceBuffSeconds = Math.max(0, s.fireplaceBuffSeconds - dt); // Stufe 27
-    this.updateSky(dt);
-    this.updatePlayer(dt);
-    this.updateEnemies(dt);
+    this.prof('sky', () => this.updateSky(dt));
+    this.prof('player', () => this.updatePlayer(dt));
+    this.prof('enemies', () => this.updateEnemies(dt));
     this.updateParty(dt);
     if (this.worldBossParty && !this.enemies.some((e) => e.worldBossId && e.state === "chase" && e.group.position.distanceTo(this.player.position) < 60)) {
       this.worldBossParty = false;
@@ -34185,12 +34266,12 @@ export class Engine {
       this.pvpSpawnTimer = 20;
       this.spawnOpenPvpRivals();
     }
-    this.updateNpcs(dt);
+    this.prof('npcs', () => this.updateNpcs(dt));
     this.updateCompanion(dt);
     this.updateWorldEvents(dt);
-    this.updateWildlife(dt);
+    this.prof('wildlife', () => this.updateWildlife(dt));
     this.updateProjectiles(dt);
-    this.updateEffects(dt);
+    this.prof('effects', () => this.updateEffects(dt));
     this.updateLootDrops(dt); // Stufe 27: Boden-Loot (Distanz-Gate)
     this.updateAmbient(dt);
     // Sammel-Kanal
@@ -34218,8 +34299,8 @@ export class Engine {
     } else {
       this.channel = 0;
     }
-    // Knoten-Respawn
-    for (const node of this.nodes) {
+    // Knoten-Respawn (v5.3.2 Takt)
+    for (const node of this.frame % 12 === 0 ? this.nodes : []) {
       if (!node.available && this.now > node.respawnAt) {
         node.available = true;
         node.group.visible = true;
@@ -34260,7 +34341,7 @@ export class Engine {
             : "🎣 Schwimmer beobachten … (E = abbrechen)"
         : (this.frame % 6 === 0 ? (this.interactLabelCache = this.nearestInteractable()?.label ?? "") : this.interactLabelCache);
     // Zone erkennen
-    if (!this.menuMode) this.updateZone();
+    if (!this.menuMode && this.frame % 6 === 0) this.updateZone(); // v5.3.2
     // Boss-Balken (Weltbosse, Zwischen- und Endbosse) inkl. Phase & Zauber
     let boss: Enemy | undefined;
     let bossDist2 = Infinity;
@@ -34899,6 +34980,8 @@ export class Engine {
           if (!spr.visible) continue; // nie gezeigt -> bleibt aus
           spr.userData.plateShown = true;
         }
+        const pp = spr.parent.position;
+        if ((pp.x-this.camera.position.x)**2 + (pp.z-this.camera.position.z)**2 > 95*95 && !spr.visible) continue; // v5.3.2 fern: kein getWorldPosition
         spr.getWorldPosition(tmpV);
         const dist = tmpV.distanceTo(this.camera.position);
         // Stufe 47: NPC-Schilder bis 85 m (vorher 52 m – NPCs waren
@@ -35756,8 +35839,14 @@ export class Engine {
     } else if (this.target) {
       this.target = null;
     }
+    let eIdx = 0;
     for (const e of this.enemies) {
+      eIdx++;
       const pos = e.group.position;
+      // v5.3.2: idle Gegner 55-110m nur jeden 4. Frame (dt x4)
+      const eFar = e.state === 'idle' && (pos.x-p.x)**2 + (pos.z-p.z)**2 > 55*55;
+      if (eFar && (this.frame + eIdx) % 4 !== 0) continue;
+      const eDt = eFar ? dt * 4 : dt;
       // Stufe 25: ferne idle Gegner nicht simulieren (Aggro max. 26 m).
       if (e.state === "idle" && !e.duel && !e.war && !e.dungeonId && !e.raidId && !e.worldBossId
         && Math.abs(pos.x - p.x) > 110 && Math.abs(pos.z - p.z) > 110) continue;
@@ -35785,7 +35874,8 @@ export class Engine {
         e.flash -= dt;
         e.group.traverse((o) => {
           if (o instanceof THREE.Mesh) {
-            const m = o.material as THREE.MeshStandardMaterial;
+            let m = o.material as THREE.MeshStandardMaterial;
+            if (m.userData.sharedMat) { m = m.clone(); m.userData.sharedMat = false; o.material = m; } // v5.3.2 Flash nur dieser Gegner
             if (m.emissive) m.emissive.setHex(e.flash > 0 ? 0x7a1a12 : 0x000000);
           }
         });
@@ -35975,12 +36065,12 @@ export class Engine {
         const dir = moveTarget.clone().sub(pos).setY(0);
         if (dir.lengthSq() > 0.05) {
           dir.normalize();
-          pos.add(dir.multiplyScalar(speed * dt));
+          pos.add(dir.multiplyScalar(speed * eDt));
           e.group.rotation.y = Math.atan2(dir.x, dir.z);
           // Laufanimation
           const parts = e.group.userData.parts as Limbs | undefined;
           const eud = e.group.userData as { gaitPhase?: number };
-          eud.gaitPhase = (eud.gaitPhase ?? pos.x) + dt * speed * 2.7;
+          eud.gaitPhase = (eud.gaitPhase ?? pos.x) + eDt * speed * 2.7;
           const cycle = Math.sin(eud.gaitPhase);
           if (parts) {
             this.animateGait(parts, eud.gaitPhase, 1, e.state === "chase" ? 0.7 : 0.1);
@@ -36134,8 +36224,11 @@ export class Engine {
       }
     }
     const isNight = this.clock > 20.5 || this.clock < 5.5;
+    let nIdx = 0;
     for (const npc of this.npcs) {
+      nIdx++;
       const pos = npc.group.position;
+      if (!npc.guard?.target && (pos.x-this.player.position.x)**2 + (pos.z-this.player.position.z)**2 > 55*55 && (this.frame + nIdx) % 3 !== 0) continue; // v5.3.2 Takt fern
       // Stufe 25: ferne NPCs ohne Wachenziel einfrieren (kein Gameplay-Effekt).
       if (!npc.guard?.target && (pos.x - this.player.position.x) ** 2 + (pos.z - this.player.position.z) ** 2 > 110 * 110) continue;
       let moving = false;
@@ -36861,8 +36954,11 @@ export class Engine {
     // Stufe 17: Landtiere bleiben an Land – kein Reh mehr im See.
     const dryLand = (x: number, z: number) =>
       terrainHeight(x, z) > 0.42 && this.waterLevelAt(x, z) === null;
+    let wIdx = 0;
     for (const a of this.wildlife) {
+      wIdx++;
       const pos = a.group.position;
+      if ((pos.x-p.x)**2 + (pos.z-p.z)**2 > 55*55 && (this.frame + wIdx) % 3 !== 0) continue; // v5.3.2
       if ((pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 > 110 * 110) continue; // Stufe 25 Distanz-Gate
       const distPlayer = pos.distanceTo(p);
       let moving = false;

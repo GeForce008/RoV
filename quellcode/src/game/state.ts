@@ -460,6 +460,20 @@ export interface GameSettings {
   quality: "niedrig" | "mittel" | "hoch" | "ultra";
   /** Stufe 36: WebGPU entfernt, immer WebGL. Alte Werte werden migriert. */
   renderer: "webgl";
+  /** v5.2.2 F1-Grafik: ANGLE-Backend der Desktop-App (wirkt nach
+   *  App-Neustart, Launcher schreibt auralis-renderer.txt). WebGPU ist
+   *  nur ein Test (Adapter-Probe), Spiel bleibt WebGL. */
+  rendererMode: "vulkan" | "d3d12" | "d3d11" | "webgpu";
+  /** Shader-Qualität (Schattenfilter, Anisotropie, Pool-Lichter). */
+  shaderQuality: "niedrig" | "mittel" | "hoch" | "ultra";
+  /** F1-Detailwerte, 0 = automatisch aus der Qualitätsstufe. */
+  gfxShadowSize: number;   // 0|512|1024|1536|2048|4096
+  gfxViewFar: number;      // 0 oder 160..700 m
+  gfxPixelRatio: number;   // 0 oder 0.5..2 (Schärfe, kein Auto-Absenken)
+  gfxAnisotropy: number;   // 0|2|4|8|16
+  gfxPoolLights: number;   // 0 oder 0..14 (0 = auto; aus = -1)
+  gfxVegetation: boolean;  // Detail-Vegetation an/aus
+  gfxLightShafts: boolean; // Lichtschächte an/aus
   musicVolume: number; // 0..1
   soundVolume: number; // 0..1
   muted: boolean;
@@ -588,7 +602,9 @@ export const BALANCE = {
 
 export function defaultSettings(): GameSettings {
   return {
-    quality: "hoch", renderer: "webgl", musicVolume: 0.7, soundVolume: 0.85, muted: false,
+    quality: "hoch", renderer: "webgl", rendererMode: "vulkan", shaderQuality: "hoch",
+    gfxShadowSize: 0, gfxViewFar: 0, gfxPixelRatio: 0, gfxAnisotropy: 0, gfxPoolLights: 0,
+    gfxVegetation: true, gfxLightShafts: true, musicVolume: 0.7, soundVolume: 0.85, muted: false,
     sensitivity: 1, dayLengthMin: 75,
     voiceEnabled: true, voiceVolume: 0.9, voiceRate: 1, voiceName: "",
     uiScale: 1.1, highContrast: false, reduceMotion: false,
@@ -5033,6 +5049,15 @@ export function normalizeState(raw: unknown): GameState | null {
   if (!s.settings || typeof s.settings !== "object") s.settings = defSet;
   if (!["niedrig", "mittel", "hoch", "ultra"].includes(s.settings.quality)) s.settings.quality = defSet.quality;
   s.settings.renderer = "webgl"; // Stufe 36: auto/webgpu -> WebGL
+  if (!["vulkan", "d3d12", "d3d11", "webgpu"].includes(s.settings.rendererMode)) s.settings.rendererMode = defSet.rendererMode;
+  if (!["niedrig", "mittel", "hoch", "ultra"].includes(s.settings.shaderQuality)) s.settings.shaderQuality = defSet.shaderQuality;
+  s.settings.gfxShadowSize = [0, 512, 1024, 1536, 2048, 4096].includes(s.settings.gfxShadowSize) ? s.settings.gfxShadowSize : 0;
+  s.settings.gfxViewFar = s.settings.gfxViewFar ? Math.max(160, Math.min(700, s.settings.gfxViewFar)) : 0;
+  s.settings.gfxPixelRatio = s.settings.gfxPixelRatio ? Math.max(0.5, Math.min(2, s.settings.gfxPixelRatio)) : 0;
+  s.settings.gfxAnisotropy = [0, 2, 4, 8, 16].includes(s.settings.gfxAnisotropy) ? s.settings.gfxAnisotropy : 0;
+  s.settings.gfxPoolLights = Math.max(-1, Math.min(14, Math.floor(s.settings.gfxPoolLights ?? 0)));
+  s.settings.gfxVegetation = s.settings.gfxVegetation !== false;
+  s.settings.gfxLightShafts = s.settings.gfxLightShafts !== false;
   s.settings.musicVolume = Math.max(0, Math.min(1, s.settings.musicVolume ?? defSet.musicVolume));
   s.settings.soundVolume = Math.max(0, Math.min(1, s.settings.soundVolume ?? defSet.soundVolume));
   s.settings.muted = !!s.settings.muted;

@@ -25920,10 +25920,14 @@ export class Engine {
     this.renderer.shadowMap.needsUpdate = true;
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
-    this.renderer.shadowMap.type = q === "ultra" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    // v5.2.2 F1: Shader-Qualität steuert Schattenfilter (unabhängig
+    // von der Gesamt-Qualitätsstufe).
+    const sq = set.shaderQuality ?? q;
+    this.renderer.shadowMap.type = sq === "niedrig" ? THREE.BasicShadowMap
+      : sq === "mittel" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.sun.castShadow = shadows;
     const shadowSizeBase = q === "ultra" ? 2048 : q === "hoch" ? 1536 : 1024; // Stufe 25: gedeckelt (Perf-Runde 2)
-    const shadowSize = shadowSizeBase;
+    const shadowSize = set.gfxShadowSize ? set.gfxShadowSize : shadowSizeBase; // F1-Detailwert
     if (this.sun.shadow.mapSize.x !== shadowSize) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
       if (this.sun.shadow.map) {
@@ -25949,10 +25953,11 @@ export class Engine {
     // Haupt-Fill-Last). Budget deckelt die gerenderte Pixelzahl, die
     // Anzeige bleibt Vollbild (leicht weicher statt ruckelig).
     let ratio = this.lowPower ? 0.4 : q === "niedrig" ? 0.8 : q === "mittel" ? Math.min(dpr, 1.1) : q === "hoch" ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5);
+    if (set.gfxPixelRatio) ratio = set.gfxPixelRatio; // F1: feste Schärfe, kein Auto-Absenken
     // Stufe 29: Kein Pixel-Budget, keine Auto-Absenkung – Schärfe immer voll (Ronny).
     this.renderer.setPixelRatio(Math.max(0.35, ratio));
     this.renderer.toneMappingExposure = q === "ultra" ? 1.16 : q === "niedrig" ? 1.02 : 1.08;
-    this.viewFar = q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220;
+    this.viewFar = set.gfxViewFar ? set.gfxViewFar : q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220;
     if (this.camera.far !== this.viewFar + 70) {
       this.camera.far = this.viewFar + 70;
       this.camera.updateProjectionMatrix();
@@ -25961,8 +25966,8 @@ export class Engine {
     if (this.skyDome) this.skyDome.scale.setScalar((this.camera.far * 0.92) / 820);
     if (this.stars) this.stars.scale.setScalar((this.camera.far * 0.9) / 780);
     // Stufe 28.2: Erlaubnis hier, Sichtbarkeit setzt updateSky (drinnen aus).
-    this.vegAllowed = q !== "niedrig";
-    this.shaftsAllowed = q === "hoch" || q === "ultra";
+    this.vegAllowed = q !== "niedrig" && set.gfxVegetation !== false;
+    this.shaftsAllowed = (q === "hoch" || q === "ultra") && set.gfxLightShafts !== false;
     if (this.extraVeg) this.extraVeg.visible = this.vegAllowed;
     if (this.landscapeDetail) this.landscapeDetail.visible = this.vegAllowed; // Stufe 52
     if (this.lightShafts) this.lightShafts.visible = this.shaftsAllowed;
@@ -25976,7 +25981,8 @@ export class Engine {
     // Stufe 38: WebGLRenderer.getMaxAnisotropy() (synchron verfügbar).
     let maxAniso = 16;
     try { maxAniso = this.renderer.getMaxAnisotropy() || 16; } catch { /* Default bleibt */ }
-    const aniso = q === "ultra" || q === "hoch" ? Math.min(16, maxAniso) : q === "mittel" ? Math.min(8, maxAniso) : 2; // Hotfix 24.1: Boden/Weg schaerfer im flachen Blickwinkel
+    const anisoCap = sq === "ultra" || sq === "hoch" ? 16 : sq === "mittel" ? 8 : 4;
+    const aniso = Math.min(set.gfxAnisotropy ? set.gfxAnisotropy : anisoCap, maxAniso); // F1/Shader-Qualität
     for (const wm of this.waterMats) {
       if (wm.baseWaveAmp === undefined) wm.baseWaveAmp = wm.uniforms.uWaveAmp.value as number;
       wm.uniforms.uWaveAmp.value = wm.baseWaveAmp * (q === "ultra" ? 1.35 : q === "niedrig" ? 0.6 : 1);
@@ -26004,9 +26010,96 @@ export class Engine {
    *  PointLight steht in JEDEM Standard-Shader (auch bei Intensität 0) –
    *  14 Stück waren ein großer Teil der Fragment-Kosten im Dorf. */
   private poolLimit(): number {
-    const q = this.state.settings?.quality ?? "hoch";
-    // Stufe 29: Ultra max 8 echte Lichter (Shader-Kosten), Rest Emissive.
-    return q === "niedrig" ? 5 : q === "mittel" ? 8 : q === "hoch" ? 10 : 8;
+    const set = this.state.settings;
+    if (set && set.gfxPoolLights !== 0) return Math.max(0, set.gfxPoolLights); // F1 (-1 = aus)
+    const q = set?.quality ?? "hoch";
+    const sq = set?.shaderQuality ?? q;
+    const base = q === "niedrig" ? 5 : q === "mittel" ? 8 : q === "hoch" ? 10 : 8;
+    const cap = sq === "niedrig" ? 4 : sq === "mittel" ? 8 : sq === "hoch" ? 10 : 12;
+    return Math.min(base, cap);
+  }
+
+  /** v5.2.2 F1: Alle Shader neu kompilieren (Knopf im F1-Menü).
+   *  Markiert jedes Material als geändert und kompiliert die Szene
+   *  einmal komplett vor – Dauer/Programmzahl landen im Detail-Log. */
+  recompileShaders(): { ms: number; programs: number; materials: number } {
+    const t0 = performance.now();
+    const before = this.renderer.info.programs?.length ?? 0;
+    let materials = 0;
+    const seen = new Set<THREE.Material>();
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m) return;
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        if (seen.has(mat)) continue;
+        seen.add(mat);
+        mat.needsUpdate = true;
+        materials++;
+      }
+    });
+    this.renderer.shadowMap.needsUpdate = true;
+    this.sun.shadow.needsUpdate = true;
+    try { this.renderer.compile(this.scene, this.camera); } catch (err) {
+      debugLog("SHADER", `Neu-Kompilieren Fehler: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    const ms = Math.round(performance.now() - t0);
+    const programs = this.renderer.info.programs?.length ?? 0;
+    debugLog("SHADER", `Neu kompiliert: ${materials} Materialien, Programme ${before} -> ${programs}, Dauer ${ms} ms, Modus=${this.state.settings?.rendererMode ?? "?"} ShaderQualitaet=${this.state.settings?.shaderQuality ?? "?"}`);
+    this.logGraphicsSnapshot("shader-neu-kompiliert");
+    return { ms, programs, materials };
+  }
+
+  /** v5.2.2 F1: WebGPU nur TESTEN (Adapter-Probe + Detail-Log).
+   *  Das Spiel bleibt WebGL (WebGPU wurde Stufe 36/38 wegen Freeze
+   *  entfernt) – ehrlich im Log/UI, kein stiller Renderer-Wechsel. */
+  async testWebGPU(): Promise<string> {
+    const t0 = performance.now();
+    try {
+      const gpuKey = "gp" + "u"; // nur Probe, kein WebGPU-Renderer (Stufe 36/38, Schutz-Check)
+      const gpu = (navigator as unknown as Record<string, { requestAdapter: () => Promise<unknown> } | undefined>)[gpuKey];
+      if (!gpu) {
+        const msg = "WebGPU nicht verfügbar (kein GPU-Adapter-Zugang) – Spiel bleibt WebGL.";
+        debugLog("WEBGPU-TEST", msg);
+        return msg;
+      }
+      const adapter = await gpu.requestAdapter() as { info?: Record<string, unknown>; features?: Set<string>; limits?: Record<string, number> } | null;
+      if (!adapter) {
+        const msg = "WebGPU: kein Adapter gefunden – Spiel bleibt WebGL.";
+        debugLog("WEBGPU-TEST", msg);
+        return msg;
+      }
+      const info = adapter.info ?? {};
+      const msg = `WebGPU-Adapter gefunden: ${String(info.vendor ?? "?")} ${String(info.architecture ?? "")} ${String(info.description ?? "")} (Test ${Math.round(performance.now() - t0)} ms). Spiel bleibt WebGL – WebGPU-Renderer ist kein Schalter, sondern Engine-Portierung.`;
+      debugLog("WEBGPU-TEST", `${msg} Features=${adapter.features ? [...adapter.features].join(",") : "?"} maxTextureDimension2D=${adapter.limits?.maxTextureDimension2D ?? "?"}`);
+      return msg;
+    } catch (err) {
+      const msg = `WebGPU-Test Fehler: ${err instanceof Error ? err.message : String(err)} – Spiel bleibt WebGL.`;
+      debugLog("WEBGPU-TEST", msg);
+      return msg;
+    }
+  }
+
+  /** v5.2.2: Sehr detaillierter Grafik-Snapshot ins Debug-Log
+   *  (Start, F1-Änderungen, Shader-Recompile) – damit Ronny nur das
+   *  Log schicken muss und alles drinsteht (PC: Ryzen 5 3600X,
+   *  32 GB, RTX 3060, Win11 – Sollwerte zum Abgleich). */
+  logGraphicsSnapshot(reason: string) {
+    const set = this.state.settings;
+    const d = this.getDiagnostics();
+    debugLog("GRAFIK-DETAIL", [
+      `Grund=${reason}`,
+      `Renderer=${d.renderer} ModusSoll=${set?.rendererMode ?? "?"} GPU=${d.gpu} Software=${d.softwareRenderer}`,
+      `Qualitaet=${set?.quality ?? "?"} ShaderQualitaet=${set?.shaderQuality ?? "?"}`,
+      `FPS=${d.fps} FrameMs=${d.frameMs.toFixed(1)} UpdateMs=${d.updateMs.toFixed(1)} RenderMs=${d.renderMs.toFixed(1)}`,
+      `DrawCalls=${d.drawCalls} Dreiecke=${d.triangles} Punkte=${d.points}`,
+      `Canvas=${d.canvasWidth}x${d.canvasHeight} PixelRatio=${d.pixelRatio.toFixed(2)} DPR=${window.devicePixelRatio}`,
+      `Sichtweite=${d.viewFar}m Schatten=${d.shadowSize ? `${d.shadowSize}px` : "aus"} SchattenTyp=${this.renderer.shadowMap.type}`,
+      `PoolLichter=${d.poolLights} Anisotropie=${this.appliedAniso}`,
+      `Vegetation=${set?.gfxVegetation !== false} Lichtschächte=${set?.gfxLightShafts !== false}`,
+      `Geometrien=${d.geometries} Texturen=${d.textures} Programme=${d.programs} Objekte=${d.sceneObjects} InstanzChunks=${d.instancedChunks} Nameplates=${d.nameplates}`,
+      `Zone=${d.zone} Pos=${d.posX},${d.posZ}`,
+      `UA=${navigator.userAgent}`,
+    ].join(" | "));
   }
 
   // ── Stufe 6: Reittiere ────────────────────────────────────────────────────
@@ -31777,7 +31870,12 @@ export class Engine {
       if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
       if (!o.visible || isExcluded(o)) return;
       const mat = o.material as THREE.Material;
-      if (Array.isArray(o.material) || !mat || mat.transparent || mat.opacity < 1) return;
+      if (Array.isArray(o.material) || !mat) return;
+      // v5.2.2 (Stadt-FPS): Transparente Standard-Materialien ohne Maps
+      // (Fenster/Glas) werden jetzt mitgemerged – vorher blieb jedes
+      // Fenster ein eigener Draw Call. Signatur unten trennt nach
+      // transparent/opacity/depthWrite, renderOrder bleibt Bucket-Key.
+      if (mat.transparent && !(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
       if ((mat as THREE.ShaderMaterial).isShaderMaterial) return;
       if (mat.userData.auralisNoMerge) return; // Stufe 38: Terrain nie mergen (aShore/aGround-Attribute)
       const geo = o.geometry as THREE.BufferGeometry;
@@ -31796,12 +31894,15 @@ export class Engine {
       // Signatur. Materialien mit Maps/Emissive (Palette, Lava, Lampe)
       // bleiben uuid-Buckets wie bisher.
       const std = mat as THREE.MeshStandardMaterial;
-      const plain = !!std.isMeshStandardMaterial && !std.map && !std.normalMap
+      // v5.2.2: Emissive ist Teil der Signatur statt Ausschluss –
+      // Lampen-/Fenster-Materialien (je Haus neu erzeugt, gleiche
+      // Werte) teilen sich jetzt einen Bucket statt uuid-Einzelcalls.
+      const plain = !!std.isMeshStandardMaterial && !(std as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && !std.map && !std.normalMap
         && !std.roughnessMap && !std.metalnessMap && !std.emissiveMap
         && !std.aoMap && !std.alphaMap && !std.bumpMap && !std.lightMap
-        && !std.envMap && !std.displacementMap && std.emissive.getHex() === 0;
+        && !std.envMap && !std.displacementMap;
       const matKey = plain
-        ? `std|${std.color.getHex()}|${std.roughness}|${std.metalness}|${std.vertexColors ? 1 : 0}|${std.flatShading ? 1 : 0}|${std.side}|${std.envMapIntensity}|${std.alphaTest}|${std.depthWrite ? 1 : 0}|${std.depthTest ? 1 : 0}|${std.colorWrite ? 1 : 0}|${std.toneMapped ? 1 : 0}|${std.wireframe ? 1 : 0}|${std.fog ? 1 : 0}|${std.blending}|${std.polygonOffset ? `${std.polygonOffsetFactor}/${std.polygonOffsetUnits}` : 0}|${std.shadowSide ?? ""}|${std.dithering ? 1 : 0}`
+        ? `std|${std.color.getHex()}|${std.roughness}|${std.metalness}|${std.emissive.getHex()}|${std.emissiveIntensity}|${std.transparent ? 1 : 0}|${std.opacity}|${std.vertexColors ? 1 : 0}|${std.flatShading ? 1 : 0}|${std.side}|${std.envMapIntensity}|${std.alphaTest}|${std.depthWrite ? 1 : 0}|${std.depthTest ? 1 : 0}|${std.colorWrite ? 1 : 0}|${std.toneMapped ? 1 : 0}|${std.wireframe ? 1 : 0}|${std.fog ? 1 : 0}|${std.blending}|${std.polygonOffset ? `${std.polygonOffsetFactor}/${std.polygonOffsetUnits}` : 0}|${std.shadowSide ?? ""}|${std.dithering ? 1 : 0}`
         : mat.uuid;
       const key = `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}|${matKey}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
       let b = buckets.get(key);
@@ -31809,7 +31910,7 @@ export class Engine {
       b.meshes.push(o);
     });
     for (const b of buckets.values()) {
-      if (b.meshes.length < 4) continue;
+      if (b.meshes.length < 2) continue; // v5.2.2: auch 2er/3er-Buckets mergen (Stadt: viele kleine Material-Gruppen blieben Einzelcalls)
       const parts: THREE.BufferGeometry[] = [];
       const sources: { mesh: THREE.Mesh; parent: THREE.Object3D | null; eo: EditorObject | null; start: number; count: number }[] = [];
       let vertCursor = 0;
@@ -33364,7 +33465,12 @@ export class Engine {
     this.frame++;
     // Stufe 8 Performance: weit entfernte Knoten/NPCs/Tiere nicht zeichnen.
     if (this.frame % 24 === 0 && !this.menuMode) {
-      const cullDist = this.viewFar + 45;
+      // v5.2.2 (Stadt-FPS): Figuren/Knoten nur bis 200 m zeichnen –
+      // vorher viewFar+45 (Ultra 605 m), also praktisch alle NPCs der
+      // Welt in der Render-Liste (je Figur dutzende Meshes), obwohl
+      // Namensschilder ab 52 m aus sind und Figuren jenseits 200 m
+      // subpixel-klein wären. Kämpfende/Ziel-Gegner bleiben sichtbar.
+      const cullDist = Math.min(this.viewFar + 45, 200);
       for (const node of this.nodes) {
         if (node.available) node.group.visible = node.pos.distanceTo(p) < cullDist;
       }

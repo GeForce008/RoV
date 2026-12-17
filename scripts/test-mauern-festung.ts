@@ -44,7 +44,7 @@ check("Hauptmann Brann an neuer Festung", engine.includes('"Festung Sturmwacht",
 check("Festungswächter an neuer Festung", engine.includes('spawnOld("elite", 96, -28, { name: "Festungswächter"'));
 
 // Versionen getrennt erhöht, kein Editor-Button im Spiel (Marker-Text)
-check("Spiel v5.0 (Mauern/Festung v4.8.1 erhalten)", sponsors.includes("Auralis v5.0"));
+check("Spiel v5.1 (Mauern/Festung v4.8.1 erhalten)", sponsors.includes("Auralis v5.1"));
 check("Editor v1.8.5", editorBoot.includes('EDITOR_VERSION = "Editor v1.8.5"'));
 
 if (failures) { console.error(`\n${failures} Test(s) fehlgeschlagen.`); process.exit(1); }

@@ -1181,6 +1181,7 @@ export const ITEMS: Record<
   mahlzeit: { name: "Herzhafte Mahlzeit", icon: "🍲", value: 30, desc: "+15 % Schaden für 3 Minuten." },
   edelstein: { name: "Auralis-Splitter", icon: "💎", value: 90, desc: "Seltenes Kristall aus Elitegegnern." },
   trophaee: { name: "Trophäe", icon: "🏆", value: 150, desc: "Für dein Haus – erhöht deinen Ruhm." },
+  tiefenherzsplitter: { name: "Tiefenherz-Splitter", icon: "💚", value: 900, desc: "Pulsierender Kristallsplitter aus dem 20er-Raid „Das Tiefenherz“ unter der Tiefenstadt. Seltenste Raid-Beute von Auralis." },
   // Stufe 27: Trophäen mit Attribut-Bonus (aufgestellt im Haus, bis trophySlots)
   trophaee_staerke: { name: "Trophäe der Stärke", icon: "💪", value: 260, desc: "Für dein Haus – aufgestellt +3 Stärke." },
   trophaee_ruestung: { name: "Trophäe der Rüstung", icon: "🛡️", value: 240, desc: "Für dein Haus – aufgestellt +2 Konstitution." },
@@ -1758,6 +1759,39 @@ export const FURNITURE: Record<string, { name: string; icon: string; comfort: nu
   moebel_kaminecke: { name: "Kamin-Ecke", icon: "🔥", comfort: 11, price: 625 },
 };
 
+/**
+ * Stufe 51 (Rainer): Die neutrale Untergrundstadt „Tiefenstadt“ – die
+ * größte Stadt von Auralis, mindestens viermal so groß wie Grauwacht
+ * (480 × 480 m gegenüber ca. 116 m Durchmesser in Grauwacht). Sie liegt
+ * als eigene Dimension weit außerhalb der Oberwelt (wie Haus/Gildenhalle)
+ * und ist nur per Tiefenbahn vom Bahnhof in Grauwacht erreichbar.
+ * Kein Kampf, alle Fraktionen gemeinsam, alle Berufe an einem Ort.
+ */
+export const UNDERGROUND_CITY = {
+  name: "Tiefenstadt",
+  x: 1500,
+  z: 2150,
+  w: 480,
+  d: 480,
+  /** Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg). */
+  stationX: -28,
+  stationZ: 118,
+} as const;
+
+/** Alle Berufs-Stationen der Tiefenstadt (Meisterhallen im Norden). */
+export const UNDERGROUND_STATIONS: { name: string; master: string; dx: number }[] = [
+  { name: "Schmiede", master: "Meisterschmiedin Bruna", dx: -180 },
+  { name: "Schmelzofen", master: "Schmelzmeister Gorin", dx: -140 },
+  { name: "Werkbank", master: "Waffenmeisterin Talia", dx: -100 },
+  { name: "Sägewerk", master: "Sägemeisterin Fenja", dx: -60 },
+  { name: "Gerberei", master: "Gerbermeister Odo", dx: -20 },
+  { name: "Webstuhl", master: "Webmeisterin Sanna", dx: 20 },
+  { name: "Alchemietisch", master: "Alchemistin Mira", dx: 60 },
+  { name: "Küche", master: "Großköchin Helga", dx: 100 },
+  { name: "Juwelierbank", master: "Juweliermeister Ruben", dx: 140 },
+  { name: "Arkaner Kreis", master: "Arkanmeisterin Yuna", dx: 180 },
+];
+
 /** Handwerksstationen: an der passenden Station gibt es Bonus-XP & Qualität. */
 export interface StationDef { name: string; place: string; x: number; z: number; bonus: number }
 export const STATIONS_RAW: StationDef[] = [
@@ -1788,7 +1822,17 @@ export const STATIONS_RAW: StationDef[] = [
   { name: "Außenposten-Werkbank", place: "Yumara (Dschungelinsel)", x: 235, z: 222, bonus: 0.25 },
 ];
 
-export const STATIONS: StationDef[] = scaleXZ(STATIONS_RAW);
+export const STATIONS: StationDef[] = [
+  ...scaleXZ(STATIONS_RAW),
+  // Stufe 51: Meisterhallen der Tiefenstadt (Instanz-Koordinaten, nie skalieren)
+  ...UNDERGROUND_STATIONS.map((st) => ({
+    name: st.name,
+    place: "Tiefenstadt · Meisterhallen",
+    x: UNDERGROUND_CITY.x + st.dx,
+    z: UNDERGROUND_CITY.z - 170,
+    bonus: 0.5,
+  })),
+];
 
 /** Nächste Station (Name + Distanz) für eine Position; Außenposten zählen für alle Rezepte. */
 export function stationBonusAt(x: number, z: number, stationName: string): { bonus: number; label: string } {
@@ -1813,16 +1857,16 @@ export function stationBonusAt(x: number, z: number, stationName: string): { bon
  * Das Menü zeigt Berufe/Rezepte nur als Info mit Weg zur Station.
  */
 export const STATION_MASTERS: Record<string, string> = {
-  "Sägewerk": "Sägemeister Hagen (Sägemühle, Handwerksviertel)",
-  "Gerberei": "Gerberin Sanna (Handwerksviertel)",
-  "Alchemietisch": "Alchemistin Vera (Handwerksviertel)",
-  "Webstuhl": "Schneiderin Lene (Handwerksviertel)",
-  "Küche": "Großkoch Brambert (Handwerksviertel)",
-  "Juwelierbank": "Juwelierin Odile (Handwerksviertel)",
-  "Schmiede": "Schmiedin Edda (Grauwacht) / Schmied Rurik (Aschenwacht)",
-  "Schmelzofen": "Schmiedin Edda (Grauwacht)",
-  "Werkbank": "Waffenbauer Torben (Handwerksviertel)",
-  "Arkaner Kreis": "Seherin Ylva (Grauwacht)",
+  "Sägewerk": "Sägemeister Hagen (Handwerksviertel) / Sägemeisterin Fenja (Tiefenstadt)",
+  "Gerberei": "Gerberin Sanna (Handwerksviertel) / Gerbermeister Odo (Tiefenstadt)",
+  "Alchemietisch": "Alchemistin Vera (Handwerksviertel) / Alchemistin Mira (Tiefenstadt)",
+  "Webstuhl": "Schneiderin Lene (Handwerksviertel) / Webmeisterin Sanna (Tiefenstadt)",
+  "Küche": "Großkoch Brambert (Handwerksviertel) / Großköchin Helga (Tiefenstadt)",
+  "Juwelierbank": "Juwelierin Odile (Handwerksviertel) / Juweliermeister Ruben (Tiefenstadt)",
+  "Schmiede": "Schmiedin Edda (Grauwacht) / Meisterschmiedin Bruna (Tiefenstadt)",
+  "Schmelzofen": "Schmiedin Edda (Grauwacht) / Schmelzmeister Gorin (Tiefenstadt)",
+  "Werkbank": "Waffenbauer Torben (Handwerksviertel) / Waffenmeisterin Talia (Tiefenstadt)",
+  "Arkaner Kreis": "Seherin Ylva (Grauwacht) / Arkanmeisterin Yuna (Tiefenstadt)",
   "Außenposten-Werkbank": "Außenposten-Werkbank (alle Rezepte)",
 };
 
@@ -1859,6 +1903,13 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "makler-grauwacht", npc: "Maklerin Freya", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Grauwacht (Marktplatz)", x: -7.5 * WORLD_SCALE, z: 84.5 * WORLD_SCALE },
   { id: "lager-grauwacht", npc: "Lagerverwalterin Greta", title: "🧰 Lagerhaus Grauwacht – Markt & Lager", place: "Grauwacht (Ostseite, Bäckerviertel)", x: 37 * WORLD_SCALE, z: 98 * WORLD_SCALE },
   { id: "markt-bero", npc: "Händler Bero", title: "🛒 Spielermarkt, Lager & Standardwaren", place: "Grauwacht (Marktplatz)", x: -6 * WORLD_SCALE, z: 66 * WORLD_SCALE },
+  { id: "stall-tiefenstadt", npc: "Stallmeisterin Runa", title: "🐴 Tiefenstall – Reittiere & Rennen", place: "Tiefenstadt (Südwesten)", x: 1330, z: 2300 },
+  { id: "begleiter-tiefenstadt", npc: "Tierhüterin Lina", title: "🐾 Begleiter & Haustiere", place: "Tiefenstadt (Nordwesten)", x: 1330, z: 2050 },
+  { id: "barbier-tiefenstadt", npc: "Barbierin Noa", title: "🪞 Barbierhaus – Aussehen ändern", place: "Tiefenstadt (Wohnviertel)", x: 1350, z: 2150 },
+  { id: "makler-tiefenstadt", npc: "Maklerin Vera", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Tiefenstadt (Wohnviertel)", x: 1350, z: 2115 },
+  { id: "lager-tiefenstadt", npc: "Lagerverwalter Bram", title: "🧰 Lagerhaus Tiefenstadt – Markt & Lager", place: "Tiefenstadt (Marktviertel)", x: 1650, z: 2185 },
+  { id: "markt-tiefenstadt", npc: "Händlerin Aya", title: "🛒 Markt der vier Banner", place: "Tiefenstadt (Marktviertel)", x: 1650, z: 2150 },
+  { id: "bank-tiefenstadt", npc: "Bankierin Odessa", title: "🏦 Bank der Tiefenstadt – Lagerplätze wie in WoW", place: "Tiefenstadt (Marktviertel, nur vor Ort)", x: 1650, z: 2202 },
 ];
 export function serviceNpc(id: string): ServiceNpc | undefined {
   return SERVICE_NPCS.find((n) => n.id === id);
@@ -1873,21 +1924,53 @@ export function nearestServiceNpc(ids: string[], pos: { x: number; z: number }):
   }
   return best ? { npc: best, dist: bestDist } : null;
 }
-export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara"];
-export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen"];
+export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt"];
+export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen", "begleiter-tiefenstadt"];
 
 /** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
-export const WAREHOUSES: { id: string; name: string }[] = [
-  { id: "grauwacht", name: "Lagerhaus Grauwacht" },
-  { id: "frostmark", name: "Lager Frostmark" },
-  { id: "nebelmoor", name: "Lager Nebelmoor" },
-  { id: "sandmeer", name: "Lager Sandmeer" },
-  { id: "windhoehe", name: "Lager Windhöhe" },
-  { id: "salzhafen", name: "Lagerhaus Salzhafen" },
-  { id: "aschenlande", name: "Lager Aschenwacht" },
-  { id: "rebenhain", name: "Lager Rebenhain" },
-  { id: "pirateninsel", name: "Lager Sturmhafen (Pirateninsel)" },
+export const WAREHOUSES: { id: string; name: string; x: number; z: number; place: string }[] = [
+  { id: "grauwacht", name: "Lagerhaus Grauwacht", x: 37 * WORLD_SCALE, z: 98 * WORLD_SCALE, place: "Grauwacht (Ostseite, bei Greta)" },
+  { id: "frostmark", name: "Lager Frostmark", x: -150 * WORLD_SCALE, z: -185 * WORLD_SCALE, place: "Frostmark-Lager" },
+  { id: "nebelmoor", name: "Lager Nebelmoor", x: 168 * WORLD_SCALE, z: 66 * WORLD_SCALE, place: "Nebelmoor-Lager" },
+  { id: "sandmeer", name: "Lager Sandmeer", x: 228 * WORLD_SCALE, z: -48 * WORLD_SCALE, place: "Sandmeer-Lager" },
+  { id: "windhoehe", name: "Lager Windhöhe", x: -198 * WORLD_SCALE, z: -28 * WORLD_SCALE, place: "Windhöhe-Lager" },
+  { id: "salzhafen", name: "Lagerhaus Salzhafen", x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, place: "Salzhafen" },
+  { id: "aschenlande", name: "Lager Aschenwacht", x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, place: "Aschenwacht" },
+  { id: "rebenhain", name: "Lager Rebenhain", x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, place: "Rebenhain" },
+  { id: "pirateninsel", name: "Lager Sturmhafen (Pirateninsel)", x: -285 * WORLD_SCALE, z: 222 * WORLD_SCALE, place: "Sturmhafen" },
+  { id: "tiefenstadt", name: "🏦 Bank der Tiefenstadt", x: 1650, z: 2215, place: "Tiefenstadt (Marktviertel, nur vor Ort in der Bank)" },
 ];
+/** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
+export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {
+  let best = WAREHOUSES[0]!;
+  let bestDist = Infinity;
+  for (const w of WAREHOUSES) {
+    const d = Math.hypot(pos.x - w.x, pos.z - w.z);
+    if (d < bestDist) { bestDist = d; best = w; }
+  }
+  return { warehouse: best, dist: bestDist };
+}
+
+/**
+ * Stufe 51 (Rainer): Fraktions-Hauptstädte sind feindliches Gebiet für
+ * alle anderen Fraktionen. Erlaubt sind nur die eigene Hauptstadt und
+ * die neutrale Tiefenstadt. Koordinaten in der 1326-m-Welt.
+ */
+export const FACTION_TERRITORIES: {
+  faction: FactionId; city: string; x: number; z: number; r: number;
+  spawnX: number; spawnZ: number;
+}[] = [
+  { faction: "sonnenbund", city: "Grauwacht", x: 0, z: 72 * WORLD_SCALE, r: 62 * WORLD_SCALE, spawnX: 0, spawnZ: 79 * WORLD_SCALE },
+  { faction: "nachtwacht", city: "Ruinen von Karath", x: -84 * WORLD_SCALE, z: -84 * WORLD_SCALE, r: 45 * WORLD_SCALE, spawnX: -62 * WORLD_SCALE, spawnZ: -72 * WORLD_SCALE },
+  { faction: "sturmklinge", city: "Salzhafen", x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 48 * WORLD_SCALE, spawnX: -158 * WORLD_SCALE, spawnZ: 100 * WORLD_SCALE },
+];
+export function factionTerritoryAt(x: number, z: number) {
+  return FACTION_TERRITORIES.find((t) => Math.hypot(x - t.x, z - t.z) <= t.r) ?? null;
+}
+export function factionSpawn(faction: FactionId): { x: number; z: number; city: string } {
+  const t = FACTION_TERRITORIES.find((entry) => entry.faction === faction) ?? FACTION_TERRITORIES[0]!;
+  return { x: t.spawnX, z: t.spawnZ, city: t.city };
+}
 
 /** An der Handelsstation handelbare Waren. */
 export const TRADABLE = [
@@ -4248,7 +4331,20 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
 // Nur die jeweils aktuelle Quest einer Kette zählt (Story, Nebenquest-Kette,
 // Regions-Reihen parallel, legendäre Quest) – nichts wird vorgespammt.
 // ─────────────────────────────────────────────────────────────────────────────
-export const SIDE_QUESTS: SideQuestDef[] = scaleXZ(SIDE_QUESTS_RAW);
+export const SIDE_QUESTS: SideQuestDef[] = [
+  ...scaleXZ(SIDE_QUESTS_RAW),
+  // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
+  { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Schaffnerin Mila", title: "Die Tiefenbahn", desc: "Vom Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg) fährt die Tiefenbahn in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Steige mit E in den Zug und fahre hin. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
+  { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 1500, z: 2150, recommendedLevel: 5 },
+  { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 1500, z: 1980, recommendedLevel: 6 },
+  { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 1320, z: 1980, recommendedLevel: 6 },
+  { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 1650, z: 2215, recommendedLevel: 7 },
+  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – und draußen gilt wieder: Fremde Fraktionsstädte beschießen dich!", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 1350, z: 2185, recommendedLevel: 7 },
+  { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 1500, z: 2150, recommendedLevel: 30 },
+  { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 1680, z: 1980, recommendedLevel: 34 },
+  { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 1650, z: 2215, recommendedLevel: 36 },
+  { id: "sq_herz4", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Der König unter dem Berg", desc: "Endgame: Betritt den riesigen 20er-Raid „Das Tiefenherz“ am Nordtor der Tiefenstadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert) und besiege den König unter dem Berg. In der Stadt selbst bleibt Frieden – gekämpft wird nur tief darunter.", kind: "raid", target: "tiefenherz", count: 1, xp: 2500, gold: 3000, tokens: 400, gearQuality: 0.95, rewardTitle: "Königsmörder der Tiefe", x: 1500, z: 1965, recommendedLevel: 38 },
+];
 
 export type QuestMarkerState = "available" | "ready" | "active";
 export interface QuestMarker {
@@ -4563,7 +4659,7 @@ export function createCharacter(init: {
     equipped: { brust: startGear.id },
     professions,
     quests,
-    pos: { x: 0, z: 79 * WORLD_SCALE },
+    pos: (() => { const sp = factionSpawn(init.faction); return { x: sp.x, z: sp.z }; })(), // Stufe 51: Start in eigener Fraktions-Hauptstadt
     shrines: ["stadt"],
     innRespawn: "",
     houseMarked: false,

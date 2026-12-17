@@ -13,8 +13,8 @@ const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.2 – Stufe 52"'));
-check("Editor v1.9.7 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.7"'));
+check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.3 – Stufe 53"'));
+check("Editor v1.9.7 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.9"'));
 check("Engine: buildLandscape52 vorhanden + aufgerufen",
   engine.includes("private buildLandscape52()") && engine.includes("this.buildLandscape52()"));
 check("Engine: Landschaft vor Skalierung (Bau-Koordinaten, 1326 m)",
@@ -31,7 +31,7 @@ check("Engine: Zäune/Laternen/Banner/Karren mit Kollision",
   engine.includes("Zäune an Wegen") && engine.includes("Laternen an den Hauptwegen")
   && engine.includes("Blaue Banner mit Gold-Kompass") && engine.includes("Karren mit Rädern"));
 check("Engine: Rauch/Schmetterlinge/ferne Schneeberge",
-  engine.includes("Schornsteinrauch über den Städten") && engine.includes("Schmetterlinge flattern")
+  engine.includes("Schornsteinrauch über den Städten") && engine.includes("Schmetterlinge entfernt")
   && engine.includes("Ferne Schneeberge") && engine.includes("distantPeaksMat"));
 check("Engine: Detail-Layer auf Grafik niedrig aus",
   engine.includes("landscapeDetail.visible = this.vegAllowed")

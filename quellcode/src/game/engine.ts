@@ -182,7 +182,65 @@ const POIS_RAW = [
   { id: "sonnentempel", name: "Sonnentempel (Expedition)", x: 196, z: 252, icon: "☀️" },
   { id: "sonnenarena", name: "Arena des Sonnenjaguars", x: 278, z: 262, icon: "🐆" },
   { id: "tiefenbahnhof", name: "Tiefenbahnhof Grauwacht · Zug in die Tiefenstadt", x: -28, z: 118, icon: "🚂" },
+  // Stufe 53 (Rainer): Gebiete größer und besser aufgeteilt wie New World –
+  // die bisher leeren Zwischenräume sind jetzt eigene Teilgebiete mit
+  // Namen, Levelbereich und Entdeckungs-XP statt namenloser Wildnis.
+  { id: "ostmark", name: "Ostmark-Wiesen", x: 150, z: -40, icon: "🌾" },
+  { id: "westwald", name: "Westwald", x: -150, z: -70, icon: "🌲" },
+  { id: "suedwiesen", name: "Südwiesen", x: 72, z: 88, icon: "🌼" },
+  { id: "frostpass", name: "Frostpass", x: -228, z: -118, icon: "🏔️" },
+  { id: "aschenrand", name: "Aschenrand", x: 168, z: -120, icon: "🌋" },
+  { id: "nordwildnis", name: "Nordwildnis", x: 16, z: -156, icon: "🐺" },
 ] as const;
+
+/**
+ * Stufe 53: Gebietsradius je Ort in Metern (exportiert skaliert für die
+ * 1326-m-Welt). Große Territorien wie in New World: Ein Gebiet gilt, bis
+ * man wirklich im nächsten ist – nicht mehr nur 62 m um jeden Punkt,
+ * dazwischen „Wildnis“. Kleine Orte (Halle, Bahnhof, Dungeon-Eingänge)
+ * bleiben klein und gewinnen in ihrer Nähe trotzdem (normierter
+ * Abstand in updateZone).
+ */
+const ZONE_RADIUS_RAW: Record<string, number> = {
+  stadt: 82, wald: 88, see: 56, berge: 88, ruinen: 68, festung: 74,
+  kueste: 62, boss: 58, frostmark: 112, moor: 98, wueste: 108,
+  hochland: 102, frosthoehle: 46, moorruine: 46, salzhafen: 84,
+  gruenau: 58, sturmblick: 60, aschenlande: 112, vulkan: 72,
+  rebenhain: 102, glutkammer: 46, weinkeller: 46, gildenhalle: 42,
+  handwerksviertel: 52, sturmthron: 48, pirateninsel: 94,
+  piratenlager: 52, krakenarena: 52, dschungel: 98, blattheim: 56,
+  tempelruinen: 58, sonnentempel: 46, sonnenarena: 52,
+  tiefenbahnhof: 34, ostmark: 92, westwald: 92, suedwiesen: 72,
+  frostpass: 88, aschenrand: 88, nordwildnis: 92,
+};
+export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
+  Object.entries(ZONE_RADIUS_RAW).map(([k, v]) => [k, v * WORLD_SCALE]),
+);
+
+/**
+ * Stufe 53: Straßennetz, das die großen Gebiete verbindet (wie die
+ * Wege zwischen den Territorien in New World). Bau-Koordinaten (roh),
+ * eine Quelle für Geländefarbe, Weltkarte und Vegetations-Freihaltung.
+ * Festung Sturmwacht steht seit v4.8.1 roh bei (88,-38).
+ */
+export const ROAD_SEGMENTS: [number, number, number, number][] = [
+  [0, -118, 0, 72], // Grauwacht → Norden (Stillsee/Ruinen-Weg)
+  [0, 72, 0, 118], // Grauwacht → Südtor/Tiefenbahnhof
+  [-16, 72, -98, 80], [-98, 80, -162, 88], // Küstenstraße → Grünau → Salzhafen
+  [-165, 92, -258, 52], // Salzhafen → Rebenhain
+  [-98, 48, -84, -20], [-84, -20, -84, -72], // Grünau → Ruinen von Karath
+  [-98, 48, -72, 6], // Grünau → Grünwald
+  [0, 72, 62, -38], [62, -38, 132, 18], // Grauwacht → Festung → Sturmblick
+  [132, 18, 175, 70], // Sturmblick → Nebelmoor
+  [175, 70, 228, -48], // Nebelmoor → Sandmeer
+  [228, -48, 208, -188], // Sandmeer → Aschenwacht
+  [-98, 48, -198, -32], // Grünau → Windhöhe
+  [-198, -32, -150, -185], // Windhöhe → Frostmark
+  [-258, 52, -198, -32], // Rebenhain → Windhöhe
+  [0, -40, 66, -62], // Nordstraße → Eisenzähne
+  [88, 30, 64, 92], // Festung → Südwiesen/Banditenküste
+  [0, 72, -38, 68], // Grauwacht → Gildenhalle
+];
 
 export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
 
@@ -1637,6 +1695,23 @@ export function safeZoneAt(x: number, z: number): { name: string; x: number; z: 
     if (Math.hypot(x - zn.x, z - zn.z) < zn.r) return zn;
   }
   return null;
+}
+
+/**
+ * Stufe 53 (Rainer): „Die Stadt brauchst du nicht so vollklatschen mit
+ * Büschen und so.“ – In Städten/Dörfern (sichere Zonen der Oberwelt)
+ * wächst keine Wildvegetation mehr: keine Büsche, kein hohes Gras,
+ * keine Blumenwiesen, Felsen oder Baumstämme zwischen den Häusern.
+ * Die Natur steht draußen in den großen Gebieten, die Stadt bleibt
+ * offen und aufgeräumt (Beete/Bänke/Laternen als Stadt-Deko bleiben).
+ * Bau-Koordinaten (roh, wie alle build*-Funktionen); pad < 0 erlaubt
+ * einen schmalen grünen Rand am Stadtrand.
+ */
+export function inSettlement(x: number, z: number, pad = 0): boolean {
+  for (const zn of SAFE_ZONES_RAW) {
+    if (Math.hypot(x - zn.x, z - zn.z) < zn.r + pad) return true;
+  }
+  return false;
 }
 
 /** Abstand zum Silberfluss in Laufzeit-Koordinaten (neue Welt). */
@@ -3443,6 +3518,18 @@ export class Engine {
   private staticCull: { obj: THREE.Object3D; x: number; z: number; r: number; culled: boolean }[] = [];
   private detailCull: { obj: THREE.Object3D; x: number; z: number; r: number; culled: boolean }[] = [];
   private staticCullAt = 0;
+  /**
+   * Stufe 53 (Rainer): Radius-Laden um den Spieler. Umgebung wird nur
+   * im eingestellten Umkreis (Einstellungen, 120–480 m) gezeichnet und
+   * lädt beim Laufen in kleinen Portionen nach (nächste Objekte zuerst),
+   * statt bei jedem Schritt alles auf einmal – gegen FPS-Einbrüche.
+   * Detail-Vegetation (Gras/Blumen/Farne) lädt in 55 % des Radius.
+   * Gelände, Wasser, Himmel und ferne Berge bleiben immer sichtbar.
+   * Im Editor und in Instanzen (Dungeon/Tiefenstadt/Haus) bleibt alles an.
+   */
+  private radiusCull: { obj: THREE.Object3D; x: number; z: number; r: number; detail: boolean; culled: boolean; wasHidden: boolean }[] = [];
+  private radiusLastX = Number.NaN;
+  private radiusLastZ = Number.NaN;
   private interactLabelCache = "";
   private fallingTrees: { pivot: THREE.Group; t: number; stump: THREE.Object3D | null; pos: THREE.Vector3 }[] = [];
   private growingNodes: { group: THREE.Group; t: number }[] = [];
@@ -5758,13 +5845,21 @@ export class Engine {
       if (td < 30) tmp.lerp(cDirt, 0.45);
       // Biome der neuen Regionen
       const frostD = Math.hypot(ox + 160, oz + 205);
-      if (frostD < 95) tmp.lerp(cSnow, Math.min(1, (95 - frostD) / 45) * 0.92);
+      if (frostD < 118) tmp.lerp(cSnow, Math.min(1, (118 - frostD) / 52) * 0.92);
       const desertD = Math.hypot(ox - 235, oz + 58);
-      if (desertD < 88) tmp.lerp(new THREE.Color(0xdcc08a), Math.min(1, (88 - desertD) / 40));
+      if (desertD < 108) tmp.lerp(new THREE.Color(0xdcc08a), Math.min(1, (108 - desertD) / 48));
       const moorD = Math.hypot(ox - 175, oz - 70);
-      if (moorD < 62) tmp.lerp(new THREE.Color(0x3d4a2e), Math.min(1, (62 - moorD) / 30) * 0.85);
+      if (moorD < 82) tmp.lerp(new THREE.Color(0x3d4a2e), Math.min(1, (82 - moorD) / 38) * 0.85);
       const highD = Math.hypot(ox + 198, oz + 32);
-      if (highD < 64) tmp.lerp(new THREE.Color(0x8a8a5e), Math.min(1, (64 - highD) / 34) * 0.7);
+      if (highD < 86) tmp.lerp(new THREE.Color(0x8a8a5e), Math.min(1, (86 - highD) / 44) * 0.7);
+      // Stufe 53: Teilgebiete mit eigener Farbe – Ostmark (trockene
+      // Wiesen), Westwald (tiefes Grün), Südwiesen (hell), Nordwildnis.
+      const ostD = Math.hypot(ox - 150, oz + 40);
+      if (ostD < 78) tmp.lerp(new THREE.Color(0x9aa054), Math.min(1, (78 - ostD) / 40) * 0.55);
+      const westD = Math.hypot(ox + 150, oz + 70);
+      if (westD < 80) tmp.lerp(new THREE.Color(0x2f5230), Math.min(1, (80 - westD) / 42) * 0.6);
+      const suedD = Math.hypot(ox - 72, oz - 88);
+      if (suedD < 58) tmp.lerp(new THREE.Color(0x8fae52), Math.min(1, (58 - suedD) / 30) * 0.5);
       // Weg von der Stadt nach Norden
       if (Math.abs(ox) < 3.2 && oz < 72 && oz > -120) tmp.lerp(cDirt, 0.55);
       // Stufe 6: Küstenstraße Grauwacht ↔ Grünau ↔ Salzhafen + Hafenplatz
@@ -5775,7 +5870,7 @@ export class Engine {
       if (harborD < 55 && oz > 104) tmp.lerp(cSand, 0.7);
       // Stufe 8: Aschenlande (dunkle Asche, Lava-Glühen) & Rebenhain (saftiges Grün)
       const ashD = Math.hypot(ox - 238, oz + 218);
-      if (ashD < 112) tmp.lerp(new THREE.Color(0x453a33), Math.min(1, (112 - ashD) / 42) * 0.94);
+      if (ashD < 128) tmp.lerp(new THREE.Color(0x453a33), Math.min(1, (128 - ashD) / 50) * 0.94);
       if (ashD < 60) tmp.lerp(new THREE.Color(0x2e2622), Math.min(1, (60 - ashD) / 30) * 0.7);
       for (const [lx1, lz1, lx2, lz2] of LAVA_SEGMENTS_RAW) {
         if (distSeg(ox, oz, lx1, lz1, lx2, lz2) < 2.6) tmp.lerp(new THREE.Color(0xd84315), 0.85);
@@ -5803,18 +5898,20 @@ export class Engine {
         if (distSeg(ox, oz, 235, 222, 264, 202) < 2.8) tmp.lerp(cDirt, 0.55);
       }
       const hillsD = Math.hypot(ox + 258, oz - 52);
-      if (hillsD < 98) tmp.lerp(new THREE.Color(0x5f9142), Math.min(1, (98 - hillsD) / 40) * 0.75);
+      if (hillsD < 118) tmp.lerp(new THREE.Color(0x5f9142), Math.min(1, (118 - hillsD) / 48) * 0.75);
       // Weinberg-Reihen bei Rebenhain
       const vineD = Math.min(Math.hypot(ox + 272, oz - 34), Math.hypot(ox + 240, oz - 72));
       if (vineD < 19) {
         const stripe = Math.sin(ox * 1.15) > 0 ? new THREE.Color(0x4a7a34) : new THREE.Color(0x6b4a5e);
         tmp.lerp(stripe, 0.55);
       }
-      // Straßen in die neuen Regionen (sicher laufen)
-      if (distSeg(ox, oz, 228, -48, 208, -188) < 3.0) tmp.lerp(cDirt, 0.6);
-      if (distSeg(ox, oz, -165, 92, -258, 52) < 3.0) tmp.lerp(cDirt, 0.6);
+      // Stufe 53: Ganzes Straßennetz zwischen den großen Gebieten –
+      // man sieht im Gelände, welcher Weg in welches Territorium führt.
+      for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+        if (distSeg(ox, oz, rx1, rz1, rx2, rz2) < 3.0) { tmp.lerp(cDirt, 0.6); break; }
+      }
       // Stufe 8: Jahreszeiten-Färbung der Landschaft (echter Kalender)
-      const inGreen = frostD >= 95 && desertD >= 88 && ashD >= 112 && moorD >= 62 && islColD >= 78 && junColD >= 88 && h >= 0.42 && h < 13;
+      const inGreen = frostD >= 118 && desertD >= 108 && ashD >= 128 && moorD >= 82 && islColD >= 78 && junColD >= 88 && h >= 0.42 && h < 13;
       if (inGreen && season === "winter") tmp.lerp(cSnow, 0.5);
       else if (inGreen && season === "herbst") tmp.lerp(new THREE.Color(0xa86a32), 0.38);
       else if (inGreen && season === "fruehling") tmp.lerp(new THREE.Color(0x7fae52), 0.3);
@@ -5822,18 +5919,18 @@ export class Engine {
       // Sand-/Schnee-/Asche-/Moor-Textur statt Gras-Textur in Biomfarbe)
       // v1.9.2 dynamisch nach Hoehe: tief = Sand, hoch = Schnee
       groundArr[i * 4] = Math.max(
-        Math.max(0, Math.min(1, (88 - desertD) / 40)) * (h < 13 ? 1 : 0),
+        Math.max(0, Math.min(1, (108 - desertD) / 48)) * (h < 13 ? 1 : 0),
         smooth01((0.9 - h) / 1.3) * smooth01((13 - shoreD) / 13),
       );
       groundArr[i * 4 + 1] = Math.max(
-        Math.max(0, Math.min(1, (95 - frostD) / 45)),
+        Math.max(0, Math.min(1, (118 - frostD) / 52)),
         smooth01((h - 11) / 8),
         inGreen && season === "winter" ? 0.45 : 0,
       );
-      groundArr[i * 4 + 2] = Math.max(0, Math.min(1, (112 - ashD) / 42));
+      groundArr[i * 4 + 2] = Math.max(0, Math.min(1, (128 - ashD) / 50));
       groundArr[i * 4 + 3] = Math.max(
-        Math.max(0, Math.min(1, (62 - moorD) / 30)) * 0.9,
-        Math.max(0, Math.min(1, (64 - highD) / 34)) * 0.55,
+        Math.max(0, Math.min(1, (82 - moorD) / 38)) * 0.9,
+        Math.max(0, Math.min(1, (86 - highD) / 44)) * 0.55,
       );
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;
@@ -5988,7 +6085,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); }], // Stufe 52: Landschaft Fraktion 1 (Bau-Koordinaten, vor Skalierung)
+      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildTerritories53(); }], // Stufe 52/53: Landschaft + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
       ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
@@ -12501,8 +12598,10 @@ export class Engine {
       grassCount,
     );
     const dummy = new THREE.Object3D();
+    // Stufe 53: Zentren draußen in den Gebieten, nicht in den Städten.
     const centers: [number, number, number][] = [
-      [-70, 10, 55], [0, 40, 60], [-98, 48, 40], [-150, 70, 45], [-34, -20, 45], [60, 30, 50],
+      [-78, -4, 58], [4, 2, 62], [-124, 16, 52], [-152, 32, 48], [-38, -18, 48], [56, 28, 54],
+      [150, -40, 56], [-150, -70, 56],
     ];
     let placed = 0;
     for (let i = 0; i < grassCount * 2 && placed < grassCount; i++) {
@@ -12512,7 +12611,7 @@ export class Engine {
       const h = terrainHeight(x, z);
       if (h < 0.4 || h > 9) continue;
       if (Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.2 || z > 92) continue; // kein Gras im Wasser
-      if ((Math.hypot(x, z - 72) < 34 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 165, z - 88) < 30) continue;
+      if (inSettlement(x, z, -4)) continue; // Stufe 53: kein hohes Gras in der Stadt
       if (!this.isClearOfBuildings(x, z, 0.4)) continue; // Stufe 19: kein Gras in Häusern
       dummy.position.set(x, h - 0.02, z);
       dummy.rotation.set((rnd() - 0.5) * 0.16, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.16);
@@ -12554,6 +12653,7 @@ export class Engine {
       const z = patch[1] + Math.cos(a) * r;
       const h = terrainHeight(x, z);
       if (h < 0.45 || h > 8 || Math.hypot(x + 34, z + 42) < 27 || distToRiverOld(x, z) < 4 || z > 92) continue;
+      if (inSettlement(x, z, -4)) continue; // Stufe 53: keine Wildblumen in der Stadt
       if (!this.isClearOfBuildings(x, z, 0.4)) continue;
       const fh = 0.24 + rnd() * 0.16;
       dummy.position.set(x, h + fh / 2, z);
@@ -12639,11 +12739,11 @@ export class Engine {
     const dummy = new THREE.Object3D();
     const detail = new THREE.Group();
     const solid = new THREE.Group();
-    // Hauptwege (für Freihalten von Vegetation/Deko)
+    // Hauptwege (für Freihalten von Vegetation/Deko) – Stufe 53: das
+    // ganze Straßennetz zwischen den großen Gebieten plus Stadtstraßen.
     const roads: [number, number, number, number][] = [
-      [0, -118, 0, 72], [36, 72, 92, 72], [74, 38, 74, 118], [-16, 72, -98, 80],
-      [-98, 80, -162, 88], [-165, 92, -258, 52], [-98, 48, -84, -20],
-      [0, 72, 0, 118], [88, 14, 132, 18], [132, 18, 175, 70],
+      ...ROAD_SEGMENTS,
+      [36, 72, 92, 72], [74, 38, 74, 118],
     ];
     const distRoad = (x: number, z: number) => {
       let best = Infinity;
@@ -12670,17 +12770,24 @@ export class Engine {
       if (Math.hypot(x - 182, z - 84) < 9) return false; // Moor-Teich
       if (distToRiverOld(x, z) < 4.8) return false; // Flussbett/Ufer
       if (distRoad(x, z) < roadDist) return false;
+      // Stufe 53: Stadt weniger voll – keine Wildvegetation in Siedlungen,
+      // nur ein schmaler grüner Saum am Stadtrand bleibt erlaubt.
+      if (inSettlement(x, z, -4)) return false;
       if (Math.hypot(x, z - 72) < 13 || Math.hypot(x - 76, z - 76) < 12) return false; // Stadtplätze
       if (!this.isClearOfBuildings(x, z, margin)) return false;
       return true;
     };
-    // Wiesen-Zentren (Fraktion 1: ganze Map, Schwerpunkt bewohnte Gebiete)
+    // Stufe 53: Wiesen-Zentren liegen jetzt DRAUSSEN in den großen
+    // Gebieten (nicht mehr in den Städten) und sind größer – jedes
+    // Territorium hat seine eigene offene Landschaft wie in New World.
     const meadows: [number, number, number, number][] = [
-      [0, 30, 52, 3], [-45, 55, 42, 3], [42, 42, 44, 2], [-72, 6, 52, 3],
-      [-98, 48, 40, 2], [-135, 72, 44, 2], [-165, 70, 38, 2], [-34, -8, 42, 2],
-      [24, -34, 48, 2], [-110, -30, 50, 2], [-258, 52, 52, 2], [-205, 66, 44, 1],
-      [95, 52, 42, 1], [132, 34, 40, 1], [-198, -32, 46, 1], [58, -58, 42, 1],
-      [-285, 232, 40, 1], [235, 230, 42, 1], [150, -70, 52, 1], [-150, -120, 56, 1],
+      [0, 2, 58, 3], [-56, 24, 54, 3], [50, 32, 54, 2], [-78, -8, 60, 3],
+      [-122, 18, 56, 2], [-152, 34, 52, 2], [-36, -16, 48, 2],
+      [30, -46, 56, 2], [-122, -54, 60, 2], [-258, 6, 58, 2], [-214, 88, 48, 1],
+      [104, 60, 50, 1], [150, -40, 58, 2], [-198, -80, 56, 1], [68, -86, 52, 1],
+      [-285, 188, 44, 1], [235, 186, 46, 1], [168, -120, 60, 1], [-150, -122, 64, 1],
+      [16, -156, 60, 1], [-228, -118, 58, 1], [118, 84, 46, 1], [-150, -70, 58, 2],
+      [72, 88, 44, 1],
     ];
     const meadowWeight = meadows.reduce((a, m) => a + m[3], 0);
     const pickMeadow = (): [number, number] => {
@@ -12797,8 +12904,9 @@ export class Engine {
         count,
       );
       const fernCenters: [number, number, number][] = [
-        [-72, 6, 58], [-45, -40, 46], [-110, -60, 52], [20, -70, 48],
-        [-258, 52, 50], [175, 70, 52], [-198, -32, 48], [235, 238, 52],
+        [-78, -8, 60], [-52, -52, 48], [-122, -64, 56], [24, -78, 52],
+        [-258, 2, 52], [182, 96, 50], [-204, -72, 52], [228, 262, 50],
+        [-150, -70, 56], [150, -52, 52],
       ];
       let placed = 0;
       for (let i = 0; i < count * 3 && placed < count; i++) {
@@ -12821,7 +12929,7 @@ export class Engine {
     }
     // ── Büsche & blühende Sträucher ───────────────────────────────────────
     {
-      const count = this.lowPower ? 260 : 1100;
+      const count = this.lowPower ? 230 : 980; // Stufe 53: weniger Büsche, nur draußen in den Gebieten
       const bushes = new THREE.InstancedMesh(
         new THREE.IcosahedronGeometry(0.85, 1),
         new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
@@ -13011,6 +13119,7 @@ export class Engine {
         if (distRoad(x, z) < 5 || distToRiverOld(x, z) < 5.2) continue;
         if (Math.hypot(x + 34, z + 42) < 27) continue;
         if (!this.isClearOfBuildings(x, z, 2.2)) continue;
+        if (inSettlement(x, z, -2)) continue; // Stufe 53: keine Felsen in der Stadt
         if (Math.hypot(x, z - 72) < 16 || Math.hypot(x - 76, z - 76) < 15) continue;
         const sc = 0.35 + Math.pow(rnd(), 2) * 2.1;
         dummy.position.set(x, h + sc * 0.18, z);
@@ -13240,8 +13349,8 @@ export class Engine {
       crates.castShadow = true; barrels.castShadow = true; sacks.castShadow = true;
       solid.add(crates, barrels, sacks);
       const haySpots: [number, number][] = [
-        [-76, 30], [-120, 58], [36, 58], [-232, 84], [-64, -28], [64, 8],
-        [-140, 58], [26, -18], [-104, 84], [88, 96],
+        [-76, 30], [-120, 58], [36, 16], [-232, 84], [-64, -28], [64, 8],
+        [-140, 58], [26, -18], [-104, 84], [104, 92],
       ];
       const hay = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.85, 0.85, 1.25, 12),
@@ -13390,6 +13499,108 @@ export class Engine {
     this.landscapeDetail = detail;
   }
 
+
+  private buildTerritories53() {
+    // [x, z, Straßenrichtung dx, dz, Schild, Bannerfarbe]
+    const gates: [number, number, number, number, string, number][] = [
+      [0, -2, 0, -1, "🌲 Grünwald & Stillsee · Level 1–10", 0x2f6b35],
+      [-58, 74, -1, 0.08, "⚓ Salzhafen-Gebiet · Level 10–14", 0x2471a3],
+      [-196, 72, -0.92, -0.4, "🍇 Rebenhain · Level 12–16", 0x6b4a7a],
+      [-104, 14, -0.78, -0.62, "🌬️ Windhöhe · Level 14–18", 0x8a8a5e],
+      [-228, 10, 0.58, -0.81, "🌬️ Windhöhe · Level 14–18", 0x8a8a5e],
+      [-168, -118, 0.3, -0.95, "❄️ Frostmark · Level 16–21", 0x7fb3d5],
+      [36, 10, 0.49, -0.87, "⚔️ Festung Sturmwacht · Level 18–24", 0xb84a32],
+      [150, 42, 0.64, 0.77, "🌫️ Nebelmoor · Level 20–25", 0x4a6b4a],
+      [196, -8, 0.41, -0.91, "🏜️ Sandmeer · Level 22–27", 0xd8a84a],
+      [222, -122, -0.14, -0.99, "🌋 Aschenlande · Level 25–30", 0x8a3a22],
+      [36, -58, 0.95, -0.32, "⛰️ Eisenzähne · Level 10–14", 0x6f7a8a],
+      [-58, -64, 0, -1, "🏛️ Ruinen von Karath · Level 8–12", 0x7a5fd0],
+      [64, 90, -0.36, 0.93, "🌼 Südwiesen & Banditenküste · Level 5–10", 0x7a9a3a],
+    ];
+    for (const [x, z, rdx, rdz, label, color] of gates) {
+      const len = Math.hypot(rdx, rdz);
+      const dx = rdx / len;
+      const dz = rdz / len;
+      const px = -dz;
+      const pz = dx;
+      const y = terrainHeight(x, z);
+      const parts: THREE.BufferGeometry[] = [];
+      for (const side of [-1, 1]) {
+        const gx = x + px * 4.4 * side;
+        const gz = z + pz * 4.4 * side;
+        const gy = terrainHeight(gx, gz);
+        this.addCircleCollider(gx, gz, 0.7);
+        parts.push(
+          colored(new THREE.BoxGeometry(1.15, 5.8, 1.15), 0x8a8578, gx, gy + 2.6, gz, 0, Math.atan2(dx, dz), 0),
+          colored(new THREE.BoxGeometry(1.5, 0.5, 1.5), 0x6f6a63, gx, gy + 5.65, gz, 0, Math.atan2(dx, dz), 0),
+          colored(new THREE.BoxGeometry(1.45, 0.7, 1.45), 0x7d7668, gx, gy + 0.3, gz, 0, Math.atan2(dx, dz), 0),
+        );
+        // Gebiets-Banner hängt innen am Pfeiler
+        const bx = x + px * 3.55 * side;
+        const bz = z + pz * 3.55 * side;
+        const cloth = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.15, 2.3),
+          new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.9 }),
+        );
+        cloth.position.set(bx, y + 3.9, bz);
+        cloth.rotation.y = Math.atan2(dx, dz);
+        cloth.castShadow = true;
+        this.scene.add(cloth);
+      }
+      // Holzbalken quer über die Straße
+      const beamYaw = Math.atan2(-pz, px);
+      parts.push(colored(
+        new THREE.BoxGeometry(10.4, 0.42, 0.42), 0x5d4023,
+        x, y + 5.95, z, 0, beamYaw, 0,
+      ));
+      this.scene.add(mergedMesh(parts, 0.92, 0));
+      // Schild von beiden Seiten lesbar
+      for (const flip of [0, Math.PI]) {
+        const sign = wallSign(label, "#ffe9b0", 8.6, 0.95);
+        sign.position.set(x + dx * (flip ? -0.09 : 0.09), y + 4.95, z + dz * (flip ? -0.09 : 0.09));
+        sign.rotation.y = Math.atan2(dx, dz) + flip;
+        this.scene.add(sign);
+      }
+    }
+    // Wahrzeichen der neuen Teilgebiete: Steinkreis + Schild am Wegrand
+    const landmarks: [number, number, string, number][] = [
+      [150, -40, "🌾 Ostmark-Wiesen · Level 18–24", 0x9aa054],
+      [-150, -70, "🌲 Westwald · Level 12–16", 0x2f5230],
+      [-228, -118, "🏔️ Frostpass · Level 16–21", 0x7fb3d5],
+      [168, -120, "🌋 Aschenrand · Level 22–27", 0x8a5a3a],
+      [16, -156, "🐺 Nordwildnis · Level 10–15", 0x5a6b7a],
+    ];
+    for (const [x, z, label, color] of landmarks) {
+      const y = terrainHeight(x, z);
+      const parts: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.4;
+        const sx = x + Math.sin(a) * 3.4;
+        const sz = z + Math.cos(a) * 3.4;
+        const sy = terrainHeight(sx, sz);
+        const hgt = 1.7 + ((i * 37) % 10) * 0.14;
+        this.addCircleCollider(sx, sz, 0.55);
+        parts.push(colored(
+          new THREE.BoxGeometry(0.85, hgt, 0.6), 0x8a8578,
+          sx, sy + hgt / 2 - 0.15, sz, (i % 3 - 1) * 0.07, a, (i % 2 ? 1 : -1) * 0.06,
+        ));
+      }
+      parts.push(colored(new THREE.CylinderGeometry(0.09, 0.12, 3.1, 7), 0x4a3520, x, y + 1.55, z));
+      this.scene.add(mergedMesh(parts, 0.95, 0));
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.34),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.35 }),
+      );
+      crystal.position.set(x, y + 3.35, z);
+      this.scene.add(crystal);
+      for (const flip of [0, Math.PI]) {
+        const sign = wallSign(label, "#ffe9b0", 6.4, 0.8);
+        sign.position.set(x, y + 2.35, z + (flip ? -0.09 : 0.09));
+        sign.rotation.y = flip;
+        this.scene.add(sign);
+      }
+    }
+  }
 
   private buildFortress() {
     const cx = 88;
@@ -14130,9 +14341,10 @@ export class Engine {
     };
     // Dekorative Bäume instanziiert (Stämme, Äste, Blattwerk-Kugeln)
     const decorTrees: { x: number; z: number; y: number; scale: number; leaf: number; rot: number }[] = [];
-    for (let i = 0; i < 560; i++) { // Stufe 30: mehr Bäume für größere Welt
-      const x = (rnd() - 0.5) * 430;
-      const z = (rnd() - 0.5) * 430;
+    // Stufe 53: Bäume über die ganzen großen Gebiete verteilt (nicht nur Mitte).
+    for (let i = 0; i < 820; i++) {
+      const x = (rnd() - 0.5) * 620;
+      const z = (rnd() - 0.5) * 620 - 20;
       const h = terrainHeight(x, z);
       if (h < 0.4 || h > 12) continue;
       if (SAFE_ZONES_RAW.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 4)) continue; // Stufe 19: keine Bäume in Städten/Dörfern
@@ -14143,6 +14355,7 @@ export class Engine {
       if (Math.hypot(x + 160, z + 205) < 100) continue; // Frostmark: Tannen statt Laubbäume
       if (Math.hypot(x - 235, z + 58) < 90) continue; // Sandmeer
       if (Math.hypot(x - 175, z - 70) < 62) continue; // Nebelmoor
+      if (Math.hypot(x - 238, z + 218) < 112) continue; // Stufe 53: keine Laubbäume in den Aschenlanden
       const density = x < -30 ? 0.95 : 0.5;
       if (rnd() > density) continue;
       decorTrees.push({ x, z, y: h, scale: 0.85 + rnd() * 0.95, leaf: Math.floor(rnd() * leafColors.length), rot: rnd() * Math.PI * 2 });
@@ -14223,7 +14436,7 @@ export class Engine {
         const x = (rnd() - 0.5) * 400;
         const z = (rnd() - 0.5) * 400;
         const h = terrainHeight(x, z);
-        if (h < 0.4 || h > 11 || (Math.hypot(x, z - 72) < 33 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.5 || z > 92) continue;
+        if (h < 0.4 || h > 11 || inSettlement(x, z, -2) || Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.5 || z > 92) continue; // Stufe 53: keine Büsche in Städten
         if (!this.isClearOfBuildings(x, z, 1.8)) continue;
         const s = 0.6 + rnd() * 1.1;
         dummy.position.set(x, h + 0.4 * s, z);
@@ -14423,7 +14636,7 @@ export class Engine {
         const x = (rnd() - 0.5) * 420;
         const z = (rnd() - 0.5) * 420;
         const h = terrainHeight(x, z);
-        if (h < 0.3 || (Math.hypot(x, z - 72) < 36 || Math.hypot(x - 74, z - 72) < 37)) continue;
+              if (h < 0.3 || inSettlement(x, z, -2)) continue; // Stufe 53: keine Felsen in Städten
         const rs = 0.5 + rnd() * 1.7;
         rockPts.push({ x, y: h - rs * 0.34, z, s: rs, r: rnd() * 3 });
       }
@@ -14458,7 +14671,7 @@ export class Engine {
       const x = (rnd() - 0.5) * 400;
       const z = (rnd() - 0.5) * 400;
       const h = terrainHeight(x, z);
-      if (h < 0.5 || h > 10 || (Math.hypot(x, z - 72) < 29 || Math.hypot(x - 74, z - 72) < 37)) continue;
+      if (h < 0.5 || h > 10 || inSettlement(x, z, -4)) continue; // Stufe 53: Stadt offen, Gras draußen
       if (Math.hypot(x + 34, z + 42) < 29 || distToRiverOld(x, z) < 4.2 || z > 92) continue; // kein Gras im Wasser
       if (Math.hypot(x + 160, z + 205) < 100 || Math.hypot(x - 235, z + 58) < 90) continue;
       dummy.position.set(x, h - 0.02, z);
@@ -14495,7 +14708,7 @@ export class Engine {
       const x = patch[0] + Math.sin(a) * r;
       const z = patch[1] + Math.cos(a) * r;
       const h = terrainHeight(x, z);
-      if (h < 0.5 || h > 9 || (Math.hypot(x, z - 72) < 30 || Math.hypot(x - 74, z - 72) < 37) || Math.hypot(x + 34, z + 42) < 27 || distToRiverOld(x, z) < 4 || z > 92) continue;
+      if (h < 0.5 || h > 9 || inSettlement(x, z, -4) || Math.hypot(x + 34, z + 42) < 27 || distToRiverOld(x, z) < 4 || z > 92) continue;
       if (Math.hypot(x + 160, z + 205) < 95 || Math.hypot(x - 235, z + 58) < 85) continue;
       const fh = 0.24 + rnd() * 0.16;
       dummy.position.set(x, h + fh / 2, z);
@@ -25957,11 +26170,19 @@ export class Engine {
     // Stufe 29: Kein Pixel-Budget, keine Auto-Absenkung – Schärfe immer voll (Ronny).
     this.renderer.setPixelRatio(Math.max(0.35, ratio));
     this.renderer.toneMappingExposure = q === "ultra" ? 1.16 : q === "niedrig" ? 1.02 : 1.08;
-    this.viewFar = set.gfxViewFar ? set.gfxViewFar : q === "ultra" ? 560 : q === "hoch" ? 420 : q === "mittel" ? 300 : 220;
-    if (this.camera.far !== this.viewFar + 70) {
-      this.camera.far = this.viewFar + 70;
+    // Stufe 53: Sichtweite = Lade-Radius um den Spieler (Einstellungen
+    // 120–480 m). Die F1-Sichtweite (v5.2.2, gfxViewFar 160–700 m)
+    // bleibt als Experten-Wert: Ist sie gesetzt, gilt sie als Radius –
+    // zuletzt geänderte Einstellung gewinnt (Regler in den Einstellungen
+    // setzt gfxViewFar zurück auf 0).
+    this.viewFar = set.gfxViewFar
+      ? Math.max(120, Math.min(700, set.gfxViewFar))
+      : Math.max(120, Math.min(480, set.loadRadius ?? 300));
+    if (this.camera.far !== this.viewFar + 520) {
+      this.camera.far = this.viewFar + 520;
       this.camera.updateProjectionMatrix();
     }
+    this.staticCullAt = 0; // Radius sofort neu anwenden
     // Stufe 25: Himmel an Far-Plane koppeln (Perf-Runde 3, kein Himmel-Bogen).
     if (this.skyDome) this.skyDome.scale.setScalar((this.camera.far * 0.92) / 820);
     if (this.stars) this.stars.scale.setScalar((this.camera.far * 0.9) / 780);
@@ -25975,8 +26196,9 @@ export class Engine {
     if (this.pollen) this.pollen.visible = this.vegAllowed;
     // Stufe 10 Ultra: weitere Sicht, schärfere Texturen, lebendigeres Wasser
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = q === "ultra" ? 110 : q === "hoch" ? 85 : 60;
-      this.scene.fog.far = this.viewFar + 160;
+      // Nebel blendet am Radius-Rand aus, damit nichts hart aufpoppt.
+      this.scene.fog.near = Math.max(55, this.viewFar * 0.55);
+      this.scene.fog.far = this.viewFar + 120;
     }
     // Stufe 38: WebGLRenderer.getMaxAnisotropy() (synchron verfügbar).
     let maxAniso = 16;
@@ -32084,22 +32306,51 @@ export class Engine {
     this.perfStats.staticCullObjects = this.staticCull.length;
     // v5.2.1 (Ronny, Log 38 FPS): Detail-Vegetation (Gras/Blumen/Farne,
     // Stufe 52) ist jenseits ~140 m subpixel-klein, wurde aber über die
-    // ganze Sichtweite (Ultra 560 m) gezeichnet. Chunks bekommen eine
-    // Distanz-Grenze; perfTick schaltet sie. Kein sichtbarer Verlust:
-    // Bäume/Büsche/Felsen (solid) bleiben über die volle Sichtweite.
+    // ganze Sichtweite gezeichnet. Stufe 53: Die Grenze ist jetzt der
+    // eingestellte Lade-Radius (Detail = 55 % davon, Standard 300 m
+    // → 165 m), perfTick lädt portionsweise nach.
     this.detailCull = [];
-    if (this.landscapeDetail) {
+    {
       const dcBox = new THREE.Box3(); const dcC = new THREE.Vector3();
-      this.landscapeDetail.traverse((o) => {
-        if (!(o instanceof THREE.InstancedMesh)) return;
-        dcBox.setFromObject(o);
-        if (dcBox.isEmpty()) return;
-        dcBox.getCenter(dcC);
-        const r = Math.max(dcBox.max.x - dcBox.min.x, dcBox.max.z - dcBox.min.z) / 2;
-        this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r, culled: false });
+      for (const group of [this.landscapeDetail, this.extraVeg]) {
+        if (!group) continue;
+        group.traverse((o) => {
+          if (!(o instanceof THREE.InstancedMesh)) return;
+          dcBox.setFromObject(o);
+          if (dcBox.isEmpty()) return;
+          dcBox.getCenter(dcC);
+          const r = Math.max(dcBox.max.x - dcBox.min.x, dcBox.max.z - dcBox.min.z) / 2;
+          this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r, culled: false });
+        });
+      }
+    }
+    // Stufe 53: Radius-Laden – eine Liste aus statischen Objekten,
+    // Detail-Vegetation und allen übrigen Instanz-Chunks (Bäume, Büsche,
+    // Felsen, Deko). Nur Oberwelt; Instanzen bleiben immer an.
+    this.radiusCull = [];
+    const detailObjs = new Set(this.detailCull.map((c) => c.obj));
+    for (const c of this.staticCull) {
+      if (Math.abs(c.x) > 750 || Math.abs(c.z) > 750) continue;
+      this.radiusCull.push({ ...c, detail: false, wasHidden: !!c.obj.userData.perfWasHidden });
+    }
+    for (const c of this.detailCull) {
+      if (Math.abs(c.x) > 750 || Math.abs(c.z) > 750) continue;
+      this.radiusCull.push({ ...c, detail: true, wasHidden: false });
+    }
+    {
+      const rcBox = new THREE.Box3(); const rcC = new THREE.Vector3();
+      this.scene.traverse((o) => {
+        if (!(o instanceof THREE.InstancedMesh) || !o.userData.perfChunk) return;
+        if (detailObjs.has(o)) return;
+        rcBox.setFromObject(o);
+        if (rcBox.isEmpty()) return;
+        rcBox.getCenter(rcC);
+        if (Math.abs(rcC.x) > 750 || Math.abs(rcC.z) > 750) return;
+        const r = Math.max(rcBox.max.x - rcBox.min.x, rcBox.max.z - rcBox.min.z) / 2;
+        this.radiusCull.push({ obj: o, x: rcC.x, z: rcC.z, r, detail: false, culled: false, wasHidden: !o.visible });
       });
     }
-    debugLog("PERF", `Detail-Culling: ${this.detailCull.length} Vegetations-Chunks, Grenze 140m`);
+    debugLog("PERF", `Radius-Laden: ${this.radiusCull.length} Umgebungs-Objekte/Chunks, Detail-Chunks ${this.detailCull.length}, Radius einstellbar 120-480m`);
     // Kleinteile (Radius < 0,3 m) werfen keine Schatten – Schatten-Pass billiger.
     let objects = 0;
     this.scene.traverse((o) => {
@@ -32179,21 +32430,48 @@ export class Engine {
       slot.light.intensity += (target - slot.light.intensity) * k;
       if (!slot.src && slot.light.intensity < 0.02) slot.light.intensity = 0;
     }
-    if (this.now >= this.staticCullAt) {
-      this.staticCullAt = this.now + 0.3;
-      const thr = Math.min(this.viewFar || 300, 300);
-      for (const c of this.staticCull) {
-        if (c.obj.userData.perfWasHidden || c.obj.userData.editorDeleted) continue; // war absichtlich aus / im Editor gelöscht
-        const d = Math.hypot(c.x - px, c.z - pz) - c.r;
-        // Hysterese gegen Flackern an der Grenze (Stufe 28.2)
-        if (!c.culled && d > thr && c.obj.visible) { c.obj.visible = false; c.culled = true; }
-        else if (c.culled && d < thr - 18) { c.obj.visible = true; c.culled = false; }
-      }
-      // v5.2.1: Detail-Vegetation nur im Nahbereich (140 m, Hysterese 18 m)
-      for (const c of this.detailCull) {
-        const d = Math.hypot(c.x - px, c.z - pz) - c.r;
-        if (!c.culled && d > 140 && c.obj.visible) { c.obj.visible = false; c.culled = true; }
-        else if (c.culled && d < 122) { c.obj.visible = true; c.culled = false; }
+    // Stufe 53: Radius-Laden um den Spieler. Objekte außerhalb des
+    // eingestellten Radius werden abgeschaltet (kein Zeichnen, kein
+    // Schatten-Pass), Objekte im Radius laden beim Laufen in kleinen
+    // Portionen nach – nächste zuerst, höchstens 24 pro Takt (alle
+    // 0,12 s), damit kein einzelner Frame alles auf einmal hochladen
+    // muss (FPS-Einbrüche). Nach Teleport/Start wird der Umkreis
+    // sofort komplett geladen. Editor und Instanzen: alles an.
+    if (this.now >= this.staticCullAt && this.radiusCull.length > 0) {
+      this.staticCullAt = this.now + 0.12;
+      const inInstance = px > 750 || pz > 750 || pz < -750;
+      if (this.editorActive || inInstance) {
+        for (const c of this.radiusCull) {
+          if (c.culled && !c.wasHidden && !c.obj.userData.editorDeleted) {
+            c.obj.visible = true; c.culled = false;
+          }
+        }
+        this.radiusLastX = px; this.radiusLastZ = pz;
+      } else {
+        const radius = this.viewFar || Math.max(120, Math.min(480, this.state.settings?.loadRadius ?? 300));
+        const detailRadius = Math.max(70, radius * 0.55);
+        const jumped = !Number.isFinite(this.radiusLastX)
+          || Math.hypot(px - this.radiusLastX, pz - this.radiusLastZ) > 90;
+        this.radiusLastX = px; this.radiusLastZ = pz;
+        const toLoad: { c: { obj: THREE.Object3D; culled: boolean }; d: number }[] = [];
+        for (const c of this.radiusCull) {
+          if (c.wasHidden || c.obj.userData.editorDeleted) continue; // war absichtlich aus / im Editor gelöscht
+          const limit = c.detail ? detailRadius : radius;
+          const d = Math.hypot(c.x - px, c.z - pz) - c.r;
+          if (!c.culled && d > limit + 30) {
+            // Hysterese +30 m gegen Flackern an der Grenze; Abschalten ist billig.
+            c.obj.visible = false; c.culled = true;
+          } else if (c.culled && d < limit) {
+            toLoad.push({ c, d });
+          }
+        }
+        // Nächste zuerst, in Portionen nachladen (Teleport: alles sofort).
+        toLoad.sort((a, b) => a.d - b.d);
+        const budget = jumped ? toLoad.length : 24;
+        for (let i = 0; i < Math.min(budget, toLoad.length); i++) {
+          const c = toLoad[i]!.c;
+          c.obj.visible = true; c.culled = false;
+        }
       }
     }
   }
@@ -33109,11 +33387,16 @@ export class Engine {
     }
     else if (this.inHouseInstance) zone = `Dein Haus (Innenraum) · Stufe ${houseStageOf(this.state)}/4`;
     else {
-      let best = 62 * WORLD_SCALE;
+      // Stufe 53: Große Gebiete – der Ort mit dem kleinsten normierten
+      // Abstand (Entfernung ÷ Gebietsradius) gewinnt, solange man in
+      // seinem Radius ist. So decken die Territorien die ganze Karte
+      // ab und sind klar voneinander abgegrenzt.
+      let best = 1;
       for (const poi of POIS) {
-        const d = Math.hypot(p.x - poi.x, p.z - poi.z);
-        if (d < best) {
-          best = d;
+        const radius = ZONE_RADIUS[poi.id] ?? 62 * WORLD_SCALE;
+        const score = Math.hypot(p.x - poi.x, p.z - poi.z) / radius;
+        if (score < best) {
+          best = score;
           zone = poi.name;
         }
       }
@@ -33321,9 +33604,9 @@ export class Engine {
     if (this.editorActive) { (this.scene.fog as THREE.Fog).near = 400; (this.scene.fog as THREE.Fog).far = 2400; }
     else {
       (this.scene.fog as THREE.Fog).near = this.weather === "Sturm" || this.weather === "Gewitter" ? 30
-        : this.weather === "Regen" ? 46 : 70;
+        : this.weather === "Regen" ? 46 : Math.max(55, this.viewFar * 0.55);
       (this.scene.fog as THREE.Fog).far = this.weather === "Sturm" || this.weather === "Gewitter" ? 160
-        : this.weather === "Regen" ? 230 : this.viewFar;
+        : this.weather === "Regen" ? 230 : this.viewFar + 120;
     }
     if (this.stars) {
       (this.stars.material as THREE.PointsMaterial).opacity = isDay ? 0 : 0.9;

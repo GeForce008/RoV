@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.5.1 Engine-Profil auf Stufe 55: Bucket-Kollaps, Statik eingefroren, Update-Takt; Audio 499 extern",
+  "description": "Auralis v5.6 Stufe 56: Graue Flaechen weg – ferne Schneeberge als Horizont-Ring um den Spieler statt fest in Nord-/Ostlanden, Wolken ueber ganzer Welt, Kamera-Far +620; auf v5.5.1 Engine-Profil, Audio 499 extern ?v=56",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -53,8 +53,9 @@
     "test:stufe55": "bun ./scripts/test-stufe55.ts",
     "test:welt-overrides-merge": "bun ./scripts/test-welt-overrides-merge.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test:engine60": "bun ./scripts/test-engine60.ts"
+    "test:engine60": "bun ./scripts/test-engine60.ts",
+    "test:stufe56": "bun ./scripts/test-stufe56.ts"
   },
   "type": "module",
-  "version": "5.5.1"
+  "version": "5.6.0"
 }

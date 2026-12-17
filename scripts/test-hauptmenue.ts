@@ -4,7 +4,7 @@ const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const sponsors = readFileSync(new URL("../src/game/sponsors.ts", import.meta.url), "utf8");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
-check("Version v5.2 Stufe 52 (Hauptmenü v4.7.2 erhalten)", sponsors.includes("Auralis v5.5 – Stufe 55"));
+check("Version v5.2 Stufe 52 (Hauptmenü v4.7.2 erhalten)", sponsors.includes("Auralis v5.6 – Stufe 56"));
 check("Schritte Account/Charakter/Server", app.includes('"1 · Account"') && app.includes('"2 · Charakter"') && app.includes('"3 · Server"'));
 check("Kein Account = Anmelde-Maske zuerst", app.includes("Erst Account anmelden"));
 check("Server erst nach Charakter (Weiter-Button)", app.includes("weiter zur Serverauswahl"));

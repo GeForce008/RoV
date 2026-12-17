@@ -62,7 +62,7 @@ firestoreSet,
 onFirebaseStatusChange,
 } from "./game/firebase";
 import { FIELDS } from "./fields";
-import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
+import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, ROAD_SEGMENTS, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
@@ -5347,6 +5347,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 53 / v5.3 – Stadt weniger voll, Gebiete größer, Radius-Laden",
+    punkte: [
+      "🗺️ Wie du gesagt hast: Die Stadt ist nicht mehr mit Büschen und Wildvegetation vollgeklatscht – Grauwacht, Salzhafen, Grünau und alle Dörfer sind jetzt offen und aufgeräumt, die Natur steht draußen in den Gebieten.",
+      "Dafür sind die Gebiete größer und besser aufgeteilt wie in New World: Jedes Territorium hat eigene Siedlung, eigenes Biom und eigenen Levelbereich (Grauwacht 1–10 bis Yumara 32–40), ein Straßennetz verbindet alle Gebiete, und an jedem Übergang steht ein Gebiets-Tor mit Schild (Name + Level). Neue Teilgebiete füllen die leeren Zwischenräume: Ostmark-Wiesen, Westwald, Südwiesen, Frostpass, Aschenrand und Nordwildnis – mit Wahrzeichen und Entdeckungs-XP. Auf der Weltkarte (M, Filter „Gebiete“) siehst du die großen Gebietsflächen mit Halter-Fraktion.",
+      "🧭 Neu gegen FPS-Einbrüche: Radius-Laden – die Umgebung (Häuser, Bäume, Deko, Vegetation) lädt nur im Umkreis um dich und beim Laufen sanft in kleinen Portionen nach, statt alles auf einmal zu zeichnen. Wie groß der Radius ist, stellst du in den Einstellungen ein (120–480 m, Standard 300 m; Gras und Blumen laden etwas näher). Koordinaten-Anzeige, Konfetti-raus und die F1-Grafikoptionen (Sichtweite dort gilt als Lade-Radius) bleiben. Ehrlich: Die Welt ist nicht doppelt so groß gebaut – die Gebiete sind jetzt groß, klar getrennt und voll genutzt statt klein und vollgestellt. Mitspieler weiter simuliert.",
+    ],
+  },
   {
     titel: "v5.2.1 – Koordinaten, Konfetti raus, Performance",
     punkte: [
@@ -12926,9 +12934,14 @@ function FactionPanel(props: PanelProps) {
                       />
                     ))}
                   </div>
-                  <div className="mt-1 text-[11px] text-[#9db3a8]">
-                    {(Object.keys(FACTIONS) as FactionId[]).map((fid) => `${FACTIONS[fid].name} ${influence[fid] ?? 0}`).join(" · ")}
-                    {" · "}{region.bonus}
+                  <div className="mt-1 text-[11px] leading-relaxed text-[#9db3a8]">
+                    <span className="font-bold text-[#a8e6ff]">Level {region.levelMin}–{region.levelMax}</span>
+                    {" · "}{region.settlement}{" · "}{region.biome}
+                    {" · "}Gebiet ca. {Math.round(region.r * 2)} m breit
+                    <span className="block">
+                      {(Object.keys(FACTIONS) as FactionId[]).map((fid) => `${FACTIONS[fid].name} ${influence[fid] ?? 0}`).join(" · ")}
+                      {" · "}{region.bonus}
+                    </span>
                   </div>
                 </div>
               );
@@ -16715,13 +16728,18 @@ function terrainMapImage(): string {
         col = mix([104, 148, 78], [72, 116, 62], Math.max(0, Math.min(1, noise * 0.5 + 0.5)));
         if (noise > 0.55) col = mix(col, [52, 92, 52], 0.55); // Wald-Flecken
         const desertD = Math.hypot(x - 235, z + 58);
-        if (desertD < 88) col = mix([222, 196, 138], col, Math.max(0, Math.min(1, (desertD - 58) / 30)));
+        if (desertD < 108) col = mix([222, 196, 138], col, Math.max(0, Math.min(1, (desertD - 66) / 42)));
         const moorD = Math.hypot(x - 175, z - 70);
-        if (moorD < 62) col = mix([86, 96, 62], col, Math.max(0, Math.min(1, (moorD - 38) / 24)));
+        if (moorD < 82) col = mix([86, 96, 62], col, Math.max(0, Math.min(1, (moorD - 48) / 34)));
         const ashD = Math.hypot(x - 238, z + 218);
-        if (ashD < 112) col = mix([84, 70, 60], col, Math.max(0, Math.min(1, (ashD - 78) / 34)));
+        if (ashD < 128) col = mix([84, 70, 60], col, Math.max(0, Math.min(1, (ashD - 86) / 42)));
         const frostD = Math.hypot(x + 160, z + 205);
-        if (frostD < 100) col = mix([236, 242, 245], col, Math.max(0, Math.min(1, (frostD - 66) / 34)));
+        if (frostD < 118) col = mix([236, 242, 245], col, Math.max(0, Math.min(1, (frostD - 76) / 42)));
+        // Stufe 53: Teilgebiete auch auf der Karte erkennbar
+        const ostD = Math.hypot(x - 150, z + 40);
+        if (ostD < 78) col = mix([168, 164, 102], col, Math.max(0, Math.min(1, (ostD - 42) / 36)));
+        const westD = Math.hypot(x + 150, z + 70);
+        if (westD < 80) col = mix([58, 96, 58], col, Math.max(0, Math.min(1, (westD - 44) / 36)));
         if (z > 168 && x > 130) col = mix(col, [46, 112, 62], 0.65); // Yumara-Dschungel
         if (h > 9) col = mix(col, [128, 122, 112], Math.min(1, (h - 9) / 7));
         if (h > 17) col = mix(col, [240, 244, 246], Math.min(1, (h - 17) / 8));
@@ -16739,11 +16757,8 @@ function terrainMapImage(): string {
   // Wege/Straßen
   g.strokeStyle = "rgba(214,192,150,0.9)";
   g.lineCap = "round";
-  const roads: [number, number, number, number][] = [
-    [0, -118, 0, 72], [-16, 72, -98, 80], [-98, 80, -162, 88],
-    [-165, 92, -258, 52], [228, -48, 208, -188], [-98, 48, -84, -20],
-    [0, 72, 62, -38], [64, -8, 132, 18], [-98, 48, -72, 6], [0, 72, -38, 68],
-  ];
+  // Stufe 53: ganzes Straßennetz zwischen den großen Gebieten
+  const roads: [number, number, number, number][] = ROAD_SEGMENTS;
   for (const [rx1, rz1, rx2, rz2] of roads) {
     const x1 = rx1 * WORLD_SCALE; const z1 = rz1 * WORLD_SCALE;
     const x2 = rx2 * WORLD_SCALE; const z2 = rz2 * WORLD_SCALE;
@@ -16907,7 +16922,9 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               style={{ filter: "blur(2px)" }}
             />
           )}
-          {/* Gebietskontrolle: dezenter Ring nur im Gebiete-Filter */}
+          {/* Stufe 53: Gebiete als große Territorien wie in New World –
+              Fläche = echter Gebietsradius, mit Levelbereich und Halter.
+              Nur im Gebiete-Filter, damit die Karte sonst aufgeräumt bleibt. */}
           {filter === "gebiete" && REGIONS.filter((region) => isDiscoveredAt(s.discoveredCells, region.x, region.z)).map((region) => {
             const holder = s.regionControl[region.id] ?? region.initialHolder;
             return (
@@ -16916,12 +16933,12 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2"
                 style={{
                   ...toPct(region.x, region.z),
-                  width: "13%",
-                  height: "13%",
+                  width: `${(region.r * 2 / (680 * WORLD_SCALE)) * 100}%`,
+                  height: `${(region.r * 2 / (660 * WORLD_SCALE)) * 100}%`,
                   borderColor: FACTIONS[holder].color,
-                  background: `${FACTIONS[holder].color}2e`,
+                  background: `${FACTIONS[holder].color}24`,
                 }}
-                title={`${region.name}: ${FACTIONS[holder].name}`}
+                title={`${region.name} · Level ${region.levelMin}–${region.levelMax} · ${region.settlement} · ${FACTIONS[holder].name}`}
               >
                 <span
                   className="whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-[#e8dcc0]"
@@ -17908,6 +17925,37 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           <div className="mt-1 text-xs text-[#9db3a8]">
             Niedrig = keine Schatten/Vegetation (schwache Geräte) · Ultra = weiche Schatten, hohe Auflösung,
             Lichtschächte und dichteste Vegetation.
+          </div>
+          <div className="mt-3 font-bold text-[#e8dcc0]">
+            🧭 Lade-Radius um dich: {props.settings.loadRadius ?? 300} m
+          </div>
+          <input
+            aria-label="Lade-Radius um den Spieler in Metern"
+            type="range"
+            min={120}
+            max={480}
+            step={20}
+            value={props.settings.loadRadius ?? 300}
+            onChange={(e) => props.updateSettings({ loadRadius: Number(e.target.value), gfxViewFar: 0 })}
+            className="mt-1 w-full accent-[#c9a24b]"
+          />
+          <div className="mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Lade-Radius wählen">
+            {([["Klein", 160], ["Mittel", 260], ["Groß", 360], ["Maximal", 480]] as const).map(([label, m]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={(props.settings.loadRadius ?? 300) === m}
+                className={`${(props.settings.loadRadius ?? 300) === m ? "btn-gold" : "btn-dark"} min-h-10 rounded-md px-1 text-xs font-bold`}
+                onClick={() => props.updateSettings({ loadRadius: m, gfxViewFar: 0 })}
+              >
+                {label} {m} m
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 text-xs text-[#9db3a8]">
+            Die Umgebung (Häuser, Bäume, Deko, Vegetation) wird nur in diesem Umkreis um dich
+            geladen und lädt beim Laufen sanft nach – das verhindert FPS-Einbrüche.
+            Kleiner = flüssiger, größer = weiter sehen. Gras und Blumen laden etwas näher.
           </div>
           <div className="mt-3 font-bold text-[#e8dcc0]">Renderer</div>
           <div className="mt-1 text-xs text-[#9db3a8]">

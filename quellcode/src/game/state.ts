@@ -458,6 +458,13 @@ export interface GameState {
 export interface GameSettings {
   /** Grafikqualität: niedrig / mittel / hoch / ultra. */
   quality: "niedrig" | "mittel" | "hoch" | "ultra";
+  /**
+   * Stufe 53 (Rainer): Radius-Laden – Umgebung (Häuser, Deko, Bäume,
+   * Vegetation) wird nur im Umkreis um den Spieler geladen/gezeichnet
+   * und lädt beim Laufen sanft nach, statt alles auf einmal zu zeichnen
+   * (gegen FPS-Einbrüche). In den Einstellungen einstellbar, 120–480 m.
+   */
+  loadRadius: number;
   /** Stufe 36: WebGPU entfernt, immer WebGL. Alte Werte werden migriert. */
   renderer: "webgl";
   /** v5.2.2 F1-Grafik: ANGLE-Backend der Desktop-App (wirkt nach
@@ -602,7 +609,7 @@ export const BALANCE = {
 
 export function defaultSettings(): GameSettings {
   return {
-    quality: "hoch", renderer: "webgl", rendererMode: "vulkan", shaderQuality: "hoch",
+    quality: "hoch", loadRadius: 300, renderer: "webgl", rendererMode: "vulkan", shaderQuality: "hoch",
     gfxShadowSize: 0, gfxViewFar: 0, gfxPixelRatio: 0, gfxAnisotropy: 0, gfxPoolLights: 0,
     gfxVegetation: true, gfxLightShafts: true, musicVolume: 0.7, soundVolume: 0.85, muted: false,
     sensitivity: 1, dayLengthMin: 75,
@@ -2523,23 +2530,37 @@ export interface RegionDef {
   /** Stufe 41: empfohlener Levelbereich des Gebiets (Questlog/HUD/Karte). */
   levelMin: number;
   levelMax: number;
+  /**
+   * Stufe 53 (Rainer): Gebiete größer und besser aufgeteilt wie in
+   * New World – jedes Gebiet ist ein großes Territorium mit eigener
+   * Siedlung/Festung, eigenem Biom und eigenem Levelbereich.
+   * r = Gebietsradius in Bau-Metern (exportiert skaliert, 1326-m-Welt).
+   */
+  r: number;
+  /** Hauptort des Gebiets (Siedlung, Festung oder Lager). */
+  settlement: string;
+  /** Kurze Biom-Beschreibung für Karte und Gebietsliste. */
+  biome: string;
 }
 
 const REGIONS_RAW: RegionDef[] = [
-  { id: "grauwacht", name: "Grauwacht", x: 0, z: 72, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, 10 % Rabatt im Fraktionsladen", levelMin: 1, levelMax: 10 },
-  { id: "sturmwacht", name: "Festung Sturmwacht", x: 88, z: 14, initialHolder: "sonnenbund", bonus: "+10 % XP, Tribut und Ruhm für die Halter-Fraktion", levelMin: 18, levelMax: 24 },
-  { id: "frostmark", name: "Frostmark", x: -150, z: -185, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut", levelMin: 16, levelMax: 21 },
-  { id: "nebelmoor", name: "Nebelmoor", x: 175, z: 70, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut", levelMin: 20, levelMax: 25 },
-  { id: "sandmeer", name: "Sandmeer", x: 232, z: -58, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut", levelMin: 22, levelMax: 27 },
-  { id: "windhoehe", name: "Windhöhe", x: -198, z: -32, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut", levelMin: 14, levelMax: 18 },
-  { id: "salzhafen", name: "Salzhafen (Hafenstadt)", x: -165, z: 92, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt & Stall", levelMin: 10, levelMax: 14 },
-  { id: "aschenlande", name: "Aschenlande (Vulkanland)", x: 208, z: -188, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Obsidian & Glutkerne", levelMin: 25, levelMax: 30 },
-  { id: "rebenhain", name: "Rebenhain (Hügelland)", x: -258, z: 52, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Weinberge & Honig", levelMin: 12, levelMax: 16 },
-  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute", levelMin: 28, levelMax: 34 },
-  { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen", levelMin: 32, levelMax: 40 },
+  { id: "grauwacht", name: "Grauwacht", x: 0, z: 72, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, 10 % Rabatt im Fraktionsladen", levelMin: 1, levelMax: 10, r: 150, settlement: "Stadt Grauwacht", biome: "Grünwald, Stillsee und Blumenwiesen" },
+  { id: "sturmwacht", name: "Festung Sturmwacht", x: 88, z: 14, initialHolder: "sonnenbund", bonus: "+10 % XP, Tribut und Ruhm für die Halter-Fraktion", levelMin: 18, levelMax: 24, r: 95, settlement: "Festung Sturmwacht", biome: "Ostmark-Wiesen und Außenposten Sturmblick" },
+  { id: "frostmark", name: "Frostmark", x: -150, z: -185, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut", levelMin: 16, levelMax: 21, r: 150, settlement: "Lager Frostmark", biome: "Schneeberge, Tannenwald und Frostpass" },
+  { id: "nebelmoor", name: "Nebelmoor", x: 175, z: 70, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut", levelMin: 20, levelMax: 25, r: 125, settlement: "Moor-Lager", biome: "Sumpf, Moor-Teich und versunkene Ruine" },
+  { id: "sandmeer", name: "Sandmeer", x: 232, z: -58, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut", levelMin: 22, levelMax: 27, r: 130, settlement: "Oasen-Camp", biome: "Dünen, Oase und Aschenrand" },
+  { id: "windhoehe", name: "Windhöhe", x: -198, z: -32, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut", levelMin: 14, levelMax: 18, r: 125, settlement: "Windhöhe-Lager", biome: "Hochland-Plateau und Westwald" },
+  { id: "salzhafen", name: "Salzhafen (Hafenstadt)", x: -165, z: 92, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt & Stall", levelMin: 10, levelMax: 14, r: 115, settlement: "Hafenstadt Salzhafen", biome: "Küste, Hafen und Dorf Grünau" },
+  { id: "aschenlande", name: "Aschenlande (Vulkanland)", x: 208, z: -188, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Obsidian & Glutkerne", levelMin: 25, levelMax: 30, r: 145, settlement: "Aschenwacht", biome: "Vulkan, Lavaflüsse und Aschefelder" },
+  { id: "rebenhain", name: "Rebenhain (Hügelland)", x: -258, z: 52, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Weinberge & Honig", levelMin: 12, levelMax: 16, r: 130, settlement: "Dorf Rebenhain", biome: "Grüne Hügel, Weinberge und Honigwiesen" },
+  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute", levelMin: 28, levelMax: 34, r: 105, settlement: "Sturmhafen", biome: "Palmenstrand, Piratenlager und Kraken-Arena" },
+  { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen", levelMin: 32, levelMax: 40, r: 120, settlement: "Dschungelstadt Yumara", biome: "Dschungel, Tempelruinen und Dorf Blattheim" },
 ];
 
-export const REGIONS: RegionDef[] = scaleXZ(REGIONS_RAW);
+/** Gebiete in der 1326-m-Welt (x/z und Radius × WORLD_SCALE). */
+export const REGIONS: RegionDef[] = REGIONS_RAW.map((e) => ({
+  ...e, x: e.x * WORLD_SCALE, z: e.z * WORLD_SCALE, r: e.r * WORLD_SCALE,
+}));
 
 /** Stufe 41: Gebiets-Reihenfolge des Levelwegs (Questfolge „Gebietsreise“). */
 export const REGION_ROUTE: string[] = [
@@ -2573,14 +2594,19 @@ export function defaultRegionControl(): Record<string, FactionId> {
   return out;
 }
 
-/** Nächste Region zu einer Weltposition (für Einfluss und XP-Bonus). */
+/**
+ * Region zu einer Weltposition (für Einfluss und XP-Bonus).
+ * Stufe 53: Größere Territorien reichen weiter – die Grenze liegt
+ * nicht mehr stur in der Mitte, sondern nach Gebietsgröße gewichtet
+ * (wie die Territorien in New World).
+ */
 export function regionAt(x: number, z: number): RegionDef {
   let best = REGIONS[0]!;
-  let bestDist = Infinity;
+  let bestScore = Infinity;
   for (const r of REGIONS) {
-    const d = Math.hypot(x - r.x, z - r.z);
-    if (d < bestDist) {
-      bestDist = d;
+    const score = Math.hypot(x - r.x, z - r.z) - r.r * 0.55;
+    if (score < bestScore) {
+      bestScore = score;
       best = r;
     }
   }
@@ -2630,25 +2656,44 @@ export interface ZoneRouteDef {
   levelMax: number;
   x: number;
   z: number;
+  /** Stufe 53: Gebietsradius in Bau-Metern (exportiert skaliert). */
+  r: number;
   /** Kurzer Weg-Hinweis, wie man dorthin kommt. */
   hint: string;
 }
 
 const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
-  { id: "grauwacht", name: "Grauwacht & Grünwald", levelMin: 1, levelMax: 10, x: 0, z: 72, hint: "Startgebiet: Stadt, Grünwald, Stillsee und die Ruinen von Karath." },
-  { id: "salzhafen", name: "Salzhafen & Rebenhain", levelMin: 8, levelMax: 12, x: -165, z: 92, hint: "Küstenstraße nach Westen über Grünau nach Salzhafen, weiter ins Hügelland Rebenhain." },
-  { id: "windhoehe", name: "Windhöhe & Eisenzähne", levelMin: 10, levelMax: 14, x: -198, z: -32, hint: "Von Grünau nach Nordwesten aufs Hochland; die Eisenzähne liegen nordöstlich von Grauwacht." },
-  { id: "frostmark", name: "Frostmark (Schneegebiet)", levelMin: 12, levelMax: 17, x: -150, z: -185, hint: "Weit im Nordwesten: Schnee, Frostwölfe und die Frosthöhle." },
-  { id: "nebelmoor", name: "Nebelmoor & Sandmeer", levelMin: 13, levelMax: 17, x: 175, z: 70, hint: "Östlich der Festung Sturmwacht ins Moor, von dort weiter ins Sandmeer." },
-  { id: "aschenlande", name: "Aschenlande (Lavagebiet)", levelMin: 16, levelMax: 21, x: 208, z: -188, hint: "Straße vom Sandmeer nach Norden in die Aschenwacht am Vulkan." },
-  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", levelMin: 17, levelMax: 22, x: -285, z: 228, hint: "Schiff ab Salzhafen (Kai, Taste E) ins Südmeer." },
-  { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
+  { id: "grauwacht", name: "Grauwacht & Grünwald", levelMin: 1, levelMax: 10, x: 0, z: 72, r: 150, hint: "Startgebiet: Stadt, Grünwald, Stillsee und die Ruinen von Karath." },
+  { id: "salzhafen", name: "Salzhafen & Rebenhain", levelMin: 8, levelMax: 12, x: -165, z: 92, r: 150, hint: "Küstenstraße nach Westen über Grünau nach Salzhafen, weiter ins Hügelland Rebenhain." },
+  { id: "windhoehe", name: "Windhöhe & Eisenzähne", levelMin: 10, levelMax: 14, x: -198, z: -32, r: 135, hint: "Von Grünau nach Nordwesten aufs Hochland; die Eisenzähne liegen nordöstlich von Grauwacht." },
+  { id: "frostmark", name: "Frostmark (Schneegebiet)", levelMin: 12, levelMax: 17, x: -150, z: -185, r: 150, hint: "Weit im Nordwesten: Schnee, Frostwölfe und die Frosthöhle." },
+  { id: "nebelmoor", name: "Nebelmoor & Sandmeer", levelMin: 13, levelMax: 17, x: 175, z: 70, r: 145, hint: "Östlich der Festung Sturmwacht ins Moor, von dort weiter ins Sandmeer." },
+  { id: "aschenlande", name: "Aschenlande (Lavagebiet)", levelMin: 16, levelMax: 21, x: 208, z: -188, r: 145, hint: "Straße vom Sandmeer nach Norden in die Aschenwacht am Vulkan." },
+  { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", levelMin: 17, levelMax: 22, x: -285, z: 228, r: 105, hint: "Schiff ab Salzhafen (Kai, Taste E) ins Südmeer." },
+  { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, r: 120, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
 ];
 /** Gebiets-Route in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
-export const ZONE_ROUTE: ZoneRouteDef[] = scaleXZ(ZONE_ROUTE_RAW);
+export const ZONE_ROUTE: ZoneRouteDef[] = ZONE_ROUTE_RAW.map((e) => ({
+  ...e, x: e.x * WORLD_SCALE, z: e.z * WORLD_SCALE, r: e.r * WORLD_SCALE,
+}));
 
 /** Levelbereich-Text zu einem Zonennamen (HUD/Weltkarte), "" wenn unbekannt. */
 export function zoneLevelLabel(zoneName: string): string {
+  // Stufe 53: Jedes große Gebiet zeigt seinen Levelbereich im HUD,
+  // auch die Teilgebiete (Grünwald, Eisenzähne, Südwiesen …).
+  const partLevels: [string, number, number][] = [
+    ["Grünwald", 1, 8], ["Stillsee", 1, 8], ["Ruinen von Karath", 8, 12],
+    ["Eisenzähne", 10, 14], ["Banditenküste", 6, 10], ["Südwiesen", 5, 10],
+    ["Ostmark", 18, 24], ["Westwald", 12, 16], ["Frostpass", 16, 21],
+    ["Aschenrand", 22, 27], ["Nordwildnis", 10, 15], ["Dorf Grünau", 5, 10],
+    ["Sturmblick", 18, 24], ["Blattheim", 32, 40], ["Tempelruinen", 32, 40],
+    ["Handwerksviertel", 1, 10], ["Gildenhalle", 1, 10], ["Tiefenbahnhof", 1, 10],
+  ];
+  for (const [part, lo, hi] of partLevels) {
+    if (zoneName.includes(part)) return `Level ${lo}–${hi}`;
+  }
+  const region = REGIONS.find((r) => zoneName.includes(r.name.split(" (")[0]!));
+  if (region) return `Level ${region.levelMin}–${region.levelMax}`;
   const zone = ZONE_ROUTE.find((z) =>
     z.name.split(" & ").some((part) => zoneName.includes(part.replace(/ \(.*\)$/, ""))),
   );
@@ -5076,6 +5121,8 @@ export function normalizeState(raw: unknown): GameState | null {
   s.settings.invertY = !!s.settings.invertY;
   s.settings.minimapRotate = !!s.settings.minimapRotate;
   s.settings.showOwnName = s.settings.showOwnName !== false; // Stufe 48: Standard an, abschaltbar
+  // Stufe 53: Lade-Radius defensiv ergänzen (Altstände bekommen 300 m).
+  s.settings.loadRadius = Math.max(120, Math.min(480, Math.round(s.settings.loadRadius ?? defSet.loadRadius)));
   s.settings.keybinds = sanitizeKeybinds(s.settings.keybinds);
   s.settings.hudLayout = sanitizeHudLayout(s.settings.hudLayout);
   s.tutorialStep = Math.max(0, Math.min(5, Math.floor(s.tutorialStep ?? (s.level > 3 ? 5 : 0))));

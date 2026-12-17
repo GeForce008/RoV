@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.2.2: Stadt-Draw-Calls (Merge ab 2er-Buckets, Emissive-/Fenster-Materialien per Signatur, Figuren-Culling 200m) + Desktop-Launcher v9 Vulkan/D3D12; Audio 499 extern",
+  "description": "Auralis v5.3 Stufe 53: Stadt weniger voll (keine Wildvegetation in Siedlungen), Gebiete groesser/besser aufgeteilt wie New World (Territorien, Strassennetz, Gebiets-Tore, Teilgebiete), Radius-Laden um den Spieler (Einstellungen 120-480 m) gegen FPS-Einbrueche; v5.2.2 F1-Grafikoptionen/Stadt-Performance und v5.2.1 Koordinaten/Konfetti-raus bleiben, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -49,8 +49,9 @@
     "test:stufe51": "bun ./scripts/test-stufe51.ts",
     "test:stufe52": "bun ./scripts/test-stufe52.ts",
     "test:koord-perf": "bun ./scripts/test-koord-perf.ts",
-    "test:stadt-perf": "bun ./scripts/test-stadt-perf.ts"
+    "test:stadt-perf": "bun ./scripts/test-stadt-perf.ts",
+    "test:stufe53": "bun ./scripts/test-stufe53.ts"
   },
   "type": "module",
-  "version": "5.2.2"
+  "version": "5.3.0"
 }

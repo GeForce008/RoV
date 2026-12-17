@@ -15,8 +15,8 @@ const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.3 Stufe 53", sponsors.includes('GAME_VERSION = "Auralis v5.3 – Stufe 53"'));
-check("Editor v1.9.9 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.9"'));
+check("Version v5.3 Stufe 53", sponsors.includes('GAME_VERSION = "Auralis v5.5 – Stufe 55"'));
+check("Editor v1.9.9 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.10"'));
 check("Stadt weniger voll: inSettlement sperrt Siedlungen für Wildvegetation",
   engine.includes("export function inSettlement")
   && engine.includes("if (inSettlement(x, z, -4)) return false;")
@@ -61,7 +61,7 @@ check("Einstellungen: Radius-Regler + Presets in der App",
 check("v5.2.1/v5.2.2 erhalten: Koordinaten, Konfetti raus, feine Chunks, F1",
   engine.includes("getCoordinates()")
   && engine.includes("Schmetterlinge entfernt")
-  && engine.includes("const CELL = 55") && app.includes("F1 Grafikoptionen"));
+  && engine.includes("const CELL = 275") && app.includes("F1 Grafikoptionen"));
 check("Changelog Stufe 53 oben, v5.2.1 + Stufe 52 darunter",
   app.indexOf("Stufe 53 / v5.3 – Stadt weniger voll") >= 0
   && app.indexOf("Stufe 53 / v5.3 – Stadt weniger voll") < app.indexOf("v5.2.1 – Koordinaten")

@@ -3,10 +3,17 @@
 // POIS und die große Weltkarte sie verwenden. Keine Three.js-Abhängigkeit,
 // damit Migration, Engine und UI dieselben Regeln teilen.
 
+// Stufe 54/55: Welt physisch größer (Nordlande z roh bis −800, Ostlande
+// x roh bis 980). MAP_MIN_X/Z bleiben der alte Zellen-Ursprung, damit
+// bereits aufgedeckte Zellen alter Spielstände an ihrem Ort bleiben;
+// die neuen Länder bekommen negative Zell-Indizes (cz bis −23, cx bis −2).
 export const MAP_MIN_X = -340 * 1.7;
-export const MAP_MAX_X = 340 * 1.7;
+export const MAP_MAX_X = 980 * 1.7;
 export const MAP_MIN_Z = -340 * 1.7;
-export const MAP_MAX_Z = 320 * 1.7;
+export const MAP_MAX_Z = 340 * 1.7;
+/** Echte West-/Nordgrenze der Spielfläche (Rohkoordinaten × 1,7). */
+export const MAP_BOUND_MIN_X = -380 * 1.7;
+export const MAP_BOUND_MIN_Z = -800 * 1.7;
 
 /** Kantenlänge einer Entdeckungszelle in Metern. */
 export const DISCOVERY_CELL = 34;
@@ -47,7 +54,7 @@ export function discoveryCellsAround(x: number, z: number, radius = DISCOVERY_RA
     for (let cz = min.cz; cz <= max.cz; cz++) {
       const centerX = MAP_MIN_X + (cx + 0.5) * DISCOVERY_CELL;
       const centerZ = MAP_MIN_Z + (cz + 0.5) * DISCOVERY_CELL;
-      if (centerX < MAP_MIN_X || centerX > MAP_MAX_X || centerZ < MAP_MIN_Z || centerZ > MAP_MAX_Z) continue;
+      if (centerX < MAP_BOUND_MIN_X || centerX > MAP_MAX_X || centerZ < MAP_BOUND_MIN_Z || centerZ > MAP_MAX_Z) continue;
       if (Math.hypot(centerX - x, centerZ - z) <= radius) out.push(discoveryCellKey(cx, cz));
     }
   }
@@ -80,13 +87,15 @@ export function sanitizeDiscoveryCells(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
   const maxCx = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
   const maxCz = Math.ceil((MAP_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL);
+  const minCx = Math.floor((MAP_BOUND_MIN_X - MAP_MIN_X) / DISCOVERY_CELL);
+  const minCz = Math.floor((MAP_BOUND_MIN_Z - MAP_MIN_Z) / DISCOVERY_CELL);
   const out = new Set<string>();
   for (const item of list) {
     if (typeof item !== "string") continue;
     const [a, b] = item.split(":");
     const cx = Number(a);
     const cz = Number(b);
-    if (Number.isInteger(cx) && Number.isInteger(cz) && cx >= 0 && cz >= 0 && cx < maxCx && cz < maxCz) {
+    if (Number.isInteger(cx) && Number.isInteger(cz) && cx >= minCx && cz >= minCz && cx < maxCx && cz < maxCz) {
       out.add(discoveryCellKey(cx, cz));
     }
   }

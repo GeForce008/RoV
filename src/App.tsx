@@ -984,11 +984,11 @@ export function App() {
   const [liveStand, setLiveStand] = useState<WeltOverridesInfo | null>(null);
   const [liveBusy, setLiveBusy] = useState(false);
   const [editorInfo, setEditorInfo] = useState<ReturnType<Engine["getEditorInfo"]>>({
-    selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
+    camX: 0, camY: 0, camZ: 0, camYaw: 0, draftSavedAt: null, draftRestoredAt: null, selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
-    roadDraftPoints: 0, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
+    roadDraftPoints: 0, roadDraftWidth: 4.5, roadDraftPaved: false, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
     colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
     selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
     colliderSelectionCount: 0, orphanColliderCount: 0,
@@ -1004,6 +1004,9 @@ export function App() {
   const [eigenName, setEigenName] = useState("");
   const [editorListOpen, setEditorListOpen] = useState(false);
   const [editorHelpOpen, setEditorHelpOpen] = useState(false);
+  // Editor v1.9 QoL: Tasten-Hilfe unten rechts, ein-/ausklappbar, gemerkt.
+  const [tastenHilfeOffen, setTastenHilfeOffen] = useState(() => { try { return localStorage.getItem("auralis-editor-tastenhilfe") !== "zu"; } catch { return true; } });
+  const tastenHilfeToggle = () => setTastenHilfeOffen((v) => { try { localStorage.setItem("auralis-editor-tastenhilfe", v ? "zu" : "offen"); } catch { /* egal */ } return !v; });
   const [editorHelpSettingsOpen, setEditorHelpSettingsOpen] = useState(false);
   const [editorPanelsOpen, setEditorPanelsOpen] = useState(true);
   // Editor v1.5: modulares Docking-Layout (Panels ziehen/resizen/Presets,
@@ -1771,14 +1774,14 @@ export function App() {
   const reloadEditorPage = useCallback(() => {
     const eng = engineRef.current;
     const changes = eng?.editorActive ? eng.getEditorInfo().changeCount : 0;
-    if (changes > 0 && !window.confirm(`Editor neu laden? ${changes} nicht veröffentlichte Änderung(en) gehen verloren. Vorher ggf. „Nur Export“ speichern.`)) return;
+    if (changes > 0 && !window.confirm(`Editor neu laden? ${changes} nicht veröffentlichte Änderung(en) sind als Entwurf gesichert und werden automatisch wiederhergestellt.`)) return;
     window.location.replace(reloadUrlWithCacheBust(window.location.href));
   }, []);
   const reloadLiveData = useCallback(async () => {
     const eng = engineRef.current;
     if (!eng || liveBusy) return;
     const changes = eng.editorActive ? eng.getEditorInfo().changeCount : 0;
-    if (changes > 0 && !window.confirm(`Live-Daten neu laden? ${changes} eigene Änderung(en) bleiben, aber Objekte, die andere geändert haben, werden auf den Live-Stand gesetzt. Vorher ggf. „Nur Export“ speichern.`)) return;
+    if (changes > 0 && !window.confirm(`⚠️ Live-Daten neu laden? Deine ${changes} nicht veröffentlichten Änderung(en) werden dadurch auf den Live-Stand zurückgesetzt! Sie bleiben nur als Entwurf gesichert und kommen beim nächsten Editor-Start zurück. Wirklich neu laden?`)) return;
     setLiveBusy(true);
     try {
       const info = await eng.reloadLiveWeltOverrides();
@@ -3635,6 +3638,7 @@ export function App() {
                       <div className="absolute left-0 top-[calc(100%+6px)] z-[95] max-h-[calc(100vh-70px)] w-[300px] overflow-y-auto whitespace-normal rounded-xl border border-[#c9a24b]/60 bg-[#101812] p-2 shadow-2xl" role="menu" aria-label={`Editor-Menü ${label}`}>
                         {id==="datei" && (<>
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold disabled:opacity-40" disabled={liveBusy} onClick={() => { setEditorMenu(null); void reloadLiveData(); }}>{liveBusy?"⏳ Live-Daten laden …":"🔄 Live-Daten neu laden"}</button>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); if (window.confirm("Entwurf verwerfen und Live-Stand laden? Nicht veröffentlichte Änderungen gehen verloren.")) void engine.editorDiscardDraftAndReloadLive(); }}>🗑️ Entwurf verwerfen, Live laden</button>
                           <label className="btn-dark mb-1 flex min-h-10 w-full cursor-pointer items-center rounded-lg px-3 text-sm font-bold">📂 Import (JSON)
                             <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => {
                               const file=e.target.files?.[0]; e.target.value=""; setEditorMenu(null); if(!file) return;
@@ -3682,10 +3686,11 @@ export function App() {
                   </div>
                 ))}
                 <span className="min-w-0 flex-1 truncate text-xs font-bold text-[#cfe0d4]">
-                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
+                  {editorInfo.objectCount.toLocaleString("de-DE")} Objekte · {editorInfo.changeCount} Änderungen{(editorInfo as any).draftSavedAt?` · 💾 Entwurf ${new Date((editorInfo as any).draftSavedAt).toLocaleTimeString("de-DE")}`:""}{editorInfo.selectedName?` · ${editorInfo.selectedName}`:""}
                 </span>
                 <button type="button" data-bauplan-button="kopfleiste" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setEditorMenu(null); setBauplanSeite(0); setBauplanOpen(true); }}>📐 Baupläne</button>
+                  {engine.editorDungeonList().map(d=>(<button key={d.id} type="button" className="btn-dark min-h-10 rounded-lg px-2 text-xs font-bold" onClick={()=>engine.editorJumpToDungeon(d.id)}>🏰 {d.name}</button>))}
                 <button type="button" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setPublishStatus(null); setPublishOpen(true); }}>🚀 Veröffentlichen</button>
               </div>
@@ -3816,6 +3821,8 @@ export function App() {
                     >{label}</button>
                   ))}
                 </div>
+                <button type="button" className={`min-h-11 rounded-lg px-2 text-sm font-black ${editorInfo.tool === "setzen" && editorInfo.placeTyp === "weg" ? "btn-gold" : "btn-dark"}`}
+                  onClick={() => engine.setEditorPlaceTyp("weg")}>🛣️ Wege platzieren</button>
                 <label className="flex items-center gap-2 text-xs font-bold">
                   <input
                     type="checkbox"
@@ -3884,6 +3891,20 @@ export function App() {
                     </div>
                   ) : null;
                 })()}
+                <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">🛣️ Wege</div>
+                <button type="button" className={`min-h-11 rounded-lg px-2 text-sm font-black ${editorInfo.tool === "setzen" && editorInfo.placeTyp === "weg" ? "btn-gold" : "btn-dark"}`}
+                  onClick={() => engine.setEditorPlaceTyp("weg")}>🛣️ Neuen Weg platzieren</button>
+                <label className="text-xs font-bold">Wegbreite: {editorInfo.roadDraftWidth} m
+                  <input type="range" min={1.5} max={16} step={0.5} value={editorInfo.roadDraftWidth} className="w-full"
+                    onChange={(e) => engine.editorSetRoadDraft(Number(e.target.value), editorInfo.roadDraftPaved)} />
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" className={`min-h-9 rounded-lg text-xs font-bold ${!editorInfo.roadDraftPaved ? "btn-gold" : "btn-dark"}`}
+                    onClick={() => engine.editorSetRoadDraft(editorInfo.roadDraftWidth, false)}>🌱 Erdweg</button>
+                  <button type="button" className={`min-h-9 rounded-lg text-xs font-bold ${editorInfo.roadDraftPaved ? "btn-gold" : "btn-dark"}`}
+                    onClick={() => engine.editorSetRoadDraft(editorInfo.roadDraftWidth, true)}>🧱 Pflaster</button>
+                </div>
+                <p className="text-[11px] leading-snug text-[#9db3a8]">Punkte in der Welt klicken (Polylinie), dann „Weg fertig“ oder Enter. Esc bricht ab.</p>
                 {editorInfo.roadDraftPoints > 0 && (
                   <div className="flex gap-1.5">
                     <button type="button" className="btn-gold min-h-10 flex-1 rounded-lg text-xs font-black" onClick={() => engine.editorFinishRoad()}>
@@ -4178,6 +4199,8 @@ export function App() {
                   <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorHeightSelected(0.5)}>⬆ Höhe</button>
                   <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorHeightSelected(-0.5)}>⬇ Höhe</button>
                   <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={!editorInfo.selectedId} onClick={() => editorInfo.selectedId && engine.editorJumpTo(editorInfo.selectedId)}>🎯 Anspringen</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold disabled:opacity-40" disabled={editorInfo.selectedCount === 0} onClick={() => engine.editorCopySelected()} title="Auswahl/Dorf kopieren (Strg+C) – inkl. NPC-Spawns, Quests, Wege, Kollision">⧉ Kopieren</button>
+                  <button type="button" className="btn-dark min-h-9 rounded-lg text-[11px] font-bold" onClick={() => engine.editorPasteClipboard()} title="Kopiertes an Kamera-Position einsetzen (Strg+V)">📋 Einfügen</button>
                 </div>
                 {editorInfo.selected && (
                   <div className="rounded-lg border border-[#3a4a42] bg-black/50 p-2 text-[11px] leading-relaxed">
@@ -4226,7 +4249,11 @@ export function App() {
                           <button type="button" className="btn-dark min-h-8 flex-1 rounded-lg text-[11px] font-bold" onClick={() => engine.editorAddWaypoint()}>＋ Wegpunkt</button>
                           <button type="button" className="btn-dark min-h-8 flex-1 rounded-lg text-[11px] font-bold" onClick={() => engine.editorDeleteWaypoint()}>－ Wegpunkt</button>
                         </div>
-                        <p className="mt-1 text-[#9db3a8]">Gelbe Kugeln = Wegpunkte, einfach ziehen.</p>
+                        <div className="mt-1 grid grid-cols-2 gap-1.5">
+                          <button type="button" className={`min-h-8 rounded-lg text-[11px] font-bold ${!editorInfo.selected.roadPaved ? "btn-gold" : "btn-dark"}`} onClick={() => engine.editorSetRoadPaved(false)}>🌱 Erdweg</button>
+                          <button type="button" className={`min-h-8 rounded-lg text-[11px] font-bold ${editorInfo.selected.roadPaved ? "btn-gold" : "btn-dark"}`} onClick={() => engine.editorSetRoadPaved(true)}>🧱 Pflaster</button>
+                        </div>
+                        <p className="mt-1 text-[#9db3a8]">Gelbe Kugeln = Wegpunkte, einfach ziehen. Löschen: Entf.</p>
                       </div>
                     )}
                   </div>
@@ -4365,12 +4392,74 @@ export function App() {
                   Fertig? Oben <b>🚀 Speichern &amp; Veröffentlichen</b> drücken – Backup-Datei wird gespeichert und die Welt direkt für alle veröffentlicht.
                 </div>
               </EditorDockPanel>
+              {/* Editor v1.9 QoL: kontextabhängige Tasten-Hilfe unten rechts.
+                  Zeigt nur, was zum aktuellen Werkzeug / zur Auswahl passt,
+                  plus Schnellaktionen als klickbare Knöpfe. */}
+              {(() => {
+                const tool = editorInfo.tool;
+                const sel = editorInfo.selectedCount > 0;
+                const col = !!editorInfo.selectedCollider;
+                const titel = col ? "🧱 Kollision ausgewählt"
+                  : sel ? `🎯 ${editorInfo.selectedName ?? "Objekt"}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}`
+                  : tool === "setzen" && editorInfo.placeTyp === "weg" ? `🛣️ Weg platzieren (${editorInfo.roadDraftPoints} Punkte)`
+                  : tool === "setzen" ? "➕ Bauplan setzen"
+                  : tool === "terrain" ? "⛰️ Terrain-Pinsel"
+                  : tool === "kollision" ? "🧱 Kollision-Werkzeug"
+                  : tool === "polygon" ? "🔷 Polygon-Werkzeug"
+                  : "🛠️ Editor";
+                const tasten: [string, string][] = [
+                  ["WASD", "fliegen"], ["Leertaste / Strg", "hoch / runter"],
+                  ["Rechte Maus", "umsehen"], ["Mausrad", "zoomen"], ["Numpad +/−", "Tempo"],
+                ];
+                if (tool === "setzen" && editorInfo.placeTyp === "weg") tasten.push(["Linksklick", "Wegpunkt setzen"], ["Enter", "Weg fertig"], ["Esc", "abbrechen"]);
+                else if (tool === "setzen") tasten.push(["Linksklick", "setzen"], ["R", "drehen"], ["+/−", "Größe"], ["Esc", "abbrechen"]);
+                else if (tool === "terrain") tasten.push(["Linksklick halten", "pinseln"], ["Shift", "umkehren"], ["1–8", "Werkzeug wechseln"]);
+                else if (tool === "polygon") tasten.push(["Eckpunkte ziehen", "formen"], ["Strg+Z", "rückgängig"]);
+                else if (col) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["Bild ↑/↓", "Höhe"], ["Entf", "löschen"], ["Strg+D", "duplizieren"]);
+                else if (sel) tasten.push(["Ziehen", "verschieben"], ["R", "drehen"], ["+/−", "Größe"], ["Bild ↑/↓", "Höhe"], ["F", "anspringen"], ["Entf", "löschen"], ["Strg+D", "Kopie"], ["Strg+C / Strg+V", "Dorf kopieren / einsetzen"], ["Shift+Klick", "Mehrfachauswahl"]);
+                else tasten.push(["Linksklick", "Objekt wählen"], ["Shift+Klick", "Mehrfachauswahl"], ["Strg+V", "Kopiertes einsetzen"], ["1–8", "Werkzeug"], ["F", "Auswahl anspringen"]);
+                tasten.push(["Strg+Z / Strg+Y", "rückgängig / wiederholen"]);
+                return (
+                  <div className="absolute bottom-[42px] right-2 z-[72] w-[248px] max-w-[70vw] rounded-xl border border-[#8a743f]/70 bg-[#0d1214]/92 text-[11px] text-[#cfe3d4] shadow-2xl backdrop-blur-md">
+                    <button type="button" onClick={tastenHilfeToggle} className="flex min-h-9 w-full items-center gap-2 rounded-t-xl px-3 text-left font-black text-[#ffe082]" title="Tasten-Hilfe ein-/ausklappen">
+                      <span className="min-w-0 flex-1 truncate">{titel}</span>
+                      <span>{tastenHilfeOffen ? "▾" : "⌨️ ▸"}</span>
+                    </button>
+                    {tastenHilfeOffen && (
+                      <div className="px-3 pb-2.5">
+                        <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
+                          {tasten.map(([taste, was]) => (
+                            <div key={taste} className="contents">
+                              <kbd className="rounded border border-[#3a4a42] bg-black/60 px-1.5 py-0.5 text-center font-bold text-[#ffe082]">{taste}</kbd>
+                              <span className="self-center">{was}</span>
+                            </div>
+                          ))}
+                        </div>
+                        {sel && !col && (
+                          <div className="mt-2 grid grid-cols-4 gap-1">
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => engine.editorRotateSelected(1)} title="Drehen (R)">↻</button>
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => engine.editorDuplicateSelected()} title="Kopie (Strg+D)">⧉</button>
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => editorInfo.selectedId && engine.editorJumpTo(editorInfo.selectedId)} title="Anspringen (F)">🎯</button>
+                            <button type="button" className="btn-dark min-h-8 rounded-lg font-bold" onClick={() => engine.editorDeleteSelected()} title="Löschen (Entf)">🗑</button>
+                          </div>
+                        )}
+                        <div className="mt-2 grid grid-cols-3 gap-1">
+                          <button type="button" className="btn-dark min-h-8 rounded-lg font-bold disabled:opacity-40" disabled={!editorInfo.canUndo} onClick={() => engine.editorUndoAction()} title="Rückgängig (Strg+Z)">↩ Undo</button>
+                          <button type="button" className="btn-dark min-h-8 rounded-lg font-bold disabled:opacity-40" disabled={!editorInfo.canRedo} onClick={() => engine.editorRedoAction()} title="Wiederholen (Strg+Y)">↪ Redo</button>
+                          <button type="button" className={`min-h-8 rounded-lg font-bold ${editorInfo.snap ? "btn-gold" : "btn-dark"}`} onClick={() => engine.setEditorSnap(!editorInfo.snap, editorInfo.snapSize)} title="Raster fangen an/aus">🧲 Snap</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {/* Editor v1.5: Statusleiste unten – Werkzeug, Auswahl, Hilfe */}
               <div className="absolute inset-x-0 bottom-0 z-[70] flex h-[34px] items-center gap-3 overflow-hidden whitespace-nowrap border-t border-[#8a743f]/60 bg-[#0d1214]/95 px-3 text-[11px] font-bold text-[#9db3a8] backdrop-blur-md [&>*]:shrink-0">
                 <span className="text-[#ffe082]">🛠️ {editorInfo.tool}</span>
                 <span>{editorInfo.selectedName ? `Auswahl: ${editorInfo.selectedName}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}` : "Keine Auswahl"}</span>
                 <span>{editorInfo.changeCount} Änderungen</span>
                 <span>Tempo {editorInfo.speed} m/s</span>
+                <span className="text-[#a8e6ff]">📍 Kamera X {(editorInfo as any).camX} · Y {(editorInfo as any).camY} · Z {(editorInfo as any).camZ} · Blick {(editorInfo as any).camYaw}°{editorInfo.selected ? ` · Auswahl X ${editorInfo.selected.x} · Z ${editorInfo.selected.z}` : ""}</span>
                 <span className="hidden md:inline">WASD fliegen · Leertaste hoch · Strg runter · rechte Maustaste umsehen · R drehen · Entf löschen · Strg+Z rückgängig</span>
                 <span className="ml-auto hidden lg:inline">Module an der Kopfzeile ziehen · 🧩 Layout = Presets/Reset</span>
               </div>
@@ -5259,6 +5348,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "v5.2.1 – Koordinaten, Konfetti raus, Performance",
+    punkte: [
+      "📍 Koordinaten immer sichtbar: oben bei Zone/Uhr stehen jetzt X/Y/Z und Blickwinkel – Screenshot schicken reicht, dann weiß jeder genau, wo du stehst. Im Editor zeigt die Statusleiste unten Kamera-Koordinaten, Blickwinkel und Auswahl-Position.",
+      "🎉 Konfetti entfernt: Schmetterlings-Rechtecke, fallende Blätter und Pollen-Partikel sind raus – Natur bleibt, Silvester nicht. Wetter (Regen/Schnee) und Schornsteinrauch bleiben.",
+      "⚡ Performance ohne Grafikverlust: Detail-Vegetation (Gras/Blumen/Farne) wird jenseits von 140 m nicht mehr gezeichnet (dort subpixel-klein), Instanz-Chunks feiner geschnitten. Schärfe, Sichtweite, Texturen und Schatten unverändert – keine automatische Qualitätsstufe.",
+    ],
+  },
+  {
     titel: "Stufe 52 / v5.2 – Landschaft von Fraktion 1 wie New World",
     punkte: [
       "🌿 Die Landschaft von Fraktion 1 ist neu und viel dichter: Blumenwiesen mit Lupinen, hohes Gras, Farne und Büsche, dichtere Laub- und Tannenwälder, Felsen mit Moos, Zäune an Wegen und Weiden, Laternen und blaue Banner mit Gold-Kompass an Toren und Brücke.",
@@ -5556,7 +5653,7 @@ function MenuScreen(props: {
           </nav>
         </div>
 
-        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 52">
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog v5.2.1">
           <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
           <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
           <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
@@ -6223,6 +6320,7 @@ function Hud(props: {
         </div>
         <div className="text-xs text-[#cfe0d4]" style={{ textShadow: "0 1px 4px #000" }}>
           {props.clockLabel} Uhr · {engine.weather} · {engine.seasonLabel}
+          {(() => { const k = engine.getCoordinates(); return <span className="ml-2 font-bold text-[#a8e6ff]">📍 X {k.x} · Y {k.y} · Z {k.z} · Blick {k.yaw}°</span>; })()}
           {s.settings.showFps ? ` · ${engine.fps} FPS` : ""}
           {s.buffSeconds > 0 ? ` · 🍽️ ${Math.ceil(s.buffSeconds / 60)} Min.` : ""}{s.fireplaceBuffSeconds > 0 ? ` · 🔥 Kamin-Buff ${Math.ceil(s.fireplaceBuffSeconds / 60)} Min.` : ""}
         </div>
@@ -15027,7 +15125,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 onClick={() => {
                   if (teleportBlocked()) return;
                   s.houseTeleportAt = Date.now();
-                  engine.teleportTo(active.x, active.z, `Dein Haus: ${active.name}`);
+                  engine.teleportTo(engine.houseTeleportTarget(active.id, active.x, active.z).x, engine.houseTeleportTarget(active.id, active.x, active.z).z, `Dein Haus: ${active.name}`);
                   addToast(`🏠 Du bist zu Hause (${active.name}). Nächster Haus-Teleport in 2 Stunden.`, "#a5d6a7");
                   saveNow(); close();
                 }}
@@ -15833,6 +15931,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
           {/* Stufe 42: Eigenes Hauslager – Plätze UND Gewicht.
               Stufe 46 (Rainer): Lager NUR im Haus – draußen gesperrt,
               keine Listen/Knöpfe. Nur das Lager, nicht das Haus-Menü. */}
+          {inside && (<>
           <div id="hauslager-bereich" className="game-font mt-3 scroll-mt-4 font-bold text-[#c9a24b]">
             🧰 Dein Hauslager: {stageDef.lagerName} (Stufe {stage}/4) · Taste Z{inside ? "" : " · 🔒 nur im Haus"}
           </div>
@@ -15940,6 +16039,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               </div>
             )}
           </div>
+          </>)}
           </>)}
         </div>
       )}

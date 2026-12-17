@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.1 – Stufe 51: neutrale Tiefenstadt 480x480 m mit Tiefenbahn ab Grauwacht, allen Berufen (+50 %), Markt/Bank nur vor Ort, Quests, 20er-Raid Das Tiefenherz, feindliche Fraktions-Hauptstaedte; Basis Spiel v5.0.6/Editor v1.9.6, Audio 499 extern",
+  "description": "Auralis v5.2 – Stufe 52: Landschaft von Fraktion 1 wie New World ausgebaut (Blumenwiesen/Lupinen, Gras/Farne/Buesche, dichtere Waelder, Moosfelsen, Zaeune/Laternen/Banner, Karren/Kisten/Heuballen, Rauch/Schmetterlinge/Voegel/Rehe, ferne Schneeberge, sattere Farben/Wolken; instanziiert, Detail-Layer auf Grafik niedrig aus); Tiefenstadt Stufe 51 bleibt, Basis Spiel v5.1/Editor v1.9.7, Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -46,8 +46,9 @@
     "test:ladescreen": "bun ./scripts/test-ladescreen.ts",
     "test:stufe49": "bun ./scripts/test-stufe49.ts",
     "test:stufe50": "bun ./scripts/test-stufe50.ts",
-    "test:stufe51": "bun ./scripts/test-stufe51.ts"
+    "test:stufe51": "bun ./scripts/test-stufe51.ts",
+    "test:stufe52": "bun ./scripts/test-stufe52.ts"
   },
   "type": "module",
-  "version": "5.1.0"
+  "version": "5.2.0"
 }

@@ -5259,6 +5259,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 52 / v5.2 – Landschaft von Fraktion 1 wie New World",
+    punkte: [
+      "🌿 Die Landschaft von Fraktion 1 ist neu und viel dichter: Blumenwiesen mit Lupinen, hohes Gras, Farne und Büsche, dichtere Laub- und Tannenwälder, Felsen mit Moos, Zäune an Wegen und Weiden, Laternen und blaue Banner mit Gold-Kompass an Toren und Brücke.",
+      "Kisten, Fässer, Karren und Heuballen beleben die Straßen, Schornsteinrauch steigt über den Städten, Schmetterlinge flattern über den Wiesen, mehr Vögel und Rehe sind unterwegs – und am Horizont steht eine ferne Schneeberg-Kette. Sattere Wiesen-Farben und mehr Wolken dazu.",
+      "Alles instanziiert gebaut, damit es nicht ruckelt (Detail-Layer geht auf Grafik „niedrig“ aus); Wege, Türen, Plätze und Wasser bleiben frei, Bäume/Felsen/Zäune/Laternen/Karren haben echte Kollision. Die Tiefenstadt aus Stufe 51 bleibt: Zug ab Grauwacht, alle Berufe, Bank nur vor Ort, 20er-Raid „Das Tiefenherz“. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
+    ],
+  },
+  {
     titel: "Stufe 51 / v5.1 – Neutrale Tiefenstadt (480 × 480 m)",
     punkte: [
       "🕊️ Die neutrale Tiefenstadt ist da: Vom neuen Tiefenbahnhof in Grauwacht (Südwest, Schaffnerin Mila) fährt die Tiefenbahn kostenlos in die größte Stadt von Auralis – 480 × 480 m, über viermal so groß wie Grauwacht, voll dekoriert mit über 70 Häusern, schönen Plätzen, Brunnen, Statuen, Kristallen und Laternen. Dort ist kein Kampf und es gibt nur freundliche NPCs: alle Fraktionen gemeinsam.",
@@ -5548,7 +5556,7 @@ function MenuScreen(props: {
           </nav>
         </div>
 
-        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 47">
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 52">
           <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
           <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
           <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>

@@ -2871,13 +2871,14 @@ function leafTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#8a9a7a";
+  // Stufe 52: dunkler Grund + helle Blattspitzen = Tiefe in der Krone.
+  g.fillStyle = "#5d7050";
   g.fillRect(0, 0, 256, 256);
   let seed = 13579;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 5200; i++) {
-    const v = 70 + rnd() * 130;
-    g.fillStyle = `rgba(${v * 0.55},${v},${v * 0.42},${0.5 + rnd() * 0.5})`;
+  for (let i = 0; i < 9000; i++) {
+    const v = 58 + rnd() * 158;
+    g.fillStyle = `rgba(${v * 0.5},${v},${v * 0.38},${0.5 + rnd() * 0.5})`;
     const x = rnd() * 256;
     const y = rnd() * 256;
     g.save();
@@ -3854,6 +3855,16 @@ export class Engine {
   private birds: { group: THREE.Group; cx: number; cz: number; r: number; h: number; speed: number; phase: number; wingL: THREE.Mesh; wingR: THREE.Mesh }[] = [];
   private ships: { group: THREE.Group; baseY: number; phase: number }[] = [];
   private extraVeg: THREE.Group | null = null;
+  /** Stufe 52: dichte Wiesen/Blumen/Farne (auf Grafik „niedrig“ ausgeblendet). */
+  private landscapeDetail: THREE.Group | null = null;
+  /** Stufe 52: Schornsteinrauch als ein Punkte-System (kein Sprite je Haus). */
+  private chimneySmoke: THREE.Points | null = null;
+  private chimneySmokeBase: { x: number; y: number; z: number; phase: number }[] = [];
+  /** Stufe 52: Schmetterlinge über den Wiesen (instanziiert, animiert). */
+  private butterflies: THREE.InstancedMesh | null = null;
+  private butterflySeeds: { r: number; a: number; h: number; speed: number; phase: number }[] = [];
+  /** Stufe 52: ferne Bergkette am Horizont (Material wird Tag/Nacht getönt). */
+  private distantPeaksMat: THREE.MeshBasicMaterial | null = null;
   private lightShafts: THREE.Group | null = null;
   private leafFall: THREE.Points | null = null;
   private sfxGain: GainNode | null = null;
@@ -4835,18 +4846,19 @@ export class Engine {
       map: this.canvasTexture((c, s) => {
         // Stufe 17: natürliche Wiesen-Textur – feine Halme, sanfte
         // Farbflecken, kaum Braun (früher große braune Kleckse).
-        c.fillStyle = "#b4c2a2";
+        // Stufe 52: satter, dichter, mit Blütenpunkten wie eine echte Wiese.
+        c.fillStyle = "#a9bc8e";
         c.fillRect(0, 0, s, s);
-        for (let i = 0; i < 90; i++) {
-          const g = 105 + Math.random() * 70;
-          c.fillStyle = `rgba(${g * 0.62},${g},${g * 0.45},0.16)`;
+        for (let i = 0; i < 130; i++) {
+          const g = 92 + Math.random() * 86;
+          c.fillStyle = `rgba(${g * 0.55},${g},${g * 0.38},0.2)`;
           c.beginPath();
           c.ellipse(Math.random() * s, Math.random() * s, 14 + Math.random() * 34, 9 + Math.random() * 22, Math.random() * 3, 0, Math.PI * 2);
           c.fill();
         }
-        for (let i = 0; i < 5200; i++) {
-          const g = 105 + Math.random() * 115;
-          c.strokeStyle = `rgba(${g * 0.52},${g},${g * 0.4},0.8)`;
+        for (let i = 0; i < 8200; i++) {
+          const g = 92 + Math.random() * 128;
+          c.strokeStyle = `rgba(${g * 0.48},${g},${g * 0.36},0.85)`;
           c.lineWidth = 1;
           const x = Math.random() * s;
           const y = Math.random() * s;
@@ -4855,7 +4867,13 @@ export class Engine {
           c.quadraticCurveTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 4, x + (Math.random() - 0.5) * 5, y - 5 - Math.random() * 6);
           c.stroke();
         }
-        for (let i = 0; i < 74; i++) {
+        for (let i = 0; i < 150; i++) {
+          c.fillStyle = ["rgba(255,250,230,0.75)", "rgba(242,209,107,0.7)", "rgba(232,183,200,0.65)", "rgba(201,184,232,0.6)"][i % 4]!;
+          c.beginPath();
+          c.arc(Math.random() * s, Math.random() * s, 0.8 + Math.random() * 1.3, 0, Math.PI * 2);
+          c.fill();
+        }
+        for (let i = 0; i < 46; i++) {
           c.fillStyle = "rgba(110,92,62,0.14)";
           c.beginPath();
           c.arc(Math.random() * s, Math.random() * s, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
@@ -5662,8 +5680,13 @@ export class Engine {
     const colors = new Float32Array(pos.count * 3);
     const shoreArr = new Float32Array(pos.count * 2); // Stufe 25: x=Ufer-Blend, y=nass
     const groundArr = new Float32Array(pos.count * 4); // Stufe 32: x=Wüste y=Schnee z=Asche w=Moor/Trocken
-    const cGrass = new THREE.Color(0x55763c);
-    const cGrass2 = new THREE.Color(0x6f904c);
+    // Stufe 52: sattere Wiesen wie im Referenzbild (tiefes Grün, sonnige
+    // Flecken, dunkler Waldboden) statt einer flachen Grünfläche.
+    const cGrass = new THREE.Color(0x46682f);
+    const cGrass2 = new THREE.Color(0x74984a);
+    const cMeadowSun = new THREE.Color(0x93a84e);
+    const cForestFloor = new THREE.Color(0x354d2a);
+    const cFlowerTint = new THREE.Color(0x7d8f4a);
     const cSand = new THREE.Color(0xc2a878);
     const cRock = new THREE.Color(0x6f6a63);
     const cSnow = new THREE.Color(0xe8ecec);
@@ -5689,6 +5712,19 @@ export class Engine {
       const n = Math.sin(ox * 0.35) * Math.cos(oz * 0.31) * 0.5 + 0.5;
       const n2 = Math.sin(ox * 0.045 + 2.1) * Math.cos(oz * 0.052 - 1.3) * 0.5 + 0.5;
       tmp.copy(cGrass).lerp(cGrass2, n * 0.55 + n2 * 0.45);
+      // Stufe 52: Wiesen-Mosaik – große sonnige Flecken, feine Struktur,
+      // Waldboden im Grünwald/Norden, blühende Tönung auf offenen Wiesen.
+      // Farb-Logik bleibt in Bau-Koordinaten (ox/oz), Welt ist 1326 m.
+      const patch = Math.sin(ox * 0.021 + 1.3) * Math.cos(oz * 0.019 - 0.6) * 0.5 + 0.5;
+      const patch2 = Math.sin(ox * 0.008 - oz * 0.011 + 4.0) * 0.5 + 0.5;
+      if (h > 0.42 && h < 10) {
+        tmp.lerp(cMeadowSun, Math.max(0, patch - 0.55) * 0.85);
+        tmp.lerp(cFlowerTint, Math.max(0, patch2 - 0.62) * 0.55);
+        const forestD = Math.min(Math.hypot(ox + 72, oz - 6), Math.hypot(ox + 40, oz + 70), Math.hypot(ox - 30, oz + 60));
+        if (forestD < 62) tmp.lerp(cForestFloor, (1 - forestD / 62) * 0.5);
+        const fine = Math.sin(ox * 1.7) * Math.cos(oz * 1.55) * 0.5 + 0.5;
+        tmp.offsetHSL(0, 0, (fine - 0.5) * 0.028);
+      }
       // Stufe 17: Sand nur an echten Ufern (See, Oase, Fluss, Küste, Inseln),
       // Seegrund dunkel-sandig für Tiefe – keine Sandflächen im Inland.
       const lakeColD = Math.hypot(ox + 34, oz + 42);
@@ -5954,7 +5990,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); }],
+      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); }], // Stufe 52: Landschaft Fraktion 1 (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
       ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
@@ -12586,6 +12622,792 @@ export class Engine {
    * (Mauern/Tor/Türme/Bergfried/Banner/Fackeln), Kollision gehört
    * zum Objekt (Zentrum-Zuordnung) und wandert beim Verschieben mit.
    */
+  /**
+   * Stufe 52 (Rainer): Landschaft von Fraktion 1 wie New World ausgebaut –
+   * dichter, lebendiger, schönere Natur und Städte, viel Dekor, keine
+   * Platzhalter. Referenz: Rainers Bild (Fachwerkstadt, Fluss mit
+   * Steinbrücke, Wasserfall-Felsen, Blumenwiesen, Zäune, Banner, Rehe,
+   * Schneeberge). Alles instanziiert/zusammengefasst (wenige Draw Calls),
+   * auf schwacher Grafik reduziert, Detail-Layer auf „niedrig“ aus.
+   * Wege, Türen, Plätze und Wasser bleiben frei; Bäume/Felsen/Zäune/
+   * Laternen/Karren haben echte Kollision, Gras/Blumen darf man durchlaufen.
+   * GitHub-Port: Bau-Koordinaten wie übrige build*-Funktionen, danach
+   * scaleWorldPositions() (1326 m); Dichte dafür erhöht, Flussabstand
+   * distToRiverOld, Stadtzonen SAFE_ZONES_RAW, Rauch-Basen in W().
+   */
+  private buildLandscape52() {
+    let seed = 52052;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const dummy = new THREE.Object3D();
+    const detail = new THREE.Group();
+    const solid = new THREE.Group();
+    // Hauptwege (für Freihalten von Vegetation/Deko)
+    const roads: [number, number, number, number][] = [
+      [0, -118, 0, 72], [36, 72, 92, 72], [74, 38, 74, 118], [-16, 72, -98, 80],
+      [-98, 80, -162, 88], [-165, 92, -258, 52], [-98, 48, -84, -20],
+      [0, 72, 0, 118], [88, 14, 132, 18], [132, 18, 175, 70],
+    ];
+    const distRoad = (x: number, z: number) => {
+      let best = Infinity;
+      for (const [x1, z1, x2, z2] of roads) {
+        const dx = x2 - x1; const dz = z2 - z1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
+        best = Math.min(best, Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)));
+      }
+      return best;
+    };
+    const inBiome = (x: number, z: number, kind: "green" | "pine" | "fern") => {
+      if (Math.hypot(x - 235, z + 58) < 86) return false; // Sandmeer
+      if (Math.hypot(x - 238, z + 218) < 108) return false; // Aschenlande
+      if (kind !== "pine" && Math.hypot(x + 160, z + 205) < 96) return false; // Frostmark
+      if (kind === "green" && Math.hypot(x - 175, z - 70) < 58) return false; // Nebelmoor
+      return true;
+    };
+    const clearGround = (x: number, z: number, margin: number, roadDist: number) => {
+      const h = terrainHeight(x, z);
+      if (h < 0.42 || h > 13) return false;
+      if (z > 96 && Math.hypot(x + 285, z - 235) > 62 && Math.hypot(x - 235, z - 238) > 72) return false;
+      if (Math.hypot(x + 34, z + 42) < 27.5) return false; // Stillsee
+      if (Math.hypot(x - 214, z + 40) < 10.5) return false; // Oase
+      if (Math.hypot(x - 182, z - 84) < 9) return false; // Moor-Teich
+      if (distToRiverOld(x, z) < 4.8) return false; // Flussbett/Ufer
+      if (distRoad(x, z) < roadDist) return false;
+      if (Math.hypot(x, z - 72) < 13 || Math.hypot(x - 76, z - 76) < 12) return false; // Stadtplätze
+      if (!this.isClearOfBuildings(x, z, margin)) return false;
+      return true;
+    };
+    // Wiesen-Zentren (Fraktion 1: ganze Map, Schwerpunkt bewohnte Gebiete)
+    const meadows: [number, number, number, number][] = [
+      [0, 30, 52, 3], [-45, 55, 42, 3], [42, 42, 44, 2], [-72, 6, 52, 3],
+      [-98, 48, 40, 2], [-135, 72, 44, 2], [-165, 70, 38, 2], [-34, -8, 42, 2],
+      [24, -34, 48, 2], [-110, -30, 50, 2], [-258, 52, 52, 2], [-205, 66, 44, 1],
+      [95, 52, 42, 1], [132, 34, 40, 1], [-198, -32, 46, 1], [58, -58, 42, 1],
+      [-285, 232, 40, 1], [235, 230, 42, 1], [150, -70, 52, 1], [-150, -120, 56, 1],
+    ];
+    const meadowWeight = meadows.reduce((a, m) => a + m[3], 0);
+    const pickMeadow = (): [number, number] => {
+      let roll = rnd() * meadowWeight;
+      let c = meadows[0]!;
+      for (const m of meadows) { roll -= m[3]; if (roll <= 0) { c = m; break; } }
+      const gx = (rnd() + rnd() + rnd()) / 3 - 0.5;
+      const gz = (rnd() + rnd() + rnd()) / 3 - 0.5;
+      return [c[0] + gx * c[2] * 2, c[1] + gz * c[2] * 2];
+    };
+
+    // ── Dichte Wiesen: hohes Gras in Büscheln ─────────────────────────────
+    {
+      const count = this.lowPower ? 4200 : 21000; // 1326-m-Welt: Dichte wie Muse-Spiel
+      const grass = new THREE.InstancedMesh(
+        grassTuftGeometry(9, 0.68, 0.34),
+        new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: THREE.DoubleSide }),
+        count,
+      );
+      let placed = 0;
+      for (let i = 0; i < count * 3 && placed < count; i++) {
+        const [x, z] = pickMeadow();
+        if (!inBiome(x, z, "green") || !clearGround(x, z, 0.5, 3.4)) continue;
+        const h = terrainHeight(x, z);
+        const sc = 0.85 + rnd() * 1.25;
+        dummy.position.set(x, h - 0.03, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.18, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.18);
+        dummy.scale.set(sc, sc * (0.85 + rnd() * 0.8), sc);
+        dummy.updateMatrix();
+        grass.setMatrixAt(placed, dummy.matrix);
+        grass.setColorAt(placed, new THREE.Color().setHSL(0.24 + rnd() * 0.07, 0.34, 0.72 + rnd() * 0.42));
+        placed++;
+      }
+      grass.count = placed;
+      detail.add(grass);
+    }
+    // ── Blumenwiesen: Flecken mit Stiel + Blüte, kräftige Farben ──────────
+    {
+      const count = this.lowPower ? 1100 : 5800;
+      const stems = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.014, 0.022, 0.42, 5),
+        new THREE.MeshStandardMaterial({ color: 0x3c6630, roughness: 1 }),
+        count,
+      );
+      const blooms = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.075, 8, 6),
+        new THREE.MeshStandardMaterial({ roughness: 0.75 }),
+        count,
+      );
+      const palette = [0xffffff, 0xf2d16b, 0xe85d9e, 0x9b6dd6, 0x6a8fe0, 0xef7d54, 0xf2a7c3]
+        .map((c) => new THREE.Color(c));
+      const patches: [number, number][] = [];
+      for (let i = 0; i < 150; i++) patches.push(pickMeadow());
+      let placed = 0;
+      for (let i = 0; i < count * 3 && placed < count; i++) {
+        const patch = patches[Math.floor(rnd() * patches.length)]!;
+        const a = rnd() * Math.PI * 2;
+        const r = Math.sqrt(rnd()) * 4.6;
+        const x = patch[0] + Math.sin(a) * r;
+        const z = patch[1] + Math.cos(a) * r;
+        if (!inBiome(x, z, "green") || !clearGround(x, z, 0.5, 3.2)) continue;
+        const h = terrainHeight(x, z);
+        const fh = 0.3 + rnd() * 0.28;
+        dummy.position.set(x, h + fh / 2, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3);
+        dummy.scale.set(1, fh / 0.42, 1);
+        dummy.updateMatrix();
+        stems.setMatrixAt(placed, dummy.matrix);
+        dummy.position.set(x, h + fh + 0.03, z);
+        dummy.rotation.set(0, rnd() * Math.PI, 0);
+        const fs = 0.9 + rnd() * 0.9;
+        dummy.scale.set(fs, fs * 0.55, fs);
+        dummy.updateMatrix();
+        blooms.setMatrixAt(placed, dummy.matrix);
+        blooms.setColorAt(placed, palette[Math.floor(rnd() * palette.length)]!);
+        placed++;
+      }
+      stems.count = placed;
+      blooms.count = placed;
+      detail.add(stems, blooms);
+      // Lupinen-Kerzen (lila/rosa/weiß) wie im Vordergrund des Bildes
+      const lupCount = this.lowPower ? 420 : 2200;
+      const lupines = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.09, 0.62, 7),
+        new THREE.MeshStandardMaterial({ roughness: 0.8 }),
+        lupCount,
+      );
+      const lupPalette = [0x7a4fc9, 0x9b6dd6, 0xe85d9e, 0xf5f0e6, 0x5a6fd6].map((c) => new THREE.Color(c));
+      let lupPlaced = 0;
+      for (let i = 0; i < lupCount * 3 && lupPlaced < lupCount; i++) {
+        const patch = patches[Math.floor(rnd() * patches.length)]!;
+        const x = patch[0] + (rnd() - 0.5) * 7;
+        const z = patch[1] + (rnd() - 0.5) * 7;
+        if (!inBiome(x, z, "green") || !clearGround(x, z, 0.5, 3.4)) continue;
+        const h = terrainHeight(x, z);
+        const sc = 0.8 + rnd() * 0.9;
+        dummy.position.set(x, h + 0.42 * sc, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.22, rnd() * Math.PI, (rnd() - 0.5) * 0.22);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        lupines.setMatrixAt(lupPlaced, dummy.matrix);
+        lupines.setColorAt(lupPlaced, lupPalette[Math.floor(rnd() * lupPalette.length)]!);
+        lupPlaced++;
+      }
+      lupines.count = lupPlaced;
+      detail.add(lupines);
+    }
+    // ── Farne & Unterholz im Wald / am Wasser ─────────────────────────────
+    {
+      const count = this.lowPower ? 700 : 3600;
+      const ferns = new THREE.InstancedMesh(
+        grassTuftGeometry(11, 0.85, 0.55),
+        new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: THREE.DoubleSide }),
+        count,
+      );
+      const fernCenters: [number, number, number][] = [
+        [-72, 6, 58], [-45, -40, 46], [-110, -60, 52], [20, -70, 48],
+        [-258, 52, 50], [175, 70, 52], [-198, -32, 48], [235, 238, 52],
+      ];
+      let placed = 0;
+      for (let i = 0; i < count * 3 && placed < count; i++) {
+        const c = fernCenters[Math.floor(rnd() * fernCenters.length)]!;
+        const x = c[0] + (rnd() + rnd() - 1) * c[2];
+        const z = c[1] + (rnd() + rnd() - 1) * c[2];
+        if (!inBiome(x, z, "fern") || !clearGround(x, z, 0.6, 3.6)) continue;
+        const h = terrainHeight(x, z);
+        const sc = 0.9 + rnd() * 1.3;
+        dummy.position.set(x, h - 0.02, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.2, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.2);
+        dummy.scale.set(sc, sc * (0.7 + rnd() * 0.5), sc);
+        dummy.updateMatrix();
+        ferns.setMatrixAt(placed, dummy.matrix);
+        ferns.setColorAt(placed, new THREE.Color().setHSL(0.29 + rnd() * 0.04, 0.36, 0.5 + rnd() * 0.3));
+        placed++;
+      }
+      ferns.count = placed;
+      detail.add(ferns);
+    }
+    // ── Büsche & blühende Sträucher ───────────────────────────────────────
+    {
+      const count = this.lowPower ? 260 : 1100;
+      const bushes = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(0.85, 1),
+        new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
+        count,
+      );
+      const leafCols = [0x2f5a2e, 0x3a6b35, 0x4a7a3d, 0x5a7a2e, 0x7a9a4a].map((c) => new THREE.Color(c));
+      let placed = 0;
+      for (let i = 0; i < count * 4 && placed < count; i++) {
+        const [x, z] = pickMeadow();
+        if (!inBiome(x, z, "fern") || !clearGround(x, z, 1.6, 4.6)) continue;
+        const h = terrainHeight(x, z);
+        const sc = 0.65 + rnd() * 1.35;
+        dummy.position.set(x, h + 0.42 * sc, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+        dummy.scale.set(sc * (0.9 + rnd() * 0.6), sc * (0.62 + rnd() * 0.35), sc * (0.9 + rnd() * 0.6));
+        dummy.updateMatrix();
+        bushes.setMatrixAt(placed, dummy.matrix);
+        bushes.setColorAt(placed, leafCols[Math.floor(rnd() * leafCols.length)]!);
+        placed++;
+      }
+      bushes.count = placed;
+      bushes.castShadow = true;
+      bushes.receiveShadow = true;
+      solid.add(bushes);
+    }
+    // ── Wälder dichter: Laubbäume in Gruppen (instanziiert) ───────────────
+    const treePts: [number, number][] = [];
+    const treeSpacingOk = (x: number, z: number, minD: number) =>
+      treePts.every(([tx, tz]) => Math.hypot(x - tx, z - tz) >= minD);
+    {
+      const clusters: [number, number, number, number][] = [
+        [-72, 6, 56, 5], [-45, 52, 40, 3], [42, 38, 42, 3], [-110, -34, 52, 3],
+        [-258, 52, 54, 3], [-150, 66, 42, 2], [20, -44, 46, 2], [-205, 70, 42, 2],
+        [98, 56, 40, 2], [-20, -86, 48, 2], [150, -66, 50, 1], [-285, 232, 38, 1],
+        [235, 232, 40, 1], [0, 128, 30, 1],
+      ];
+      const weight = clusters.reduce((a, c) => a + c[3], 0);
+      const want = this.lowPower ? 130 : 460;
+      const trees: { x: number; z: number; y: number; s: number; rot: number; leaf: number }[] = [];
+      for (let i = 0; i < want * 14 && trees.length < want; i++) {
+        let roll = rnd() * weight;
+        let c = clusters[0]!;
+        for (const cl of clusters) { roll -= cl[3]; if (roll <= 0) { c = cl; break; } }
+        const x = c[0] + (rnd() + rnd() - 1) * c[2];
+        const z = c[1] + (rnd() + rnd() - 1) * c[2];
+        if (!inBiome(x, z, "green") || !clearGround(x, z, 4.2, 6.5)) continue;
+        if (SAFE_ZONES_RAW.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 3)) continue;
+        if (!treeSpacingOk(x, z, 3.6)) continue; // Bau-Koordinaten, Abstand skaliert mit
+        treePts.push([x, z]);
+        trees.push({
+          x, z, y: terrainHeight(x, z), s: 1.05 + rnd() * 1.05,
+          rot: rnd() * Math.PI * 2, leaf: Math.floor(rnd() * 5),
+        });
+      }
+      const leafCols = [0x2f5a2e, 0x3a6b35, 0x47753a, 0x5a7a2e, 0x6b8a3a];
+      const trunks = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.24, 0.52, 3.6, 8), this.materials().bark!, trees.length,
+      );
+      const branches = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.05, 0.12, 2.0, 6), this.materials().bark!, trees.length * 4,
+      );
+      trees.forEach((tr, i) => {
+        this.addCircleCollider(tr.x, tr.z, 0.48 * tr.s);
+        dummy.position.set(tr.x, tr.y + 1.8 * tr.s, tr.z);
+        dummy.rotation.set(0, tr.rot, 0);
+        dummy.scale.setScalar(tr.s);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+        for (let b = 0; b < 4; b++) {
+          const a = tr.rot + (b / 4) * Math.PI * 2 + 0.4;
+          dummy.position.set(
+            tr.x + Math.sin(a) * 0.75 * tr.s,
+            tr.y + (3.3 + b * 0.32) * tr.s,
+            tr.z + Math.cos(a) * 0.75 * tr.s,
+          );
+          dummy.rotation.set(Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85);
+          dummy.scale.setScalar(tr.s);
+          dummy.updateMatrix();
+          branches.setMatrixAt(i * 4 + b, dummy.matrix);
+        }
+      });
+      trunks.castShadow = true;
+      branches.castShadow = true;
+      solid.add(trunks, branches);
+      const blobOffsets: [number, number, number, number][] = [
+        [0, 5.1, 0, 2.15], [-1.25, 4.3, 0.45, 1.5], [1.25, 4.4, -0.4, 1.55],
+        [0.4, 4.1, 1.15, 1.35], [-0.45, 4.2, -1.15, 1.4], [0, 6.4, 0, 1.45],
+      ];
+      for (const [ox, oy, oz, orr] of blobOffsets) {
+        const blobs = new THREE.InstancedMesh(
+          new THREE.IcosahedronGeometry(orr, 1),
+          new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
+          trees.length,
+        );
+        trees.forEach((tr, i) => {
+          const cos = Math.cos(tr.rot); const sin = Math.sin(tr.rot);
+          dummy.position.set(
+            tr.x + (ox * cos + oz * sin) * tr.s,
+            tr.y + oy * tr.s,
+            tr.z + (-ox * sin + oz * cos) * tr.s,
+          );
+          dummy.rotation.set(0, tr.rot + i * 0.7, 0);
+          dummy.scale.set(tr.s, tr.s * 0.9, tr.s);
+          dummy.updateMatrix();
+          blobs.setMatrixAt(i, dummy.matrix);
+          blobs.setColorAt(i, new THREE.Color(leafCols[tr.leaf]!).offsetHSL(0, 0, ((i * 37) % 10 - 5) * 0.014));
+        });
+        blobs.castShadow = true;
+        blobs.receiveShadow = true;
+        solid.add(blobs);
+      }
+    }
+    // ── Tannenwälder: Berge, Hochland, Frostmark-Rand, Nordwald ───────────
+    {
+      const clusters: [number, number, number, number][] = [
+        [84, -84, 52, 4], [-198, -32, 52, 3], [-150, -150, 62, 3],
+        [-60, -110, 56, 2], [40, -110, 52, 2], [-240, -70, 50, 1], [132, -40, 46, 1],
+      ];
+      const weight = clusters.reduce((a, c) => a + c[3], 0);
+      const want = this.lowPower ? 160 : 540;
+      const pines: { x: number; z: number; y: number; s: number; rot: number }[] = [];
+      for (let i = 0; i < want * 14 && pines.length < want; i++) {
+        let roll = rnd() * weight;
+        let c = clusters[0]!;
+        for (const cl of clusters) { roll -= cl[3]; if (roll <= 0) { c = cl; break; } }
+        const x = c[0] + (rnd() + rnd() - 1) * c[2];
+        const z = c[1] + (rnd() + rnd() - 1) * c[2];
+        const h = terrainHeight(x, z);
+        if (h < 0.42 || h > 17) continue;
+        if (!inBiome(x, z, "pine")) continue;
+        if (distRoad(x, z) < 6 || distToRiverOld(x, z) < 5.5) continue;
+        if (Math.hypot(x + 34, z + 42) < 28) continue;
+        if (!this.isClearOfBuildings(x, z, 4)) continue;
+        if (SAFE_ZONES_RAW.some((zn) => Math.hypot(x - zn.x, z - zn.z) < zn.r - 6)) continue;
+        if (!treeSpacingOk(x, z, 3.2)) continue;
+        treePts.push([x, z]);
+        pines.push({ x, z, y: h, s: 1.0 + rnd() * 1.25, rot: rnd() * Math.PI * 2 });
+      }
+      const trunks = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.17, 0.36, 2.6, 7), this.materials().bark!, pines.length,
+      );
+      pines.forEach((tr, i) => {
+        this.addCircleCollider(tr.x, tr.z, 0.4 * tr.s);
+        dummy.position.set(tr.x, tr.y + 1.3 * tr.s, tr.z);
+        dummy.rotation.set(0, tr.rot, 0);
+        dummy.scale.setScalar(tr.s);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+      });
+      trunks.castShadow = true;
+      solid.add(trunks);
+      const layers: [number, number, number][] = [[2.05, 3.1, 3.4], [1.55, 2.7, 5.0], [1.02, 2.3, 6.5]];
+      for (const [rad, hgt, cy] of layers) {
+        const cones = new THREE.InstancedMesh(
+          new THREE.ConeGeometry(rad, hgt, 9),
+          new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
+          pines.length,
+        );
+        pines.forEach((tr, i) => {
+          dummy.position.set(tr.x, tr.y + cy * tr.s, tr.z);
+          dummy.rotation.set(0, tr.rot + i * 0.5, 0);
+          dummy.scale.setScalar(tr.s);
+          dummy.updateMatrix();
+          cones.setMatrixAt(i, dummy.matrix);
+          const frosty = Math.hypot(tr.x + 160, tr.z + 205) < 95;
+          cones.setColorAt(i, new THREE.Color(frosty ? 0x4a6b5e : 0x2a5230)
+            .offsetHSL(0, 0, ((i * 29) % 10 - 5) * 0.016));
+        });
+        cones.castShadow = true;
+        cones.receiveShadow = true;
+        solid.add(cones);
+      }
+    }
+    // ── Felsen, Findlinge, Baumstümpfe & umgefallene Stämme ───────────────
+    {
+      const count = this.lowPower ? 220 : 720;
+      const rocks = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(1, 0),
+        new THREE.MeshStandardMaterial({ map: this.materials().stone!.map ?? undefined, roughness: 0.97, flatShading: true }),
+        count,
+      );
+      let placed = 0;
+      for (let i = 0; i < count * 5 && placed < count; i++) {
+        const [x, z] = pickMeadow();
+        const h = terrainHeight(x, z);
+        if (h < 0.35 || h > 16) continue;
+        if (distRoad(x, z) < 5 || distToRiverOld(x, z) < 5.2) continue;
+        if (Math.hypot(x + 34, z + 42) < 27) continue;
+        if (!this.isClearOfBuildings(x, z, 2.2)) continue;
+        if (Math.hypot(x, z - 72) < 16 || Math.hypot(x - 76, z - 76) < 15) continue;
+        const sc = 0.35 + Math.pow(rnd(), 2) * 2.1;
+        dummy.position.set(x, h + sc * 0.18, z);
+        dummy.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+        dummy.scale.set(sc * (0.8 + rnd() * 0.5), sc * (0.55 + rnd() * 0.5), sc * (0.8 + rnd() * 0.5));
+        dummy.updateMatrix();
+        rocks.setMatrixAt(placed, dummy.matrix);
+        const mossy = rnd() < 0.45;
+        rocks.setColorAt(placed, new THREE.Color(mossy ? 0x8a9a7a : 0xb0a894)
+          .offsetHSL(0, 0, (rnd() - 0.5) * 0.08));
+        if (sc > 1.05) this.addCircleCollider(x, z, sc * 0.78);
+        placed++;
+      }
+      rocks.count = placed;
+      rocks.castShadow = true;
+      rocks.receiveShadow = true;
+      solid.add(rocks);
+      const logCount = this.lowPower ? 45 : 150;
+      const logs = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.26, 0.34, 3.4, 8), this.materials().bark!, logCount,
+      );
+      let logsPlaced = 0;
+      for (let i = 0; i < logCount * 5 && logsPlaced < logCount; i++) {
+        const [x, z] = pickMeadow();
+        if (!inBiome(x, z, "fern") || !clearGround(x, z, 2, 5.5)) continue;
+        const h = terrainHeight(x, z);
+        dummy.position.set(x, h + 0.26, z);
+        dummy.rotation.set(Math.PI / 2, 0, rnd() * Math.PI);
+        const sc = 0.8 + rnd() * 0.7;
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        logs.setMatrixAt(logsPlaced++, dummy.matrix);
+      }
+      logs.count = logsPlaced;
+      logs.castShadow = true;
+      logs.receiveShadow = true;
+      solid.add(logs);
+    }
+    // ── Zäune an Wegen & Weiden (mit Lücken, echter Kollision) ────────────
+    {
+      const runs: [number, number, number, number][] = [
+        [6.5, 44, 6.5, 10], [6.5, -6, 6.5, -42], [-6.5, 36, -6.5, 2], [-6.5, -14, -6.5, -50],
+        [-24, 65, -56, 69], [-70, 70, -90, 72], [-66, 92, -90, 94],
+        [-74, 62, -64, 62], [-64, 62, -64, 72],
+        [52, 30, 52, 52], [52, 52, 70, 52],
+        [-238, 74, -220, 74], [-284, 32, -268, 32],
+        [-128, 78, -146, 82], [-128, 97, -146, 99],
+        [-14, -14, -5, -14], [5, -14, 16, -14],
+        [18, -34, 34, -34], [-120, 30, -104, 30],
+      ];
+      const parts: THREE.BufferGeometry[] = [];
+      for (const [x1, z1, x2, z2] of runs) {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const yaw = Math.atan2(-(z2 - z1), x2 - x1);
+        const n = Math.max(2, Math.round(len / 2.2));
+        for (let i = 0; i <= n; i++) {
+          const x = x1 + ((x2 - x1) * i) / n;
+          const z = z1 + ((z2 - z1) * i) / n;
+          parts.push(colored(
+            new THREE.BoxGeometry(0.15, 1.12, 0.15), 0x5d4023,
+            x, terrainHeight(x, z) + 0.56, z, 0, yaw, (rnd() - 0.5) * 0.06,
+          ));
+          if (i < n) {
+            const mx = x1 + ((x2 - x1) * (i + 0.5)) / n;
+            const mz = z1 + ((z2 - z1) * (i + 0.5)) / n;
+            const my = terrainHeight(mx, mz);
+            const segLen = len / n + 0.12;
+            parts.push(colored(new THREE.BoxGeometry(segLen, 0.11, 0.07), 0x7a5a34, mx, my + 0.88, mz, 0, yaw, 0));
+            parts.push(colored(new THREE.BoxGeometry(segLen, 0.11, 0.07), 0x6b4a2a, mx, my + 0.48, mz, 0, yaw, 0));
+          }
+        }
+        this.addBoxCollider((x1 + x2) / 2, (z1 + z2) / 2, len, 0.34, yaw);
+      }
+      const fenceMesh = mergedMesh(parts, 0.92, 0);
+      solid.add(fenceMesh);
+    }
+    // ── Laternen an den Hauptwegen ────────────────────────────────────────
+    {
+      const spots: [number, number][] = [
+        [5.5, 48], [-5.5, 24], [5.5, 0], [-5.5, -24], [5.5, -48], [-5.5, -72],
+        [-36, 74], [-60, 79], [-48, 89], [-110, 86], [-140, 90], [-152, 80],
+        [-80, 52], [-190, 78], [-224, 64], [5.5, 104], [-5.5, 112],
+        [48, 66], [64, 86], [96, 30], [-14, -18], [14, -18],
+      ];
+      const parts: THREE.BufferGeometry[] = [];
+      const lamps = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.27, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb45e, emissiveIntensity: 2.1 }),
+        spots.length,
+      );
+      spots.forEach(([x, z], i) => {
+        const y = terrainHeight(x, z);
+        this.addCircleCollider(x, z, 0.2);
+        parts.push(
+          colored(new THREE.CylinderGeometry(0.07, 0.11, 3.5, 7), 0x2e2a24, x, y + 1.75, z),
+          colored(new THREE.ConeGeometry(0.52, 0.44, 8), 0x37474f, x, y + 4.02, z),
+          colored(new THREE.CylinderGeometry(0.3, 0.38, 0.35, 8), 0x8a8578, x, y + 0.17, z),
+        );
+        dummy.position.set(x, y + 3.62, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        lamps.setMatrixAt(i, dummy.matrix);
+      });
+      solid.add(mergedMesh(parts, 0.8, 0.15), lamps);
+    }
+    // ── Blaue Banner mit Gold-Kompass an Toren & Brücke (Referenzbild) ────
+    {
+      const bannerTex = (() => {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 256;
+        const g = c.getContext("2d")!;
+        const grad = g.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0, "#2456a8");
+        grad.addColorStop(1, "#173a75");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.moveTo(4, 0); g.lineTo(124, 0); g.lineTo(124, 196);
+        g.lineTo(64, 252); g.lineTo(4, 196); g.closePath();
+        g.fill();
+        g.strokeStyle = "#c9a24b";
+        g.lineWidth = 6;
+        g.stroke();
+        g.save();
+        g.translate(64, 92);
+        g.fillStyle = "#e3b959";
+        for (let i = 0; i < 8; i++) {
+          g.rotate(Math.PI / 4);
+          g.beginPath();
+          g.moveTo(0, -46); g.lineTo(8, 0); g.lineTo(-8, 0); g.closePath();
+          g.fill();
+        }
+        g.beginPath();
+        g.arc(0, 0, 15, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#173a75";
+        g.beginPath();
+        g.arc(0, 0, 8, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        return tex;
+      })();
+      const spots: [number, number, number][] = [
+        [-7, 44, 0.5], [7, 44, -0.5], [-7, 16, 0.5], [7, 16, -0.5],
+        [-7, 100, 2.7], [7, 100, -2.7], [-60, 76, 0.9], [-46, 92, -2.2],
+        [-146, 80, 1.2], [-146, 96, -1.2], [-78, 42, 1.0], [-78, 58, -1.0],
+        [-232, 56, 1.1], [-232, 72, -1.1], [44, 64, -1.4], [44, 84, 1.4],
+      ];
+      const poleParts: THREE.BufferGeometry[] = [];
+      const clothParts: THREE.BufferGeometry[] = [];
+      for (const [x, z, yaw] of spots) {
+        const y = terrainHeight(x, z);
+        this.addCircleCollider(x, z, 0.22);
+        const ox = Math.cos(yaw) * 0.82;
+        const oz = -Math.sin(yaw) * 0.82;
+        poleParts.push(
+          colored(new THREE.CylinderGeometry(0.07, 0.1, 5.4, 7), 0x3a2817, x, y + 2.7, z),
+          colored(new THREE.SphereGeometry(0.14, 8, 7), 0xc9a24b, x, y + 5.52, z),
+          colored(new THREE.BoxGeometry(1.85, 0.09, 0.09), 0x4a3520, x + ox * 0.55, y + 5.18, z + oz * 0.55, 0, yaw, 0),
+          colored(new THREE.CylinderGeometry(0.34, 0.44, 0.4, 8), 0x8a8578, x, y + 0.2, z),
+        );
+        clothParts.push(colored(
+          new THREE.PlaneGeometry(1.45, 2.9), 0xffffff,
+          x + ox, y + 3.68, z + oz, 0, yaw, 0,
+        ));
+      }
+      solid.add(mergedMesh(poleParts, 0.85, 0.1));
+      const clothGeo = mergeGeometries(clothParts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
+      if (clothGeo) {
+        const cloth = new THREE.Mesh(clothGeo, new THREE.MeshStandardMaterial({
+          map: bannerTex, side: THREE.DoubleSide, roughness: 0.9, alphaTest: 0.45,
+        }));
+        cloth.castShadow = true;
+        solid.add(cloth);
+      }
+    }
+    // ── Kisten, Fässer, Säcke, Heuballen & Karren (belebte Wege) ──────────
+    {
+      const clusters: [number, number][] = [
+        [-12, 36], [12, -8], [-64, 70], [-124, 76], [-196, 84], [58, 34],
+        [-88, 64], [20, 108], [-150, 100], [-182, 100], [108, 44], [-36, 96],
+      ];
+      const crates = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.92, 0.92, 0.92), this.materials().woodPlanks!, clusters.length * 3,
+      );
+      const barrels = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.44, 0.38, 0.98, 11), this.materials().woodPlanks!, clusters.length * 2,
+      );
+      const sacks = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.46, 9, 7),
+        new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 1 }),
+        clusters.length * 2,
+      );
+      let ci = 0; let bi = 0; let si = 0;
+      for (const [cx, cz] of clusters) {
+        this.addCircleCollider(cx, cz, 1.25);
+        for (let k = 0; k < 3; k++) {
+          const x = cx + (rnd() - 0.5) * 1.7;
+          const z = cz + (rnd() - 0.5) * 1.7;
+          const sc = 0.8 + rnd() * 0.45;
+          dummy.position.set(x, terrainHeight(x, z) + 0.46 * sc + (k === 2 ? 0.85 : 0), z);
+          dummy.rotation.set(0, rnd() * Math.PI, 0);
+          dummy.scale.setScalar(sc);
+          dummy.updateMatrix();
+          crates.setMatrixAt(ci++, dummy.matrix);
+        }
+        for (let k = 0; k < 2; k++) {
+          const x = cx + 1.15 + (rnd() - 0.5) * 0.7;
+          const z = cz + (rnd() - 0.5) * 1.5;
+          dummy.position.set(x, terrainHeight(x, z) + 0.49, z);
+          dummy.rotation.set(0, rnd() * Math.PI, 0);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          barrels.setMatrixAt(bi++, dummy.matrix);
+          const sx = cx - 1.15 + (rnd() - 0.5) * 0.7;
+          const sz = cz + (rnd() - 0.5) * 1.5;
+          dummy.position.set(sx, terrainHeight(sx, sz) + 0.3, sz);
+          dummy.rotation.set(0, rnd() * Math.PI, 0);
+          dummy.scale.set(1, 0.72, 1);
+          dummy.updateMatrix();
+          sacks.setMatrixAt(si++, dummy.matrix);
+        }
+      }
+      crates.castShadow = true; barrels.castShadow = true; sacks.castShadow = true;
+      solid.add(crates, barrels, sacks);
+      const haySpots: [number, number][] = [
+        [-76, 30], [-120, 58], [36, 58], [-232, 84], [-64, -28], [64, 8],
+        [-140, 58], [26, -18], [-104, 84], [88, 96],
+      ];
+      const hay = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.85, 0.85, 1.25, 12),
+        new THREE.MeshStandardMaterial({ color: 0xd8b45e, roughness: 1 }),
+        haySpots.length,
+      );
+      haySpots.forEach(([x, z], i) => {
+        dummy.position.set(x, terrainHeight(x, z) + 0.85, z);
+        dummy.rotation.set(Math.PI / 2, 0, rnd() * Math.PI);
+        dummy.scale.setScalar(0.9 + rnd() * 0.35);
+        dummy.updateMatrix();
+        hay.setMatrixAt(i, dummy.matrix);
+        this.addCircleCollider(x, z, 0.95);
+      });
+      hay.castShadow = true;
+      hay.receiveShadow = true;
+      solid.add(hay);
+      // Karren mit Rädern, Deichsel und Ladung
+      const cartSpots: [number, number, number][] = [
+        [10, 8, 0.3], [-70, 74, 1.2], [-116, 72, -0.4], [-214, 72, 0.8], [46, 18, -0.7], [-36, 108, 0.5],
+      ];
+      for (const [x, z, yaw] of cartSpots) {
+        const y = terrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        g.rotation.y = yaw;
+        g.add(mergedMesh([
+          colored(new THREE.BoxGeometry(2.5, 0.18, 1.55), 0x7a5a34, 0, 0.92, 0),
+          colored(new THREE.BoxGeometry(2.5, 0.5, 0.1), 0x6b4a2a, 0, 1.22, 0.74),
+          colored(new THREE.BoxGeometry(2.5, 0.5, 0.1), 0x6b4a2a, 0, 1.22, -0.74),
+          colored(new THREE.BoxGeometry(0.1, 0.5, 1.55), 0x6b4a2a, 1.22, 1.22, 0),
+          colored(new THREE.BoxGeometry(0.1, 0.5, 1.55), 0x6b4a2a, -1.22, 1.22, 0),
+          colored(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 14), 0x5d4023, -0.55, 0.72, 0.86, Math.PI / 2, 0, 0),
+          colored(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 14), 0x5d4023, -0.55, 0.72, -0.86, Math.PI / 2, 0, 0),
+          colored(new THREE.CylinderGeometry(0.16, 0.16, 0.2, 8), 0xc9a24b, -0.55, 0.72, 0.86, Math.PI / 2, 0, 0),
+          colored(new THREE.CylinderGeometry(0.16, 0.16, 0.2, 8), 0xc9a24b, -0.55, 0.72, -0.86, Math.PI / 2, 0, 0),
+          colored(new THREE.CylinderGeometry(0.05, 0.05, 2.0, 6), 0x5d4023, 2.05, 0.72, 0.42, 0, 0, Math.PI / 2.25),
+          colored(new THREE.CylinderGeometry(0.05, 0.05, 2.0, 6), 0x5d4023, 2.05, 0.72, -0.42, 0, 0, Math.PI / 2.25),
+          colored(new THREE.SphereGeometry(0.52, 9, 7), 0xb8a888, -0.55, 1.28, 0.25, 0, 0, 0, 1, 0.75, 1),
+          colored(new THREE.SphereGeometry(0.46, 9, 7), 0xa8946e, 0.35, 1.24, -0.3, 0, 0, 0, 1, 0.75, 1),
+          colored(new THREE.BoxGeometry(0.8, 0.8, 0.8), 0xa9743f, 0.72, 1.35, 0.32, 0, 0.4, 0),
+          colored(new THREE.CylinderGeometry(0.36, 0.32, 0.82, 10), 0x7a5636, -1.0, 1.4, -0.35),
+        ], 0.9, 0));
+        solid.add(g);
+        this.addBoxCollider(x, z, 3.1, 1.9, yaw);
+      }
+    }
+    // ── Ferne Schneeberge am Horizont (wie im Referenzbild) ───────────────
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 36; i++) {
+        const t = i / 35;
+        const a = Math.PI + (t - 0.5) * 3.7;
+        const r = 505 + rnd() * 75;
+        const x = Math.sin(a) * r;
+        const z = Math.cos(a) * r - 30;
+        const edge = Math.abs(t - 0.5) * 2;
+        const hgt = (105 + rnd() * 95) * (1 - edge * 0.42);
+        const rad = 88 + rnd() * 72;
+        parts.push(colored(
+          new THREE.ConeGeometry(rad * 1.35, hgt * 0.52, 7), 0x5d7263,
+          x, hgt * 0.2 - 10, z, 0, rnd() * Math.PI, 0,
+        ));
+        parts.push(colored(
+          new THREE.ConeGeometry(rad, hgt, 7), i % 3 ? 0x74879c : 0x667d94,
+          x, hgt / 2 - 10, z, 0, rnd() * Math.PI, 0,
+        ));
+        parts.push(colored(
+          new THREE.ConeGeometry(rad * 0.42, hgt * 0.42, 7), 0xeef4f8,
+          x, hgt * 0.79 - 10, z, 0, rnd() * Math.PI, 0,
+        ));
+      }
+      const geo = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
+      if (geo) {
+        this.distantPeaksMat = new THREE.MeshBasicMaterial({
+          vertexColors: true, fog: false, transparent: true, opacity: 0.96,
+        });
+        const peaks = new THREE.Mesh(geo, this.distantPeaksMat);
+        peaks.renderOrder = -1;
+        solid.add(peaks);
+      }
+    }
+    // ── Schornsteinrauch über den Städten ─────────────────────────────────
+    {
+      const centers: [number, number, number, number][] = [
+        [0, 72, 34, 26], [76, 77, 30, 16], [-165, 88, 26, 16], [-98, 48, 18, 10],
+        [-258, 52, 20, 10], [132, 18, 16, 6], [-285, 222, 20, 8], [235, 222, 20, 8],
+      ];
+      const bases: { x: number; y: number; z: number; phase: number }[] = [];
+      for (const [cx, cz, rad, n] of centers) {
+        for (let i = 0; i < n; i++) {
+          const x = cx + (rnd() - 0.5) * rad * 1.5;
+          const z = cz + (rnd() - 0.5) * rad * 1.5;
+          bases.push({ x: W(x), y: terrainHeight(x, z) + 11.5 + rnd() * 2.5, z: W(z), phase: rnd() }); // Points werden nicht skaliert: Laufzeit-Koordinaten
+        }
+      }
+      this.chimneySmokeBase = bases;
+      const pos = new Float32Array(bases.length * 3 * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      this.chimneySmoke = new THREE.Points(geo, new THREE.PointsMaterial({
+        color: 0xeef2f2, size: 3.4, map: this.softSprite(), transparent: true,
+        opacity: 0.3, depthWrite: false,
+      }));
+      this.chimneySmoke.frustumCulled = false; // Positionen werden animiert
+      solid.add(this.chimneySmoke);
+    }
+    // ── Schmetterlinge, mehr Vögel & Wildtiere ────────────────────────────
+    {
+      const count = this.lowPower ? 18 : 46;
+      this.butterflies = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(0.36, 0.26),
+        new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+        count,
+      );
+      this.butterflies.frustumCulled = false; // Instanzen folgen dem Spieler
+      const cols = [0xffffff, 0xf2d16b, 0xe85d9e, 0x9b6dd6, 0x6a8fe0, 0xef7d54];
+      this.butterflySeeds = [];
+      for (let i = 0; i < count; i++) {
+        this.butterflySeeds.push({
+          r: 4 + rnd() * 20, a: rnd() * Math.PI * 2,
+          h: 0.7 + rnd() * 1.6, speed: 0.14 + rnd() * 0.3, phase: rnd() * Math.PI * 2,
+        });
+        this.butterflies.setColorAt(i, new THREE.Color(cols[i % cols.length]!));
+      }
+      detail.add(this.butterflies);
+      const flocks: [number, number, number, number, number][] = [
+        [-40, 30, 34, 30, 0xe8e2d4], [-258, 40, 28, 26, 0xf5f2ea], [60, -40, 36, 34, 0xd8dee2],
+      ];
+      for (const [cx, cz, r, h, color] of flocks) {
+        const n = this.lowPower ? 4 : 8;
+        for (let i = 0; i < n; i++) {
+          const g = new THREE.Group();
+          g.add(mergedMesh([
+            colored(new THREE.SphereGeometry(0.22, 9, 7), color, 0, 0, 0, 0, 0, 0, 0.8, 0.75, 1.6),
+            colored(new THREE.ConeGeometry(0.07, 0.3, 6), 0xc9a24b, 0, 0.02, 0.42, Math.PI / 2, 0, 0),
+            colored(new THREE.BoxGeometry(0.3, 0.03, 0.34), color, 0, 0, -0.42),
+          ], 0.9, 0));
+          const wingGeo = new THREE.BoxGeometry(1.05, 0.03, 0.34);
+          wingGeo.translate(0.55, 0, 0);
+          const wingR = new THREE.Mesh(wingGeo, mat(color, 0.9));
+          const wingL = new THREE.Mesh(wingGeo, mat(color, 0.9));
+          wingL.rotation.y = Math.PI;
+          g.add(wingL, wingR);
+          this.scene.add(g);
+          this.birds.push({
+            group: g, cx, cz, r: r + (rnd() - 0.5) * 12,
+            h: h + rnd() * 8, speed: 0.13 + rnd() * 0.09,
+            phase: rnd() * Math.PI * 2, wingL, wingR,
+          });
+        }
+      }
+      const animals: ["reh" | "hase" | "schaf" | "huhn", number, number][] = [
+        ["reh", 18, 44], ["reh", -58, 62], ["reh", 66, 28], ["reh", -128, 54],
+        ["reh", -232, 78], ["schaf", -68, 68], ["schaf", -66, 65], ["schaf", -244, 64],
+        ["hase", 30, 22], ["hase", -44, 84], ["huhn", -92, 58], ["huhn", -160, 78],
+      ];
+      for (const [kind, x, z] of animals) this.animal(kind, x, z);
+    }
+    this.scene.add(detail, solid);
+    this.landscapeDetail = detail;
+  }
+
+
   private buildFortress() {
     const cx = 88;
     const cz = -38;
@@ -16955,17 +17777,18 @@ export class Engine {
       new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0 }),
     );
     this.scene.add(this.stars);
-    // Wolken
-    for (let i = 0; i < 16; i++) {
+    // Wolken (Stufe 52: mehr, größer, weicher – wie im Referenzbild)
+    for (let i = 0; i < 30; i++) {
       const g = new THREE.Group();
-      const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, roughness: 1 });
-      for (let j = 0; j < 4; j++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(6 + Math.random() * 7, 10, 8), cm);
-        puff.position.set(j * 7 - 10, Math.random() * 2, Math.random() * 5);
-        puff.scale.y = 0.42;
+      const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.66, roughness: 1 });
+      const puffs = 5 + Math.floor(Math.random() * 3);
+      for (let j = 0; j < puffs; j++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(7 + Math.random() * 10, 10, 8), cm);
+        puff.position.set(j * 8 - puffs * 4, Math.random() * 3.2, Math.random() * 7 - 3.5);
+        puff.scale.y = 0.4;
         g.add(puff);
       }
-      g.position.set((Math.random() - 0.5) * 560, 95 + Math.random() * 35, (Math.random() - 0.5) * 560);
+      g.position.set((Math.random() - 0.5) * 640 * WORLD_SCALE, 100 + Math.random() * 42, (Math.random() - 0.5) * 640 * WORLD_SCALE);
       this.scene.add(g);
       this.clouds.push(g);
     }
@@ -25141,6 +25964,7 @@ export class Engine {
     this.vegAllowed = q !== "niedrig";
     this.shaftsAllowed = q === "hoch" || q === "ultra";
     if (this.extraVeg) this.extraVeg.visible = this.vegAllowed;
+    if (this.landscapeDetail) this.landscapeDetail.visible = this.vegAllowed; // Stufe 52
     if (this.lightShafts) this.lightShafts.visible = this.shaftsAllowed;
     if (this.leafFall) this.leafFall.visible = this.vegAllowed;
     if (this.pollen) this.pollen.visible = this.vegAllowed;
@@ -30874,7 +31698,7 @@ export class Engine {
     const addRoot = (o: THREE.Object3D | null | undefined) => { if (o) excludeRoots.add(o); };
     addRoot(this.player); addRoot(this.sun); addRoot(this.hemi); addRoot(this.skyDome);
     addRoot(this.stars); addRoot(this.water); addRoot(this.lake); addRoot(this.terrainMesh);
-    addRoot(this.extraVeg); addRoot(this.lightShafts); addRoot(this.leafFall); addRoot(this.pollen);
+    addRoot(this.extraVeg); addRoot(this.landscapeDetail); addRoot(this.lightShafts); addRoot(this.leafFall); addRoot(this.pollen);
     addRoot(this.rain); addRoot(this.mountGroup); addRoot(this.companionGroup);
     addRoot(this.houseDoor); addRoot(this.houseInterior); addRoot(this.guildHallDynamic);
     addRoot(this.siegeGroup); addRoot(this.bobber);
@@ -31122,7 +31946,7 @@ export class Engine {
     // Jetzt echte Bounding-Box pro Top-Level-Objekt (einmalig beim Start).
     const exclude = new Set<THREE.Object3D | null>([
       this.player, this.sun, this.hemi, this.sun.target, this.skyDome, this.stars,
-      this.water, this.lake, this.extraVeg, this.lightShafts, this.leafFall,
+      this.water, this.lake, this.extraVeg, this.landscapeDetail, this.lightShafts, this.leafFall,
       this.pollen, this.rain, this.terrainMesh, ...this.clouds, ...this.animated,
     ]);
     for (const list of [this.npcs, this.enemies, this.wildlife, this.nodes])
@@ -32257,6 +33081,7 @@ export class Engine {
       if (this.terrainMesh) this.terrainMesh.visible = worldVisible;
       if (this.water) this.water.visible = worldVisible;
       if (this.extraVeg) this.extraVeg.visible = worldVisible && this.vegAllowed && !this.editorActive;
+      if (this.landscapeDetail) this.landscapeDetail.visible = worldVisible && this.vegAllowed && !this.editorActive; // Stufe 52
       if (this.lightShafts) this.lightShafts.visible = worldVisible && this.shaftsAllowed && !this.editorActive;
       if (this.leafFall) this.leafFall.visible = worldVisible && this.vegAllowed && !this.editorActive;
       if (this.pollen) this.pollen.visible = worldVisible && this.vegAllowed && !this.editorActive;
@@ -32333,6 +33158,14 @@ export class Engine {
         });
       }
       for (const m of this.shaftMats) m.opacity = isDay ? 0.05 + dusk * 0.05 : 0;
+    }
+    // Stufe 52: ferne Berge Tag/Nacht passend tönen (nicht leuchten lassen)
+    if (this.distantPeaksMat) {
+      this.distantPeaksMat.color.set(isDay ? 0xffffff : 0x2c3a52);
+      if (dusk > 0) this.distantPeaksMat.color.lerp(new THREE.Color(0xf0c8a8), dusk * 0.45);
+    }
+    if (this.chimneySmoke) {
+      (this.chimneySmoke.material as THREE.PointsMaterial).opacity = isDay ? 0.3 : 0.16;
     }
     if (this.pollen) {
       this.pollen.position.set(p.x, p.y, p.z);
@@ -34625,6 +35458,50 @@ export class Engine {
         posAttr.setX(i, posAttr.getX(i) + Math.sin(this.now * 1.3 + i) * dt * 0.8);
       }
       posAttr.needsUpdate = true;
+    }
+    // Stufe 52: Schornsteinrauch steigt und driftet mit dem Wind
+    if (this.chimneySmoke && this.frame % 2 === 0) {
+      const posAttr = this.chimneySmoke.geometry.attributes.position as THREE.BufferAttribute;
+      let idx = 0;
+      for (const base of this.chimneySmokeBase) {
+        for (let k = 0; k < 3; k++) {
+          const t = (this.now * 0.07 + base.phase + k / 3) % 1;
+          posAttr.setXYZ(
+            idx++,
+            base.x + t * 5.5 + Math.sin(this.now * 0.6 + base.phase * 9 + k) * 0.5,
+            base.y + t * 7.5,
+            base.z + t * 1.8,
+          );
+        }
+      }
+      posAttr.needsUpdate = true;
+      this.chimneySmoke.visible = !this.editorActive && !this.menuMode && !this.previewMode
+        && !this.inDungeon && !this.inRaid && !this.inHouseInstance && !this.inGuildHall
+        && !this.inUndergroundCity;
+    }
+    // Stufe 52: Schmetterlinge flattern über den Wiesen um den Spieler
+    if (this.butterflies) {
+      const day = this.clock > 6.5 && this.clock < 19;
+      const show = day && !this.editorActive && !this.menuMode && !this.previewMode && !this.inDungeon
+        && !this.inRaid && !this.inHouseInstance && !this.inGuildHall && !this.inUndergroundCity
+        && this.weather !== "Regen" && this.weather !== "Sturm" && this.weather !== "Gewitter";
+      this.butterflies.visible = show;
+      if (show) {
+        const dummy = new THREE.Object3D();
+        this.butterflySeeds.forEach((s, i) => {
+          const a = s.a + this.now * s.speed;
+          const x = p.x + Math.cos(a) * s.r + Math.sin(this.now * 0.9 + s.phase) * 1.6;
+          const z = p.z + Math.sin(a) * s.r + Math.cos(this.now * 0.7 + s.phase) * 1.6;
+          const y = Math.max(terrainHeight(x, z), p.y) + s.h + Math.sin(this.now * 2.2 + s.phase) * 0.35;
+          dummy.position.set(x, y, z);
+          dummy.rotation.set(-0.5, -a, 0);
+          const flap = 0.35 + Math.abs(Math.sin(this.now * 11 + s.phase * 4)) * 0.75;
+          dummy.scale.set(flap, 1, 1);
+          dummy.updateMatrix();
+          this.butterflies!.setMatrixAt(i, dummy.matrix);
+        });
+        this.butterflies.instanceMatrix.needsUpdate = true;
+      }
     }
   }
 

@@ -6205,11 +6205,21 @@ function Hud(props: {
   // Stufe 28.2: F9-Diagnose (GPU, Draw Calls, Dreiecke, PixelRatio,
   // Qualitätsstufe, CPU- vs. Render-Zeit) + Debug-Log-Download.
   const [diagOpen, setDiagOpen] = useState(false);
+  // v5.2.2: F1 = Grafikoptionen komplett (Renderer DX11/DX12/Vulkan/
+  // WebGPU-Test, Shader-Qualität, alle Detailwerte, Shader neu
+  // kompilieren, Detail-Log-Snapshot).
+  const [gfxOpen, setGfxOpen] = useState(false);
+  const [gfxMsg, setGfxMsg] = useState("");
+  const [, setGfxTick] = useState(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F9") {
         e.preventDefault();
         setDiagOpen((v) => !v);
+      }
+      if (e.key === "F1") {
+        e.preventDefault();
+        setGfxOpen((v) => !v);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -6299,6 +6309,111 @@ function Hud(props: {
             <div className="mt-1 flex gap-1">
               <button type="button" className="btn-dark min-h-9 flex-1 rounded-md px-2 font-sans text-sm" onClick={() => void copyDebugLog()}>📋 Log kopieren</button>
               <button type="button" className="btn-dark min-h-9 flex-1 rounded-md px-2 font-sans text-sm" onClick={() => setDebugDetailed(!debugDetailed())}>{debugDetailed() ? "Detail-Log: AN" : "Detail-Log: AUS"}</button>
+            </div>
+          </div>
+        );
+      })()}
+
+
+      {gfxOpen && (() => {
+        const set = s.settings;
+        const d = engine.getDiagnostics();
+        const apply = (patch: Partial<GameSettings>, msg?: string) => {
+          Object.assign(set, patch);
+          engine.applySettings();
+          engine.logGraphicsSnapshot("F1-Aenderung");
+          props.onSaveTutorial();
+          setGfxTick((v) => v + 1);
+          if (msg) setGfxMsg(msg);
+        };
+        const btn = (active: boolean) => `${active ? "btn-gold" : "btn-dark"} min-h-9 rounded-md px-2 text-xs font-bold`;
+        const label = (t: string) => <div className="mt-2 font-bold text-[#e8dcc0]">{t}</div>;
+        const setRendererMode = async (mode: GameSettings["rendererMode"]) => {
+          apply({ rendererMode: mode });
+          if (mode === "webgpu") { setGfxMsg(await engine.testWebGPU()); return; }
+          try {
+            const r = await fetch("/__auralis/renderer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
+            setGfxMsg(r.ok
+              ? `Renderer ${mode.toUpperCase()} gespeichert – wirkt nach Neustart der PC-App (ANGLE-Backend wird beim Start gewählt).`
+              : "Renderer gespeichert, aber PC-App nicht erreicht – wirkt nur in der Desktop-App nach Neustart.");
+          } catch {
+            setGfxMsg("Renderer gespeichert – im Browser ohne Wirkung, in der PC-App nach Neustart aktiv.");
+          }
+        };
+        return (
+          <div className="plate absolute right-2 top-14 z-40 max-h-[86vh] w-[min(92vw,400px)] overflow-y-auto rounded-xl p-3 text-sm sm:right-3" role="dialog" aria-label="F1 Grafikoptionen">
+            <div className="game-font text-base font-bold text-[#ffe082]">🎛️ Grafikoptionen (F1 schließt)</div>
+            <div className="mt-1 text-xs text-[#cfe0d4]">
+              Läuft: {d.renderer} · GPU: {d.gpu} · {d.fps} FPS · {d.drawCalls} Draw Calls · {d.triangles.toLocaleString("de-DE")} Dreiecke
+            </div>
+            {label("Renderer / Grafik-API (PC-App, nach Neustart)")}
+            <div className="mt-1 grid grid-cols-4 gap-1.5" role="group" aria-label="Renderer wählen">
+              {([["vulkan", "Vulkan"], ["d3d12", "DirectX 12"], ["d3d11", "DirectX 11"], ["webgpu", "WebGPU-Test"]] as const).map(([m, t]) => (
+                <button key={m} type="button" aria-pressed={set.rendererMode === m} className={btn(set.rendererMode === m)}
+                  onClick={() => void setRendererMode(m)}>{t}</button>
+              ))}
+            </div>
+            <div className="mt-1 text-xs text-[#9db3a8]">
+              Vulkan = Standard (weniger Draw-Call-Overhead) · DirectX 12 = D3D11 auf DX12-Runtime ·
+              DirectX 11 = alter Pfad · WebGPU nur Test (Adapter prüfen, Spiel bleibt WebGL).
+              Schwarz/schlechter? Anderen Modus wählen und PC-App neu starten.
+            </div>
+            {label("Grafikqualität")}
+            <div className="mt-1 grid grid-cols-4 gap-1.5">
+              {(["niedrig", "mittel", "hoch", "ultra"] as const).map((q) => (
+                <button key={q} type="button" aria-pressed={set.quality === q} className={`${btn(set.quality === q)} capitalize`}
+                  onClick={() => apply({ quality: q })}>{q}</button>
+              ))}
+            </div>
+            {label("Shader-Qualität (Schattenfilter, Texturschärfe, Lichter)")}
+            <div className="mt-1 grid grid-cols-4 gap-1.5">
+              {(["niedrig", "mittel", "hoch", "ultra"] as const).map((q) => (
+                <button key={q} type="button" aria-pressed={set.shaderQuality === q} className={`${btn(set.shaderQuality === q)} capitalize`}
+                  onClick={() => apply({ shaderQuality: q })}>{q}</button>
+              ))}
+            </div>
+            {label(`Sichtweite: ${set.gfxViewFar ? `${set.gfxViewFar} m` : `Auto (${d.viewFar} m)`}`)}
+            <input aria-label="Sichtweite" type="range" min={0} max={700} step={20} value={set.gfxViewFar}
+              onChange={(e) => apply({ gfxViewFar: Number(e.target.value) })} className="w-full accent-[#c9a24b]" />
+            {label(`Schärfe / PixelRatio: ${set.gfxPixelRatio ? set.gfxPixelRatio.toFixed(2) : `Auto (${d.pixelRatio.toFixed(2)})`}`)}
+            <input aria-label="PixelRatio" type="range" min={0} max={2} step={0.05} value={set.gfxPixelRatio}
+              onChange={(e) => apply({ gfxPixelRatio: Number(e.target.value) })} className="w-full accent-[#c9a24b]" />
+            {label("Schattenauflösung")}
+            <div className="mt-1 grid grid-cols-3 gap-1.5">
+              {[0, 1024, 1536, 2048, 4096].map((v) => (
+                <button key={v} type="button" aria-pressed={set.gfxShadowSize === v} className={btn(set.gfxShadowSize === v)}
+                  onClick={() => apply({ gfxShadowSize: v })}>{v === 0 ? "Auto" : `${v}px`}</button>
+              ))}
+            </div>
+            {label("Textur-Anisotropie")}
+            <div className="mt-1 grid grid-cols-5 gap-1.5">
+              {[0, 2, 4, 8, 16].map((v) => (
+                <button key={v} type="button" aria-pressed={set.gfxAnisotropy === v} className={btn(set.gfxAnisotropy === v)}
+                  onClick={() => apply({ gfxAnisotropy: v })}>{v === 0 ? "Auto" : `${v}×`}</button>
+              ))}
+            </div>
+            {label(`Pool-Lichter: ${set.gfxPoolLights === 0 ? `Auto (${d.poolLights})` : set.gfxPoolLights < 0 ? "Aus" : set.gfxPoolLights}`)}
+            <input aria-label="Pool-Lichter" type="range" min={-1} max={14} step={1} value={set.gfxPoolLights}
+              onChange={(e) => apply({ gfxPoolLights: Number(e.target.value) })} className="w-full accent-[#c9a24b]" />
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <button type="button" aria-pressed={set.gfxVegetation} className={btn(set.gfxVegetation)}
+                onClick={() => apply({ gfxVegetation: !set.gfxVegetation })}>🌿 Detail-Vegetation: {set.gfxVegetation ? "An" : "Aus"}</button>
+              <button type="button" aria-pressed={set.gfxLightShafts} className={btn(set.gfxLightShafts)}
+                onClick={() => apply({ gfxLightShafts: !set.gfxLightShafts })}>☀️ Lichtschächte: {set.gfxLightShafts ? "An" : "Aus"}</button>
+              <button type="button" aria-pressed={set.showFps} className={btn(set.showFps)}
+                onClick={() => apply({ showFps: !set.showFps })}>FPS-Anzeige: {set.showFps ? "An" : "Aus"}</button>
+              <button type="button" className={btn(false)}
+                onClick={() => { engine.logGraphicsSnapshot("F1-manuell"); setGfxMsg("Detail-Snapshot ins Debug-Log geschrieben (auralis-debug.log)."); }}>
+                📋 Detail-Log schreiben</button>
+            </div>
+            <button type="button" className="btn-gold mt-2 min-h-11 w-full rounded-md px-3 font-bold"
+              onClick={() => { const r = engine.recompileShaders(); setGfxMsg(`Shader neu kompiliert: ${r.materials} Materialien, ${r.programs} Programme, ${r.ms} ms. Details im Log.`); }}>
+              🔥 Shader neu kompilieren
+            </button>
+            {gfxMsg && <div className="mt-2 rounded bg-black/40 px-2 py-1.5 text-xs text-[#ffe9b0]" role="status">{gfxMsg}</div>}
+            <div className="mt-2 text-[11px] text-[#9db3a8]">
+              Jede Änderung landet sehr detailliert im Debug-Log (GPU, Modus, FPS, Draw Calls,
+              alle Einstellungen) – Log schicken reicht zur Diagnose. F9 = Diagnose-Anzeige.
             </div>
           </div>
         );

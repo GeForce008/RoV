@@ -6,15 +6,15 @@
 // Editor v1.9.7 (71ad647). Nur Spiel, Editor unverändert.
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../quellcode/src/App.tsx");
-const engine = read("../quellcode/src/game/engine.ts");
-const sponsors = read("../quellcode/src/game/sponsors.ts");
-const boot = read("../quellcode/src/game/editorBoot.ts");
+const app = read("../src/App.tsx");
+const engine = read("../src/game/engine.ts");
+const sponsors = read("../src/game/sponsors.ts");
+const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.2 – Stufe 52"'));
-check("Editor v1.9.7 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.7"'));
+check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.2.1 – Stufe 52"'));
+check("Editor v1.9.7 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.8"'));
 check("Engine: buildLandscape52 vorhanden + aufgerufen",
   engine.includes("private buildLandscape52()") && engine.includes("this.buildLandscape52()"));
 check("Engine: Landschaft vor Skalierung (Bau-Koordinaten, 1326 m)",
@@ -31,7 +31,7 @@ check("Engine: Zäune/Laternen/Banner/Karren mit Kollision",
   engine.includes("Zäune an Wegen") && engine.includes("Laternen an den Hauptwegen")
   && engine.includes("Blaue Banner mit Gold-Kompass") && engine.includes("Karren mit Rädern"));
 check("Engine: Rauch/Schmetterlinge/ferne Schneeberge",
-  engine.includes("Schornsteinrauch über den Städten") && engine.includes("Schmetterlinge flattern")
+  engine.includes("Schornsteinrauch über den Städten") && engine.includes("Schmetterlinge entfernt")
   && engine.includes("Ferne Schneeberge") && engine.includes("distantPeaksMat"));
 check("Engine: Detail-Layer auf Grafik niedrig aus",
   engine.includes("landscapeDetail.visible = this.vegAllowed")

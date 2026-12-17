@@ -3,6 +3,14 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-17 – v5.2.2 / Editor v1.9.9 Stadt-Draw-Calls + F1-Grafikoptionen + Desktop-Launcher v9 (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis v5.2.1/Editor v1.9.8 Head `2a9d360`. Ronny: Stadt 10–13 FPS, neue Desktop-Anwendung mit DirectX 12/Vulkan, F1 Grafikoptionen komplett, Shader-Qualität, Shader neu kompilieren, Log sehr detailliert. PC: Ryzen 5 3600X, 32 GB, RTX 3060, Win11.
+- Desktop-Launcher v9 (`~/workspace/auralis-desktop/`, ZIP Auralis-PC-Windows.zip, NICHT als Release veröffentlicht): ANGLE-Backend Standard Vulkan (`--use-angle=vulkan`), umschaltbar DirectX 12 (`d3d11on12`) / DirectX 11 per F1-Menü (POST /__auralis/renderer schreibt auralis-renderer.txt neben EXE, wirkt nach App-Neustart) oder Datei/Umgebung; Windows-GPU-Präferenz "Hohe Leistung" automatisch; Anti-Throttling-Schalter; GPU-Raster/Zero-Copy/Native-GPU-Buffer; Shader-Cache 256 MB bleibt. Ehrlich: WebGL über ANGLE auf Vulkan/DX12, kein natives DX12-Spiel (das wäre Engine-Neubau/Godot).
+- F1-Grafikoptionen im Spiel: Renderer Vulkan/DirectX 12/DirectX 11/WebGPU-Test (nur Adapter-Probe + Log, Spiel bleibt WebGL, WebGPU-Renderer Stufe 36/38 bleibt entfernt), Grafikqualität, Shader-Qualität (Schattenfilter/Anisotropie/Lichter), Sichtweite, Schärfe/PixelRatio, Schattenauflösung, Anisotropie, Pool-Lichter, Detail-Vegetation, Lichtschächte, FPS-Anzeige, Knopf "Shader neu kompilieren" (alle Materialien, Dauer/Programme ins Log), Detail-Log-Snapshot-Knopf. Jede F1-Änderung loggt GRAFIK-DETAIL (GPU, Modus, FPS, Draw Calls, Dreiecke, Canvas, alle Einstellungen, UA).
+- Stadt-Draw-Calls gezielt: Static-Merge jetzt ab 2er-Buckets (vorher <4 blieben Einzelcalls), Emissive-Materialien per Signatur statt uuid (Lampen/Fenster je Haus), transparente Standard-Materialien ohne Maps mitgemerged (Fenster/Glas, Physical ausgenommen), Figuren/Knoten-Culling 200 m statt viewFar+45 (Ultra 605 m). Keine Grafik-/Schärfe-Absenkung, keine Auto-Qualität.
+- Versionen Spiel v5.2.2, Editor v1.9.9, Audio 499 extern `?v=522`, Cloud einmal, Editor ohne Audio. Tests: Go test/vet (Linux+Windows), Windows-EXE Cross-Build, Typecheck, test-stadt-perf 12, Editor-Boot, Stufe 52, Schutz-Check 17/17. Sichtprüfung Ronny offen: Launcher v9 starten (Log: Grafik-Modus vulkan + GPU-Renderer), Stadt-FPS, F1 durchtesten, ggf. d3d12/d3d11 vergleichen, neues Log schicken.
+
 ## 2026-12-17 – v5.2.1 / Editor v1.9.8 Koordinaten + Konfetti raus + Performance (Ronny + Muse, NICHT veröffentlicht)
 
 - Basis Stufe 52/v5.2 Head `4068012` (Editor v1.9.7), Editor-Sync Stufe-52-Inhalte enthalten (Landschaft im Editor, ohne Audio). Ronny-Screenshot Frosthöhle + Debug-Log `auralis-debug-7aef4cde.log`: 38 FPS, Log avg 19–27 FPS, calls 1.543–3.711, Dreiecke 1,83–3,10 Mio., renderMs 27–42, updateMs 10–12, Ultra/pixelRatio 1,00.

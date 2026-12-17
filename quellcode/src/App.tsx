@@ -984,7 +984,7 @@ export function App() {
   const [liveStand, setLiveStand] = useState<WeltOverridesInfo | null>(null);
   const [liveBusy, setLiveBusy] = useState(false);
   const [editorInfo, setEditorInfo] = useState<ReturnType<Engine["getEditorInfo"]>>({
-    draftSavedAt: null, draftRestoredAt: null, selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
+    camX: 0, camY: 0, camZ: 0, camYaw: 0, draftSavedAt: null, draftRestoredAt: null, selectedName: null, selectedId: null, selectedCount: 0, changeCount: 0,
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
@@ -4459,6 +4459,7 @@ export function App() {
                 <span>{editorInfo.selectedName ? `Auswahl: ${editorInfo.selectedName}${editorInfo.selectedCount > 1 ? ` (+${editorInfo.selectedCount - 1})` : ""}` : "Keine Auswahl"}</span>
                 <span>{editorInfo.changeCount} Änderungen</span>
                 <span>Tempo {editorInfo.speed} m/s</span>
+                <span className="text-[#a8e6ff]">📍 Kamera X {(editorInfo as any).camX} · Y {(editorInfo as any).camY} · Z {(editorInfo as any).camZ} · Blick {(editorInfo as any).camYaw}°{editorInfo.selected ? ` · Auswahl X ${editorInfo.selected.x} · Z ${editorInfo.selected.z}` : ""}</span>
                 <span className="hidden md:inline">WASD fliegen · Leertaste hoch · Strg runter · rechte Maustaste umsehen · R drehen · Entf löschen · Strg+Z rückgängig</span>
                 <span className="ml-auto hidden lg:inline">Module an der Kopfzeile ziehen · 🧩 Layout = Presets/Reset</span>
               </div>
@@ -5347,6 +5348,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "v5.2.1 – Koordinaten, Konfetti raus, Performance",
+    punkte: [
+      "📍 Koordinaten immer sichtbar: oben bei Zone/Uhr stehen jetzt X/Y/Z und Blickwinkel – Screenshot schicken reicht, dann weiß jeder genau, wo du stehst. Im Editor zeigt die Statusleiste unten Kamera-Koordinaten, Blickwinkel und Auswahl-Position.",
+      "🎉 Konfetti entfernt: Schmetterlings-Rechtecke, fallende Blätter und Pollen-Partikel sind raus – Natur bleibt, Silvester nicht. Wetter (Regen/Schnee) und Schornsteinrauch bleiben.",
+      "⚡ Performance ohne Grafikverlust: Detail-Vegetation (Gras/Blumen/Farne) wird jenseits von 140 m nicht mehr gezeichnet (dort subpixel-klein), Instanz-Chunks feiner geschnitten. Schärfe, Sichtweite, Texturen und Schatten unverändert – keine automatische Qualitätsstufe.",
+    ],
+  },
+  {
     titel: "Stufe 52 / v5.2 – Landschaft von Fraktion 1 wie New World",
     punkte: [
       "🌿 Die Landschaft von Fraktion 1 ist neu und viel dichter: Blumenwiesen mit Lupinen, hohes Gras, Farne und Büsche, dichtere Laub- und Tannenwälder, Felsen mit Moos, Zäune an Wegen und Weiden, Laternen und blaue Banner mit Gold-Kompass an Toren und Brücke.",
@@ -5644,7 +5653,7 @@ function MenuScreen(props: {
           </nav>
         </div>
 
-        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 52">
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog v5.2.1">
           <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
           <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
           <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
@@ -6311,6 +6320,7 @@ function Hud(props: {
         </div>
         <div className="text-xs text-[#cfe0d4]" style={{ textShadow: "0 1px 4px #000" }}>
           {props.clockLabel} Uhr · {engine.weather} · {engine.seasonLabel}
+          {(() => { const k = engine.getCoordinates(); return <span className="ml-2 font-bold text-[#a8e6ff]">📍 X {k.x} · Y {k.y} · Z {k.z} · Blick {k.yaw}°</span>; })()}
           {s.settings.showFps ? ` · ${engine.fps} FPS` : ""}
           {s.buffSeconds > 0 ? ` · 🍽️ ${Math.ceil(s.buffSeconds / 60)} Min.` : ""}{s.fireplaceBuffSeconds > 0 ? ` · 🔥 Kamin-Buff ${Math.ceil(s.fireplaceBuffSeconds / 60)} Min.` : ""}
         </div>

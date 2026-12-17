@@ -9,7 +9,7 @@ const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 check("Versionen v5.2.1 / Editor v1.9.9",
-  sponsors.includes('GAME_VERSION = "Auralis v5.3') && boot.includes('EDITOR_VERSION = "Editor v1.9.9"'));
+  sponsors.includes('GAME_VERSION = "Auralis v5.5') && boot.includes('EDITOR_VERSION = "Editor v1.9.10"'));
 check("Koordinaten-API Spieler+Kamera+Blick+Zone",
   engine.includes("getCoordinates()") && engine.includes("camX: Math.round(c.x)"));
 check("HUD zeigt Koordinaten immer", app.includes("📍 X {k.x} · Y {k.y} · Z {k.z}"));
@@ -20,7 +20,7 @@ check("Konfetti raus: keine Schmetterlinge/Blätter/Pollen",
   && !engine.includes("new THREE.PlaneGeometry(0.36, 0.26)"));
 check("Wetter/Rauch bleiben", engine.includes("this.rain = new THREE.Points") && engine.includes("chimneySmoke"));
 check("Detail-Culling per Lade-Radius (55 %) + feinere Instanz-Chunks",
-  engine.includes("detailCull") && engine.includes("detailRadius = Math.max(70, radius * 0.55)") && engine.includes("const CELL = 55"));
+  engine.includes("detailCull") && engine.includes("detailRadius = Math.max(70, radius * 0.55)") && engine.includes("const CELL = 220"));
 check("Keine Auto-Qualität/Schärfe-Verlust", !engine.includes("autoQuality") && engine.includes("pixelRatio"));
 check("Landschaft Stufe 52 + Tiefenstadt erhalten",
   engine.includes("buildLandscape52()") && engine.includes("buildUndergroundCity()"));

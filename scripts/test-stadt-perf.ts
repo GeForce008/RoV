@@ -9,7 +9,7 @@ check("Merge ab 2er-Buckets", engine.includes("b.meshes.length < 2"));
 check("Emissive in Signatur", engine.includes("std.emissive.getHex()") && engine.includes("std.emissiveIntensity"));
 check("Transparent-Merge", engine.includes("mat.transparent && !(mat as THREE.MeshStandardMaterial)"));
 check("Physical ausgeschlossen", engine.includes("isMeshPhysicalMaterial"));
-check("Figuren-Culling 200m", engine.includes("Math.min(this.viewFar + 45, 200)"));
+check("Figuren-Culling v5.3.1 LOD", engine.includes("Math.min(this.viewFar + 45, 110)"));
 check("Shader neu kompilieren", engine.includes("recompileShaders()"));
 check("WebGPU-Test ehrlich", engine.includes("testWebGPU()") && engine.includes("Spiel bleibt WebGL"));
 check("Detail-Log Snapshot", engine.includes("logGraphicsSnapshot") && engine.includes("GRAFIK-DETAIL"));

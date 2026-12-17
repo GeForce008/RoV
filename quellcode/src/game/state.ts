@@ -8,7 +8,10 @@
  *  Zielkoordinaten in den Datensätzen unten sind in der alten Welt
  *  (780 m) notiert und werden zentral skaliert exportiert; die Engine
  *  baut in alten Koordinaten und skaliert danach die Szene (s. engine.ts).
- *  Instanz-Koordinaten (Dungeon/Haus/Vorschau, x~1500) nie skalieren. */
+ *  Instanz-Koordinaten (Dungeon/Haus/Vorschau, x~4000) nie skalieren.
+ *  Stufe 54/55: Nordlande (Königssteppe) + Ostlande (Smaragdlande) sind
+ *  echte neue Länder in Rohkoordinaten (Nord z bis −770, Ost x bis 940);
+ *  die Instanzen sind dafür von x~1500 auf x~4000 gerückt. */
 import { sanitizeDiscoveryCells, seedDiscoveryCells } from "./karte";
 
 export const WORLD_SCALE = 1.7;
@@ -1366,6 +1369,8 @@ export const FISHING_SPOTS_RAW: FishingSpot[] = [
   { id: "yumara-kai", name: "Kai von Yumara", region: "hafen", x: 235, z: 182, reqLevel: 110, tier: 4, loot: "Piranha, Papageifisch, Schätze" },
   { id: "stillsee-tiefe", name: "Stillsee-Tiefenstelle (Westufer)", region: "see", x: -59.5, z: -42, reqLevel: 140, tier: 5, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" },
   { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 104, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" },
+  { id: "spiegelsee", name: "Spiegelsee (Königssteppe)", region: "see", x: -140, z: -476, reqLevel: 45, tier: 3, loot: "Hecht, Karpfen, Goldkarpfen" }, // Stufe 54
+  { id: "smaragdsee", name: "Smaragdsee (Smaragdlande)", region: "see", x: 700, z: 74, reqLevel: 55, tier: 4, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" }, // Stufe 55
 ];
 export const FISHING_SPOTS: FishingSpot[] = scaleXZ(FISHING_SPOTS_RAW);
 export const FISHING_MAX_LEVEL = 200;
@@ -1792,7 +1797,10 @@ export const FURNITURE: Record<string, { name: string; icon: string; comfort: nu
  */
 export const UNDERGROUND_CITY = {
   name: "Tiefenstadt",
-  x: 1500,
+  // Stufe 55: Instanzen von x=1500 auf x=4000 gerückt, weil die neuen
+  // Ostlande (Smaragdlande) in Rohkoordinaten bis x=940 reichen
+  // (Laufzeit bis ca. 1600) und sonst mit den Instanzen kollidieren.
+  x: 4000,
   z: 2150,
   w: 480,
   d: 480,
@@ -1928,11 +1936,11 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "markt-bero", npc: "Händler Bero", title: "🛒 Spielermarkt, Lager & Standardwaren", place: "Grauwacht (Marktplatz)", x: -6 * WORLD_SCALE, z: 66 * WORLD_SCALE },
   { id: "stall-tiefenstadt", npc: "Stallmeisterin Runa", title: "🐴 Tiefenstall – Reittiere & Rennen", place: "Tiefenstadt (Südwesten)", x: 1330, z: 2300 },
   { id: "begleiter-tiefenstadt", npc: "Tierhüterin Lina", title: "🐾 Begleiter & Haustiere", place: "Tiefenstadt (Nordwesten)", x: 1330, z: 2050 },
-  { id: "barbier-tiefenstadt", npc: "Barbierin Noa", title: "🪞 Barbierhaus – Aussehen ändern", place: "Tiefenstadt (Wohnviertel)", x: 1350, z: 2150 },
-  { id: "makler-tiefenstadt", npc: "Maklerin Vera", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Tiefenstadt (Wohnviertel)", x: 1350, z: 2115 },
-  { id: "lager-tiefenstadt", npc: "Lagerverwalter Bram", title: "🧰 Lagerhaus Tiefenstadt – Markt & Lager", place: "Tiefenstadt (Marktviertel)", x: 1650, z: 2185 },
-  { id: "markt-tiefenstadt", npc: "Händlerin Aya", title: "🛒 Markt der vier Banner", place: "Tiefenstadt (Marktviertel)", x: 1650, z: 2150 },
-  { id: "bank-tiefenstadt", npc: "Bankierin Odessa", title: "🏦 Bank der Tiefenstadt – Lagerplätze wie in WoW", place: "Tiefenstadt (Marktviertel, nur vor Ort)", x: 1650, z: 2202 },
+  { id: "barbier-tiefenstadt", npc: "Barbierin Noa", title: "🪞 Barbierhaus – Aussehen ändern", place: "Tiefenstadt (Wohnviertel)", x: 3850, z: 2150 },
+  { id: "makler-tiefenstadt", npc: "Maklerin Vera", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Tiefenstadt (Wohnviertel)", x: 3850, z: 2115 },
+  { id: "lager-tiefenstadt", npc: "Lagerverwalter Bram", title: "🧰 Lagerhaus Tiefenstadt – Markt & Lager", place: "Tiefenstadt (Marktviertel)", x: 4150, z: 2185 },
+  { id: "markt-tiefenstadt", npc: "Händlerin Aya", title: "🛒 Markt der vier Banner", place: "Tiefenstadt (Marktviertel)", x: 4150, z: 2150 },
+  { id: "bank-tiefenstadt", npc: "Bankierin Odessa", title: "🏦 Bank der Tiefenstadt – Lagerplätze wie in WoW", place: "Tiefenstadt (Marktviertel, nur vor Ort)", x: 4150, z: 2202 },
 ];
 export function serviceNpc(id: string): ServiceNpc | undefined {
   return SERVICE_NPCS.find((n) => n.id === id);
@@ -1961,7 +1969,7 @@ export const WAREHOUSES: { id: string; name: string; x: number; z: number; place
   { id: "aschenlande", name: "Lager Aschenwacht", x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, place: "Aschenwacht" },
   { id: "rebenhain", name: "Lager Rebenhain", x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, place: "Rebenhain" },
   { id: "pirateninsel", name: "Lager Sturmhafen (Pirateninsel)", x: -285 * WORLD_SCALE, z: 222 * WORLD_SCALE, place: "Sturmhafen" },
-  { id: "tiefenstadt", name: "🏦 Bank der Tiefenstadt", x: 1650, z: 2215, place: "Tiefenstadt (Marktviertel, nur vor Ort in der Bank)" },
+  { id: "tiefenstadt", name: "🏦 Bank der Tiefenstadt", x: 4150, z: 2215, place: "Tiefenstadt (Marktviertel, nur vor Ort in der Bank)" },
 ];
 /** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
 export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {
@@ -2555,6 +2563,14 @@ const REGIONS_RAW: RegionDef[] = [
   { id: "rebenhain", name: "Rebenhain (Hügelland)", x: -258, z: 52, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Weinberge & Honig", levelMin: 12, levelMax: 16, r: 130, settlement: "Dorf Rebenhain", biome: "Grüne Hügel, Weinberge und Honigwiesen" },
   { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", x: -285, z: 228, initialHolder: "sturmklinge", bonus: "+10 % XP in der Region, Tribut, Perlen, Kokosnüsse & Piratenbeute", levelMin: 28, levelMax: 34, r: 105, settlement: "Sturmhafen", biome: "Palmenstrand, Piratenlager und Kraken-Arena" },
   { id: "dschungel", name: "Yumara (Dschungelinsel)", x: 235, z: 222, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Jade, Kakao & Orchideen", levelMin: 32, levelMax: 40, r: 120, settlement: "Dschungelstadt Yumara", biome: "Dschungel, Tempelruinen und Dorf Blattheim" },
+  // Stufe 54 (Rainer): Die Welt wird wirklich physisch größer wie New World,
+  // Schritt für Schritt. Schritt 1: die Nordlande – ein neues, riesiges
+  // Territorium nördlich der bisherigen Welt (ca. 640 × 540 m neues Land
+  // in Rohkoordinaten, Laufzeit 1,7×). Weitere Schritte folgen.
+  { id: "koenigssteppe", name: "Königssteppe (Nordlande)", x: 20, z: -500, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Silber & Steppe-Beute", levelMin: 24, levelMax: 32, r: 270, settlement: "Feste Königsblick", biome: "Weite Königssteppe, Spiegelsee, Königsruinen und Schneeberge im fernen Norden" },
+  // Stufe 55 (Rainer): Schritt 2 der echten Welt-Vergrößerung – die
+  // Ostlande östlich der bisherigen Welt (ca. 640 × 740 m neues Land roh).
+  { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 36, r: 300, settlement: "Smaragdwacht", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen und Bergkette am fernen Ostrand" },
 ];
 
 /** Gebiete in der 1326-m-Welt (x/z und Radius × WORLD_SCALE). */
@@ -2566,6 +2582,7 @@ export const REGIONS: RegionDef[] = REGIONS_RAW.map((e) => ({
 export const REGION_ROUTE: string[] = [
   "grauwacht", "salzhafen", "rebenhain", "windhoehe", "frostmark",
   "sturmwacht", "nebelmoor", "sandmeer", "aschenlande", "pirateninsel", "dschungel",
+  "koenigssteppe", "smaragdlande", // Stufe 54/55: neue Länder am Ende des Levelwegs
 ];
 
 export function regionLevelText(r: RegionDef): string {
@@ -2671,6 +2688,8 @@ const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
   { id: "aschenlande", name: "Aschenlande (Lavagebiet)", levelMin: 16, levelMax: 21, x: 208, z: -188, r: 145, hint: "Straße vom Sandmeer nach Norden in die Aschenwacht am Vulkan." },
   { id: "pirateninsel", name: "Sturmhafen (Pirateninsel)", levelMin: 17, levelMax: 22, x: -285, z: 228, r: 105, hint: "Schiff ab Salzhafen (Kai, Taste E) ins Südmeer." },
   { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, r: 120, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
+  { id: "koenigssteppe", name: "Königssteppe (Nordlande)", levelMin: 24, levelMax: 32, x: 30, z: -430, r: 270, hint: "Durchs Nordtor hinter der Nordwildnis in die weite Königssteppe zur Feste Königsblick." },
+  { id: "smaragdlande", name: "Smaragdlande (Ostlande)", levelMin: 28, levelMax: 36, x: 560, z: -120, r: 300, hint: "Durchs Osttor östlich des Sandmeers (oder über Aschenwacht/Nebelmoor) in die Smaragdlande nach Smaragdwacht." },
 ];
 /** Gebiets-Route in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const ZONE_ROUTE: ZoneRouteDef[] = ZONE_ROUTE_RAW.map((e) => ({
@@ -4251,8 +4270,12 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "route4", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Eiswächterin Freya", title: "Gebiet 4 · Frostmark, das Schneegebiet (Level 12–17)", desc: "Frostwölfe bedrohen das Lager in der Frostmark. Erlege 8 von ihnen im Schnee. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann geht es weiter ins Nebelmoor & Sandmeer (Level 13–17) – Sumpfhexe Morla wartet dort mit dem nächsten !.", kind: "kill", target: "frostwolf", count: 8, xp: 420, gold: 560, x: -150, z: -185, recommendedLevel: 12 },
   { id: "route5", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Sumpfhexe Morla", title: "Gebiet 5 · Nebelmoor & Sandmeer (Level 13–17)", desc: "Moorspinnen lauern im Nebel östlich der Festung. Erlege 8 von ihnen. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann schickt dich Morla ins Lavagebiet: Aschenlande (Level 16–21) nördlich des Sandmeers – Aschenwächterin Kaia hat dort das nächste !.", kind: "kill", target: "moorspinne", count: 8, xp: 505, gold: 680, x: 175, z: 70, recommendedLevel: 13 },
   { id: "route6", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Aschenwächterin Kaia", title: "Gebiet 6 · Aschenlande, das Lavagebiet (Level 16–21)", desc: "Glutwölfe mit brennendem Fell jagen unsere Sammler in den Lavafeldern. Erlege 8 von ihnen – pass auf die Lavaflüsse auf! Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann geht es per Schiff ab Salzhafen nach Sturmhafen, der Pirateninsel (Level 17–22) – Kapitänin Sable wartet dort mit dem nächsten !.", kind: "kill", target: "glutwolf", count: 8, xp: 665, gold: 900, x: 208, z: -188, recommendedLevel: 16 },
-  { id: "route7", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Kapitänin Sable", title: "Gebiet 7 · Sturmhafen, die Pirateninsel (Level 17–22)", desc: "Meuterer des Krakenkapitäns plündern Sturmhafen. Vertreibe 8 Piraten aus ihrem Lager westlich der Stadt. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann segelst du ab Salzhafen nach Yumara, der Dschungelinsel (Level 23–28) – Priesterin Amara hat dort das letzte ! der Gebiets-Questfolge.", kind: "kill", target: "pirat", count: 8, xp: 840, gold: 1150, x: -330, z: 215, recommendedLevel: 17 },
-  { id: "route8", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Priesterin Amara", title: "Gebiet 8 · Yumara, die Dschungelinsel (Level 23–28)", desc: "Dschungeljaguare jagen die Sammler südlich von Yumara. Erlege 8 von ihnen und vollende die Gebiets-Questfolge durch ganz Auralis. Danach warten Hauptgeschichte, Expeditionen, Raids und der Krieg der Fraktionen als Endgame auf dich – du stehst nie ohne Ziel da!", kind: "kill", target: "jaguar", count: 8, xp: 1120, gold: 1600, gearQuality: 0.7, rewardTitle: "Wanderer von Auralis", x: 235, z: 258, recommendedLevel: 23 },
+  { id: "route7", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Kapitänin Sable", title: "Gebiet 7 · Sturmhafen, die Pirateninsel (Level 17–22)", desc: "Meuterer des Krakenkapitäns plündern Sturmhafen. Vertreibe 8 Piraten aus ihrem Lager westlich der Stadt. Mache danach erst die übrigen Quests in diesem Gebiet (Questlog J → Regionen), bis du das Level fürs nächste Gebiet hast. Dann segelst du ab Salzhafen nach Yumara, der Dschungelinsel (Level 23–28) – Priesterin Amara hat dort das nächste !.", kind: "kill", target: "pirat", count: 8, xp: 840, gold: 1150, x: -330, z: 215, recommendedLevel: 17 },
+  { id: "route8", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Priesterin Amara", title: "Gebiet 8 · Yumara, die Dschungelinsel (Level 23–28)", desc: "Dschungeljaguare jagen die Sammler südlich von Yumara. Erlege 8 von ihnen. Danach geht es in die neuen Nordlande: die Königssteppe (Level 24–32) weit nördlich von Grauwacht, durchs Nordtor hinter der Nordwildnis – Grenzwächterin Alva wartet in der Feste Königsblick mit dem nächsten !.", kind: "kill", target: "jaguar", count: 8, xp: 1120, gold: 1600, gearQuality: 0.7, rewardTitle: "Wanderer von Auralis", x: 235, z: 258, recommendedLevel: 23 },
+  // Stufe 54: Gebiet 9 – die neuen Nordlande (Welt physisch größer, Schritt 1)
+  { id: "route9", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Grenzwächterin Alva", title: "Gebiet 9 · Königssteppe, die Nordlande (Level 24–32)", desc: "Die Welt ist gewachsen: Nördlich der Nordwildnis liegt die weite Königssteppe – fast so groß wie die bisherige Welt! Reise durchs Nordtor zur Feste Königsblick und erlege 8 Steppenwölfe in der Steppe. Danach warten Spiegelsee, Königsruinen und der Turm der Winde auf dich – und weiter geht es in die Ostlande: die Smaragdlande (Level 28–36) östlich des Sandmeers, durchs Osttor – Waldhüterin Liora wartet in Smaragdwacht mit dem nächsten !.", kind: "kill", target: "steppenwolf", count: 8, xp: 1400, gold: 2000, gearQuality: 0.75, rewardTitle: "Grenzgänger der Nordlande", x: 30, z: -430, recommendedLevel: 24 },
+  // Stufe 55: Gebiet 10 – die neuen Ostlande (Welt physisch größer, Schritt 2)
+  { id: "route10", chain: "gebietsroute", chainName: "Gebiets-Questfolge", giver: "Waldhüterin Liora", title: "Gebiet 10 · Smaragdlande, die Ostlande (Level 28–36)", desc: "Die Welt ist noch einmal gewachsen: Östlich von Sandmeer, Aschenlande und Nebelmoor liegen die weiten Smaragdlande! Reise durchs Osttor nach Smaragdwacht und erlege 8 Smaragdwölfe im Smaragdwald. Danach warten Smaragdsee, Kristallruinen und der Turm der Morgenröte auf dich – Auralis wächst Schritt für Schritt Richtung New-World-Größe, das nächste Land folgt.", kind: "kill", target: "smaragdwolf", count: 8, xp: 1700, gold: 2400, gearQuality: 0.8, rewardTitle: "Grenzgänger der Ostlande", x: 560, z: -120, recommendedLevel: 28 },
   // ── Stufe 43: Grauwacht & Grünwald – viele Quests VOR dem ersten Dungeon (Level 10) ──
   { id: "sq_grau1", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Fischerin Lina", title: "Fisch für die Stadt", desc: "Die Gasthäuser von Grauwacht brauchen Fisch: Fange 4 Flussbarsche am Stillsee (Angeln am Wasser, Taste Y).", kind: "gather", target: "barsch", count: 4, xp: 150, gold: 60, x: -34, z: -42, recommendedLevel: 3 },
   { id: "sq_grau2", chain: "grauwacht", chainName: "Grauwacht & Grünwald", giver: "Wache Bram", title: "Eber auf den Wiesen", desc: "Wildeber wühlen die Wiesen östlich von Grauwacht um. Erlege 6 von ihnen.", kind: "kill", target: "eber", count: 6, xp: 175, gold: 70, x: 26, z: 0, recommendedLevel: 3 },
@@ -4381,6 +4404,20 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_gebiet_aschenlande", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Runa", title: "Die Aschenlande", desc: "Kapitänin Runa zeigt nach Norden, wo der Himmel glüht: Reise in die Aschenlande (Lv. 25–30) mit ihren Lavafeldern und suche Aschenwächterin Kaia.", kind: "visit", target: "aschenlande", count: 1, xp: 1440, gold: 1200, x: 208, z: -188, recommendedLevel: 25, levelMin: 25, levelMax: 30 },
   { id: "sq_gebiet_pirateninsel", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Aschenwächterin Kaia", title: "Zur Pirateninsel", desc: "Kaia kennt ein Schiff: Fahre ab Salzhafen zur Pirateninsel Sturmhafen (Lv. 28–34) und melde dich bei Kapitänin Sable.", kind: "visit", target: "pirateninsel", count: 1, xp: 1740, gold: 1450, x: -285, z: 228, recommendedLevel: 28, levelMin: 28, levelMax: 34 },
   { id: "sq_gebiet_yumara", chain: "gebietsreise", chainName: "🧭 Gebietsreise · Levelweg", giver: "Kapitänin Sable", title: "Yumara, die Dschungelinsel", desc: "Sables letztes Ziel für dich: Segle nach Yumara (Lv. 32–40), die grüne Dschungelinsel im Südosten, und sprich mit Priesterin Amara. Damit hast du ganz Auralis bereist!", kind: "visit", target: "dschungel", count: 1, xp: 2160, gold: 1800, gearQuality: 0.6, rewardTitle: "Weltreisender von Auralis", x: 235, z: 222, recommendedLevel: 32, levelMin: 32, levelMax: 40 },
+  // ── Stufe 54: Königssteppe (Nordlande, Level 24–32) – eigene Reihe ──
+  { id: "sq_steppe1", chain: "koenigssteppe", chainName: "Königssteppe (Nordlande)", giver: "Grenzwächterin Alva", title: "Willkommen in den Nordlanden", desc: "Reise durchs Nordtor nördlich der Nordwildnis in die Königssteppe und sieh dich in der Feste Königsblick um. Die Steppe ist riesig – nimm dir Zeit, sie zu erkunden!", kind: "visit", target: "koenigssteppe", count: 1, xp: 900, gold: 700, x: 30, z: -430, recommendedLevel: 24 },
+  { id: "sq_steppe2", chain: "koenigssteppe", chainName: "Königssteppe (Nordlande)", giver: "Grenzwächterin Alva", title: "Steppenwölfe", desc: "Steppenwölfe jagen unsere Karawanen auf den weiten Straßen der Königssteppe. Erlege 8 von ihnen.", kind: "kill", target: "steppenwolf", count: 8, xp: 1100, gold: 800, x: 60, z: -480, recommendedLevel: 25 },
+  { id: "sq_steppe3", chain: "koenigssteppe", chainName: "Königssteppe (Nordlande)", giver: "Händlerin Fenja", title: "Silber aus der Steppe", desc: "In den Felsen der Königssteppe glitzern Silberadern: Baue 6× Silbererz ab (silbern glänzende Felsen, Taste E).", kind: "gather", target: "silbererz", count: 6, xp: 1150, gold: 850, x: 140, z: -470, recommendedLevel: 26 },
+  { id: "sq_steppe4", chain: "koenigssteppe", chainName: "Königssteppe (Nordlande)", giver: "Grenzwächterin Alva", title: "Räuber der Königsstraße", desc: "Steppenräuber überfallen Reisende zwischen Feste und Spiegelsee. Vertreibe 8 von ihnen.", kind: "kill", target: "steppenraeuber", count: 8, xp: 1300, gold: 1000, tokens: 80, x: -60, z: -480, recommendedLevel: 27 },
+  { id: "sq_steppe5", chain: "koenigssteppe", chainName: "Königssteppe (Nordlande)", giver: "Schmied Baldur", title: "Knochen der Königsruinen", desc: "In den Königsruinen im Nordosten erheben sich die alten Wachen. Zerschlage 6 Königsskelette.", kind: "kill", target: "koenigsskelett", count: 6, xp: 1500, gold: 1200, tokens: 100, x: 190, z: -610, recommendedLevel: 29 },
+  { id: "sq_steppe6", chain: "koenigssteppe", chainName: "Königssteppe (Nordlande)", giver: "Grenzwächterin Alva", title: "Varghul, der Steppenkönig", desc: "Varghul, der Steppenkönig, haust in den Königsruinen und hetzt seine Rudel gegen die Feste. Stelle dich dem Weltboss der Nordlande – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "varghul", count: 1, xp: 2200, gold: 2200, tokens: 200, gearQuality: 0.85, rewardTitle: "Bezwinger des Steppenkönigs", x: 205, z: -625, recommendedLevel: 30 },
+  // ── Stufe 55: Smaragdlande (Ostlande, Level 28–36) – eigene Reihe ──
+  { id: "sq_smaragd1", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Waldhüterin Liora", title: "Willkommen in den Ostlanden", desc: "Reise durchs Osttor östlich des Sandmeers in die Smaragdlande und sieh dich in Smaragdwacht um. Der Smaragdwald ist riesig – nimm dir Zeit, ihn zu erkunden!", kind: "visit", target: "smaragdlande", count: 1, xp: 1100, gold: 900, x: 560, z: -120, recommendedLevel: 28 },
+  { id: "sq_smaragd2", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Waldhüterin Liora", title: "Smaragdwölfe", desc: "Smaragdwölfe jagen unsere Karawanen auf den Waldstraßen der Smaragdlande. Erlege 8 von ihnen.", kind: "kill", target: "smaragdwolf", count: 8, xp: 1300, gold: 1000, x: 620, z: -180, recommendedLevel: 29 },
+  { id: "sq_smaragd3", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Händler Corin", title: "Silber aus dem Smaragdwald", desc: "In den Felsen der Smaragdlande glitzern Silberadern: Baue 6× Silbererz ab (silbern glänzende Felsen, Taste E).", kind: "gather", target: "silbererz", count: 6, xp: 1350, gold: 1050, x: 660, z: -180, recommendedLevel: 30 },
+  { id: "sq_smaragd4", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Waldhüterin Liora", title: "Räuber der Oststraße", desc: "Waldläufer-Räuber überfallen Reisende zwischen Osttor und Smaragdwacht. Vertreibe 8 von ihnen.", kind: "kill", target: "waldraeuber", count: 8, xp: 1500, gold: 1200, tokens: 90, x: 460, z: -140, recommendedLevel: 31 },
+  { id: "sq_smaragd5", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Schmiedin Yara", title: "Kristallwächter der Ruinen", desc: "In den Kristallruinen im Nordosten erheben sich die alten Wachen. Zerschlage 6 Kristallwächter.", kind: "kill", target: "kristallwaechter", count: 6, xp: 1750, gold: 1450, tokens: 110, x: 800, z: -320, recommendedLevel: 33 },
+  { id: "sq_smaragd6", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Waldhüterin Liora", title: "Sylvaris, Herz des Smaragdwaldes", desc: "Sylvaris, das Herz des Smaragdwaldes, haust in den Kristallruinen und hetzt seine Rudel gegen Smaragdwacht. Stelle dich dem Weltboss der Ostlande – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "sylvaris", count: 1, xp: 2600, gold: 2600, tokens: 220, gearQuality: 0.9, rewardTitle: "Bezwinger des Smaragdherzens", x: 815, z: -335, recommendedLevel: 34 },
 ];
 
 
@@ -4396,15 +4433,15 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   ...scaleXZ(SIDE_QUESTS_RAW),
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
   { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Schaffnerin Mila", title: "Die Tiefenbahn", desc: "Vom Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg) fährt die Tiefenbahn in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Steige mit E in den Zug und fahre hin. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
-  { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 1500, z: 2150, recommendedLevel: 5 },
-  { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 1500, z: 1980, recommendedLevel: 6 },
-  { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 1320, z: 1980, recommendedLevel: 6 },
-  { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 1650, z: 2215, recommendedLevel: 7 },
-  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – und draußen gilt wieder: Fremde Fraktionsstädte beschießen dich!", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 1350, z: 2185, recommendedLevel: 7 },
-  { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 1500, z: 2150, recommendedLevel: 30 },
-  { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 1680, z: 1980, recommendedLevel: 34 },
-  { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 1650, z: 2215, recommendedLevel: 36 },
-  { id: "sq_herz4", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Der König unter dem Berg", desc: "Endgame: Betritt den riesigen 20er-Raid „Das Tiefenherz“ am Nordtor der Tiefenstadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert) und besiege den König unter dem Berg. In der Stadt selbst bleibt Frieden – gekämpft wird nur tief darunter.", kind: "raid", target: "tiefenherz", count: 1, xp: 2500, gold: 3000, tokens: 400, gearQuality: 0.95, rewardTitle: "Königsmörder der Tiefe", x: 1500, z: 1965, recommendedLevel: 38 },
+  { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 4000, z: 2150, recommendedLevel: 5 },
+  { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
+  { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
+  { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 4150, z: 2215, recommendedLevel: 7 },
+  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – und draußen gilt wieder: Fremde Fraktionsstädte beschießen dich!", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
+  { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 4000, z: 2150, recommendedLevel: 30 },
+  { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 4180, z: 1980, recommendedLevel: 34 },
+  { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 4150, z: 2215, recommendedLevel: 36 },
+  { id: "sq_herz4", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Der König unter dem Berg", desc: "Endgame: Betritt den riesigen 20er-Raid „Das Tiefenherz“ am Nordtor der Tiefenstadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert) und besiege den König unter dem Berg. In der Stadt selbst bleibt Frieden – gekämpft wird nur tief darunter.", kind: "raid", target: "tiefenherz", count: 1, xp: 2500, gold: 3000, tokens: 400, gearQuality: 0.95, rewardTitle: "Königsmörder der Tiefe", x: 4000, z: 1965, recommendedLevel: 38 },
 ];
 
 export type QuestMarkerState = "available" | "ready" | "active";
@@ -4561,6 +4598,10 @@ export const VIEWPOINTS_RAW: ViewpointDef[] = [
   { id: "aussicht_aschenlande", name: "Aschenlande-Rand", desc: "Der Vulkan glüht – Aschenwacht hält die Stellung.", x: 196, z: -168 },
   { id: "aussicht_pirateninsel", name: "Hügel von Sturmhafen", desc: "Palmen, Piratenschiffe und das weite Südmeer – Sturmhafen liegt dir zu Füßen.", x: -318, z: 258 },
   { id: "aussicht_dschungel", name: "Tempelhöhe von Yumara", desc: "Dschungel, Tempelstadt und das glitzernde Südostmeer – Yumara liegt dir zu Füßen.", x: 210, z: 206 },
+  { id: "aussicht_koenigsblick", name: "Feste Königsblick", desc: "Die weite Königssteppe liegt dir zu Füßen – bis zu den Schneebergen im fernen Norden.", x: 30, z: -448 },
+  { id: "aussicht_spiegelsee", name: "Spiegelsee-Ufer", desc: "Der Spiegelsee glitzert in der Steppe, die Königsruinen ragen im Nordosten.", x: -140, z: -468 },
+  { id: "aussicht_smaragdwacht", name: "Smaragdwacht", desc: "Der Smaragdwald liegt dir zu Füßen – bis zur Bergkette am fernen Ostrand.", x: 560, z: -138 },
+  { id: "aussicht_smaragdsee", name: "Smaragdsee-Ufer", desc: "Der Smaragdsee glitzert im Wald, die Kristallruinen ragen im Nordosten.", x: 700, z: 82 },
 ];
 
 export const VIEWPOINTS: ViewpointDef[] = scaleXZ(VIEWPOINTS_RAW);
@@ -4583,6 +4624,10 @@ export const STARSTONES_RAW: { id: string; x: number; z: number; hint: string }[
   { id: "stern14", x: -336, z: 248, hint: "Westlich von Sturmhafen" },
   { id: "stern15", x: 262, z: 200, hint: "Dorf Blattheim auf der Dschungelinsel" },
   { id: "stern16", x: 206, z: 268, hint: "Südlich der Tempelruinen von Yumara" },
+  { id: "stern17", x: -140, z: -566, hint: "Südufer des Spiegelsees in der Königssteppe" },
+  { id: "stern18", x: 190, z: -596, hint: "Zwischen den Säulen der Königsruinen" },
+  { id: "stern19", x: 700, z: -24, hint: "Nordufer des Smaragdsees in den Smaragdlanden" },
+  { id: "stern20", x: 800, z: -306, hint: "Zwischen den Kristallen der Kristallruinen" },
 ];
 
 export const STARSTONES = scaleXZ(STARSTONES_RAW);
@@ -4934,7 +4979,7 @@ export function normalizeState(raw: unknown): GameState | null {
   const saveVersion = s.version as number;
   if ((saveVersion !== 1 && saveVersion !== 2) || typeof s.name !== "string") return null;
   // Stufe 30: Welt-Migration v1 -> v2. Alte Weltposition skalieren,
-  // Instanz-/Bühnenpositionen (x~1500) nie skalieren (Spawn-Reset unten).
+  // Instanz-/Bühnenpositionen (x~4000) nie skalieren (Spawn-Reset unten).
   if (saveVersion === 1) {
     if (s.pos && Number.isFinite(s.pos.x) && Number.isFinite(s.pos.z)
       && s.pos.x <= 340 && s.pos.x >= -380 && s.pos.z >= -340 && s.pos.z <= 335) {
@@ -5389,6 +5434,8 @@ export function normalizeState(raw: unknown): GameState | null {
     moor: { x: 175, z: 70 }, wueste: { x: 232, z: -58 }, hochland: { x: -198, z: -32 },
     salzhafen: { x: -165, z: 92 }, aschenlande: { x: 208, z: -188 },
     rebenhain: { x: -258, z: 52 }, pirateninsel: { x: -285, z: 228 }, dschungel: { x: 235, z: 222 },
+    koenigsblick: { x: 30, z: -430 }, spiegelsee: { x: -140, z: -520 },
+    smaragdwacht: { x: 560, z: -120 }, smaragdsee: { x: 700, z: 30 },
   };
   if (!Array.isArray(s.discoveredCells)) {
     const pts = (s.shrines ?? ["stadt"])
@@ -5410,9 +5457,12 @@ export function normalizeState(raw: unknown): GameState | null {
     if (!s.discoveredPois.includes("stadt")) s.discoveredPois.push("stadt");
   }
   // Instanz-Koordinaten nie als Weltposition laden (sonst Einsinken/Clamp).
+  // Stufe 55: Weltgrenzen Nord- + Ostlande (roh x −380…980, z −810…335;
+  // vorher x ≤ 340 / z ≥ −340 – Spielstände in den neuen Ländern wären
+  // auf Grauwacht zurückgesetzt worden). Instanzen x~4000 resetten weiter.
   if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z)
-    || s.pos.x > 340 * WORLD_SCALE || s.pos.x < -380 * WORLD_SCALE
-    || s.pos.z < -340 * WORLD_SCALE || s.pos.z > 335 * WORLD_SCALE) {
+    || s.pos.x > 980 * WORLD_SCALE || s.pos.x < -380 * WORLD_SCALE
+    || s.pos.z < -810 * WORLD_SCALE || s.pos.z > 335 * WORLD_SCALE) {
     s.pos = { x: 0, z: 79 * WORLD_SCALE };
   }
   s.faceShape = Math.max(0, Math.min(3, s.faceShape ?? 0));

@@ -71,7 +71,7 @@ import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bau
 import { germanVoices, pickGermanVoice, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
 import { STARTBILD_DATA_URI } from "./game/startbild";
 import {
-  DISCOVERY_CELL, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
+  DISCOVERY_CELL, MAP_BOUND_MIN_X, MAP_BOUND_MIN_Z, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
 } from "./game/karte";
 import { copyDebugLog, debugDetailed, debugLog, debugLogLineCount, debugLogTarget, downloadDebugLog, setDebugDetailed } from "./game/debuglog";
@@ -1085,7 +1085,7 @@ export function App() {
   // Stufe 25: F7 löst die Maus bewusst – das darf kein ESC-Menü auslösen.
   const escMenuSuppressRef = useRef(0);
   // Stufe 26 Bugfix Spiegel/Barbier: Die Vorschau-Bühne steht weit außerhalb
-  // der Welt (Engine: PREVIEW_STAGE 1500/1260) und die Engine schreibt die
+  // der Welt (Engine: PREVIEW_STAGE 4000/1260) und die Engine schreibt die
   // Bühnen-Position jeden Frame in state.pos. Ohne Rückkehrpunkt würde
   // setPreviewMode(false) den Spieler genau dorthin (ins Wasser) setzen und
   // Autosave/Presence würden die Bühnen-Position sogar speichern/melden.
@@ -1956,7 +1956,7 @@ export function App() {
     const data = eng.getMapData((MINIMAP_RANGES[minimapZoomRef.current] ?? 72) * 1.6 + 20);
     if (data.inHouseInstance) {
       // Grundriss der Innenraum-Instanz statt Weltkarte
-      const cx = 1500;
+      const cx = 4000; // Stufe 55: Haus-Instanz x=4000
       const cz = -420;
       // Stufe 49: Grundriss wächst mit der Ausbaustufe von Haus & Lager.
       const hs = houseStageDef(houseStageOf(eng.state) || 1).interiorScale;
@@ -2150,10 +2150,11 @@ export function App() {
         g.save();
         g.translate(C, C);
         if (rotateMap) g.rotate(data.yaw);
-        const mapWm = MAP_MAX_X - MAP_MIN_X;
-        const mapHm = MAP_MAX_Z - MAP_MIN_Z;
-        const cxm = (MAP_MIN_X + MAP_MAX_X) / 2;
-        const czm = (MAP_MIN_Z + MAP_MAX_Z) / 2;
+        // Stufe 55: Kartenbild roh x −380…980, z −800…340 (Nord- + Ostlande)
+        const mapWm = 1360 * WORLD_SCALE;
+        const mapHm = 1140 * WORLD_SCALE;
+        const cxm = 300 * WORLD_SCALE;
+        const czm = -230 * WORLD_SCALE;
         g.drawImage(
           img,
           (cxm - data.x) * scale - (mapWm * scale) / 2,
@@ -2523,10 +2524,10 @@ export function App() {
     // damit er nie Position/Save des neu geladenen Charakters überschreibt.
     barbierReturnPosRef.current = null;
     // Stufe 26 Rettung: Spielstände, die der Barbier-Bug schon mit der
-    // Bühnen-Position (1500/1260) gespeichert hat, landen sonst für immer
+    // Bühnen-Position (4000/1260, Stufe 55) gespeichert hat, landen sonst für immer
     // im Wasser – auf den Grauwacht-Spawn zurücksetzen. Echte Instanzen
-    // (Haus/Gilde/Dungeons) liegen bei x=1500, aber anderen z-Werten.
-    if (Math.abs(state.pos.x - 1500) < 20 && Math.abs(state.pos.z - 1260) < 20) {
+    // (Haus/Gilde/Dungeons) liegen bei x=4000, aber anderen z-Werten.
+    if (Math.abs(state.pos.x - 4000) < 20 && Math.abs(state.pos.z - 1260) < 20) {
       state.pos = { x: 0, z: 79 * WORLD_SCALE };
     }
     applyDeviceMenuSettings(state as unknown as { settings: Record<string, unknown> });
@@ -5348,6 +5349,21 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 55 / v5.5 – Welt wirklich größer, Schritt 2: Ostlande",
+    punkte: [
+      "🌿 Wie du gesagt hast: weiter bauen, bis es so groß ist wie New World. Neu im Osten: die Ostlande mit den weiten Smaragdlanden – ca. 1,1 × 1,3 km neues Land östlich von Sandmeer, Aschenlande und Nebelmoor. Durchs Osttor (oder über Aschenwacht/Nebelmoor) kommst du nach Smaragdwacht (offen gebaut, nicht vollgeklatscht, mit Gasthaus als Respawn), zum Smaragdsee mit Angelplatz, zu den Kristallruinen mit Weltboss Sylvaris, Herz des Smaragdwaldes, zum Turm der Morgenröte und bis an die Bergkette am fernen Ostrand.",
+      "Level 28–36, eigene Questreihe bei Waldhüterin Liora, Silberadern, Schreine und Straßen. Die neue Landschaft lädt per Radius-Laden nur im Umkreis um dich nach (Einstellungen, 120–480 m) – große Welt ohne FPS-Einbrüche. Weltkarte, Minimap und Nebel-Karte zeigen die neue Größe.",
+      "Ehrlich: Das ist Schritt 2 von mehreren, New World (ca. 54 km², 14 Gebiete) ist noch viel größer – wir bauen weiter, Gebiet für Gebiet. Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont.",
+    ],
+  },
+  {
+    titel: "Stufe 54 / v5.4 – Welt wirklich größer, Schritt 1: Nordlande",
+    punkte: [
+      "🧭 Schritt für Schritt Richtung New-World-Größe: Neu im Norden sind die Nordlande mit der weiten Königssteppe – ca. 1,1 × 0,9 km neues Land, die Welt ist damit fast doppelt so groß. Durchs Nordtor hinter der Nordwildnis (oder über Frostmark/Aschenlande) kommst du zur Feste Königsblick (offen gebaut, nicht vollgeklatscht), zum Spiegelsee mit Angelplatz, zu den Königsruinen mit Weltboss Varghul, dem Steppenkönig, zum Turm der Winde und bis an die Schneeberge am fernen Nordrand.",
+      "Level 24–32, eigene Questreihe bei Grenzwächterin Alva, Silberadern, Schreine und Straßen. Die neue Landschaft lädt per Radius-Laden nur im Umkreis um dich nach (Einstellungen, 120–480 m). Ehrlich: Schritt 1 von mehreren, New World ist noch viel größer. Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont.",
+    ],
+  },
+  {
     titel: "Stufe 53 / v5.3 – Stadt weniger voll, Gebiete größer, Radius-Laden",
     punkte: [
       "🗺️ Wie du gesagt hast: Die Stadt ist nicht mehr mit Büschen und Wildvegetation vollgeklatscht – Grauwacht, Salzhafen, Grünau und alle Dörfer sind jetzt offen und aufgeräumt, die Natur steht draußen in den Gebieten.",
@@ -6441,7 +6457,7 @@ function Hud(props: {
       <div className="pointer-events-none absolute left-2 top-12 z-20 w-[min(56vw,320px)] text-left sm:left-1/2 sm:top-2 sm:w-auto sm:-translate-x-1/2 sm:text-center pt-safe" style={hudStyle(s.settings, "zone", "top center")}>
         <div className="game-font text-base font-bold sm:text-lg" style={{ textShadow: "0 2px 8px #000" }}>
           {engine.zoneName}
-          {s.pos.x <= 340 * WORLD_SCALE && (
+          {s.pos.x <= 980 * WORLD_SCALE && (
             <span className="ml-2 align-middle text-xs font-bold text-[#ffd54f]">
               {regionLevelText(regionAt(s.pos.x, s.pos.z))}
               {nextRegion(regionAt(s.pos.x, s.pos.z).id)
@@ -16678,28 +16694,32 @@ function discoverySet(cells: string[]): Set<string> {
 }
 /** Stufe 41: Fog-Overlay für die große Karte (dunkel = unerforscht). */
 function fogMapImage(cells: string[]): string {
-  const cols = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
-  const rows = Math.ceil((MAP_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL);
+  // Stufe 55: Kartenfläche roh x −380…980, z −800…340. Zell-Ursprung
+  // bleibt der alte (MAP_MIN), Nord-/Ostlande haben negative Indizes.
+  const minCx = Math.floor((MAP_BOUND_MIN_X - MAP_MIN_X) / DISCOVERY_CELL);
+  const maxCx = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
+  const minCz = Math.floor((MAP_BOUND_MIN_Z - MAP_MIN_Z) / DISCOVERY_CELL);
+  const maxCz = Math.ceil((MAP_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL);
   const px = 10;
   const canvas = document.createElement("canvas");
-  canvas.width = cols * px;
-  canvas.height = rows * px;
+  canvas.width = (maxCx - minCx) * px;
+  canvas.height = (maxCz - minCz) * px;
   const g = canvas.getContext("2d");
   if (!g) return "";
   const known = new Set(cells);
   g.fillStyle = "rgba(6,8,12,0.92)";
-  for (let cx = 0; cx < cols; cx++) {
-    for (let cz = 0; cz < rows; cz++) {
-      if (!known.has(discoveryCellKey(cx, cz))) g.fillRect(cx * px, cz * px, px, px);
+  for (let cx = minCx; cx < maxCx; cx++) {
+    for (let cz = minCz; cz < maxCz; cz++) {
+      if (!known.has(discoveryCellKey(cx, cz))) g.fillRect((cx - minCx) * px, (cz - minCz) * px, px, px);
     }
   }
   return canvas.toDataURL("image/png");
 }
 function terrainMapImage(): string {
   if (terrainMapCache) return terrainMapCache;
-  const W = 272;
-  const H = 264;
-  const step = 2.5 * WORLD_SCALE; // Stufe 30: Welt 1156 x 1122 m auf gleicher Leinwand
+  const W = 544; // Stufe 55: roh x −380…980 (Ostlande)
+  const H = 456; // Stufe 54: roh z −800…340 (Nordlande)
+  const step = 2.5 * WORLD_SCALE;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -16709,7 +16729,7 @@ function terrainMapImage(): string {
   const heights = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      heights[j * W + i] = terrainHeight(-340 * WORLD_SCALE + i * step, -340 * WORLD_SCALE + j * step);
+      heights[j * W + i] = terrainHeight(-380 * WORLD_SCALE + i * step, -800 * WORLD_SCALE + j * step);
     }
   }
   const mix = (a: number[], b: number[], t: number) => [
@@ -16720,8 +16740,8 @@ function terrainMapImage(): string {
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
       // Farb-/Biom-Logik in alten Koordinaten (Übergänge bleiben weich)
-      const x = (-340 * WORLD_SCALE + i * step) / WORLD_SCALE;
-      const z = (-340 * WORLD_SCALE + j * step) / WORLD_SCALE;
+      const x = (-380 * WORLD_SCALE + i * step) / WORLD_SCALE;
+      const z = (-800 * WORLD_SCALE + j * step) / WORLD_SCALE;
       const h = heights[j * W + i]!;
       const hx = heights[j * W + Math.min(W - 1, i + 1)]! - h;
       const shade = Math.max(-0.32, Math.min(0.32, -hx * 0.16));
@@ -16751,6 +16771,8 @@ function terrainMapImage(): string {
         const westD = Math.hypot(x + 150, z + 70);
         if (westD < 80) col = mix([58, 96, 58], col, Math.max(0, Math.min(1, (westD - 44) / 36)));
         if (z > 168 && x > 130) col = mix(col, [46, 112, 62], 0.65); // Yumara-Dschungel
+        if (z < -240 && x > -330 && x < 350) col = mix(col, [168, 160, 82], 0.5); // Stufe 54: Königssteppe goldgrün
+        if (x > 320 && z > -580 && z < 200) col = mix(col, [46, 122, 74], 0.55); // Stufe 55: Smaragdlande smaragdgrün
         if (h > 9) col = mix(col, [128, 122, 112], Math.min(1, (h - 9) / 7));
         if (h > 17) col = mix(col, [240, 244, 246], Math.min(1, (h - 17) / 8));
       }
@@ -16762,8 +16784,8 @@ function terrainMapImage(): string {
     }
   }
   g.putImageData(img, 0, 0);
-  const toPx = (x: number) => ((x + 340 * WORLD_SCALE) / (680 * WORLD_SCALE)) * W;
-  const toPy = (z: number) => ((z + 340 * WORLD_SCALE) / (660 * WORLD_SCALE)) * H;
+  const toPx = (x: number) => ((x + 380 * WORLD_SCALE) / (1360 * WORLD_SCALE)) * W;
+  const toPy = (z: number) => ((z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) * H;
   // Wege/Straßen
   g.strokeStyle = "rgba(214,192,150,0.9)";
   g.lineCap = "round";
@@ -16798,6 +16820,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     stadt: "stadt", see: "see", berge: "berge", ruinen: "ruinen", festung: "festung",
     frostmark: "frostmark", moor: "moor", wueste: "wueste", hochland: "hochland",
     salzhafen: "salzhafen", gruenau: "gruenau", sturmblick: "sturmblick",
+    koenigssteppe: "koenigsblick", spiegelsee: "spiegelsee", // Stufe 54
+    smaragdlande: "smaragdwacht", smaragdsee: "smaragdsee", // Stufe 55
     aschenlande: "aschenlande", rebenhain: "rebenhain",
     pirateninsel: "pirateninsel", dschungel: "dschungel",
   };
@@ -16823,14 +16847,14 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   }, []);
   const live = engine.getMapData();
   const toPct = (x: number, z: number) => ({
-    left: `${((x + 340 * WORLD_SCALE) / (680 * WORLD_SCALE)) * 100}%`,
-    top: `${((z + 340 * WORLD_SCALE) / (660 * WORLD_SCALE)) * 100}%`,
+    left: `${((x + 380 * WORLD_SCALE) / (1360 * WORLD_SCALE)) * 100}%`,
+    top: `${((z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) * 100}%`,
   });
   const zoom = (next: number) => setScale(Math.max(1, Math.min(3.4, next)));
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
-  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung"]);
+  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande"]);
   const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss"]);
-  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see"]);
+  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen"]);
   const showPoi = (id: string) => {
     if (filter === "alle") return true;
     if (filter === "staedte") return cityIds.has(id);
@@ -16849,8 +16873,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     setScale(nextScale);
     if (el) {
       setOffset({
-        x: -(((live.x + 340 * WORLD_SCALE) / (680 * WORLD_SCALE)) - 0.5) * el.clientWidth * nextScale,
-        y: -(((live.z + 340 * WORLD_SCALE) / (660 * WORLD_SCALE)) - 0.5) * el.clientHeight * nextScale,
+        x: -(((live.x + 380 * WORLD_SCALE) / (1360 * WORLD_SCALE)) - 0.5) * el.clientWidth * nextScale,
+        y: -(((live.z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) - 0.5) * el.clientHeight * nextScale,
       });
     }
   };
@@ -16943,8 +16967,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2"
                 style={{
                   ...toPct(region.x, region.z),
-                  width: `${(region.r * 2 / (680 * WORLD_SCALE)) * 100}%`,
-                  height: `${(region.r * 2 / (660 * WORLD_SCALE)) * 100}%`,
+                  width: `${(region.r * 2 / (1360 * WORLD_SCALE)) * 100}%`,
+                  height: `${(region.r * 2 / (1140 * WORLD_SCALE)) * 100}%`,
                   borderColor: FACTIONS[holder].color,
                   background: `${FACTIONS[holder].color}24`,
                 }}
@@ -17181,8 +17205,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               und „Du“-Schild, Spitze = Blickrichtung). In Instanzen
               (Haus/Gildenhalle/Dungeon) zeigt er den Eingang. */}
           {(() => {
-            const px = live.x <= 340 * WORLD_SCALE ? live.x : live.inHouseInstance ? live.house.x : null;
-            const pz = live.x <= 340 * WORLD_SCALE ? live.z : live.inHouseInstance ? live.house.z : null;
+            const px = live.x <= 980 * WORLD_SCALE ? live.x : live.inHouseInstance ? live.house.x : null;
+            const pz = live.x <= 980 * WORLD_SCALE ? live.z : live.inHouseInstance ? live.house.z : null;
             if (px === null || pz === null) return null;
             return (
               <>

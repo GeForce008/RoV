@@ -16,8 +16,8 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.3 – Stufe 53"'));
-check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.9"'));
+check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.5 – Stufe 55"'));
+check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.10"'));
 check("Tiefenstadt 480 × 480 m (über 4× Grauwacht)",
   UNDERGROUND_CITY.w === 480 && UNDERGROUND_CITY.d === 480 && UNDERGROUND_CITY.name === "Tiefenstadt");
 check("Tiefenbahnhof Grauwacht roh -28/118", UNDERGROUND_CITY.stationX === -28 && UNDERGROUND_CITY.stationZ === 118);
@@ -26,10 +26,10 @@ const cityStations = STATIONS.filter((s) => s.place.includes("Tiefenstadt"));
 check("Alle 10 Stationen in Tiefenstadt mit +50 %",
   cityStations.length === 10 && cityStations.every((s) => s.bonus === 0.5 && s.x > 1200));
 check("Bank der Tiefenstadt als eigenes Lager",
-  WAREHOUSES.some((w) => w.id === "tiefenstadt" && w.x === 1650 && w.z === 2215));
+  WAREHOUSES.some((w) => w.id === "tiefenstadt" && w.x === 4150 && w.z === 2215));
 check("nearestWarehouse: Bank vor Ort erkannt",
-  nearestWarehouse({ x: 1650, z: 2202 }).warehouse.id === "tiefenstadt"
-  && nearestWarehouse({ x: 1650, z: 2202 }).dist <= 20);
+  nearestWarehouse({ x: 4150, z: 2202 }).warehouse.id === "tiefenstadt"
+  && nearestWarehouse({ x: 4150, z: 2202 }).dist <= 20);
 check("nearestWarehouse: Grauwacht skaliert",
   nearestWarehouse({ x: 37 * WORLD_SCALE, z: 98 * WORLD_SCALE }).warehouse.id === "grauwacht");
 check("Bank-Zugriff nur vor Ort (App canUseStorage)",

@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.2.1: Koordinatenanzeige Spiel+Editor, Konfetti-Partikel entfernt, Detail-Vegetation Distanz-Culling + feinere Instanz-Chunks (kein Grafikverlust); Landschaft Stufe 52 + Tiefenstadt bleiben, Audio 499 extern",
+  "description": "Auralis v5.2.2: Stadt-Draw-Calls (Merge ab 2er-Buckets, Emissive-/Fenster-Materialien per Signatur, Figuren-Culling 200m) + Desktop-Launcher v9 Vulkan/D3D12; Audio 499 extern",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -48,8 +48,9 @@
     "test:stufe50": "bun ./scripts/test-stufe50.ts",
     "test:stufe51": "bun ./scripts/test-stufe51.ts",
     "test:stufe52": "bun ./scripts/test-stufe52.ts",
-    "test:koord-perf": "bun ./scripts/test-koord-perf.ts"
+    "test:koord-perf": "bun ./scripts/test-koord-perf.ts",
+    "test:stadt-perf": "bun ./scripts/test-stadt-perf.ts"
   },
   "type": "module",
-  "version": "5.2.1"
+  "version": "5.2.2"
 }

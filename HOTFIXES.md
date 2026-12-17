@@ -3,6 +3,17 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-17 – v5.5.1 / Editor v1.9.11 Engine radikal profiliert (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Stufe 55/v5.5 Head `a678b37` (waehrend der Arbeit live gegangen, Engine-Arbeit darauf neu aufgesetzt statt v5.3.1-Paket zu ueberschreiben; Versionsabweichung v5.3.2 -> v5.5.1). Ronny: Launcher/WebView war nicht Ursache, Engine selbst frisst Hauptthread. Log Grauwacht 59/127: 5784 Calls, renderMs ~50, updateMs ~11,8 konstant auch bei 40 m Sichtweite (455 Calls, renderMs 14,6) = Update + Szenengraph/Matrix + Calls, nicht GPU (10,9 %).
+- Profiling: Sektions-EMA sky/player/enemies/npcs/wildlife/effects in FPS-Logzeile `prof[...]`.
+- Bucket-Kollaps: plain Materialfarbe in Vertex-Colors, Bucket-Key ohne Farbe, Merge-Zelle 275 -> 160 m. Wolken 1 Mesh/Wolke. mat()/mergedMesh-Materialien geteilt (Flash klont vorher).
+- Statik eingefroren (matrixAutoUpdate aus), leere Merge-Gruppen entfernt, Editor taut auf. Licht-Rescan 15 s, Schatten-Werfer nur <95 m.
+- Update-Takt fern (Gegner/NPC/Tiere), Zone/Knoten getaktet, Nameplates fern ohne getWorldPosition.
+- Keine Grafik-/Schaerfe-Absenkung, keine Auto-Qualitaet. Audio 499 extern ?v=551, Cloud einmal, Editor ohne Audio.
+- Modell Log-Regression: vorher 16 FPS, nachher geschaetzt ~750 Calls/Update ~4 ms = ~64 FPS Modell. Ehrlich kein PC-Beweis (hier kein Chromium/GPU), Beweis Ronnys Log Grauwacht.
+- Tests: Typecheck, test:engine60, Schutz-Check.
+
 ## 2026-12-17 – Stufe 55 / v5.5 Welt wirklich größer Schritt 1+2: Nordlande + Ostlande (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `040eb21` (Spiel v5.3.1 Chunk-Streaming/Draw-Calls/F1-Fix, Editor v1.9.10), Backup-Branch `backup/stufe-53.1` auf `040eb21`, Staging-Branch `stufe-55`. Rainer: „Ja, wie new wold so groß wollte ich“, New World ca. 21 Quadratmeilen/54 km² mit 14 Gebieten, „dan mach jetzt von mir aus schrit für schrit haupsache machst das“, danach „ist das so groß wie new wold wen nicht bau weiter“ / „dan bau wieter oder was“, zuletzt ausdrücklich „Repo-Build und Tests ausführen und Stufe 55 live bringen“. Stadt nicht vollklatschen und Radius-Laden (Stufe 53) bleiben. Editor (`editor.html`) und `welt-overrides.json` unverändert, Editor-Version bleibt v1.9.10. Gemeinsame Dateien `engine.ts`/`App.tsx` nur im Spiel-Teil geändert (neue Länder/Karte/Changelog; Editor-Kamera-/Objekt-Grenzen an die größere Welt angepasst, damit der Editor die neuen Länder erreichen kann – Editor-App selbst unverändert und hinkt hinterher, Sync ist Ronnys Bereich), Root-Spiegel `src/` synchron.

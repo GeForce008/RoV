@@ -1,3 +1,3 @@
-# Auralis v5.2.2 / Editor v1.9.9
+# Auralis v5.5.1 / Editor v1.9.11
 
-Koordinaten immer sichtbar (Spiel-HUD + Editor-Statusleiste), Konfetti-Partikel entfernt, Performance: Detail-Vegetation Distanz-Culling 140 m + feinere Instanz-Chunks, kein Grafikverlust. Nicht veröffentlicht, kein welt-overrides im Paket.
+Engine radikal profiliert auf Stufe 55: Bucket-Kollaps, Statik eingefroren, Update-Takt, Sektions-Profiling. Nicht veröffentlicht.

@@ -1,3 +1,3 @@
-# Auralis v5.0.6 / Editor v1.9.6
+# Auralis v5.2.1 / Editor v1.9.8
 
-Flussufer sauber/weich/bündig (geglätteter Lauf, kein Damm, Mündung ins Meer), Dorf verschieben/kopieren nimmt alle Kollisionen exakt relativ mit. Nicht veröffentlicht, kein welt-overrides im Paket.
+Koordinaten immer sichtbar (Spiel-HUD + Editor-Statusleiste), Konfetti-Partikel entfernt, Performance: Detail-Vegetation Distanz-Culling 140 m + feinere Instanz-Chunks, kein Grafikverlust. Nicht veröffentlicht, kein welt-overrides im Paket.

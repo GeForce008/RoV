@@ -3,6 +3,14 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-17 – v5.2.1 / Editor v1.9.8 Koordinaten + Konfetti raus + Performance (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Stufe 52/v5.2 Head `4068012` (Editor v1.9.7), Editor-Sync Stufe-52-Inhalte enthalten (Landschaft im Editor, ohne Audio). Ronny-Screenshot Frosthöhle + Debug-Log `auralis-debug-7aef4cde.log`: 38 FPS, Log avg 19–27 FPS, calls 1.543–3.711, Dreiecke 1,83–3,10 Mio., renderMs 27–42, updateMs 10–12, Ultra/pixelRatio 1,00.
+- Koordinaten immer sichtbar (Screenshot-Orientierung): Spiel-HUD oben bei Zone/Uhr `📍 X/Y/Z · Blick °` (`getCoordinates()`), Editor-Statusleiste unten Kamera X/Y/Z + Blickwinkel + Auswahl X/Z (`getEditorInfo` camX/camY/camZ/camYaw).
+- Konfetti raus: Schmetterlings-Rechtecke (Stufe 52), fallende Blätter und Pollen-Partikel entfernt. Wetter (Regen/Schnee/Sand/Asche) und Schornsteinrauch bleiben.
+- Performance ohne Grafik-/Schärfeverlust, keine automatische Qualitätsstufe: Detail-Vegetation (Gras/Blumen/Lupinen/Farne, Stufe 52) Distanz-Culling 140 m (Hysterese 122 m, dort subpixel-klein), Instanz-Chunks 110 m → 55 m (weniger Instanzen pro Frustum/Schatten-Pass). Bäume/Büsche/Felsen/Sichtweite/Texturen/Schatten unverändert.
+- Versionen Spiel v5.2.1 (`GAME_VERSION`, package.json 5.2.1), Editor v1.9.8, Audio 499 extern `voice-audio-1..8.js?v=521`, Cloud einmal, Editor ohne Audio. Tests: Typecheck, test:koord-perf 10, test:stufe52, Editor-Boot, Schutz-Check 17/17. Sichtprüfung Ronny offen: Koordinaten HUD/Editor, kein Konfetti, FPS im Vergleich (neues Log).
+
 ## 2026-12-17 – Stufe 52 / v5.2 Landschaft Fraktion 1 wie New World (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `71ad647` (Spiel v5.1 Stufe 51 Tiefenstadt, Editor v1.9.7 Sync), Backup-Branch `backup/stufe-51.1` auf `71ad647`, Staging-Branch `stufe-52`. Rainer: Fraktion-1-Landschaft gefiel nicht, „fehlt viel und nicht schön“, Referenzbild gezeigt und freigegeben („klar versuch mal“), danach ausdrücklich: „Repo-Build und Tests ausführen und Stufe 52 live bringen“. Editor (`editor.html`, Blob `8cbdd0a`) und `welt-overrides.json` (Blob `00189b46`) unverändert; Editor-Version bleibt v1.9.7. Gemeinsame Datei `engine.ts` nur im Spiel-Teil geändert (Landschaft), `App.tsx` nur Changelog.

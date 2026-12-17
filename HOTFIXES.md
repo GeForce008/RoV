@@ -3,6 +3,15 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-17 – v5.3.1 / Editor v1.9.10 Performance 60 FPS + Desktop v10 (Ronny + Muse, NICHT veröffentlicht)
+
+- Basis Stufe 53/v5.3 Head `afc4b56` (Stadt weniger voll, Radius-Laden), darauf neu aufgesetzt, nichts überschrieben. Ronny-Log: Vulkan RTX 3060, Stadt 5555 Draw Calls, renderMs ~50, updateMs ~12, FPS 13-16, renderMs unabhaengig von PixelRatio 0.35-2.0 = CPU/Draw-Call-Engpass, nicht GPU-Fill.
+- Engine: Merge- und Instanz-Zellen 55 m -> 165 m (weniger Buckets/Calls), matrixAutoUpdate aus fuer Merge/Instanz-Chunks, Figuren-LOD 200 -> 140 m, Namensschilder alle 6 statt 2 Frames, Schatten-Pass bei niedrigen FPS seltener, Kamera-/pointBlocked-Collider ueber 16-m-Raster statt Vollscan aller Collider je Abtastpunkt. Keine Grafik-/Schaerfe-Absenkung, keine Auto-Qualitaet.
+- F1-Buttons: F1 gibt jetzt die Maus frei (setUiOpen), vorher Pointer-Lock = Buttons unerreichbar (DX11/WebGPU wirkten tot). WebGPU-Test setzt rendererMode nicht mehr, sofortiges Feedback. Neuer Knopf PC-App neu starten.
+- Desktop v10: GET/POST /__auralis/renderer mit Ist-Modus + Validierung, POST /__auralis/restart startet EXE neu (Renderer-Wechsel wirkt sofort), Mutex-Wartezeit wie nach Update.
+- Versionen Spiel v5.3.1, Editor v1.9.10, Audio 499 extern ?v=531, Cloud einmal, Editor ohne Audio. Benchmark/Test test:perf60. Sichtpruefung Ronny: Stadt-FPS + neues Log, F1 DX11 waehlen + Neustart-Knopf.
+
+
 ## 2026-12-17 – Stufe 53 / v5.3 Stadt weniger voll, Gebiete größer, Radius-Laden (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `29f29b4` (Spiel v5.2.2 Stufe 52 F1-Grafikoptionen/Stadt-Performance + v5.2.1 Koordinaten/Konfetti-raus, Editor v1.9.9; main hatte sich während der Arbeit von `2a9d360` auf `29f29b4` bewegt, Stufe 53 wurde darauf neu aufgebaut statt v5.2.2 zu überschreiben), Backup-Branch `backup/stufe-52.2` auf `29f29b4`, Staging-Branch `stufe-53`. Rainer: „die stadt brauchst du nicht so viel voll klaschen mit pbusche und so“, New World sei größer und besser aufgeteilt, „Mach als nächste Stufe: Stadt weniger voll, Gebiete größer und besser aufgeteilt wie New World“, danach ausdrücklich „Repo-Build und Tests ausführen und Stufe 53 live bringen“ und „Radius-Laden um Spieler, beim Laufen lädt Umgebung im Umkreis nach, gegen FPS-Einbrüche. In Einstellungen einstellbar, wie groß Radius ist.“ Editor (`editor.html` unverändert) und `welt-overrides.json` (Blob `00189b46`) unverändert; Editor-Version bleibt v1.9.9. Gemeinsame Dateien `engine.ts`/`App.tsx` nur im Spiel-Teil geändert (Gebiete/Radius/Changelog/Einstellungen), Root-Spiegel `src/` synchron.

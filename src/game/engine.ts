@@ -3441,6 +3441,7 @@ export class Engine {
   private lightPoolAt = 0;
   private lightRescanAt = 0;
   private staticCull: { obj: THREE.Object3D; x: number; z: number; r: number; culled: boolean }[] = [];
+  private detailCull: { obj: THREE.Object3D; x: number; z: number; r: number; culled: boolean }[] = [];
   private staticCullAt = 0;
   private interactLabelCache = "";
   private fallingTrees: { pivot: THREE.Group; t: number; stump: THREE.Object3D | null; pos: THREE.Vector3 }[] = [];
@@ -3860,9 +3861,6 @@ export class Engine {
   /** Stufe 52: Schornsteinrauch als ein Punkte-System (kein Sprite je Haus). */
   private chimneySmoke: THREE.Points | null = null;
   private chimneySmokeBase: { x: number; y: number; z: number; phase: number }[] = [];
-  /** Stufe 52: Schmetterlinge über den Wiesen (instanziiert, animiert). */
-  private butterflies: THREE.InstancedMesh | null = null;
-  private butterflySeeds: { r: number; a: number; h: number; speed: number; phase: number }[] = [];
   /** Stufe 52: ferne Bergkette am Horizont (Material wird Tag/Nacht getönt). */
   private distantPeaksMat: THREE.MeshBasicMaterial | null = null;
   private lightShafts: THREE.Group | null = null;
@@ -12592,8 +12590,8 @@ export class Engine {
     }
     this.scene.add(shafts);
     this.lightShafts = shafts;
-    // Fallende Blätter / Pollen um den Spieler
-    const leafCount = this.lowPower ? 90 : 320;
+    // v5.2.1 (Ronny): Fallende Blätter/Pollen entfernt (Konfetti-Effekt).
+    const leafCount = 0;
     const leafGeo = new THREE.BufferGeometry();
     const leafPos = new Float32Array(leafCount * 3);
     for (let i = 0; i < leafCount; i++) {
@@ -13351,25 +13349,10 @@ export class Engine {
       this.chimneySmoke.frustumCulled = false; // Positionen werden animiert
       solid.add(this.chimneySmoke);
     }
-    // ── Schmetterlinge, mehr Vögel & Wildtiere ────────────────────────────
+    // ── Vögel & Wildtiere ───────────────────────────────────────────────
+    // v5.2.1 (Ronny): Schmetterlinge entfernt – die bunten Rechtecke
+    // wirkten wie Konfetti/Silvester statt Natur. Kein Ersatz-Partikel.
     {
-      const count = this.lowPower ? 18 : 46;
-      this.butterflies = new THREE.InstancedMesh(
-        new THREE.PlaneGeometry(0.36, 0.26),
-        new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
-        count,
-      );
-      this.butterflies.frustumCulled = false; // Instanzen folgen dem Spieler
-      const cols = [0xffffff, 0xf2d16b, 0xe85d9e, 0x9b6dd6, 0x6a8fe0, 0xef7d54];
-      this.butterflySeeds = [];
-      for (let i = 0; i < count; i++) {
-        this.butterflySeeds.push({
-          r: 4 + rnd() * 20, a: rnd() * Math.PI * 2,
-          h: 0.7 + rnd() * 1.6, speed: 0.14 + rnd() * 0.3, phase: rnd() * Math.PI * 2,
-        });
-        this.butterflies.setColorAt(i, new THREE.Color(cols[i % cols.length]!));
-      }
-      detail.add(this.butterflies);
       const flocks: [number, number, number, number, number][] = [
         [-40, 30, 34, 30, 0xe8e2d4], [-258, 40, 28, 26, 0xf5f2ea], [60, -40, 36, 34, 0xd8dee2],
       ];
@@ -17749,8 +17732,8 @@ export class Engine {
     this.scene.add(moon);
     // Schwebende Pollen / Lichtpartikel um den Spieler
     const pollenGeo = new THREE.BufferGeometry();
-    const pollenPos = new Float32Array(260 * 3);
-    for (let i = 0; i < 260; i++) {
+    const pollenPos = new Float32Array(0);
+    for (let i = 0; i < 0; i++) { // v5.2.1: Pollen-Konfetti entfernt (Ronny)
       pollenPos[i * 3] = (Math.random() - 0.5) * 46;
       pollenPos[i * 3 + 1] = Math.random() * 7 + 0.4;
       pollenPos[i * 3 + 2] = (Math.random() - 0.5) * 46;
@@ -24823,6 +24806,19 @@ export class Engine {
     return out;
   }
 
+  /** v5.2.1 (Ronny): Koordinaten immer sichtbar – Screenshot-Orientierung
+   *  für Ronny/KIs. Spieler + Kamera + Blickwinkel + Zone. */
+  getCoordinates() {
+    const p = this.player.position;
+    const c = this.camera.position;
+    const yaw = Math.round(((this.yaw * 180 / Math.PI) % 360 + 360) % 360);
+    return {
+      x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z),
+      camX: Math.round(c.x), camY: Math.round(c.y), camZ: Math.round(c.z),
+      yaw, zone: this.zoneName,
+    };
+  }
+
   getEditorInfo() {
     const sel = this.editorSelected;
     // v1.9.4: Zaehler cachen (UI fragt alle 250 ms; voller Scan ueber
@@ -24855,6 +24851,10 @@ export class Engine {
       ?? null;
     const terrainCells = this.editorInfoCache.terrainCells;
     return {
+      // v5.2.1 (Ronny): Kamera-Koordinaten für Screenshot-Orientierung
+      camX: Math.round(this.editorCamPos.x), camY: Math.round(this.editorCamPos.y),
+      camZ: Math.round(this.editorCamPos.z),
+      camYaw: Math.round(((this.editorYaw * 180 / Math.PI) % 360 + 360) % 360),
       draftSavedAt: this.editorDraftSavedAt,
       draftRestoredAt: this.editorDraftRestoredAt,
       selectedName: sel ? `${sel.name} (${sel.typ})` : null,
@@ -31899,7 +31899,7 @@ export class Engine {
           if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
         }
         if (Math.max(maxX - minX, maxZ - minZ) < 130) continue; // schon lokal
-        const CELL = 110;
+        const CELL = 55; // v5.2.1: feinere Zellen = weniger Instanzen pro Frustum/Schatten-Pass
         const cells = new Map<string, number[]>();
         for (let i = 0; i < count; i++) {
           const key = `${Math.floor(arr[i * 16 + 12]! / CELL)},${Math.floor(arr[i * 16 + 14]! / CELL)}`;
@@ -31981,6 +31981,24 @@ export class Engine {
       }
     }
     this.perfStats.staticCullObjects = this.staticCull.length;
+    // v5.2.1 (Ronny, Log 38 FPS): Detail-Vegetation (Gras/Blumen/Farne,
+    // Stufe 52) ist jenseits ~140 m subpixel-klein, wurde aber über die
+    // ganze Sichtweite (Ultra 560 m) gezeichnet. Chunks bekommen eine
+    // Distanz-Grenze; perfTick schaltet sie. Kein sichtbarer Verlust:
+    // Bäume/Büsche/Felsen (solid) bleiben über die volle Sichtweite.
+    this.detailCull = [];
+    if (this.landscapeDetail) {
+      const dcBox = new THREE.Box3(); const dcC = new THREE.Vector3();
+      this.landscapeDetail.traverse((o) => {
+        if (!(o instanceof THREE.InstancedMesh)) return;
+        dcBox.setFromObject(o);
+        if (dcBox.isEmpty()) return;
+        dcBox.getCenter(dcC);
+        const r = Math.max(dcBox.max.x - dcBox.min.x, dcBox.max.z - dcBox.min.z) / 2;
+        this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r, culled: false });
+      });
+    }
+    debugLog("PERF", `Detail-Culling: ${this.detailCull.length} Vegetations-Chunks, Grenze 140m`);
     // Kleinteile (Radius < 0,3 m) werfen keine Schatten – Schatten-Pass billiger.
     let objects = 0;
     this.scene.traverse((o) => {
@@ -32069,6 +32087,12 @@ export class Engine {
         // Hysterese gegen Flackern an der Grenze (Stufe 28.2)
         if (!c.culled && d > thr && c.obj.visible) { c.obj.visible = false; c.culled = true; }
         else if (c.culled && d < thr - 18) { c.obj.visible = true; c.culled = false; }
+      }
+      // v5.2.1: Detail-Vegetation nur im Nahbereich (140 m, Hysterese 18 m)
+      for (const c of this.detailCull) {
+        const d = Math.hypot(c.x - px, c.z - pz) - c.r;
+        if (!c.culled && d > 140 && c.obj.visible) { c.obj.visible = false; c.culled = true; }
+        else if (c.culled && d < 122) { c.obj.visible = true; c.culled = false; }
       }
     }
   }
@@ -35479,30 +35503,7 @@ export class Engine {
         && !this.inDungeon && !this.inRaid && !this.inHouseInstance && !this.inGuildHall
         && !this.inUndergroundCity;
     }
-    // Stufe 52: Schmetterlinge flattern über den Wiesen um den Spieler
-    if (this.butterflies) {
-      const day = this.clock > 6.5 && this.clock < 19;
-      const show = day && !this.editorActive && !this.menuMode && !this.previewMode && !this.inDungeon
-        && !this.inRaid && !this.inHouseInstance && !this.inGuildHall && !this.inUndergroundCity
-        && this.weather !== "Regen" && this.weather !== "Sturm" && this.weather !== "Gewitter";
-      this.butterflies.visible = show;
-      if (show) {
-        const dummy = new THREE.Object3D();
-        this.butterflySeeds.forEach((s, i) => {
-          const a = s.a + this.now * s.speed;
-          const x = p.x + Math.cos(a) * s.r + Math.sin(this.now * 0.9 + s.phase) * 1.6;
-          const z = p.z + Math.sin(a) * s.r + Math.cos(this.now * 0.7 + s.phase) * 1.6;
-          const y = Math.max(terrainHeight(x, z), p.y) + s.h + Math.sin(this.now * 2.2 + s.phase) * 0.35;
-          dummy.position.set(x, y, z);
-          dummy.rotation.set(-0.5, -a, 0);
-          const flap = 0.35 + Math.abs(Math.sin(this.now * 11 + s.phase * 4)) * 0.75;
-          dummy.scale.set(flap, 1, 1);
-          dummy.updateMatrix();
-          this.butterflies!.setMatrixAt(i, dummy.matrix);
-        });
-        this.butterflies.instanceMatrix.needsUpdate = true;
-      }
-    }
+    // v5.2.1: Schmetterlinge entfernt (Konfetti, Ronny).
   }
 
   private updateAmbient(dt: number) {

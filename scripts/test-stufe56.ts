@@ -17,7 +17,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 
 check("Version v5.6 Stufe 56 + Package 5.6.0",
   sponsors.includes('GAME_VERSION = "Auralis v5.7 – Stufe 57"') && pkg.version === "5.7.0");
-check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.11"'));
+check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("Alter fester Berg-Ring weg (kein r=505, kein solid.add(peaks))",
   !engine.includes("const r = 505") && !engine.includes("solid.add(peaks)")
   && !engine.includes("Math.cos(a) * r - 30"));

@@ -16,7 +16,7 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
 check("Version v5.3 Stufe 53", sponsors.includes('GAME_VERSION = "Auralis v5.7 – Stufe 57"'));
-check("Editor v1.9.9 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.11"'));
+check("Editor v1.9.9 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("Stadt weniger voll: inSettlement sperrt Siedlungen für Wildvegetation",
   engine.includes("export function inSettlement")
   && engine.includes("if (inSettlement(x, z, -4)) return false;")

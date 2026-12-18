@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-18 – Editor v1.9.12 Sync auf Spiel v5.7 / Stufe 57 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `92695fd` (Stufe 57 / v5.7 Kronenstadt Auralia von deinemama677, Editor v1.9.11). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.
+- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Kronenstadt Auralia, Vorstädte Königsblick/Smaragdwacht und die neuen Bewohner/Quest-Orte sind jetzt auch im Editor sichtbar statt altem v1.9.11-Stand ohne Kronenstadt. Keine neuen Bauplan-Katalog-Einträge in Stufe 57 (`bauplanKatalog.ts` unverändert), deshalb keine neuen Palette-Objekte; `EDITOR_VERSION` v1.9.12 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48/49/50/51/52/53/55/56/57- und Koord-Perf-Tests auf v1.9.12 gehoben, neuer Test `scripts/test-editor-v1912.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v5.7, `quellcode/package.json` und `welt-overrides.json` nicht angefasst. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel.
+- Prüfung Stufe 57: Schutz-Check `index.html` selbst auf origin/main 17/17 (1326 m, PBR, Audio 499 extern ?v=57, Cloud einmal, Save v1+v2, Editor-Overrides/Löschungen 1144, Batching/Shader, kein Artifact/WebGPU/Auto-Qualität), kein Rückschritt. Tests: Typecheck, Editor-Boot, Stufe 57/56/55, Löschungen, Editor v1.9.12 grün. Sichtprüfung Ronny offen (Editor öffnen, Kronenstadt ansehen).
+
 ## 2026-12-18 – Stufe 57 / v5.7 Große Stadt + Quests + Feinde raus (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `9ac16c4` (Spiel v5.6 Stufe 56 + Performance-Hotfix Lichtpool `d776515`, Editor v1.9.11; main war während der Arbeit von `16f11c0` Launcher weitergewandert, Stufe 57 wurde auf dem neuen Stand gebaut statt den Hotfix zu überschreiben), Backup-Branches `backup/stufe-56` (`16f11c0`) und `backup/stufe-56.1` (`9ac16c4`), Staging-Branch `stufe-57`. Rainer: „jetzt belebe die welt mit quest ganz große stadte oder so“ + „mach alle feinde in quest gebiete weg also in dörfer und stadte und so“, danach ausdrücklich „Repo-Build und Tests ausführen und Stufe 57 live bringen“. Editor (`editor.html`, Blob `ed7d901`) und `welt-overrides.json` (Blob `00189b46`) unverändert, Editor-Version bleibt v1.9.11. Gemeinsame Dateien `engine.ts`/`App.tsx` nur im Spiel-Teil geändert, Root-Spiegel `src/` synchron.

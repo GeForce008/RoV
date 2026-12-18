@@ -2150,10 +2150,10 @@ export function App() {
         g.save();
         g.translate(C, C);
         if (rotateMap) g.rotate(data.yaw);
-        // Stufe 55: Kartenbild roh x −380…980, z −800…340 (Nord- + Ostlande)
-        const mapWm = 1360 * WORLD_SCALE;
+        // Stufe 60: Kartenbild roh x −1450…980, z −800…340 (Mond- + Nord- + Ostlande)
+        const mapWm = 2430 * WORLD_SCALE;
         const mapHm = 1140 * WORLD_SCALE;
-        const cxm = 300 * WORLD_SCALE;
+        const cxm = -235 * WORLD_SCALE;
         const czm = -230 * WORLD_SCALE;
         g.drawImage(
           img,
@@ -5349,6 +5349,15 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 60 / v6.0 – Fraktion 2: Mondlande der Nachtwacht",
+    punkte: [
+      "🌙 Wie du gesagt hast, Rainer: Fraktion 2 startet – langsam und richtig, erst getestet, dann live. Die Nachtwacht hat jetzt ihre eigene große Map im Westen: die Mondlande (ca. 840 × 960 m neues Land, Laufzeit 1,7×) mit der Hauptstadt Noctara, der Stadt der tausend Laternen (große Mauer, 4 Tore, 8 Türme, Archivplatz, Mondmarkt, alle Handwerks-Stationen mit +45 %, Gasthaus „Zur Silberlaterne“, Mondstall, Barbier, Makler und Lagerhaus). Dazu Hafenstadt Mondhafen, Dorf Silberdorf, Mondwald, Mondsee mit Angelplatz, Sternenau, Schattenmoor mit Schattenlager, Kristallberge, Leerenruinen und Weltboss Selunara, Herrin der Mondlande.",
+      "⛵ Schwer zu erreichen, aber erreichbar – kein leichtes Portal: Nur per Schiff ab Salzhafen (großer West-Steg, 120 Gold) über das Westmeer nach Mondhafen. Neue Nachtwacht-Charaktere starten direkt in Noctara, bestehende Charaktere behalten ihre Position. 18 neue Quests (Level 1–35) führen von Noctara über Silberküste, Mondsee und Schattenmoor bis zu den Leerenruinen und Selunara.",
+      "⚠️ Die Fraktionen sind feindlich: In Noctara wirst du als fremde Fraktion erst gewarnt und nach einer Gnadenfrist von den Stadtwachen beschossen. Alle alten Städte auf der ersten Map bleiben dagegen feindfrei wie in Stufe 57, und auch Mondhafen, Silberdorf, Sternenau und Schattenlager sind friedlich – Feinde stehen draußen vor den Toren. Weltkarte und Minimap zeigen die Mondlande, die Karte deckt sich dort wie gewohnt auf.",
+      "Ehrlich: Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont – und deine Sichtprüfung im Spiel ersetzt kein Test hier. Fraktion 3 und 4 bekommen ihre eigenen Maps in späteren Stufen.",
+    ],
+  },
+  {
     titel: "Stufe 59 / v5.9 – Erst getestet, dann live",
     punkte: [
       "🔧 Wie du gesagt hast, Rainer: langsam und richtig testen, keine Ausreden. Geprüft wurden u. a. alle 272 Quests, Städte (feindfrei), Weltbosse, Gelände, Angelplätze, Spielstände, Account/Anmeldung und der Server.",
@@ -5437,7 +5446,7 @@ const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
       "🕊️ Die neutrale Tiefenstadt ist da: Vom neuen Tiefenbahnhof in Grauwacht (Südwest, Schaffnerin Mila) fährt die Tiefenbahn kostenlos in die größte Stadt von Auralis – 480 × 480 m, über viermal so groß wie Grauwacht, voll dekoriert mit über 70 Häusern, schönen Plätzen, Brunnen, Statuen, Kristallen und Laternen. Dort ist kein Kampf und es gibt nur freundliche NPCs: alle Fraktionen gemeinsam.",
       "Meisterhallen mit allen Berufen (+50 %) im Norden, Markt der vier Banner und Bank mit Lagerplätzen (nur vor Ort, niemals über das Menü) im Osten, Wohnviertel mit Gasthaus/Barbier/Makler, Tiefenstall und Begleiterhaus im Westen, vier Botschaften am Friedensplatz (vierte noch versiegelt), Hauptbahnhof und innerstädtische Tiefenbahn im Süden.",
       "Kleine Tiefenstadt-Quests plus Endgame-Kette „Das Tiefenherz“ und riesiger 20er-Raid unter der Stadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert, Endboss: König unter dem Berg).",
-      "Draußen galt damals: Fremde Fraktionsstädte beschossen dich – seit Stufe 57 sind alle Städte feindfrei, auch fremde Hauptstädte. Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
+      "Draußen galt damals: Fremde Fraktionsstädte beschossen dich – seit Stufe 57 sind alle alten Städte feindfrei. Einzige Ausnahme seit Stufe 60: Noctara, die Hauptstadt der feindlichen Nachtwacht in den Mondlanden, verteidigt sich. Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
     ],
   },
   {
@@ -16739,8 +16748,8 @@ function discoverySet(cells: string[]): Set<string> {
 }
 /** Stufe 41: Fog-Overlay für die große Karte (dunkel = unerforscht). */
 function fogMapImage(cells: string[]): string {
-  // Stufe 55: Kartenfläche roh x −380…980, z −800…340. Zell-Ursprung
-  // bleibt der alte (MAP_MIN), Nord-/Ostlande haben negative Indizes.
+  // Stufe 60: Kartenfläche roh x −1450…980, z −800…340. Zell-Ursprung
+  // bleibt der alte (MAP_MIN), neue Länder haben negative Indizes.
   const minCx = Math.floor((MAP_BOUND_MIN_X - MAP_MIN_X) / DISCOVERY_CELL);
   const maxCx = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
   const minCz = Math.floor((MAP_BOUND_MIN_Z - MAP_MIN_Z) / DISCOVERY_CELL);
@@ -16762,9 +16771,9 @@ function fogMapImage(cells: string[]): string {
 }
 function terrainMapImage(): string {
   if (terrainMapCache) return terrainMapCache;
-  const W = 544; // Stufe 55: roh x −380…980 (Ostlande)
-  const H = 456; // Stufe 54: roh z −800…340 (Nordlande)
-  const step = 2.5 * WORLD_SCALE;
+  const W = 810; // Stufe 60: roh x −1450…980 (Mond- + Ostlande)
+  const H = 380; // Stufe 60: roh z −800…340 (Nordlande)
+  const step = 3 * WORLD_SCALE;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -16774,7 +16783,7 @@ function terrainMapImage(): string {
   const heights = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      heights[j * W + i] = terrainHeight(-380 * WORLD_SCALE + i * step, -800 * WORLD_SCALE + j * step);
+      heights[j * W + i] = terrainHeight(-1450 * WORLD_SCALE + i * step, -800 * WORLD_SCALE + j * step);
     }
   }
   const mix = (a: number[], b: number[], t: number) => [
@@ -16785,7 +16794,7 @@ function terrainMapImage(): string {
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
       // Farb-/Biom-Logik in alten Koordinaten (Übergänge bleiben weich)
-      const x = (-380 * WORLD_SCALE + i * step) / WORLD_SCALE;
+      const x = (-1450 * WORLD_SCALE + i * step) / WORLD_SCALE;
       const z = (-800 * WORLD_SCALE + j * step) / WORLD_SCALE;
       const h = heights[j * W + i]!;
       const hx = heights[j * W + Math.min(W - 1, i + 1)]! - h;
@@ -16794,7 +16803,8 @@ function terrainMapImage(): string {
       let col: number[];
       const lakeD = Math.hypot(x + 34, z + 42);
       const oasisD = Math.hypot(x - 214, z + 40);
-      if (h < -0.55 || (lakeD < 23.6 && h < -0.4) || (oasisD < 8.4 && h < 1.0)) {
+      const mondD = Math.hypot(x + 900, z + 300); // Stufe 60: Mondsee
+      if (h < -0.55 || (lakeD < 23.6 && h < -0.4) || (oasisD < 8.4 && h < 1.0) || (mondD < 44 && h < 1.05)) {
         const depth = Math.max(0, Math.min(1, (-0.55 - h) / 5));
         col = mix([86, 168, 188], [18, 74, 99], depth);
       } else if (h < 0.32) {
@@ -16818,6 +16828,7 @@ function terrainMapImage(): string {
         if (z > 168 && x > 130) col = mix(col, [46, 112, 62], 0.65); // Yumara-Dschungel
         if (z < -240 && x > -330 && x < 350) col = mix(col, [168, 160, 82], 0.5); // Stufe 54: Königssteppe goldgrün
         if (x > 320 && z > -580 && z < 200) col = mix(col, [46, 122, 74], 0.55); // Stufe 55: Smaragdlande smaragdgrün
+        if (x < -520 && z > -730 && z < 262) col = mix(col, [96, 92, 128], 0.45); // Stufe 60: Mondlande silber-violett
         if (h > 9) col = mix(col, [128, 122, 112], Math.min(1, (h - 9) / 7));
         if (h > 17) col = mix(col, [240, 244, 246], Math.min(1, (h - 17) / 8));
       }
@@ -16829,7 +16840,7 @@ function terrainMapImage(): string {
     }
   }
   g.putImageData(img, 0, 0);
-  const toPx = (x: number) => ((x + 380 * WORLD_SCALE) / (1360 * WORLD_SCALE)) * W;
+  const toPx = (x: number) => ((x + 1450 * WORLD_SCALE) / (2430 * WORLD_SCALE)) * W; // Stufe 60
   const toPy = (z: number) => ((z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) * H;
   // Wege/Straßen
   g.strokeStyle = "rgba(214,192,150,0.9)";
@@ -16867,6 +16878,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     salzhafen: "salzhafen", gruenau: "gruenau", sturmblick: "sturmblick",
     koenigssteppe: "koenigsblick", spiegelsee: "spiegelsee", // Stufe 54
     smaragdlande: "smaragdwacht", smaragdsee: "smaragdsee", // Stufe 55
+    noctara: "noctara", mondhafen: "mondhafen", silberdorf: "silberdorf", // Stufe 60
+    mondsee: "mondsee", sternenau: "sternenau",
     aschenlande: "aschenlande", rebenhain: "rebenhain",
     pirateninsel: "pirateninsel", dschungel: "dschungel",
   };
@@ -16892,14 +16905,14 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   }, []);
   const live = engine.getMapData();
   const toPct = (x: number, z: number) => ({
-    left: `${((x + 380 * WORLD_SCALE) / (1360 * WORLD_SCALE)) * 100}%`,
+    left: `${((x + 1450 * WORLD_SCALE) / (2430 * WORLD_SCALE)) * 100}%`, // Stufe 60
     top: `${((z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) * 100}%`,
   });
   const zoom = (next: number) => setScale(Math.max(1, Math.min(3.4, next)));
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
-  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande"]);
+  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager"]); // Stufe 60
   const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss"]);
-  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen"]);
+  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "leerenruinen"]); // Stufe 60
   const showPoi = (id: string) => {
     if (filter === "alle") return true;
     if (filter === "staedte") return cityIds.has(id);
@@ -16918,7 +16931,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     setScale(nextScale);
     if (el) {
       setOffset({
-        x: -(((live.x + 380 * WORLD_SCALE) / (1360 * WORLD_SCALE)) - 0.5) * el.clientWidth * nextScale,
+        x: -(((live.x + 1450 * WORLD_SCALE) / (2430 * WORLD_SCALE)) - 0.5) * el.clientWidth * nextScale, // Stufe 60
         y: -(((live.z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) - 0.5) * el.clientHeight * nextScale,
       });
     }
@@ -17012,7 +17025,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2"
                 style={{
                   ...toPct(region.x, region.z),
-                  width: `${(region.r * 2 / (1360 * WORLD_SCALE)) * 100}%`,
+                  width: `${(region.r * 2 / (2430 * WORLD_SCALE)) * 100}%`, // Stufe 60
                   height: `${(region.r * 2 / (1140 * WORLD_SCALE)) * 100}%`,
                   borderColor: FACTIONS[holder].color,
                   background: `${FACTIONS[holder].color}24`,

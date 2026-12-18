@@ -15,8 +15,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.9 Stufe 59 (Stufe-56-Fix erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v5.9 – Stufe 59"') && pkg.version === "5.9.0");
+check("Version v6.0 Stufe 60 (Stufe-56-Fix erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.0 – Stufe 60"') && pkg.version === "6.0.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("Alter fester Berg-Ring weg (kein r=505, kein solid.add(peaks))",
   !engine.includes("const r = 505") && !engine.includes("solid.add(peaks)")
@@ -40,9 +40,9 @@ check("Ring nie mergen / radius-cullen / einfrieren (v5.5.1-Perf)",
 check("Kamera-Far +620 (Himmel/Berge bei kleinstem Radius sichtbar)",
   engine.includes("this.camera.far !== this.viewFar + 620")
   && !engine.includes("viewFar + 520"));
-check("Wolken 40 über ganzer Welt inkl. Nord-/Ostlande, Wrap Ost",
-  engine.includes("for (let i = 0; i < 40; i++)")
-  && engine.includes("(-420 + Math.random() * 1440) * WORLD_SCALE")
+check("Wolken 52 über ganzer Welt inkl. Mond-/Nord-/Ostlande, Wrap Ost",
+  engine.includes("for (let i = 0; i < 52; i++)")
+  && engine.includes("(-1440 + Math.random() * 2480) * WORLD_SCALE")
   && engine.includes("(-820 + Math.random() * 1180) * WORLD_SCALE")
   && engine.includes("cloud.position.x > 1040 * WORLD_SCALE"));
 check("v5.5.1 erhalten: Engine-Profil, CELL 160, 1 Call/Wolke, F1",

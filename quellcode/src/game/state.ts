@@ -793,9 +793,9 @@ export const FACTIONS: Record<
     name: "Nachtwacht",
     color: "#7a5fd0",
     motto: "Wir wachen, wenn andere schlafen",
-    desc: "Gelehrte und Schattenläufer, die die alten Ruinen und die Verderbnis erforschen – notfalls mit verbotenen Mitteln.",
-    history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten. Sie sammeln verbotenes Wissen über die Leere, weil sie glauben: Nur wer die Dunkelheit kennt, kann sie besiegen.",
-    capital: "Ruinen von Karath",
+    desc: "Gelehrte und Schattenläufer, die die alten Ruinen und die Verderbnis erforschen – notfalls mit verbotenen Mitteln. Ihre Hauptstadt ist Noctara, die Stadt der tausend Laternen in den Mondlanden jenseits des Westmeers.",
+    history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten und über das Westmeer segelten. In den Mondlanden gründeten sie Noctara und sammeln dort verbotenes Wissen über die Leere – Fremde sind in ihrer Hauptstadt nicht willkommen.",
+    capital: "Noctara (Mondlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
   },
   sturmklinge: {
@@ -1371,6 +1371,8 @@ export const FISHING_SPOTS_RAW: FishingSpot[] = [
   { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 136, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" }, // Stufe 59: ans echte Ufer
   { id: "spiegelsee", name: "Spiegelsee (Königssteppe)", region: "see", x: -140, z: -476, reqLevel: 45, tier: 3, loot: "Hecht, Karpfen, Goldkarpfen" }, // Stufe 54
   { id: "smaragdsee", name: "Smaragdsee (Smaragdlande)", region: "see", x: 700, z: 74, reqLevel: 55, tier: 4, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" }, // Stufe 55
+  { id: "mondsee", name: "Mondsee (Mondlande)", region: "see", x: -900, z: -256, reqLevel: 20, tier: 3, loot: "Hecht, Karpfen, Mondfisch (nachts)" }, // Stufe 60
+  { id: "mondhafen-kai", name: "Kai von Mondhafen (Mondlande)", region: "hafen", x: -640, z: 244, reqLevel: 35, tier: 3, loot: "Seebarsch, Makrele, Mondfisch, Schätze" }, // Stufe 60
 ];
 export const FISHING_SPOTS: FishingSpot[] = scaleXZ(FISHING_SPOTS_RAW);
 export const FISHING_MAX_LEVEL = 200;
@@ -1864,6 +1866,17 @@ export const STATIONS_RAW: StationDef[] = [
   { name: "Arkaner Kreis", place: "Auralia · Rathausplatz", x: 660, z: -478, bonus: 0.45 },
   { name: "Schmiede", place: "Feste Königsblick", x: 38, z: -438, bonus: 0.4 },
   { name: "Schmiede", place: "Smaragdwacht", x: 568, z: -128, bonus: 0.4 },
+  // Stufe 60: Stationen der Hauptstadt Noctara (Mondlande) – wie Auralia +45 %
+  { name: "Schmiede", place: "Noctara · Handwerkerviertel", x: -1076, z: -76, bonus: 0.45 },
+  { name: "Schmelzofen", place: "Noctara · Handwerkerviertel", x: -1082, z: -84, bonus: 0.45 },
+  { name: "Werkbank", place: "Noctara · Handwerkerviertel", x: -1068, z: -84, bonus: 0.45 },
+  { name: "Sägewerk", place: "Noctara · Handwerkerviertel", x: -1076, z: -100, bonus: 0.45 },
+  { name: "Gerberei", place: "Noctara · Handwerkerviertel", x: -1052, z: -100, bonus: 0.45 },
+  { name: "Webstuhl", place: "Noctara · Mondmarkt", x: -966, z: -76, bonus: 0.45 },
+  { name: "Alchemietisch", place: "Noctara · Mondmarkt", x: -948, z: -76, bonus: 0.45 },
+  { name: "Küche", place: "Noctara · Gasthaus Zur Silberlaterne", x: -1060, z: -8, bonus: 0.45 },
+  { name: "Juwelierbank", place: "Noctara · Mondmarkt", x: -957, z: -100, bonus: 0.45 },
+  { name: "Arkaner Kreis", place: "Noctara · Archivplatz", x: -1020, z: -92, bonus: 0.45 },
 ];
 
 export const STATIONS: StationDef[] = [
@@ -1960,6 +1973,13 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "makler-auralia", npc: "Maklerin Ondine", title: "🏠 Maklerhaus Auralia – Häuser & Grundstücke kaufen", place: "Auralia (Marktviertel)", x: 706 * WORLD_SCALE, z: -404 * WORLD_SCALE },
   { id: "lager-auralia", npc: "Lagerverwalterin Mabel", title: "🧰 Lagerhaus Auralia – Markt & Lager", place: "Auralia (Marktviertel)", x: 724 * WORLD_SCALE, z: -404 * WORLD_SCALE },
   { id: "markt-auralia", npc: "Händlerin Priya", title: "🛒 Kronenmarkt Auralia – Spielermarkt & Lager", place: "Auralia (Marktplatz Ost)", x: 692 * WORLD_SCALE, z: -440 * WORLD_SCALE },
+  // Stufe 60: Dienste in Noctara + Mondhafen (Mondlande, Fraktion 2)
+  { id: "stall-noctara", npc: "Stallmeisterin Vesper", title: "🐴 Mondstall Noctara – Reittiere & Rennen", place: "Noctara (Ostseite)", x: -966 * WORLD_SCALE, z: -6 * WORLD_SCALE },
+  { id: "barbier-noctara", npc: "Barbierin Selene Mond", title: "🪞 Barbierhaus Noctara – Aussehen ändern", place: "Noctara (Westseite)", x: -1076 * WORLD_SCALE, z: -18 * WORLD_SCALE },
+  { id: "makler-noctara", npc: "Maklerin Nyra", title: "🏠 Maklerhaus Noctara – Häuser & Grundstücke kaufen", place: "Noctara (Ostseite)", x: -966 * WORLD_SCALE, z: -18 * WORLD_SCALE },
+  { id: "lager-noctara", npc: "Lagerverwalterin Ondra", title: "🧰 Lagerhaus Noctara – Markt & Lager", place: "Noctara (Ostseite)", x: -948 * WORLD_SCALE, z: -18 * WORLD_SCALE },
+  { id: "markt-noctara", npc: "Händlerin Liora Mond", title: "🛒 Mondmarkt Noctara – Spielermarkt & Lager", place: "Noctara (Marktplatz Ost)", x: -980 * WORLD_SCALE, z: -54 * WORLD_SCALE },
+  { id: "lager-mondhafen", npc: "Lagerverwalter Bram Mond", title: "🧰 Lagerhaus Mondhafen – Markt & Lager", place: "Mondhafen", x: -624 * WORLD_SCALE, z: 190 * WORLD_SCALE },
 ];
 export function serviceNpc(id: string): ServiceNpc | undefined {
   return SERVICE_NPCS.find((n) => n.id === id);
@@ -1974,7 +1994,7 @@ export function nearestServiceNpc(ids: string[], pos: { x: number; z: number }):
   }
   return best ? { npc: best, dist: bestDist } : null;
 }
-export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt", "stall-auralia"]; // Stufe 57
+export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt", "stall-auralia", "stall-noctara"]; // Stufe 60: + Noctara
 export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen", "begleiter-tiefenstadt"];
 
 /** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
@@ -1992,6 +2012,8 @@ export const WAREHOUSES: { id: string; name: string; x: number; z: number; place
   { id: "auralia", name: "Lagerhaus Auralia", x: 724 * WORLD_SCALE, z: -404 * WORLD_SCALE, place: "Kronenstadt Auralia (Marktviertel, bei Mabel)" }, // Stufe 57
   { id: "koenigsblick", name: "Lager Feste Königsblick", x: 24 * WORLD_SCALE, z: -436 * WORLD_SCALE, place: "Feste Königsblick (bei Fenja)" },
   { id: "smaragdwacht", name: "Lagerhaus Smaragdwacht", x: 554 * WORLD_SCALE, z: -126 * WORLD_SCALE, place: "Smaragdwacht (bei Corin)" },
+  { id: "noctara", name: "Lagerhaus Noctara", x: -948 * WORLD_SCALE, z: -18 * WORLD_SCALE, place: "Noctara (Ostseite, bei Ondra)" }, // Stufe 60
+  { id: "mondhafen", name: "Lagerhaus Mondhafen", x: -624 * WORLD_SCALE, z: 190 * WORLD_SCALE, place: "Mondhafen (bei Bram Mond)" }, // Stufe 60
 ];
 /** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
 export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {
@@ -2005,9 +2027,10 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
 }
 
 /**
- * Stufe 51/57 (Rainer): Fraktions-Hauptstädte gehören weiter zu ihrer
- * Fraktion (Anzeige/Hinweis), sind seit Stufe 57 aber feindfrei – kein
- * Beschuss mehr, jede Stadt darf friedlich betreten werden.
+ * Stufe 51/57 (Rainer): Alle alten Fraktions-Hauptstädte sind feindfrei
+ * und dürfen friedlich betreten werden. Stufe 60 (Rainer): Fraktion 2
+ * ist feindlich – Noctara in den Mondlanden verteidigt sich (Warnung,
+ * dann Wach-Beschuss auf fremde Fraktionen). Einzige Ausnahme.
  * Koordinaten in der 1326-m-Welt.
  */
 export const FACTION_TERRITORIES: {
@@ -2015,7 +2038,7 @@ export const FACTION_TERRITORIES: {
   spawnX: number; spawnZ: number;
 }[] = [
   { faction: "sonnenbund", city: "Grauwacht", x: 0, z: 72 * WORLD_SCALE, r: 62 * WORLD_SCALE, spawnX: 0, spawnZ: 79 * WORLD_SCALE },
-  { faction: "nachtwacht", city: "Ruinen von Karath", x: -84 * WORLD_SCALE, z: -84 * WORLD_SCALE, r: 45 * WORLD_SCALE, spawnX: -62 * WORLD_SCALE, spawnZ: -72 * WORLD_SCALE },
+  { faction: "nachtwacht", city: "Noctara", x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 96 * WORLD_SCALE, spawnX: -1020 * WORLD_SCALE, spawnZ: -24 * WORLD_SCALE }, // Stufe 60: eigene Map (Mondlande)
   { faction: "sturmklinge", city: "Salzhafen", x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 48 * WORLD_SCALE, spawnX: -158 * WORLD_SCALE, spawnZ: 100 * WORLD_SCALE },
 ];
 export function factionTerritoryAt(x: number, z: number) {
@@ -2599,7 +2622,12 @@ const REGIONS_RAW: RegionDef[] = [
   // Stufe 55 (Rainer): Schritt 2 der echten Welt-Vergrößerung – die
   // Ostlande östlich der bisherigen Welt (ca. 640 × 740 m neues Land roh).
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 38, r: 345, settlement: "Smaragdwacht & Kronenstadt Auralia", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen, Kronenstadt Auralia und Bergkette am fernen Ostrand" }, // Stufe 57
-];
+  // Stufe 60 (Rainer): Fraktion 2 – die Mondlande, eigene Map der Nachtwacht
+  // im Westen (ca. 840 × 960 m), nur per Schiff ab Salzhafen erreichbar.
+  { id: "silberkueste", name: "Silberküste (Mondlande)", x: -720, z: 110, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt Mondhafen", r: 190, levelMin: 1, levelMax: 12, settlement: "Mondhafen & Silberdorf", biome: "Silberne Küste, Mondhafen, Silberdorf und lichte Mondwiesen" },
+  { id: "noctara", name: "Noctara & Mondwald (Mondlande)", x: -990, z: -80, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Mondmarkt & Archive", r: 230, levelMin: 1, levelMax: 16, settlement: "Hauptstadt Noctara", biome: "Hauptstadt Noctara, dunkler Mondwald und Mondblumen-Lichtungen" },
+  { id: "sternenlande", name: "Sternenlande (Mondlande)", x: -1030, z: -430, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Mondblumen", r: 300, levelMin: 12, levelMax: 26, settlement: "Sternenau am Mondsee", biome: "Mondsee, Sternenau, Mondspitze und weite Sternensteppe" },
+  { id: "schattenlande", name: "Schattenlande (Mondlande)", x: -1230, z: -120, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Kristalle & Leerenbeute", r: 330, levelMin: 16, levelMax: 36, settlement: "Schattenlager", biome: "Schattenmoor, Kristallberge und die Leerenruinen im fernen Nordwesten" },];
 
 /** Gebiete in der 1326-m-Welt (x/z und Radius × WORLD_SCALE). */
 export const REGIONS: RegionDef[] = REGIONS_RAW.map((e) => ({
@@ -2611,6 +2639,7 @@ export const REGION_ROUTE: string[] = [
   "grauwacht", "salzhafen", "rebenhain", "windhoehe", "frostmark",
   "sturmwacht", "nebelmoor", "sandmeer", "aschenlande", "pirateninsel", "dschungel",
   "koenigssteppe", "smaragdlande", // Stufe 54/55: neue Länder am Ende des Levelwegs
+  "silberkueste", "noctara", "sternenlande", "schattenlande", // Stufe 60: Mondlande (Fraktion 2)
 ];
 
 export function regionLevelText(r: RegionDef): string {
@@ -2718,6 +2747,11 @@ const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
   { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, r: 120, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
   { id: "koenigssteppe", name: "Königssteppe (Nordlande)", levelMin: 24, levelMax: 32, x: 30, z: -430, r: 270, hint: "Durchs Nordtor hinter der Nordwildnis in die weite Königssteppe zur Feste Königsblick." },
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", levelMin: 28, levelMax: 36, x: 560, z: -120, r: 300, hint: "Durchs Osttor östlich des Sandmeers (oder über Aschenwacht/Nebelmoor) in die Smaragdlande nach Smaragdwacht." },
+  // Stufe 60: Mondlande – eigene Map der Nachtwacht, nur per Schiff
+  { id: "silberkueste", name: "Silberküste & Mondhafen", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Nur per Schiff ab Salzhafen (West-Steg, 120 Gold) über das Westmeer nach Mondhafen. Land der Nachtwacht – in Noctara werden fremde Fraktionen beschossen." },
+  { id: "noctara", name: "Noctara & Mondwald", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Hauptstadt der Nachtwacht: Stadt der tausend Laternen, alle Stationen mit +45 %. Straße ab Mondhafen über Silberdorf." },
+  { id: "sternenlande", name: "Sternenlande & Mondsee", levelMin: 12, levelMax: 26, x: -1030, z: -430, r: 300, hint: "Von Noctara nach Nordwesten: Mondsee, Sternenau und die Mondspitze." },
+  { id: "schattenlande", name: "Schattenlande & Leerenruinen", levelMin: 16, levelMax: 36, x: -1230, z: -120, r: 330, hint: "Schattenmoor, Kristallberge und Weltboss Selunara in den Leerenruinen im fernen Nordwesten." },
 ];
 /** Gebiets-Route in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const ZONE_ROUTE: ZoneRouteDef[] = ZONE_ROUTE_RAW.map((e) => ({
@@ -2735,6 +2769,10 @@ export function zoneLevelLabel(zoneName: string): string {
     ["Aschenrand", 22, 27], ["Nordwildnis", 10, 15], ["Dorf Grünau", 5, 10],
     ["Sturmblick", 18, 24], ["Blattheim", 32, 40], ["Tempelruinen", 32, 40],
     ["Handwerksviertel", 1, 10], ["Gildenhalle", 1, 10], ["Tiefenbahnhof", 1, 10],
+    ["Mondhafen", 1, 12], ["Silberdorf", 1, 12], ["Silberküste", 1, 12], // Stufe 60
+    ["Noctara", 1, 16], ["Mondwald", 1, 16], ["Mondsee", 12, 26],
+    ["Sternenau", 12, 26], ["Mondspitze", 16, 30], ["Schattenmoor", 16, 30],
+    ["Schattenlager", 16, 30], ["Kristallberge", 22, 34], ["Leerenruinen", 26, 36],
   ];
   for (const [part, lo, hi] of partLevels) {
     if (zoneName.includes(part)) return `Level ${lo}–${hi}`;
@@ -4487,6 +4525,29 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_leben_smaragd3", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Wölfe um die Gärten", desc: "Smaragdwölfe streifen um die Gärten vor der Stadt – hinein kommen sie nicht. Erlege 8 von ihnen draußen im Wald.", kind: "kill", target: "smaragdwolf", count: 8, xp: 1650, gold: 1400, x: 620, z: -180, recommendedLevel: 31 },
   { id: "sq_leben_smaragd4", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Ware für den Waldmarkt", desc: "Stelle 6 Gegenstände an einer Station her – der Waldmarkt von Smaragdwacht kauft Handgemachtes aus dem ganzen Osten.", kind: "craft", target: "any", count: 6, xp: 1750, gold: 1550, x: 560, z: -120, recommendedLevel: 32 },
   { id: "sq_leben_smaragd5", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Straße nach Auralia", desc: "Nördlich von Smaragdwacht liegt die große Kronenstadt Auralia. Waldläufer-Räuber machen die Nordstraße unsicher: Vertreibe 8 von ihnen und reise dann weiter nach Auralia – Bürgermeisterin Aurelia wartet dort mit Arbeit.", kind: "kill", target: "waldraeuber", count: 8, xp: 1950, gold: 1750, gearQuality: 0.75, rewardTitle: "Freund von Smaragdwacht", x: 580, z: -280, recommendedLevel: 33 },
+  // ── Stufe 60 (Rainer): Fraktion 2 – Mondlande, Heimat der Nachtwacht ──
+  // Eigene große Map im Westen (Schiff ab Salzhafen). Die Kette führt vom
+  // Start in Noctara (Level 1) über Silberküste, Mondsee und Schattenmoor
+  // bis zu den Leerenruinen und Weltboss Selunara (Level 36).
+  { id: "mond1", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Archivarin Selene", title: "Willkommen in Noctara", desc: "Willkommen in Noctara, Hauptstadt der Nachtwacht! Mondwölfe streifen vor den Toren im Mondwald. Erlege 6 von ihnen – in der Stadt bist du sicher, Feinde stehen nur draußen.", kind: "kill", target: "mondwolf", count: 6, xp: 70, gold: 45, x: -900, z: -40, recommendedLevel: 1 },
+  { id: "mond2", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Archivarin Selene", title: "Holz für die Laternen", desc: "Noctara ist die Stadt der tausend Laternen. Sammle 8× Holz an den markierten Bäumen im Mondwald (Taste E), damit die Laternenpfähle repariert werden.", kind: "gather", target: "holz", count: 8, xp: 85, gold: 55, x: -900, z: -110, recommendedLevel: 2 },
+  { id: "mond3", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Hauptmannin Vespera", title: "Schatten vor dem Osttor", desc: "Schattenläufer der Leere schleichen vor dem Osttor von Noctara. Vertreibe 6 von ihnen auf der Straße nach Silberdorf.", kind: "kill", target: "schattenlaeufer", count: 6, xp: 130, gold: 85, tokens: 15, x: -880, z: 20, recommendedLevel: 4 },
+  { id: "mond4", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Dorfälteste Mira Silber", title: "Silberdorf braucht Hilfe", desc: "Reise auf der Oststraße nach Silberdorf. Mondspinnen haben sich in den Wiesen südlich des Dorfs eingenistet – erlege 7 von ihnen.", kind: "kill", target: "mondspinne", count: 7, xp: 190, gold: 130, x: -800, z: 170, recommendedLevel: 6 },
+  { id: "mond5", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Hafenmeisterin Ondine Mond", title: "Der Hafen der Nachtwacht", desc: "Weiter nach Mondhafen an der Silberküste! Strandräuber überfallen unsere Fischer südlich des Hafens. Vertreibe 7 von ihnen.", kind: "kill", target: "strandpirat-mond", count: 7, xp: 280, gold: 200, x: -680, z: 140, recommendedLevel: 8 },
+  { id: "mond6", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Hafenmeisterin Ondine Mond", title: "Mondblumen fürs Archiv", desc: "Das Archiv von Noctara braucht Mondblumen. Ernte 6× Kraut an den leuchtenden Kräutern der Silberküste und im Mondwald (Taste E).", kind: "gather", target: "kraut", count: 6, xp: 340, gold: 240, x: -760, z: 60, recommendedLevel: 10 },
+  { id: "mond7", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Archivarin Selene", title: "Nordstraße zum Mondsee", desc: "Die Nordstraße führt zum Mondsee. Sternenwölfe jagen dort die Reisenden – erlege 8 von ihnen am Seeufer.", kind: "kill", target: "sternenwolf", count: 8, xp: 520, gold: 380, tokens: 25, x: -860, z: -250, recommendedLevel: 13 },
+  { id: "mond8", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Seherin Luma", title: "Sternenau in Not", desc: "In Sternenau nördlich des Mondsees warten wir auf dich. Leerengeister spuken in den Sternenwiesen – banne 7 von ihnen.", kind: "kill", target: "leerengestalt", count: 7, xp: 700, gold: 520, x: -1080, z: -400, recommendedLevel: 16 },
+  { id: "mond9", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Seherin Luma", title: "Silber der Sternenlande", desc: "Baue 8× Silbererz an den Silberadern rund um Mondsee und Sternenau ab (Taste E) – Noctaras Schmiede zahlt gut dafür.", kind: "gather", target: "silbererz", count: 8, xp: 820, gold: 650, x: -960, z: -330, recommendedLevel: 18 },
+  { id: "mond10", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Schattenjägerin Rhea", title: "Ins Schattenmoor", desc: "Westlich von Noctara liegt das Schattenmoor. Moorschatten lauern im Nebel – vernichte 8 von ihnen. Das Schattenlager ist dein sicherer Stützpunkt.", kind: "kill", target: "moorschatten", count: 8, xp: 1050, gold: 800, tokens: 35, x: -1240, z: 90, recommendedLevel: 20 },
+  { id: "mond11", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Schattenjägerin Rhea", title: "Die Moorhexe von Schatten", desc: "Eine Schattenhexe führt die Moorschatten an. Erlege 5 Schattenhexen im tiefen Schattenmoor.", kind: "kill", target: "schattenhexe", count: 5, xp: 1250, gold: 980, x: -1280, z: 130, recommendedLevel: 23 },
+  { id: "mond12", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Kristallwächterin Aya", title: "Kristallberge", desc: "In den Kristallbergen westlich der Sternenlande wachen Kristallgolems über alte Adern. Zerschlage 6 von ihnen.", kind: "kill", target: "kristallgolem-mond", count: 6, xp: 1550, gold: 1250, gearQuality: 0.7, x: -1290, z: -260, recommendedLevel: 26 },
+  { id: "mond13", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Kristallwächterin Aya", title: "Wächter der Leerenruinen", desc: "Die Leerenruinen im fernen Nordwesten erwachen. Leerenwächter patrouillieren zwischen den Säulen – vernichte 8 von ihnen.", kind: "kill", target: "leerenwaechter", count: 8, xp: 1900, gold: 1600, tokens: 50, x: -1260, z: -540, recommendedLevel: 29 },
+  { id: "mond14", chain: "mondlande", chainName: "Mondlande · Nachtwacht", giver: "Archivarin Selene", title: "Selunara, Herrin der Mondlande", desc: "Selunara, die Mondkönigin der Leere, thront in der Arena hinter den Leerenruinen. Stelle dich ihr – am besten mit Gruppe. Ihr Fall macht dich zum Helden der Nachtwacht.", kind: "boss", target: "selunara", count: 1, xp: 3200, gold: 3000, tokens: 120, rep: 150, gearQuality: 0.92, rewardTitle: "Held der Mondlande", x: -1330, z: -610, recommendedLevel: 34 },
+  // Stadtleben Noctara (parallel zur Mondlande-Kette)
+  { id: "sq_leben_noctara1", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Laternenmeisterin Fia", title: "Tausend Laternen", desc: "Für die Laternen von Noctara brauche ich Holz: Sammle 10× Holz im Mondwald vor den Toren. In der Stadt bist du sicher.", kind: "gather", target: "holz", count: 10, xp: 160, gold: 140, x: -920, z: -90, recommendedLevel: 3 },
+  { id: "sq_leben_noctara2", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Laternenmeisterin Fia", title: "Wölfe vor dem Westtor", desc: "Mondwölfe heulen vor dem Westtor und erschrecken die Händler. Erlege 7 von ihnen draußen vor der Mauer.", kind: "kill", target: "mondwolf", count: 7, xp: 320, gold: 280, x: -1140, z: -40, recommendedLevel: 7 },
+  { id: "sq_leben_noctara3", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Händlerin Liora Mond", title: "Ware für den Mondmarkt", desc: "Stelle 6 Gegenstände an einer Station im Handwerkerviertel von Noctara her – der Mondmarkt kauft Handgemachtes aus den ganzen Mondlanden.", kind: "craft", target: "any", count: 6, xp: 650, gold: 600, x: -1020, z: -40, recommendedLevel: 12 },
+  { id: "sq_leben_noctara4", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Hauptmannin Vespera", title: "Straße nach Mondhafen", desc: "Schattenläufer machen die Oststraße nach Silberdorf und Mondhafen unsicher. Vertreibe 8 von ihnen und halte die Straße offen.", kind: "kill", target: "schattenlaeufer", count: 8, xp: 950, gold: 850, gearQuality: 0.65, rewardTitle: "Freund von Noctara", x: -860, z: 40, recommendedLevel: 15 },
 ];
 
 
@@ -4671,6 +4732,9 @@ export const VIEWPOINTS_RAW: ViewpointDef[] = [
   { id: "aussicht_spiegelsee", name: "Spiegelsee-Ufer", desc: "Der Spiegelsee glitzert in der Steppe, die Königsruinen ragen im Nordosten.", x: -140, z: -468 },
   { id: "aussicht_smaragdwacht", name: "Smaragdwacht", desc: "Der Smaragdwald liegt dir zu Füßen – bis zur Bergkette am fernen Ostrand.", x: 560, z: -138 },
   { id: "aussicht_smaragdsee", name: "Smaragdsee-Ufer", desc: "Der Smaragdsee glitzert im Wald, die Kristallruinen ragen im Nordosten.", x: 700, z: 82 },
+  { id: "aussicht_noctara", name: "Noctara", desc: "Die Stadt der tausend Laternen glitzert im Mondwald – Hauptstadt der Nachtwacht.", x: -1008, z: -28 }, // Stufe 60
+  { id: "aussicht_mondsee", name: "Mondsee-Ufer", desc: "Der Mondsee spiegelt den Himmel, Sternenau liegt im Nordwesten.", x: -900, z: -256 }, // Stufe 60
+  { id: "aussicht_mondspitze", name: "Mondspitze", desc: "Vom Wachturm siehst du über die ganzen Mondlande bis zu den Leerenruinen.", x: -760, z: -520 }, // Stufe 60
 ];
 
 export const VIEWPOINTS: ViewpointDef[] = scaleXZ(VIEWPOINTS_RAW);
@@ -4835,13 +4899,17 @@ export function createCharacter(init: {
     professions,
     quests,
     pos: (() => { const sp = factionSpawn(init.faction); return { x: sp.x, z: sp.z }; })(), // Stufe 51: Start in eigener Fraktions-Hauptstadt
-    shrines: ["stadt"],
+    shrines: init.faction === "nachtwacht" ? ["noctara"] : ["stadt"], // Stufe 60: Nachtwacht startet in Noctara
     innRespawn: "",
     houseMarked: false,
     houseTeleportAt: 0,
     innTeleportAt: 0,
-    discoveredCells: seedDiscoveryCells([{ x: 0, z: 72 * WORLD_SCALE }]),
-    discoveredPois: ["stadt"],
+    discoveredCells: seedDiscoveryCells([
+      init.faction === "nachtwacht"
+        ? { x: -1020 * WORLD_SCALE, z: -24 * WORLD_SCALE } // Stufe 60: Noctara
+        : { x: 0, z: 72 * WORLD_SCALE },
+    ]),
+    discoveredPois: init.faction === "nachtwacht" ? ["noctara"] : ["stadt"],
     house: false,
     houseOpen: false,
     minimapZoom: 2,
@@ -5529,6 +5597,9 @@ export function normalizeState(raw: unknown): GameState | null {
     rebenhain: { x: -258, z: 52 }, pirateninsel: { x: -285, z: 228 }, dschungel: { x: 235, z: 222 },
     koenigsblick: { x: 30, z: -430 }, spiegelsee: { x: -140, z: -520 },
     smaragdwacht: { x: 560, z: -120 }, smaragdsee: { x: 700, z: 30 },
+    noctara: { x: -1008, z: -28 }, mondhafen: { x: -632, z: 182 }, // Stufe 60
+    silberdorf: { x: -792, z: 112 }, mondsee: { x: -900, z: -248 },
+    sternenau: { x: -1132, z: -352 },
   };
   if (!Array.isArray(s.discoveredCells)) {
     const pts = (s.shrines ?? ["stadt"])
@@ -5550,11 +5621,10 @@ export function normalizeState(raw: unknown): GameState | null {
     if (!s.discoveredPois.includes("stadt")) s.discoveredPois.push("stadt");
   }
   // Instanz-Koordinaten nie als Weltposition laden (sonst Einsinken/Clamp).
-  // Stufe 55: Weltgrenzen Nord- + Ostlande (roh x −380…980, z −810…335;
-  // vorher x ≤ 340 / z ≥ −340 – Spielstände in den neuen Ländern wären
-  // auf Grauwacht zurückgesetzt worden). Instanzen x~4000 resetten weiter.
+  // Stufe 60: Weltgrenzen Mond- + Nord- + Ostlande (roh x −1450…980,
+  // z −810…335). Instanzen x~4000 resetten weiter.
   if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z)
-    || s.pos.x > 980 * WORLD_SCALE || s.pos.x < -380 * WORLD_SCALE
+    || s.pos.x > 980 * WORLD_SCALE || s.pos.x < -1450 * WORLD_SCALE
     || s.pos.z < -810 * WORLD_SCALE || s.pos.z > 335 * WORLD_SCALE) {
     s.pos = { x: 0, z: 79 * WORLD_SCALE };
   }

@@ -1851,6 +1851,19 @@ export const STATIONS_RAW: StationDef[] = [
   { name: "Außenposten-Werkbank", place: "Rebenhain", x: -258, z: 52, bonus: 0.2 },
   { name: "Außenposten-Werkbank", place: "Sturmhafen", x: -285, z: 222, bonus: 0.2 },
   { name: "Außenposten-Werkbank", place: "Yumara (Dschungelinsel)", x: 235, z: 222, bonus: 0.25 },
+  // Stufe 57: Kronenstadt Auralia – alle Stationen in der großen Stadt (+45 %)
+  { name: "Schmiede", place: "Auralia · Handwerkerviertel", x: 596, z: -462, bonus: 0.45 },
+  { name: "Schmelzofen", place: "Auralia · Handwerkerviertel", x: 590, z: -470, bonus: 0.45 },
+  { name: "Werkbank", place: "Auralia · Handwerkerviertel", x: 604, z: -470, bonus: 0.45 },
+  { name: "Sägewerk", place: "Auralia · Handwerkerviertel", x: 596, z: -486, bonus: 0.45 },
+  { name: "Gerberei", place: "Auralia · Handwerkerviertel", x: 620, z: -486, bonus: 0.45 },
+  { name: "Webstuhl", place: "Auralia · Markt", x: 706, z: -462, bonus: 0.45 },
+  { name: "Alchemietisch", place: "Auralia · Markt", x: 724, z: -462, bonus: 0.45 },
+  { name: "Küche", place: "Auralia · Gasthaus Zur Krone", x: 612, z: -394, bonus: 0.45 },
+  { name: "Juwelierbank", place: "Auralia · Markt", x: 715, z: -486, bonus: 0.45 },
+  { name: "Arkaner Kreis", place: "Auralia · Rathausplatz", x: 660, z: -478, bonus: 0.45 },
+  { name: "Schmiede", place: "Feste Königsblick", x: 38, z: -438, bonus: 0.4 },
+  { name: "Schmiede", place: "Smaragdwacht", x: 568, z: -128, bonus: 0.4 },
 ];
 
 export const STATIONS: StationDef[] = [
@@ -1941,6 +1954,12 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "lager-tiefenstadt", npc: "Lagerverwalter Bram", title: "🧰 Lagerhaus Tiefenstadt – Markt & Lager", place: "Tiefenstadt (Marktviertel)", x: 4150, z: 2185 },
   { id: "markt-tiefenstadt", npc: "Händlerin Aya", title: "🛒 Markt der vier Banner", place: "Tiefenstadt (Marktviertel)", x: 4150, z: 2150 },
   { id: "bank-tiefenstadt", npc: "Bankierin Odessa", title: "🏦 Bank der Tiefenstadt – Lagerplätze wie in WoW", place: "Tiefenstadt (Marktviertel, nur vor Ort)", x: 4150, z: 2202 },
+  // Stufe 57: Dienste der Kronenstadt Auralia (große Stadt im Nordosten)
+  { id: "stall-auralia", npc: "Stallmeisterin Rieke", title: "🐴 Kronenstall Auralia – Reittiere & Rennen", place: "Auralia (Südostviertel)", x: 706 * WORLD_SCALE, z: -392 * WORLD_SCALE },
+  { id: "barbier-auralia", npc: "Barbierin Selin", title: "🪞 Barbierhaus Auralia – Aussehen ändern", place: "Auralia (Südwestviertel)", x: 596 * WORLD_SCALE, z: -404 * WORLD_SCALE },
+  { id: "makler-auralia", npc: "Maklerin Ondine", title: "🏠 Maklerhaus Auralia – Häuser & Grundstücke kaufen", place: "Auralia (Marktviertel)", x: 706 * WORLD_SCALE, z: -404 * WORLD_SCALE },
+  { id: "lager-auralia", npc: "Lagerverwalterin Mabel", title: "🧰 Lagerhaus Auralia – Markt & Lager", place: "Auralia (Marktviertel)", x: 724 * WORLD_SCALE, z: -404 * WORLD_SCALE },
+  { id: "markt-auralia", npc: "Händlerin Priya", title: "🛒 Kronenmarkt Auralia – Spielermarkt & Lager", place: "Auralia (Marktplatz Ost)", x: 692 * WORLD_SCALE, z: -440 * WORLD_SCALE },
 ];
 export function serviceNpc(id: string): ServiceNpc | undefined {
   return SERVICE_NPCS.find((n) => n.id === id);
@@ -1955,7 +1974,7 @@ export function nearestServiceNpc(ids: string[], pos: { x: number; z: number }):
   }
   return best ? { npc: best, dist: bestDist } : null;
 }
-export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt"];
+export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt", "stall-auralia"]; // Stufe 57
 export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen", "begleiter-tiefenstadt"];
 
 /** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
@@ -1970,6 +1989,9 @@ export const WAREHOUSES: { id: string; name: string; x: number; z: number; place
   { id: "rebenhain", name: "Lager Rebenhain", x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, place: "Rebenhain" },
   { id: "pirateninsel", name: "Lager Sturmhafen (Pirateninsel)", x: -285 * WORLD_SCALE, z: 222 * WORLD_SCALE, place: "Sturmhafen" },
   { id: "tiefenstadt", name: "🏦 Bank der Tiefenstadt", x: 4150, z: 2215, place: "Tiefenstadt (Marktviertel, nur vor Ort in der Bank)" },
+  { id: "auralia", name: "Lagerhaus Auralia", x: 724 * WORLD_SCALE, z: -404 * WORLD_SCALE, place: "Kronenstadt Auralia (Marktviertel, bei Mabel)" }, // Stufe 57
+  { id: "koenigsblick", name: "Lager Feste Königsblick", x: 24 * WORLD_SCALE, z: -436 * WORLD_SCALE, place: "Feste Königsblick (bei Fenja)" },
+  { id: "smaragdwacht", name: "Lagerhaus Smaragdwacht", x: 554 * WORLD_SCALE, z: -126 * WORLD_SCALE, place: "Smaragdwacht (bei Corin)" },
 ];
 /** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
 export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {
@@ -1983,9 +2005,10 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
 }
 
 /**
- * Stufe 51 (Rainer): Fraktions-Hauptstädte sind feindliches Gebiet für
- * alle anderen Fraktionen. Erlaubt sind nur die eigene Hauptstadt und
- * die neutrale Tiefenstadt. Koordinaten in der 1326-m-Welt.
+ * Stufe 51/57 (Rainer): Fraktions-Hauptstädte gehören weiter zu ihrer
+ * Fraktion (Anzeige/Hinweis), sind seit Stufe 57 aber feindfrei – kein
+ * Beschuss mehr, jede Stadt darf friedlich betreten werden.
+ * Koordinaten in der 1326-m-Welt.
  */
 export const FACTION_TERRITORIES: {
   faction: FactionId; city: string; x: number; z: number; r: number;
@@ -2570,7 +2593,7 @@ const REGIONS_RAW: RegionDef[] = [
   { id: "koenigssteppe", name: "Königssteppe (Nordlande)", x: 20, z: -500, initialHolder: "sonnenbund", bonus: "+10 % XP in der Region, Tribut, Silber & Steppe-Beute", levelMin: 24, levelMax: 32, r: 270, settlement: "Feste Königsblick", biome: "Weite Königssteppe, Spiegelsee, Königsruinen und Schneeberge im fernen Norden" },
   // Stufe 55 (Rainer): Schritt 2 der echten Welt-Vergrößerung – die
   // Ostlande östlich der bisherigen Welt (ca. 640 × 740 m neues Land roh).
-  { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 36, r: 300, settlement: "Smaragdwacht", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen und Bergkette am fernen Ostrand" },
+  { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 38, r: 345, settlement: "Smaragdwacht & Kronenstadt Auralia", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen, Kronenstadt Auralia und Bergkette am fernen Ostrand" }, // Stufe 57
 ];
 
 /** Gebiete in der 1326-m-Welt (x/z und Radius × WORLD_SCALE). */
@@ -4418,6 +4441,47 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_smaragd4", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Waldhüterin Liora", title: "Räuber der Oststraße", desc: "Waldläufer-Räuber überfallen Reisende zwischen Osttor und Smaragdwacht. Vertreibe 8 von ihnen.", kind: "kill", target: "waldraeuber", count: 8, xp: 1500, gold: 1200, tokens: 90, x: 460, z: -140, recommendedLevel: 31 },
   { id: "sq_smaragd5", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Schmiedin Yara", title: "Kristallwächter der Ruinen", desc: "In den Kristallruinen im Nordosten erheben sich die alten Wachen. Zerschlage 6 Kristallwächter.", kind: "kill", target: "kristallwaechter", count: 6, xp: 1750, gold: 1450, tokens: 110, x: 800, z: -320, recommendedLevel: 33 },
   { id: "sq_smaragd6", chain: "smaragdlande", chainName: "Smaragdlande (Ostlande)", giver: "Waldhüterin Liora", title: "Sylvaris, Herz des Smaragdwaldes", desc: "Sylvaris, das Herz des Smaragdwaldes, haust in den Kristallruinen und hetzt seine Rudel gegen Smaragdwacht. Stelle dich dem Weltboss der Ostlande – nimm eine Gruppe mit (simuliert) oder sei sehr gut gerüstet!", kind: "boss", target: "sylvaris", count: 1, xp: 2600, gold: 2600, tokens: 220, gearQuality: 0.9, rewardTitle: "Bezwinger des Smaragdherzens", x: 815, z: -335, recommendedLevel: 34 },
+  // ── Stufe 57 (Rainer): „Belebe die Welt mit Quests, ganz große Städte
+  // oder so“ – neue Kronenstadt Auralia (größte Oberwelt-Stadt, 176 m
+  // Mauerring, 4 Viertel, Rathaus/Markt/Handwerk/Gasthaus/Stall) mit
+  // eigener langer Questreihe + Stadtleben-Reihen in Grauwacht,
+  // Salzhafen, Königsblick und Smaragdwacht. Alle Questgeber stehen in
+  // feindfreien Städten/Dörfern/Quest-Orten (siehe SAFE_ZONES Stufe 57).
+  { id: "sq_auralia1", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Bürgermeisterin Aurelia", title: "Die Kronenstadt Auralia", desc: "Nordöstlich von Smaragdwacht, am Ende der Nordstraße, liegt die neue Kronenstadt Auralia – die größte Stadt der Oberwelt mit Stadtmauer, vier Vierteln, Rathaus, Kronenmarkt, Handwerkerviertel, Gasthaus und Stall. Reise hin und sieh dich auf dem Kronenplatz um. In der Stadt bist du sicher: Feinde kommen nicht durch die Tore.", kind: "visit", target: "auralia", count: 1, xp: 1600, gold: 1400, x: 660, z: -440, recommendedLevel: 30 },
+  { id: "sq_auralia2", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Bürgermeisterin Aurelia", title: "Viertel der Kronenstadt", desc: "Lerne Auralia kennen: Besuche den Kronenmarkt im Osten, das Handwerkerviertel im Nordwesten und das Rathaus im Norden. Die Schilder an den Straßen zeigen dir den Weg.", kind: "visit", target: "auralia-markt", count: 1, xp: 1650, gold: 1450, x: 706, z: -440, recommendedLevel: 30 },
+  { id: "sq_auralia3", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Hauptmann Korvin", title: "Wölfe vor den Toren", desc: "Kronenwölfe streifen um die Straßen südlich der Stadt und jagen unsere Karawanen. Erlege 8 von ihnen – aber erst draußen vor den Toren, in Auralia selbst gibt es keine Feinde.", kind: "kill", target: "kronenwolf", count: 8, xp: 1800, gold: 1550, x: 620, z: -322, recommendedLevel: 31 },
+  { id: "sq_auralia4", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Schmiedemeisterin Inka", title: "Silber für die Kronenschmiede", desc: "Die Kronenschmiede im Handwerkerviertel braucht Silber: Baue 8× Silbererz an den silbernen Felsen rund um Auralia ab (Taste E).", kind: "gather", target: "silbererz", count: 8, xp: 1850, gold: 1600, item: "silberbarren", itemCount: 2, x: 560, z: -360, recommendedLevel: 31 },
+  { id: "sq_auralia5", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Hauptmann Korvin", title: "Räuber der Kronenstraßen", desc: "Kronenräuber überfallen Reisende auf den Straßen vor den Toren von Auralia. Vertreibe 8 von ihnen, damit Händler und Questgeber wieder sicher in die Stadt kommen.", kind: "kill", target: "kronenraeuber", count: 8, xp: 2000, gold: 1750, tokens: 110, x: 660, z: -318, recommendedLevel: 32 },
+  { id: "sq_auralia6", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Händlerin Priya", title: "Waren für den Kronenmarkt", desc: "Der Kronenmarkt braucht frische Ware: Stelle 8 Gegenstände an den Stationen im Handwerkerviertel oder am Markt her (alle Berufe gibt es in Auralia).", kind: "craft", target: "any", count: 8, xp: 2050, gold: 1900, x: 596, z: -470, recommendedLevel: 32 },
+  { id: "sq_auralia7", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Bürgermeisterin Aurelia", title: "Audienz im Rathaus", desc: "Komm ins Rathaus im Norden der Stadt – der Rat von Auralia will den Helden sehen, der unsere Straßen sicher gemacht hat.", kind: "visit", target: "auralia-rathaus", count: 1, xp: 2100, gold: 1850, x: 660, z: -486, recommendedLevel: 33 },
+  { id: "sq_auralia8", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Hauptmann Korvin", title: "Golems im Smaragdwald", desc: "Smaragdgolems trampeln die Holzfällerwege östlich und nördlich der Stadt nieder. Zerschlage 2 von ihnen.", kind: "kill", target: "smaragdgolem", count: 2, xp: 2300, gold: 2050, tokens: 130, x: 770, z: -500, recommendedLevel: 34 },
+  { id: "sq_auralia9", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Schmiedemeisterin Inka", title: "Kristalle der Ruinen", desc: "Für die Krone des Rathauses brauchen wir Kristall: Zerschlage 6 Kristallwächter in den Kristallruinen südöstlich von Auralia und bringe ihre Splitter mit.", kind: "kill", target: "kristallwaechter", count: 6, xp: 2500, gold: 2250, tokens: 150, item: "edelstein", itemCount: 2, x: 800, z: -320, recommendedLevel: 35 },
+  { id: "sq_auralia10", chain: "auralia", chainName: "Kronenstadt Auralia", giver: "Bürgermeisterin Aurelia", title: "Ehrenbürger von Auralia", desc: "Du hast Auralia belebt und beschützt: Straßen sicher, Markt voll, Schmiede heiß. Stelle dich noch einmal Sylvaris, dem Herz des Smaragdwaldes, in den Kristallruinen – dann ernennt dich der Rat zum Ehrenbürger der Kronenstadt.", kind: "boss", target: "sylvaris", count: 1, xp: 3200, gold: 3200, tokens: 260, gearQuality: 0.92, rewardTitle: "Ehrenbürger von Auralia", x: 815, z: -335, recommendedLevel: 36 },
+  // ── Stufe 57: Stadtleben Grauwacht (neue Questgeberin am Markt) ──
+  { id: "sq_leben_grau1", chain: "stadtleben-grauwacht", chainName: "Stadtleben · Grauwacht", giver: "Marktfrau Jette", title: "Markttag in Grauwacht", desc: "Heute ist Markttag! Für meine Stände brauche ich Kräuter: Ernte 8× Heilkraut rund um Grauwacht (Taste E). In der Stadt selbst bist du sicher – Feinde bleiben draußen.", kind: "gather", target: "kraut", count: 8, xp: 120, gold: 90, x: -40, z: 20, recommendedLevel: 3 },
+  { id: "sq_leben_grau2", chain: "stadtleben-grauwacht", chainName: "Stadtleben · Grauwacht", giver: "Marktfrau Jette", title: "Holz für die Marktstände", desc: "Die Marktstände wackeln: Fälle 10× Grünholz im Grünwald westlich der Stadt (Taste E).", kind: "gather", target: "holz", count: 10, xp: 150, gold: 110, x: -72, z: 6, recommendedLevel: 4 },
+  { id: "sq_leben_grau3", chain: "stadtleben-grauwacht", chainName: "Stadtleben · Grauwacht", giver: "Marktfrau Jette", title: "Wölfe am Waldrand", desc: "Grauwölfe kommen immer näher an die Stadt – noch kommen sie nicht hinein, aber die Sammler trauen sich nicht mehr raus. Erlege 6 Grauwölfe im Grünwald.", kind: "kill", target: "wolf", count: 6, xp: 190, gold: 140, x: -72, z: 6, recommendedLevel: 5 },
+  { id: "sq_leben_grau4", chain: "stadtleben-grauwacht", chainName: "Stadtleben · Grauwacht", giver: "Marktfrau Jette", title: "Handgemacht in Grauwacht", desc: "Stelle 5 Gegenstände an einer Station beim Meister her – der Markt kauft alles Handgemachte.", kind: "craft", target: "any", count: 5, xp: 230, gold: 190, x: 0, z: 72, recommendedLevel: 6 },
+  { id: "sq_leben_grau5", chain: "stadtleben-grauwacht", chainName: "Stadtleben · Grauwacht", giver: "Marktfrau Jette", title: "Banditen an der Küste", desc: "Küstenbanditen überfallen die Händler auf dem Weg nach Salzhafen. Vertreibe 6 von ihnen an der Banditenküste südöstlich der Stadt.", kind: "kill", target: "bandit", count: 6, xp: 300, gold: 240, x: 46, z: 104, recommendedLevel: 7 },
+  { id: "sq_leben_grau6", chain: "stadtleben-grauwacht", chainName: "Stadtleben · Grauwacht", giver: "Marktfrau Jette", title: "Botengang nach Salzhafen", desc: "Bring meine Bestellliste in die Hafenstadt Salzhafen im Westen – die Küstenstraße über Grünau führt dich hin. Dort wartet Fischer Tammo mit neuen Aufgaben.", kind: "visit", target: "salzhafen", count: 1, xp: 340, gold: 280, item: "festmahl", itemCount: 1, x: -165, z: 92, recommendedLevel: 8 },
+  // ── Stufe 57: Stadtleben Salzhafen ──
+  { id: "sq_leben_hafen1", chain: "stadtleben-salzhafen", chainName: "Stadtleben · Salzhafen", giver: "Fischer Tammo", title: "Netze flicken in Salzhafen", desc: "Meine Netze sind zerrissen und die Boote brauchen Holz: Fälle 8× Grünholz westlich der Hafenstadt (Taste E). Am Kai und in der Stadt bist du sicher.", kind: "gather", target: "holz", count: 8, xp: 320, gold: 260, x: -200, z: 60, recommendedLevel: 9 },
+  { id: "sq_leben_hafen2", chain: "stadtleben-salzhafen", chainName: "Stadtleben · Salzhafen", giver: "Fischer Tammo", title: "Kräuter für die Schiffsküche", desc: "Die Schiffsköche zahlen gut für Kräuter: Ernte 10× Heilkraut rund um Salzhafen und Grünau.", kind: "gather", target: "kraut", count: 10, xp: 360, gold: 300, x: -120, z: 40, recommendedLevel: 10 },
+  { id: "sq_leben_hafen3", chain: "stadtleben-salzhafen", chainName: "Stadtleben · Salzhafen", giver: "Fischer Tammo", title: "Räuber auf der Rebenstraße", desc: "Rebenräuber überfallen die Karren zwischen Salzhafen und Rebenhain. Vertreibe 6 von ihnen.", kind: "kill", target: "rebenraeuber", count: 6, xp: 430, gold: 360, x: -246, z: 20, recommendedLevel: 11 },
+  { id: "sq_leben_hafen4", chain: "stadtleben-salzhafen", chainName: "Stadtleben · Salzhafen", giver: "Fischer Tammo", title: "Ware für den Hafenmarkt", desc: "Stelle 6 Gegenstände an einer Station her – der Hafenmarkt von Salzhafen nimmt alles, was schwimmt oder glänzt.", kind: "craft", target: "any", count: 6, xp: 480, gold: 420, x: -165, z: 92, recommendedLevel: 12 },
+  { id: "sq_leben_hafen5", chain: "stadtleben-salzhafen", chainName: "Stadtleben · Salzhafen", giver: "Fischer Tammo", title: "Freund der Hafenstadt", desc: "Die Hafenstadt lebt wieder: Boote heil, Markt voll, Straßen sicher. Erlege noch 6 Hügelwölfe in den Hügeln westlich von Salzhafen, dann bist du hier Ehrenfischer.", kind: "kill", target: "huegelwolf", count: 6, xp: 560, gold: 500, gearQuality: 0.45, rewardTitle: "Freund von Salzhafen", x: -228, z: 36, recommendedLevel: 13 },
+  // ── Stufe 57: Stadtleben Feste Königsblick (Nordlande) ──
+  { id: "sq_leben_feste1", chain: "stadtleben-koenigsblick", chainName: "Stadtleben · Königsblick", giver: "Bäckerin Signe", title: "Brot für die Feste", desc: "Die Feste Königsblick wächst – jetzt mit Vorstadt vor den Palisaden! Für meine Öfen brauche ich Holz: Fälle 10× Holz in der Steppe (Taste E). In Feste und Vorstadt bist du sicher.", kind: "gather", target: "holz", count: 10, xp: 1150, gold: 950, x: -60, z: -380, recommendedLevel: 25 },
+  { id: "sq_leben_feste2", chain: "stadtleben-koenigsblick", chainName: "Stadtleben · Königsblick", giver: "Bäckerin Signe", title: "Kräuter der Königssteppe", desc: "Steppenkraut macht das Brot würzig: Ernte 10× Kräuter in der Königssteppe.", kind: "gather", target: "kraut", count: 10, xp: 1250, gold: 1050, x: -90, z: -450, recommendedLevel: 26 },
+  { id: "sq_leben_feste3", chain: "stadtleben-koenigsblick", chainName: "Stadtleben · Königsblick", giver: "Bäckerin Signe", title: "Wölfe um die Vorstadt", desc: "Steppenwölfe schleichen um die neue Vorstadt – hinein kommen sie nicht, aber die Kinder trauen sich nicht zum Brunnen. Erlege 8 Steppenwölfe draußen in der Steppe.", kind: "kill", target: "steppenwolf", count: 8, xp: 1400, gold: 1200, x: 60, z: -480, recommendedLevel: 27 },
+  { id: "sq_leben_feste4", chain: "stadtleben-koenigsblick", chainName: "Stadtleben · Königsblick", giver: "Bäckerin Signe", title: "Silber für den Festmarkt", desc: "Der Festmarkt braucht Silberware: Baue 6× Silbererz an den silbernen Felsen der Steppe ab.", kind: "gather", target: "silbererz", count: 6, xp: 1500, gold: 1300, item: "silberbarren", itemCount: 1, x: 140, z: -470, recommendedLevel: 28 },
+  { id: "sq_leben_feste5", chain: "stadtleben-koenigsblick", chainName: "Stadtleben · Königsblick", giver: "Bäckerin Signe", title: "Räuber der Oststraße", desc: "Steppenräuber lauern auf der Oststraße Richtung Aschenlande und Auralia. Vertreibe 8 von ihnen, dann ist die Feste wieder ein sicherer, lebendiger Ort.", kind: "kill", target: "steppenraeuber", count: 8, xp: 1700, gold: 1500, gearQuality: 0.7, rewardTitle: "Freund der Feste Königsblick", x: 150, z: -408, recommendedLevel: 29 },
+  // ── Stufe 57: Stadtleben Smaragdwacht (Ostlande) ──
+  { id: "sq_leben_smaragd1", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Gärten von Smaragdwacht", desc: "Smaragdwacht wächst – jetzt mit Vorstadt vor den Palisaden! Für meine Beete brauche ich Kräuter: Ernte 10× Kräuter im Smaragdwald. In Stadt und Vorstadt bist du sicher.", kind: "gather", target: "kraut", count: 10, xp: 1400, gold: 1150, x: 620, z: -60, recommendedLevel: 29 },
+  { id: "sq_leben_smaragd2", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Holz für die Vorstadt", desc: "Die neuen Häuser der Vorstadt brauchen Bauholz: Fälle 10× Holz im Smaragdwald (Taste E).", kind: "gather", target: "holz", count: 10, xp: 1500, gold: 1250, x: 640, z: -300, recommendedLevel: 30 },
+  { id: "sq_leben_smaragd3", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Wölfe um die Gärten", desc: "Smaragdwölfe streifen um die Gärten vor der Stadt – hinein kommen sie nicht. Erlege 8 von ihnen draußen im Wald.", kind: "kill", target: "smaragdwolf", count: 8, xp: 1650, gold: 1400, x: 620, z: -180, recommendedLevel: 31 },
+  { id: "sq_leben_smaragd4", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Ware für den Waldmarkt", desc: "Stelle 6 Gegenstände an einer Station her – der Waldmarkt von Smaragdwacht kauft Handgemachtes aus dem ganzen Osten.", kind: "craft", target: "any", count: 6, xp: 1750, gold: 1550, x: 560, z: -120, recommendedLevel: 32 },
+  { id: "sq_leben_smaragd5", chain: "stadtleben-smaragdwacht", chainName: "Stadtleben · Smaragdwacht", giver: "Gärtnerin Yuna Ost", title: "Straße nach Auralia", desc: "Nördlich von Smaragdwacht liegt die große Kronenstadt Auralia. Waldläufer-Räuber machen die Nordstraße unsicher: Vertreibe 8 von ihnen und reise dann weiter nach Auralia – Bürgermeisterin Aurelia wartet dort mit Arbeit.", kind: "kill", target: "waldraeuber", count: 8, xp: 1950, gold: 1750, gearQuality: 0.75, rewardTitle: "Freund von Smaragdwacht", x: 580, z: -280, recommendedLevel: 33 },
 ];
 
 
@@ -4437,7 +4501,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 4150, z: 2215, recommendedLevel: 7 },
-  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – und draußen gilt wieder: Fremde Fraktionsstädte beschießen dich!", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
+  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – und seit Stufe 57 sind auch draußen alle Städte und Dörfer feindfrei.", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
   { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 4000, z: 2150, recommendedLevel: 30 },
   { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 4180, z: 1980, recommendedLevel: 34 },
   { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 4150, z: 2215, recommendedLevel: 36 },

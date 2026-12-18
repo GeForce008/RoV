@@ -16,7 +16,7 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.6 – Stufe 56"'));
+check("Version v5.2 Stufe 52", sponsors.includes('GAME_VERSION = "Auralis v5.7 – Stufe 57"'));
 check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.11"'));
 check("Tiefenstadt 480 × 480 m (über 4× Grauwacht)",
   UNDERGROUND_CITY.w === 480 && UNDERGROUND_CITY.d === 480 && UNDERGROUND_CITY.name === "Tiefenstadt");
@@ -64,8 +64,9 @@ check("Engine: kein Kampf in Tiefenstadt",
 check("Engine: 20er-Raid Tiefenherz",
   engine.includes('id: "tiefenherz"') && engine.includes("groupSize: 20")
   && engine.includes("König unter dem Berg"));
-check("Engine: feindliche Fraktionsstädte (Territory)",
-  engine.includes("updateFactionTerritory") && engine.includes('pvpMode: "territory"'));
+check("Engine: Fraktionsstädte seit Stufe 57 feindfrei (Territory-Hinweis)",
+  engine.includes("updateFactionTerritory") && engine.includes("alle Städte feindfrei")
+  && !engine.includes("territoryGraceUntil"));
 check("App: Changelog Stufe 51 + 3 Raids",
   app.includes("Stufe 51 / v5.1 – Neutrale Tiefenstadt") && app.includes("3 Raids (inkl. 20er-Raid"));
 if (fails) { console.error(`${fails} Checks fehlgeschlagen`); process.exit(1); }

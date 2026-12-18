@@ -3,16 +3,17 @@
 // POIS und die große Weltkarte sie verwenden. Keine Three.js-Abhängigkeit,
 // damit Migration, Engine und UI dieselben Regeln teilen.
 
-// Stufe 54/55: Welt physisch größer (Nordlande z roh bis −800, Ostlande
-// x roh bis 980). MAP_MIN_X/Z bleiben der alte Zellen-Ursprung, damit
-// bereits aufgedeckte Zellen alter Spielstände an ihrem Ort bleiben;
-// die neuen Länder bekommen negative Zell-Indizes (cz bis −23, cx bis −2).
+// Stufe 54/55/60: Welt physisch größer (Nordlande z roh bis −800,
+// Ostlande x roh bis 980, Mondlande x roh bis −1450). MAP_MIN_X/Z
+// bleiben der alte Zellen-Ursprung, damit bereits aufgedeckte Zellen
+// alter Spielstände an ihrem Ort bleiben; die neuen Länder bekommen
+// negative Zell-Indizes.
 export const MAP_MIN_X = -340 * 1.7;
 export const MAP_MAX_X = 980 * 1.7;
 export const MAP_MIN_Z = -340 * 1.7;
 export const MAP_MAX_Z = 340 * 1.7;
 /** Echte West-/Nordgrenze der Spielfläche (Rohkoordinaten × 1,7). */
-export const MAP_BOUND_MIN_X = -380 * 1.7;
+export const MAP_BOUND_MIN_X = -1450 * 1.7; // Stufe 60: Mondlande
 export const MAP_BOUND_MIN_Z = -800 * 1.7;
 
 /** Kantenlänge einer Entdeckungszelle in Metern. */

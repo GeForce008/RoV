@@ -224,6 +224,19 @@ const POIS_RAW = [
   { id: "grauwacht-neustadt", name: "Neustadt von Grauwacht", x: 138, z: 94, icon: "🏡" },
   { id: "salzhafen-nordstadt", name: "Nordstadt Salzhafen", x: -165, z: 32, icon: "⚓" },
   { id: "auralia-vorstadt", name: "Vorstadt Auralia", x: 660, z: -316, icon: "👑" },
+  // Stufe 60 (Rainer): Fraktion 2 – Mondlande, eigene Map der Nachtwacht
+  { id: "noctara", name: "Noctara (Hauptstadt der Nachtwacht)", x: -1020, z: -40, icon: "🌙" },
+  { id: "mondhafen", name: "Mondhafen (Hafen der Nachtwacht)", x: -640, z: 190, icon: "⚓" },
+  { id: "silberdorf", name: "Dorf Silberdorf", x: -800, z: 120, icon: "🏡" },
+  { id: "mondwald", name: "Mondwald", x: -900, z: -120, icon: "🌲" },
+  { id: "mondsee", name: "Mondsee", x: -900, z: -300, icon: "🎣" },
+  { id: "sternenau", name: "Sternenau", x: -1140, z: -360, icon: "✨" },
+  { id: "mondspitze", name: "Mondspitze", x: -760, z: -520, icon: "🗼" },
+  { id: "schattenmoor", name: "Schattenmoor", x: -1240, z: 90, icon: "🌫️" },
+  { id: "schattenlager", name: "Schattenlager", x: -1180, z: 40, icon: "🏕️" },
+  { id: "kristallberge", name: "Kristallberge", x: -1300, z: -260, icon: "💎" },
+  { id: "leerenruinen", name: "Leerenruinen", x: -1260, z: -540, icon: "🏛️" },
+  { id: "silberkueste", name: "Silberküste", x: -700, z: 60, icon: "🌊" },
 ] as const;
 
 /**
@@ -255,6 +268,10 @@ const ZONE_RADIUS_RAW: Record<string, number> = {
   auralia: 112, "auralia-markt": 40, "auralia-handwerk": 40, "auralia-rathaus": 40,
   // Stufe 58: neue Stadtteile
   "grauwacht-neustadt": 46, "salzhafen-nordstadt": 44, "auralia-vorstadt": 48,
+  // Stufe 60: Mondlande – große Gebiete wie auf Map 1
+  noctara: 118, mondhafen: 76, silberdorf: 62, mondwald: 110, mondsee: 92,
+  sternenau: 78, mondspitze: 84, schattenmoor: 110, schattenlager: 52,
+  kristallberge: 110, leerenruinen: 104, silberkueste: 110,
 };
 export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
   Object.entries(ZONE_RADIUS_RAW).map(([k, v]) => [k, v * WORLD_SCALE]),
@@ -307,6 +324,17 @@ export const ROAD_SEGMENTS: [number, number, number, number][] = [
   [104, 82, 138, 94], [138, 94, 136, 62], // Grauwacht → Neustadt
   [-150, 52, -152, 36], [-196, 34, -134, 34], // Salzhafen → Nordstadt
   [660, -354, 660, -316], // Auralia Südtor → Vorstadt
+  // Stufe 60: Straßennetz der Mondlande (Fraktion 2)
+  [-640, 190, -720, 150], [-720, 150, -800, 120], // Mondhafen → Silberdorf
+  [-800, 120, -900, 40], [-900, 40, -1020, -40], // Silberdorf → Noctara Osttor
+  [-1020, -40, -980, -170], [-980, -170, -912, -252], // Noctara → Mondsee Südufer
+  [-912, -252, -1040, -330], [-1040, -330, -1140, -360], // Mondsee → Sternenau
+  [-1140, -360, -1200, -460], [-1200, -460, -1260, -540], // Sternenau → Leerenruinen
+  [-1020, -40, -1100, 10], [-1100, 10, -1180, 40], // Noctara → Schattenlager
+  [-800, 120, -980, 110], [-980, 110, -1180, 40], // Silberdorf → Schattenlager (Südstraße)
+  [-900, -300, -820, -430], [-820, -430, -760, -520], // Mondsee → Mondspitze
+  [-1140, -360, -1230, -300], [-1230, -300, -1300, -260], // Sternenau → Kristallberge
+  [-1180, 40, -1240, -120], [-1240, -120, -1300, -260], // Schattenlager → Kristallberge
 ];
 
 export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -320,6 +348,9 @@ const FERRY_PIERS_RAW = [
   { id: "salz-sturm", from: "Salzhafen", to: "Sturmhafen", captain: "Kapitän Joren", cost: 40, x: -178, z: 136 },
   { id: "sturm-salz", from: "Sturmhafen", to: "Salzhafen", captain: "Kapitän Roan", cost: 40, x: -285, z: 184 },
   { id: "yumara-salz", from: "Yumara", to: "Salzhafen", captain: "Kapitänin Tia", cost: 60, x: 235, z: 184 },
+  // Stufe 60: Weite Überfahrt in die Mondlande (Fraktion 2, feindlich)
+  { id: "salz-mond", from: "Salzhafen", to: "Mondhafen (Mondlande)", captain: "Kapitänin Vespera Mond", cost: 120, x: -222, z: 136 },
+  { id: "mond-salz", from: "Mondhafen", to: "Salzhafen", captain: "Kapitän Corvin Mond", cost: 120, x: -640, z: 248 },
 ] as const;
 /** Fährstege in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const FERRY_PIERS = FERRY_PIERS_RAW.map((p) => ({ ...p, x: p.x * WORLD_SCALE, z: p.z * WORLD_SCALE }));
@@ -337,6 +368,8 @@ const INNS_RAW = [
   { id: "yumara", name: "Gasthaus „Zur Orchidee“", city: "Yumara", innkeeper: "Wirtin Lani", x: 246, z: 216 },
   { id: "smaragdwacht", name: "Gasthaus „Zum Smaragdblatt“", city: "Smaragdwacht", innkeeper: "Wirtin Tilda", x: 544, z: -104 }, // Stufe 55: Ostlande
   { id: "auralia", name: "Gasthaus „Zur Krone“", city: "Kronenstadt Auralia", innkeeper: "Wirtin Odile Krone", x: 612, z: -400 }, // Stufe 57: große Stadt
+  { id: "noctara", name: "Gasthaus „Zur Silberlaterne“", city: "Noctara", innkeeper: "Wirtin Lumen", x: -1060, z: -2 }, // Stufe 60: Mondlande
+  { id: "mondhafen", name: "Gasthaus „Zum Mondanker“", city: "Mondhafen", innkeeper: "Wirtin Ondine Mond", x: -656, z: 178 }, // Stufe 60
 ] as const;
 /** Gasthäuser in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const INNS = [
@@ -370,6 +403,12 @@ const SHRINE_POINTS_RAW = [
   { id: "smaragdsee", name: "Smaragdsee", x: 688, z: 18 },
   // Stufe 57: Schrein auf dem Kronenplatz von Auralia
   { id: "auralia", name: "Kronenstadt Auralia", x: 648, z: -428 },
+  // Stufe 60: Schreine der Mondlande
+  { id: "noctara", name: "Noctara (Hauptstadt der Nachtwacht)", x: -1008, z: -28 },
+  { id: "mondhafen", name: "Mondhafen", x: -632, z: 182 },
+  { id: "silberdorf", name: "Dorf Silberdorf", x: -792, z: 112 },
+  { id: "mondsee", name: "Mondsee", x: -900, z: -248 },
+  { id: "sternenau", name: "Sternenau", x: -1132, z: -352 },
 ] as const;
 
 export const SHRINE_POINTS = SHRINE_POINTS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -462,6 +501,7 @@ export const WORLD_BOSSES_RAW = [
   { id: "sonnenjaguar", name: "Sonnenjaguar von Yumara", region: "Dschungelinsel Yumara", x: 278, z: 262 },
   { id: "varghul", name: "Varghul, der Steppenkönig", region: "Königssteppe (Nordlande)", x: 205, z: -625 }, // Stufe 54
   { id: "sylvaris", name: "Sylvaris, Herz des Smaragdwaldes", region: "Kristallruinen (Ostlande)", x: 815, z: -335 }, // Stufe 55
+  { id: "selunara", name: "Selunara, Herrin der Mondlande", region: "Leerenruinen (Mondlande)", x: -1330, z: -610 }, // Stufe 60: Fraktion 2
 ] as const;
 
 export const WORLD_BOSSES = WORLD_BOSSES_RAW.map((b) => ({ ...b, x: W(b.x), z: W(b.z) }));
@@ -1749,6 +1789,9 @@ interface Projectile {
   status?: StatusId;
   statusChance?: number;
   crit?: boolean;
+  /** Stufe 60: Schuss der Noctara-Stadtwache auf fremde Fraktionen –
+   *  trifft auch in der sicheren Zone (Stadtverteidigung). */
+  factionGuard?: boolean;
 }
 
 interface ParticleBurst {
@@ -1820,6 +1863,13 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Neustadt Grauwacht", x: 138, z: 94, r: 44 },
   { name: "Nordstadt Salzhafen", x: -165, z: 32, r: 42 },
   { name: "Vorstadt Auralia", x: 660, z: -316, r: 46 },
+  // Stufe 60: Mondlande – Städte/Dörfer/Quest-Orte feindfrei (Wachen von
+  // Noctara schießen nur auf fremde Fraktionen, siehe updateFactionTerritory)
+  { name: "Noctara", x: -1020, z: -40, r: 112 },
+  { name: "Mondhafen", x: -640, z: 190, r: 56 },
+  { name: "Silberdorf", x: -800, z: 120, r: 48 },
+  { name: "Sternenau", x: -1140, z: -360, r: 48 },
+  { name: "Schattenlager", x: -1180, z: 40, r: 38 },
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
@@ -2318,6 +2368,78 @@ function terrainHeightRaw(x: number, z: number): number {
       h = Math.max(h, blended);
     }
   }
+  // ── Stufe 60: Mondlande (Fraktion 2 · Nachtwacht) ───────────────────────
+  // Eigene große Map im Westen: ca. 840 × 960 m Land, durch das Westmeer
+  // von Map 1 getrennt (nur per Schiff ab Salzhafen). Hauptstadt Noctara,
+  // Mondhafen, Silberdorf, Mondsee, Sternenau, Schattenmoor, Kristallberge
+  // und Leerenruinen. Blendet an allen Küsten weich ins Meer ab.
+  {
+    const mdx = Math.max(-1400 - x, x + 560, 0);
+    const mdz = Math.max(-700 - z, z - 260, 0);
+    const md = Math.hypot(mdx, mdz);
+    if (md < 80) {
+      const f = smooth01(1 - md / 80);
+      let mh =
+        3.0 +
+        Math.sin(x * 0.011 + 2.2) * 2.0 +
+        Math.cos(z * 0.010 + 0.9) * 2.2 +
+        Math.sin((x + z) * 0.005 + 1.0) * 1.6;
+      // Kristallberge im Westen + Nordberge + Mondspitze im Nordosten
+      for (const [px, pz, ph] of [[-1360, -300, 42], [-1320, -140, 36], [-1380, -520, 44], [-1240, -660, 40], [-1060, -680, 38], [-860, -670, 34], [-660, -640, 28], [-760, -520, 16], [-1340, 60, 24], [-1370, 220, 20]] as [number, number, number][]) {
+        const d = Math.hypot(x - px, z - pz);
+        mh += Math.max(0, ph - d * 0.34);
+      }
+      // Schattenmoor: flacher Sumpf im Südwesten
+      const moorD = Math.hypot(x + 1240, z - 90);
+      if (moorD < 120) {
+        const t = Math.max(0, (moorD - 72) / 48);
+        const sm = t * t * (3 - 2 * t);
+        mh = 1.0 * (1 - sm) + mh * sm;
+      }
+      // Mondsee: echtes Becken, Wasserlinie h=1,0 bei r=42, Strandring
+      const seeD = Math.hypot(x + 900, z + 300);
+      if (seeD < 66) {
+        const prof: [number, number][] = [[0, -1.5], [23, -1.2], [33, -0.3], [42, 1.0], [46, 1.6], [54, 2.4]];
+        let ph = prof[prof.length - 1]![1];
+        for (let i = 1; i < prof.length; i++) {
+          if (seeD <= prof[i]![0]) {
+            const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
+            ph = h0 + (h1 - h0) * ((seeD - r0) / (r1 - r0));
+            break;
+          }
+        }
+        const t = Math.max(0, Math.min(1, (seeD - 52) / 12));
+        const sm = t * t * (3 - 2 * t);
+        mh = ph * (1 - sm) + mh * sm;
+      }
+      // Leerenruinen-Plateau + Boss-Arena glätten
+      const ruinD = Math.hypot(x + 1260, z + 540);
+      if (ruinD < 52) {
+        const t = Math.max(0, (ruinD - 32) / 20);
+        const sm = t * t * (3 - 2 * t);
+        mh = 4.8 * (1 - sm) + mh * sm;
+      }
+      const arenaD = Math.hypot(x + 1330, z + 610);
+      if (arenaD < 40) {
+        const t = Math.max(0, (arenaD - 24) / 16);
+        const sm = t * t * (3 - 2 * t);
+        mh = 5.2 * (1 - sm) + mh * sm;
+      }
+      // Stadt-/Dorf-Plateaus eben (offen gebaut, nicht vollgestellt)
+      for (const [px, pz, pr, ph] of [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6]] as [number, number, number, number][]) {
+        const d = Math.hypot(x - px, z - pz);
+        if (d < pr + 26) {
+          const t = Math.max(0, (d - pr) / 26);
+          const sm = t * t * (3 - 2 * t);
+          mh = ph * (1 - sm) + mh * sm;
+        }
+      }
+      // Mondhafen-Becken: südlich der Stadt fällt das Gelände ins Wasser
+      if (z > 212 && x > -710 && x < -570) mh = Math.min(mh, 2.2 - (z - 212) * 0.2);
+      const blended = mh * f + -3.2 * (1 - f);
+      h = Math.max(h, blended);
+    }
+  }
   // ── Stufe 16: Überschwemmungen repariert ────────────────────────────────
   // 1) Silberfluss bekommt ein echtes Flussbett: Das Gelände senkt sich zum
   //    Fluss hin ab, das Wasser liegt dadurch UNTER den Ufern statt wie ein
@@ -2352,6 +2474,11 @@ function terrainHeightRaw(x: number, z: number): number {
     [138, 94, 42, 1.6, 126, -999],      // Stufe 58: Neustadt Grauwacht trocken/eben
     [-165, 32, 36, 1.55, 999, -999],    // Stufe 58: Nordstadt Salzhafen trocken/eben
     [660, -316, 42, 4.05, 999, -999],   // Stufe 58: Vorstadt Auralia trocken/eben
+    [-1020, -40, 112, 3.85, 999, -999], // Stufe 60: Noctara trocken/eben
+    [-640, 190, 50, 2.25, 216, -999],   // Stufe 60: Mondhafen (Kai ab z=216 bleibt Wasser)
+    [-800, 120, 42, 2.65, 999, -999],   // Stufe 60: Silberdorf
+    [-1140, -360, 44, 3.45, 999, -999], // Stufe 60: Sternenau
+    [-1180, 40, 34, 1.65, 999, -999],   // Stufe 60: Schattenlager
   ];
   for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
     // Stufe 19: Plateau läuft am Ufer sanft aus (Strandböschung über ~16 m)
@@ -2380,6 +2507,13 @@ function terrainHeightRaw(x: number, z: number): number {
       h = h + (target - h) * w;
     }
   }
+  // Stufe 60: Mondhafen-Becken nach den Stadt-Plateaus einsenken,
+  // damit Kai/Steg wirklich über Wasser stehen (nicht über Land).
+  if (z > 212 && x > -730 && x < -550) {
+    const basin = Math.max(-3.0, 2.2 - (z - 212) * 0.2)
+      + Math.max(0, Math.abs(x + 640) - 45) * 0.12;
+    h = Math.min(h, basin);
+  }
   // 3) Straßen und Wege trocken halten (Mindesthöhe entlang der Routen,
   //    Flussquerung an der Brücke bleibt ausgenommen).
   const roadSegs: [number, number, number, number, number][] = [
@@ -2401,6 +2535,12 @@ function terrainHeightRaw(x: number, z: number): number {
     [580, -280, 660, -440, 1.6],     // Stufe 57: Smaragdwacht → Auralia
     [420, -460, 660, -440, 1.6],     // Stufe 57: Königsblick → Auralia
     [800, -320, 660, -440, 1.6],     // Stufe 57: Kristallruinen → Auralia
+    [-640, 190, -1020, -40, 1.6],    // Stufe 60: Mondhafen → Silberdorf → Noctara
+    [-1020, -40, -900, -252, 1.6],   // Stufe 60: Noctara → Mondsee
+    [-900, -252, -1140, -360, 1.6],  // Stufe 60: Mondsee → Sternenau
+    [-1140, -360, -1260, -540, 1.6], // Stufe 60: Sternenau → Leerenruinen
+    [-1020, -40, -1180, 40, 1.4],    // Stufe 60: Noctara → Schattenlager
+    [-800, 120, -1180, 40, 1.4],     // Stufe 60: Silberdorf → Schattenlager
   ];
   if (riverD > 8.5) {
     for (const [x1, z1, x2, z2, rh] of roadSegs) {
@@ -2465,10 +2605,12 @@ function terrainHeightRaw(x: number, z: number): number {
   const smaragdD = Math.hypot(x - 700, z - 30); // Stufe 55: Smaragdsee
   const inNorthLand = z < -220 && x > -330 && x < 350; // Stufe 54: Nordlande sind trockenes Land
   const inEastLand = x > 290 && x < 960 && z > -580 && z < 200; // Stufe 55: Ostlande sind trockenes Land
+  const mondD = Math.hypot(x + 900, z + 300); // Stufe 60: Mondsee
+  const inMondLand = x < -540 && x > -1430 && z > -730 && z < 262; // Stufe 60: Mondlande sind trockenes Land
   const inWaterBody =
     lakeD < 32 || oasisD < 10.5 || pondD < 9 || teichD < 15 || riverD < 11 ||
-    spiegelD < 45 || smaragdD < 46 ||
-    (z >= 94 && !inEastLand) || (edgeD > 322 && !inNorthLand && !inEastLand) ||
+    spiegelD < 45 || smaragdD < 46 || mondD < 46 || (z > 220 && x > -715 && x < -565) ||
+    (z >= 94 && !inEastLand && !inMondLand) || (edgeD > 322 && !inNorthLand && !inEastLand && !inMondLand) ||
     islD <= 70 || junD <= 82;
   // Stufe 17: Trockene Mindesthöhe mit sanfter Wellenform statt flacher
   // Scheibe – Städte, Dörfer, Straßen und Wiesen liegen überall deutlich
@@ -2476,7 +2618,7 @@ function terrainHeightRaw(x: number, z: number): number {
   if (!inWaterBody) {
     const dryFloor = 0.52 + Math.sin(x * 0.11 + 1.7) * Math.cos(z * 0.09) * 0.13;
     // v1.9.2: Mindesthöhe am Wasserrand weich einblenden statt Stufe/Klippe
-    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, spiegelD - 45, smaragdD - 46, inEastLand ? 999 : 94 - z);
+    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, spiegelD - 45, smaragdD - 46, mondD - 46, inEastLand || inMondLand ? 999 : 94 - z);
     const wDry = smooth01(waterDist / 10);
     if (h < dryFloor) h = h + (dryFloor - h) * wDry;
   }
@@ -3498,7 +3640,9 @@ export class Engine {
   inGuildHall = false;
   /** Stufe 51: Spieler ist in der neutralen Tiefenstadt (kein Kampf). */
   inUndergroundCity = false;
-  private territoryCity = ""; // Stufe 57: nur noch Hinweis, kein Beschuss
+  private territoryCity = ""; // Stufe 57: Hinweis; Stufe 60: Noctara verteidigt sich
+  private territoryWarnUntil = 0; // Stufe 60: Gnadenfrist in Noctara (fremde Fraktion)
+  private territoryShotAt = 0; // Stufe 60: nächster Wach-Schuss in Noctara
   menuMode = true;
   worldReady = false;
   /** v4.8.2 (Ronny): Weltbau erst beim Betreten (Charakter+Server gewählt),
@@ -3758,14 +3902,14 @@ export class Engine {
   private heightTexN = 0;
   private terrainHeightTexture(): THREE.DataTexture {
     if (this.heightTex) return this.heightTex;
-    // Stufe 55: Höhenkarte deckt Nord- + Ostlande ab (roh x −675…1275,
-    // z −875…1075, quadratisch 1950 m roh; Shader-UV unten gleich).
+    // Stufe 60: Höhenkarte deckt Mond- + Nord- + Ostlande ab (roh
+    // x −1475…1275 = 2750 m, z −875…1075 = 1950 m; Shader-UV gleich).
     const N = this.lowPower ? 768 : 1536;
     this.heightTexN = N;
     const data = new Uint8Array(N * N);
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
-        const x = (-675 + (i / (N - 1)) * 1950) * WORLD_SCALE;
+        const x = (-1475 + (i / (N - 1)) * 2750) * WORLD_SCALE;
         const z = (-875 + (j / (N - 1)) * 1950) * WORLD_SCALE;
         const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE) + terrainDeltaSample(x, z);
         data[j * N + i] = Math.max(0, Math.min(255, Math.round(((h + 12) / 72) * 255)));
@@ -3786,16 +3930,17 @@ export class Engine {
     if (!this.heightTex || !this.heightTexN) return;
     const N = this.heightTexN;
     const data = this.heightTex.image.data as Uint8Array;
-    const span = 1950 * WORLD_SCALE; // Stufe 55: wie terrainHeightTexture
-    const minHx = -675 * WORLD_SCALE;
+    const spanX = 2750 * WORLD_SCALE; // Stufe 60: wie terrainHeightTexture
+    const spanZ = 1950 * WORLD_SCALE;
+    const minHx = -1475 * WORLD_SCALE;
     const minHz = -875 * WORLD_SCALE;
-    const i0 = Math.max(0, Math.floor(((minX - minHx) / span) * (N - 1)));
-    const i1 = Math.min(N - 1, Math.ceil(((maxX - minHx) / span) * (N - 1)));
-    const j0 = Math.max(0, Math.floor(((minZ - minHz) / span) * (N - 1)));
-    const j1 = Math.min(N - 1, Math.ceil(((maxZ - minHz) / span) * (N - 1)));
+    const i0 = Math.max(0, Math.floor(((minX - minHx) / spanX) * (N - 1)));
+    const i1 = Math.min(N - 1, Math.ceil(((maxX - minHx) / spanX) * (N - 1)));
+    const j0 = Math.max(0, Math.floor(((minZ - minHz) / spanZ) * (N - 1)));
+    const j1 = Math.min(N - 1, Math.ceil(((maxZ - minHz) / spanZ) * (N - 1)));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const x = minHx + (i / (N - 1)) * span;
-      const z = minHz + (j / (N - 1)) * span;
+      const x = minHx + (i / (N - 1)) * spanX;
+      const z = minHz + (j / (N - 1)) * spanZ;
       const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE) + terrainDeltaSample(x, z);
       data[j * N + i] = Math.max(0, Math.min(255, Math.round(((h + 12) / 72) * 255)));
     }
@@ -3884,19 +4029,19 @@ export class Engine {
   /** Stufe 20: Höhen der echten Gelände-Mesh-Vertices. Die Physik nutzt
    *  exakt die sichtbare Dreiecksfläche statt der analytischen Formel –
    *  sonst sinken Füße an Hängen/Kanten kurz ins gerenderte Gelände.
-   *  Stufe 55: Mesh rechteckig roh 1950 × 1300 m (x −675…1275,
-   *  z −875…425), Laufzeit ×1,7, Zentrum roh (300, −225) – Nordlande
-   *  und Ostlande liegen voll auf dem Mesh. */
+   *  Stufe 60: Mesh rechteckig roh 2750 × 1300 m (x −1475…1275,
+   *  z −875…425), Laufzeit ×1,7, Zentrum roh (−100, −225) – Mond-,
+   *  Nord- und Ostlande liegen voll auf dem Mesh. */
   private terrainGrid: Float32Array | null = null;
-  private terrainSegX = 936;
+  private terrainSegX = 1320;
   private terrainSegZ = 624;
   private terrainMeshHeight(x: number, z: number): number {
     if (!this.terrainGrid) return terrainHeight(x, z);
     const segX = this.terrainSegX;
     const segZ = this.terrainSegZ;
-    const cellX = (1950 * WORLD_SCALE) / segX;
+    const cellX = (2750 * WORLD_SCALE) / segX;
     const cellZ = (1300 * WORLD_SCALE) / segZ;
-    const gx = Math.max(0, Math.min(segX - 0.001, (x + 675 * WORLD_SCALE) / cellX));
+    const gx = Math.max(0, Math.min(segX - 0.001, (x + 1475 * WORLD_SCALE) / cellX));
     const gz = Math.max(0, Math.min(segZ - 0.001, (z + 875 * WORLD_SCALE) / cellZ));
     const i = Math.floor(gx); const j = Math.floor(gz);
     const fx = gx - i; const fz = gz - j;
@@ -5471,7 +5616,7 @@ export class Engine {
         // textureLod(0): kein implizites Mip-Derivativ, Sampling nach
         // discard ist sicher; Höhenkarte hat keine Mips.
         float terrainH(vec2 xz) {
-          vec2 huv = (xz - vec2(-1147.5, -1487.5)) / 3315.0; // Stufe 55: roh x −675, z −875, Spanne 1950×1,7
+          vec2 huv = (xz - vec2(-2507.5, -1487.5)) / vec2(4675.0, 3315.0); // Stufe 60: roh x −1475/2750, z −875/1950, ×1,7
           if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) return -12.0;
           return textureLod(uHeightMap, huv, 0.0).r * 72.0 - 12.0;
         }
@@ -5623,6 +5768,7 @@ export class Engine {
     if (x > INSTANCE_X) return null;
     if (Math.hypot(x - W(-140), z - W(-520)) < 41 * WORLD_SCALE) return 0.9; // Stufe 54: Spiegelsee
     if (Math.hypot(x - W(700), z - W(30)) < 42 * WORLD_SCALE) return 1.0; // Stufe 55: Smaragdsee
+    if (Math.hypot(x - W(-900), z - W(-300)) < 42 * WORLD_SCALE) return 1.0; // Stufe 60: Mondsee
     if (Math.hypot(x - W(214), z + W(40)) < 8.2 * WORLD_SCALE) return 1.0; // Oase (Becken-Wasserlinie)
     if (Math.hypot(x - W(182), z - W(84)) < 7.5 * WORLD_SCALE) return terrainHeight(W(182), W(84)) + 0.12; // Moor-Teich
     if (terrainHeight(x, z) < -0.62) return -0.55;
@@ -6085,11 +6231,11 @@ export class Engine {
     s.add(this.sun, this.sun.target, this.hemi);
 
     // Gelände mit Vertex-Farben (Gras, Sand, Fels, Schnee)
-    // Stufe 55: roh 1950 × 1300 m, Zentrum roh (300, −225) – Basiswelt
-    // 1326 m (780×1,7) plus Nordlande/Ostlande darüber hinaus.
-    const sizeX = 1950 * WORLD_SCALE;
+    // Stufe 60: roh 2750 × 1300 m, Zentrum roh (−100, −225) – Basiswelt
+    // 1326 m (780×1,7) plus Mond-/Nord-/Ostlande darüber hinaus.
+    const sizeX = 2750 * WORLD_SCALE;
     const sizeZ = 1300 * WORLD_SCALE;
-    const segX = this.lowPower ? 468 : 936; // Vertex-Abstand roh ~2,1 m
+    const segX = this.lowPower ? 660 : 1320; // Vertex-Abstand roh ~2,1 m
     const segZ = this.lowPower ? 312 : 624;
     this.terrainSegX = segX;
     this.terrainSegZ = segZ;
@@ -6120,7 +6266,7 @@ export class Engine {
       return Math.hypot(x - (x1 + dx * tt), z - (z1 + dz * tt));
     };
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) + 300 * WORLD_SCALE; // Stufe 55: Mesh-Zentrum roh x=300 (Ostlande)
+      const x = pos.getX(i) - 100 * WORLD_SCALE; // Stufe 60: Mesh-Zentrum roh x=−100 (Mondlande)
       const z = pos.getZ(i) - 225 * WORLD_SCALE; // Stufe 54: Mesh-Zentrum roh z=−225 (Nordlande)
       const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE);
       pos.setY(i, h);
@@ -6153,9 +6299,10 @@ export class Engine {
       const teichColD = Math.hypot(ox + 48, oz - 44);
       const spiegelColD = Math.hypot(ox + 140, oz + 520); // Stufe 54
       const smaragdColD = Math.hypot(ox - 700, oz - 30); // Stufe 55
+      const mondColD = Math.hypot(ox + 900, oz + 300); // Stufe 60: Mondsee
       const shoreD = Math.min(
         Math.abs(lakeColD - 24.5), Math.abs(oasisColD - 9.2), Math.abs(pondColD - 8.2),
-        Math.abs(spiegelColD - 43), Math.abs(smaragdColD - 44),
+        Math.abs(spiegelColD - 43), Math.abs(smaragdColD - 44), Math.abs(mondColD - 44),
         Math.abs(teichColD - 12),
         distToRiverOld(ox, oz) - 2.4,
         oz > 88 ? Math.abs(oz - 101) : 999,
@@ -6212,6 +6359,19 @@ export class Engine {
       if (ox > 320 && oz > -580 && oz < 200 && h > 0.42) {
         tmp.lerp(new THREE.Color(0x2e7a4a), 0.5);
         if (smaragdColD < 54 && h < 2.0) tmp.lerp(cSand, Math.max(0, 1 - Math.abs(smaragdColD - 44) / 9) * 0.85);
+        if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
+        else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
+      }
+      // Stufe 60: Mondlande – silber-violettes Gras, dunkler Mondwald,
+      // Schattenmoor trüb, Mondsee-Ufer sandig, Schnee auf Kristallbergen.
+      if (ox < -520 && h > 0.42) {
+        tmp.lerp(new THREE.Color(0x5a6b52), 0.45);
+        tmp.lerp(new THREE.Color(0x6a5a8a), 0.22);
+        const mondwaldD = Math.hypot(ox + 900, oz + 120);
+        if (mondwaldD < 130) tmp.lerp(new THREE.Color(0x2e3d33), Math.min(1, (130 - mondwaldD) / 55) * 0.65);
+        const schattenD = Math.hypot(ox + 1240, oz - 90);
+        if (schattenD < 120) tmp.lerp(new THREE.Color(0x3d4450), Math.min(1, (120 - schattenD) / 50) * 0.8);
+        if (mondColD < 54 && h < 2.0) tmp.lerp(cSand, Math.max(0, 1 - Math.abs(mondColD - 44) / 9) * 0.85);
         if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
         else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
       }
@@ -6395,7 +6555,7 @@ export class Engine {
       groundMat.customProgramCacheKey = () => "auralis-terrain-v192";
     }
     const ground = new THREE.Mesh(geo, groundMat);
-    ground.position.set(300 * WORLD_SCALE, 0, -225 * WORLD_SCALE); // Stufe 55: Nord- + Ostlande
+    ground.position.set(-100 * WORLD_SCALE, 0, -225 * WORLD_SCALE); // Stufe 60: Mond- + Nord- + Ostlande
     ground.receiveShadow = true;
     s.add(ground);
     this.terrainMesh = ground; // Stufe 28.2: in Instanzen/Vorschau ausblenden
@@ -6408,12 +6568,12 @@ export class Engine {
     // oder Scheiben über Land mehr. Nur die erhöhte Oase (+1,0) und der
     // Moor-Teich behalten eigene kleine Flächen.
     this.water = new THREE.Mesh(
-      // Stufe 55: Wasserspiegel auch um Nord- + Ostlande (roh 2800 × 2400)
-      new THREE.PlaneGeometry(2800 * WORLD_SCALE, 2400 * WORLD_SCALE, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
+      // Stufe 60: Wasserspiegel auch um Mond- + Nord- + Ostlande (roh 3600 × 2400)
+      new THREE.PlaneGeometry(3600 * WORLD_SCALE, 2400 * WORLD_SCALE, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
       this.makeWaterMaterial({ foamMode: 4, opacity: 0.84, waveAmp: 0.035 }),
     );
     this.water.rotation.x = -Math.PI / 2;
-    this.water.position.set(300 * WORLD_SCALE, -0.55, -225 * WORLD_SCALE);
+    this.water.position.set(-100 * WORLD_SCALE, -0.55, -225 * WORLD_SCALE); // Stufe 60
     this.water.renderOrder = 2;
     s.add(this.water);
     this.lake = this.water; // Kompatibilität (Sichtbarkeits-Listen)
@@ -6445,7 +6605,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Nordlande & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); }], // Stufe 54/55/57/58: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Vorstädte + Stadtteile/Deko)
+      ["Mondlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); }], // Stufe 54/55/57/58/60: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
@@ -11681,6 +11841,9 @@ export class Engine {
     // bleibt der kleine Angel-Kai.
     this.ferryPier(-192, 102, 136, "⛵ Schiff nach Yumara · 60 Gold", "#a5d6a7", 0x2e7a35);
     this.ferryPier(-178, 102, 136, "⛵ Schiff nach Sturmhafen · 40 Gold", "#ffd54f", 0xb84a32);
+    // Stufe 60: Großer West-Steg für die weite Überfahrt in die Mondlande
+    this.ferryPier(-222, 96, 136, "🌙 Schiff nach Mondhafen (Mondlande) · 120 Gold", "#d8c8ff", 0x3a2a5a);
+    this.decoShip60(-234, 140, 0.4, 1.3, 0x8a9ac8, 3); // Stufe 60: Mondlande-Schiff
     this.buildPier({ x: -152, z: 97.5, dx: 0, dz: 1, length: 35, width: 4.4, endY: 0.72, sign: "⚓ Kai von Salzhafen" });
     // Leuchtturm mit rotierendem Lichtkegel
     const lx = -206;
@@ -11817,6 +11980,53 @@ export class Engine {
       this.transitionTeleport("⛵ Überfahrt nach Salzhafen …", W(-178), W(124), 0, () => {
         s.shipTrips++;
         this.hooks.toast("⛵ Ankunft in Salzhafen. Der Hafenmeisterin Runa kannst du von Sturmhafen berichten.", "#a8e6ff");
+        this.questEvent("visit", "salzhafen");
+      });
+    }
+  }
+
+  /** Stufe 60: Deko-Schiff am Steg (Bau-Koordinaten, Wasserlinie −0,55). */
+  private decoShip60(x: number, z: number, rot: number, scale: number, sail: number, masts = 2) {
+    const g = this.buildShipGroup(scale, sail, masts);
+    g.position.set(x, -0.2, z);
+    g.rotation.y = rot;
+    this.scene.add(g);
+    this.ships.push({ group: g, baseY: -0.2, phase: Math.random() * 6.28 });
+  }
+
+  /**
+   * Stufe 60: Weite Überfahrt Salzhafen ↔ Mondhafen (Mondlande,
+   * Fraktion 2). 120 Gold, kein leichtes Portal – die Mondlande sind
+   * schwer zu erreichen, aber erreichbar (Rainers Weltidee).
+   */
+  shipTravelMond(toMondlande: boolean) {
+    const s = this.state;
+    if (this.transitioning || this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) return;
+    const cost = 120;
+    if (s.gold < cost) {
+      this.hooks.toast(`🌙 Die weite Überfahrt in die Mondlande kostet ${cost} Gold – du hast ${s.gold}. Verdiene Gold mit Quests oder am Markt!`, "#ef9a9a");
+      this.sound("block");
+      return;
+    }
+    s.gold -= cost;
+    s.goldSpent += cost;
+    this.mounted = false;
+    this.blocking = false;
+    if (toMondlande) {
+      this.transitionTeleport("🌙 Weite Überfahrt über das Westmeer nach Mondhafen …", W(-640), W(240), 0, () => {
+        s.shipTrips++;
+        if (s.faction === "nachtwacht") {
+          this.hooks.toast("🌙 Ankunft in Mondhafen. Willkommen zu Hause in den Mondlanden, Nachtwacht! Noctara liegt im Nordwesten – die Straße führt über Silberdorf.", "#d8c8ff");
+        } else {
+          this.hooks.toast("🌙 Ankunft in Mondhafen (Mondlande). Vorsicht: Das ist Nachtwacht-Land. In Noctara wirst du als fremde Fraktion erst gewarnt und dann von den Wachen beschossen!", "#ffe082");
+        }
+        this.questEvent("visit", "mondhafen");
+        this.sound("levelup");
+      });
+    } else {
+      this.transitionTeleport("⛵ Weite Überfahrt über das Westmeer nach Salzhafen …", W(-222), W(128), 0, () => {
+        s.shipTrips++;
+        this.hooks.toast("⛵ Ankunft in Salzhafen. Die Mondlande liegen weit hinter dir im Westen.", "#a8e6ff");
         this.questEvent("visit", "salzhafen");
       });
     }
@@ -14928,6 +15138,568 @@ export class Engine {
    * Radius-Laden sie nur im Umkreis um den Spieler zeichnet.
    * Bau-Koordinaten roh (Laufzeit 1,7×), wie buildCity57.
    */
+  /**
+   * Stufe 60 (Rainer): „Fraktion 2 starten, langsam und richtig.“
+   * Die Nachtwacht bekommt ihre eigene große Map: die Mondlande im
+   * Westen (ca. 840 × 960 m Land), durch das Westmeer getrennt und nur
+   * per Schiff ab Salzhafen erreichbar (120 Gold, kein leichtes Portal).
+   * Hauptstadt Noctara (176 m Mauer, 4 Viertel, alle Stationen +45 %,
+   * Stall/Barbier/Makler/Lager/Markt), Hafenstadt Mondhafen, Silberdorf,
+   * Sternenau am Mondsee, Schattenlager im Schattenmoor, Mondspitze,
+   * Kristallberge und Leerenruinen mit Weltboss Selunara.
+   * Städte/Dörfer sind feindfrei (SAFE_ZONES); nur die Wachen von
+   * Noctara schießen nach Warnung auf fremde Fraktionen
+   * (updateFactionTerritory) – die Nachtwacht verteidigt ihre Hauptstadt.
+   * Offen gebaut, breite Straßen, keine Wildvegetation in den Städten.
+   */
+  private buildMondlande60() {
+    const cx = -1020;
+    const cz = -40;
+    const cy = terrainHeight(cx, cz);
+    const wallC = 0xd8d2e4;
+    // ── Noctara: Stadtmauer R=88, Tore Süd/Ost/Nord/West ──
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      const R = 88;
+      const segs = 144;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const deg = ((a * 180) / Math.PI + 360) % 360;
+        const nearGate = [0, 90, 180, 270].some((g) => Math.min(Math.abs(deg - g), 360 - Math.abs(deg - g)) < 4.6);
+        if (nearGate) continue;
+        const x = cx + Math.sin(a) * R;
+        const z = cz + Math.cos(a) * R;
+        const y = terrainHeight(x, z);
+        const segLen = (2 * Math.PI * R) / segs + 0.35;
+        parts.push(colored(new THREE.BoxGeometry(segLen, 6.6, 1.7), 0x7a7488, x, y + 3.1, z, 0, a, 0));
+        parts.push(colored(new THREE.BoxGeometry(segLen, 0.8, 2.15), 0x5d5870, x, y + 6.75, z, 0, a, 0));
+        if (i % 2 === 0) {
+          parts.push(colored(new THREE.BoxGeometry(1.15, 1.0, 2.0), 0x6a6480, x, y + 7.55, z, 0, a, 0));
+          this.addCircleCollider(x, z, 1.35);
+        }
+      }
+      this.scene.add(mergedMesh(parts, 0.95, 0));
+      for (const deg of [14, 76, 104, 166, 194, 256, 284, 346]) {
+        const a = (deg * Math.PI) / 180;
+        this.wallTower(cx + Math.sin(a) * R, cz + Math.cos(a) * R, 3.6, 13, 0x6a6480, 0x3a2a5a);
+      }
+      const gates: [string, number, number, number][] = [
+        ["🌙 Noctara · Südtor (Hauptstadt der Nachtwacht)", cx, cz + R + 2, 0],
+        ["🌙 Noctara · Osttor", cx + R + 2, cz, Math.PI / 2],
+        ["🌙 Noctara · Nordtor", cx, cz - R - 2, Math.PI],
+        ["🌙 Noctara · Westtor", cx - R - 2, cz, -Math.PI / 2],
+      ];
+      for (const [label, gx, gz, rot] of gates) {
+        const sign = wallSign(label, "#d8c8ff", 11, 1.1);
+        sign.position.set(gx, terrainHeight(gx, gz) + 5.2, gz);
+        sign.rotation.y = rot;
+        this.scene.add(sign);
+      }
+      this.banner(cx - 7, cz + R - 4, "#3a2a5a", 0);
+      this.banner(cx + 7, cz + R - 4, "#8a9ac8", 0);
+      this.banner(cx + R - 4, cz - 7, "#3a2a5a", Math.PI / 2);
+      this.banner(cx - R + 4, cz + 7, "#8a9ac8", -Math.PI / 2);
+      this.torch(cx - 6, cz + R - 6, true);
+      this.torch(cx + 6, cz + R - 6, true);
+      this.torch(cx + R - 6, cz, true);
+      this.torch(cx - R + 6, cz, true);
+    }
+    // ── Archivplatz: Brunnen, Schrein, Mond-Statue ──
+    this.fountain(cx, cz, 5.2);
+    this.addCircleCollider(cx, cz, 5.6);
+    this.shrine(-1008, -28, "noctara", "Noctara (Hauptstadt der Nachtwacht)");
+    {
+      const g = new THREE.Group();
+      const sx = cx;
+      const sz = cz - 15;
+      g.position.set(sx, terrainHeight(sx, sz), sz);
+      this.addBox(g, 4.6, 1.0, 4.6, 0, 0.5, 0, 0x5d5870);
+      this.addBox(g, 2.6, 3.6, 2.6, 0, 2.8, 0, 0x7a7488);
+      const moon = new THREE.Mesh(
+        new THREE.TorusGeometry(1.7, 0.42, 10, 24, Math.PI * 1.45),
+        new THREE.MeshStandardMaterial({ color: 0xd8dee8, emissive: 0x8a9ac8, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.8 }),
+      );
+      moon.position.y = 5.6;
+      moon.rotation.z = Math.PI * 0.78;
+      moon.castShadow = true;
+      moon.name = "shrineCrystal";
+      g.add(moon);
+      this.animated.push(moon);
+      this.scene.add(g);
+      this.addCircleCollider(sx, sz, 2.6);
+      const sign = wallSign("🌙 Archivplatz · Noctara, Stadt der tausend Laternen", "#d8c8ff", 9.5, 0.95);
+      sign.position.set(cx, cy + 4.6, cz + 13);
+      this.scene.add(sign);
+    }
+    for (const [bx, bz, col] of [[-12, -12, "#3a2a5a"], [12, -12, "#8a9ac8"], [-12, 12, "#8a9ac8"], [12, 12, "#3a2a5a"]] as const) {
+      this.banner(cx + bx, cz + bz, col, bx < 0 ? 0.5 : -0.5);
+      this.torch(cx + bx, cz + bz + (bz < 0 ? -3 : 3), true);
+    }
+    // ── Große Gebäude: Archiv Nord, Handwerk West, Markt Ost, Wohnen Süd ──
+    this.bigBuilding(-1020, -112, 0, 20, 15, 0xe2dcf0, 0x3a2a5a, "🌙 Archiv von Noctara", "rathaus", 8.4);
+    this.bigBuilding(-1084, -84, Math.PI / 2, 16, 12, wallC, 0x4a3a6a, "🔨 Mondschmiede Noctara", "schmiede");
+    this.bigBuilding(-1084, -108, Math.PI / 2, 13, 10, 0xd0c8e0, 0x5a4a7a, "🪚 Sägewerk Noctara", "saegewerk");
+    this.bigBuilding(-1056, -108, 0, 13, 10, wallC, 0x3a2a5a, "🧵 Gerberei Noctara", "gerberei");
+    this.bigBuilding(-956, -84, -Math.PI / 2, 16, 12, 0xe6e0f2, 0x2a4a6a, "🛒 Mondmarkt Noctara", "markt");
+    this.bigBuilding(-956, -108, -Math.PI / 2, 13, 10, wallC, 0x4a2a6a, "⚗️ Alchemie Noctara", "alchemie");
+    this.bigBuilding(-984, -108, 0, 13, 10, 0xe2dcf0, 0x8a9ac8, "💎 Juwelier Noctara", "juwelier");
+    this.bigBuilding(-1068, 14, Math.PI, 16, 12, 0xe6e0f2, 0x3a2a5a, "🍺 Gasthaus Zur Silberlaterne", "gasthaus");
+    this.bigBuilding(-1084, -10, Math.PI / 2, 13, 10, wallC, 0x5a2e4a, "🪞 Barbierhaus Noctara", "barbier");
+    this.bigBuilding(-956, 14, Math.PI, 16, 12, wallC, 0x4a3a2a, "🐴 Mondstall Noctara", "stall");
+    this.bigBuilding(-956, -10, -Math.PI / 2, 13, 10, 0xe2dcf0, 0x2a4a6a, "🏠 Maklerhaus Noctara", "makler");
+    this.bigBuilding(-940, -10, -Math.PI / 2, 14, 11, wallC, 0x3a3a5a, "🧰 Lagerhaus Noctara", "lager");
+    const homes: [number, number, number, number, number][] = [
+      [-1056, -84, Math.PI / 2, 0xe2dcf0, 0x4a3a6a], [-984, -84, -Math.PI / 2, wallC, 0x2a4a6a],
+      [-1044, 14, Math.PI, wallC, 0x5a4a7a], [-996, 14, Math.PI, 0xe6e0f2, 0x3a2a5a],
+      [-1084, 22, Math.PI / 2, wallC, 0x4a3a6a], [-940, 22, -Math.PI / 2, 0xe2dcf0, 0x2a4a6a],
+      [-996, -112, 0, wallC, 0x5a2e4a], [-1044, -112, 0, 0xe6e0f2, 0x3a2a5a],
+      [-1096, -40, Math.PI / 2, wallC, 0x4a3a6a], [-944, -40, -Math.PI / 2, wallC, 0x2a4a6a],
+      [-1096, -64, Math.PI / 2, 0xe2dcf0, 0x3a2a5a], [-944, -64, -Math.PI / 2, 0xe6e0f2, 0x5a4a7a],
+    ];
+    for (const [hx, hz, rot, wall, roof] of homes) this.house(hx, hz, rot, 10, 8.5, wall, roof);
+    // Stations-Tische mit Schild (alle 10 Stationen, +45 %)
+    for (const st of STATIONS_RAW) {
+      if (!st.place.includes("Noctara")) continue;
+      const g = new THREE.Group();
+      g.position.set(st.x, terrainHeight(st.x, st.z), st.z);
+      this.addBox(g, 2.2, 0.95, 1.1, 0, 0.48, 0, 0x4a3a5a);
+      this.addBox(g, 2.35, 0.12, 1.25, 0, 1.0, 0, 0x2e2440);
+      const glow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xc8d8ff, emissive: 0x8a9ac8, emissiveIntensity: 1.6 }),
+      );
+      glow.position.set(0.7, 1.35, 0);
+      g.add(glow);
+      const sign = nameSprite(st.name, "#d8c8ff", 0.85);
+      sign.position.y = 2.6;
+      g.add(sign);
+      this.scene.add(g);
+      this.addBoxCollider(st.x, st.z, 2.2, 1.1);
+    }
+    // Marktstände am Mondmarkt + Handwerkerviertel
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      const stallCols = [0x3a2a5a, 0x2a4a6a, 0x8a9ac8, 0x5a2e4a, 0x4a3a6a, 0x6a5a9a];
+      const stalls: [number, number, number][] = [
+        [-976, -64, 0], [-962, -64, 0], [-976, -40, Math.PI], [-962, -40, Math.PI],
+        [-1064, -64, 0], [-1050, -64, 0], [-1064, -40, Math.PI], [-1050, -40, Math.PI],
+        [-1004, -64, 0], [-1036, -64, 0],
+      ];
+      stalls.forEach(([sx, sz, rot], i) => {
+        const y = terrainHeight(sx, sz);
+        const col = stallCols[i % stallCols.length]!;
+        const cos = Math.cos(rot);
+        const sin = Math.sin(rot);
+        const L = (lx: number, lz: number): [number, number] => [sx + lx * cos + lz * sin, sz - lx * sin + lz * cos];
+        for (const [lx, lz] of [[-1.7, -1.0], [1.7, -1.0], [-1.7, 1.0], [1.7, 1.0]] as const) {
+          const [wx, wz] = L(lx, lz);
+          parts.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 2.5, 6), 0x3a2e4a, wx, y + 1.25, wz));
+        }
+        parts.push(colored(new THREE.BoxGeometry(4.0, 0.18, 2.6), col, sx, y + 2.65, sz, 0.16, rot, 0));
+        parts.push(colored(new THREE.BoxGeometry(3.6, 0.85, 1.7), 0x4a3a5a, sx, y + 0.55, sz, 0, rot, 0));
+        for (let k = 0; k < 4; k++) {
+          const [wx, wz] = L(-1.25 + k * 0.85, 0);
+          parts.push(colored(new THREE.BoxGeometry(0.62, 0.5, 0.62), stallCols[(i + k + 2) % stallCols.length]!, wx, y + 1.22, wz, 0, rot + k * 0.4, 0));
+        }
+        this.registerFootprint(sx, sz, 4.4, 3.0, rot);
+        this.addBoxCollider(sx, sz, 3.8, 2.2, rot);
+      });
+      // Stadtbäume in Pflanzringen + Kisten/Fässer (Deko, offen)
+      for (const [tx, tz] of [[-1044, -24], [-996, -24], [-1044, -64], [-996, -64]] as const) {
+        const y = terrainHeight(tx, tz);
+        parts.push(colored(new THREE.CylinderGeometry(1.25, 1.45, 0.55, 10), 0x7a7488, tx, y + 0.28, tz));
+        parts.push(colored(new THREE.CylinderGeometry(0.22, 0.34, 2.9, 7), 0x3a2e2a, tx, y + 1.9, tz));
+        parts.push(colored(new THREE.IcosahedronGeometry(2.15, 1), 0x2e4a3d, tx, y + 4.6, tz));
+        parts.push(colored(new THREE.IcosahedronGeometry(1.55, 1), 0x3d5a4a, tx + 1.15, y + 3.8, tz + 0.5));
+        this.addCircleCollider(tx, tz, 1.5);
+      }
+      this.scene.add(mergedMesh(parts, 0.92, 0));
+    }
+    this.districtSign(-1013, -68, "🌙 Archiv · Archivplatz");
+    this.districtSign(-986, -40, "🛒 Mondmarkt →");
+    this.districtSign(-1054, -40, "← 🔨 Handwerkerviertel");
+    this.districtSign(-1013, -12, "🍺 Gasthaus · 🐴 Mondstall");
+    for (const d of [-64, -40, -16, 16, 40, 64]) {
+      this.torch(cx - 5, cz + d, d % 40 === 16);
+      this.torch(cx + 5, cz + d, false);
+      this.torch(cx + d, cz - 5, false);
+      this.torch(cx + d, cz + 5, d % 40 === -16);
+    }
+
+    // ── Mondhafen: Hafenstadt + Pier + Schiff nach Salzhafen ──
+    this.bigBuilding(-640, 168, 0, 18, 13, 0xe2dcf0, 0x2a4a6a, "⚓ Hafen-Kontor von Mondhafen", "rathaus", 7.2);
+    this.bigBuilding(-664, 184, Math.PI / 2, 15, 11, wallC, 0x3a2a5a, "🍺 Gasthaus Zum Mondanker", "gasthaus");
+    this.bigBuilding(-616, 184, -Math.PI / 2, 15, 11, 0xd0c8e0, 0x2a4a6a, "🧰 Lagerhaus Mondhafen", "lager");
+    this.house(-664, 160, Math.PI / 2, 10, 8.5, wallC, 0x4a3a6a);
+    this.house(-616, 160, -Math.PI / 2, 10, 8.5, 0xe6e0f2, 0x3a2a5a);
+    this.house(-688, 190, Math.PI / 2, 9.5, 8, wallC, 0x2a4a6a);
+    this.house(-592, 190, -Math.PI / 2, 9.5, 8, wallC, 0x5a4a7a);
+    this.fountain(-640, 196, 3.4);
+    this.addCircleCollider(-640, 196, 3.8);
+    this.shrine(-632, 182, "mondhafen", "Mondhafen");
+    this.districtSign(-633, 204, "⚓ Mondhafen · Schiff nach Salzhafen (120 Gold)");
+    this.banner(-652, 204, "#3a2a5a", 0);
+    this.banner(-628, 204, "#8a9ac8", 0);
+    this.torch(-652, 196, true);
+    this.torch(-628, 196, true);
+    this.ferryPier(-640, 214, 248, "⛵ Schiff nach Salzhafen · 120 Gold", "#d8c8ff", 0x3a2a5a);
+    this.decoShip60(-652, 252, 0.4, 1.25, 0x8a9ac8, 3);
+    this.decoShip60(-618, 258, -0.5, 1.0, 0xd8dee8);
+    // Angel-Kai Mondhafen (Ostseite des Piers)
+    this.nodes.push({
+      kind: "fisch", item: "fisch", tier: 3, fishingSpotId: "mondhafen-kai",
+      group: new THREE.Group(), pos: new THREE.Vector3(-640, 0.8, 244),
+      available: true, respawnAt: 0, label: "Angeln am Kai von Mondhafen 🎣",
+    });
+    this.interactables.push({
+      pos: new THREE.Vector3(-640, 0, 246),
+      label: "⛵ Mit Kapitän Corvin Mond nach Salzhafen (weite Überfahrt 120 Gold)",
+      radius: 5.5,
+      action: () => this.shipTravelMond(false),
+    });
+    this.interactables.push({
+      pos: new THREE.Vector3(-222, 0, 134),
+      label: "🌙 Mit Kapitänin Vespera Mond nach Mondhafen – Mondlande (weite Überfahrt 120 Gold)",
+      radius: 5.5,
+      action: () => this.shipTravelMond(true),
+    });
+
+    // ── Silberdorf ──
+    this.house(-824, 104, 0, 10, 8.5, wallC, 0x4a3a6a);
+    this.house(-776, 104, 0, 10, 8.5, 0xe6e0f2, 0x2a4a6a);
+    this.house(-824, 136, Math.PI, 9.5, 8, 0xe2dcf0, 0x3a2a5a);
+    this.house(-776, 136, Math.PI, 9.5, 8, wallC, 0x5a4a7a);
+    this.house(-800, 88, 0, 11, 9, 0xe6e0f2, 0x4a3a6a);
+    this.fountain(-800, 120, 3.0);
+    this.addCircleCollider(-800, 120, 3.4);
+    this.shrine(-792, 112, "silberdorf", "Dorf Silberdorf");
+    this.districtSign(-793, 128, "🏡 Silberdorf");
+    this.banner(-812, 128, "#3a2a5a", 0);
+    this.banner(-788, 128, "#8a9ac8", 0);
+    this.torch(-812, 112, true);
+    this.torch(-788, 112, false);
+
+    // ── Sternenau am Mondsee ──
+    this.house(-1164, -376, 0, 10, 8.5, wallC, 0x3a2a5a);
+    this.house(-1116, -376, 0, 10, 8.5, 0xe6e0f2, 0x2a4a6a);
+    this.house(-1164, -344, Math.PI, 9.5, 8, 0xe2dcf0, 0x4a3a6a);
+    this.house(-1116, -344, Math.PI, 9.5, 8, wallC, 0x5a2e4a);
+    this.house(-1140, -392, 0, 11, 9, 0xe6e0f2, 0x3a2a5a);
+    this.fountain(-1140, -360, 3.0);
+    this.addCircleCollider(-1140, -360, 3.4);
+    this.shrine(-1132, -352, "sternenau", "Sternenau");
+    this.districtSign(-1133, -352, "✨ Sternenau am Mondsee");
+    this.banner(-1152, -352, "#3a2a5a", 0);
+    this.banner(-1128, -352, "#8a9ac8", 0);
+    this.torch(-1152, -368, true);
+    this.torch(-1128, -368, false);
+
+    // ── Schattenlager (sicherer Stützpunkt im Moor) ──
+    this.house(-1196, 24, 0, 9.5, 8, 0xc8c2d8, 0x2e2440);
+    this.house(-1164, 24, 0, 9.5, 8, wallC, 0x3a2a5a);
+    this.house(-1180, 60, Math.PI, 10, 8.5, 0xe2dcf0, 0x2e2440);
+    this.districtSign(-1173, 48, "🏕️ Schattenlager");
+    this.banner(-1192, 48, "#2e2440", 0);
+    this.banner(-1168, 48, "#8a9ac8", 0);
+    this.torch(-1192, 32, true);
+    this.torch(-1168, 32, true);
+    this.torch(-1180, 44, true);
+
+    // ── Mondsee: Wasserfläche bündig im Becken + Schrein, Angelplatz ──
+    {
+      const lake = new THREE.Mesh(
+        new THREE.CircleGeometry(44 * WORLD_SCALE, 40),
+        this.makeWaterMaterial({ foamMode: 1, center: [-900, -300], radius: 42, opacity: 0.82, waveAmp: 0.05, shallow: 0x5a7ac8 }),
+      );
+      lake.rotation.x = -Math.PI / 2;
+      lake.position.set(-900, 1.0, -300);
+      lake.renderOrder = 2;
+      this.scene.add(lake);
+    }
+    this.shrine(-900, -248, "mondsee", "Mondsee");
+    this.districtSign(-893, -244, "🎣 Mondsee");
+    this.torch(-908, -246, true);
+    this.torch(-892, -246, false);
+    this.nodes.push({
+      kind: "fisch", item: "fisch", tier: 3, fishingSpotId: "mondsee",
+      group: new THREE.Group(), pos: new THREE.Vector3(-900, 1.6, -256),
+      available: true, respawnAt: 0, label: "Angeln am Mondsee 🎣",
+    });
+
+    // ── Mondspitze: Aussichtsturm ──
+    this.wallTower(-760, -520, 4.2, 17, 0x7a7488, 0x3a2a5a);
+    this.districtSign(-753, -512, "🗼 Mondspitze");
+    this.banner(-768, -512, "#3a2a5a", 0.4);
+    this.torch(-768, -528, true);
+
+    // ── Leerenruinen + Boss-Arena ──
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const x = -1260 + Math.sin(a) * 20;
+        const z = -540 + Math.cos(a) * 20;
+        const y = terrainHeight(x, z);
+        const hgt = 5 + (i % 3) * 1.6;
+        parts.push(colored(new THREE.CylinderGeometry(0.9, 1.1, hgt, 9), 0x8a84a0, x, y + hgt / 2, z));
+        parts.push(colored(new THREE.BoxGeometry(2.4, 0.7, 2.4), 0x6a6480, x, y + hgt + 0.35, z, 0, a, 0));
+        this.addCircleCollider(x, z, 1.25);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.3;
+        const x = -1330 + Math.sin(a) * 17;
+        const z = -610 + Math.cos(a) * 17;
+        const y = terrainHeight(x, z);
+        parts.push(colored(new THREE.CylinderGeometry(0.8, 1.0, 6.5, 9), 0x7a7488, x, y + 3.25, z));
+        this.addCircleCollider(x, z, 1.15);
+      }
+      this.scene.add(mergedMesh(parts, 0.95, 0));
+      this.districtSign(-1253, -518, "🏛️ Leerenruinen · Selunara wartet im Nordwesten");
+      this.torch(-1246, -526, true);
+      this.torch(-1274, -526, true);
+      this.torch(-1316, -596, true);
+      this.torch(-1344, -596, true);
+    }
+
+    // ── Landschaft: instanziiert, Radius-Chunks, Straßen/Städte frei ──
+    let seed = 60060;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const distRoad = (x: number, z: number) => {
+      let best = Infinity;
+      for (const [x1, z1, x2, z2] of ROAD_SEGMENTS) {
+        if (x1 > -400) continue;
+        const dx = x2 - x1; const dz = z2 - z1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
+        best = Math.min(best, Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)));
+      }
+      return best;
+    };
+    // Schnellprüfung (kein Gebäude-Scan je Versuch – sonst lädt die Welt
+    // zu langsam): Städte/Dörfer sind SAFE_ZONES, Straßen/See frei.
+    const clearSpot = (x: number, z: number, r: number) =>
+      terrainHeight(x, z) > 0.55 &&
+      !inSettlement(x, z) &&
+      Math.hypot(x + 900, z + 300) > 50 &&
+      distRoad(x, z) > r + 2.5;
+    const scatter = (count: number, sMin: number, sMax: number, area?: [number, number, number, number]) => {
+      const pts: { x: number; z: number; y: number; s: number; rot: number }[] = [];
+      let guard = 0;
+      while (pts.length < count && guard++ < count * 30) {
+        const x = area ? area[0] + rnd() * (area[1] - area[0]) : -1390 + rnd() * 820;
+        const z = area ? area[2] + rnd() * (area[3] - area[2]) : -690 + rnd() * 940;
+        if (!clearSpot(x, z, 1.6)) continue;
+        pts.push({ x, z, y: terrainHeight(x, z), s: sMin + rnd() * (sMax - sMin), rot: rnd() * Math.PI * 2 });
+      }
+      return pts;
+    };
+    const byChunk = <T extends { x: number; z: number }>(pts: T[]) => {
+      const map = new Map<string, T[]>();
+      for (const p of pts) {
+        const k = `${Math.floor(p.x / 160)},${Math.floor(p.z / 160)}`;
+        const arr = map.get(k) ?? [];
+        arr.push(p);
+        map.set(k, arr);
+      }
+      return [...map.values()];
+    };
+    const dummy = new THREE.Object3D();
+    // Dunkle Tannen (Mondwald + überall)
+    {
+      const pts = [
+        ...scatter(this.lowPower ? 260 : 900, 0.9, 1.7, [-1020, -780, -240, 0]),
+        ...scatter(this.lowPower ? 220 : 800, 0.9, 1.7),
+      ];
+      for (const p of pts) this.addCircleCollider(p.x, p.z, 0.65);
+      for (const chunk of byChunk(pts)) {
+        const trunks = new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.22, 0.34, 2.6, 7),
+          new THREE.MeshStandardMaterial({ color: 0x3a2e2a, roughness: 1 }),
+          chunk.length,
+        );
+        const cones = new THREE.InstancedMesh(
+          new THREE.ConeGeometry(1.9, 5.6, 8),
+          new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
+          chunk.length,
+        );
+        const cols = [0x24382e, 0x2e4538, 0x1f3028, 0x35452e].map((c) => new THREE.Color(c));
+        chunk.forEach((p, i) => {
+          dummy.position.set(p.x, p.y + 1.3 * p.s, p.z);
+          dummy.rotation.set(0, p.rot, 0);
+          dummy.scale.set(p.s, p.s, p.s);
+          dummy.updateMatrix();
+          trunks.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(p.x, p.y + 5.0 * p.s, p.z);
+          dummy.updateMatrix();
+          cones.setMatrixAt(i, dummy.matrix);
+          cones.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        trunks.castShadow = true;
+        cones.castShadow = true;
+        trunks.userData.radiusChunk = true;
+        cones.userData.radiusChunk = true;
+        this.scene.add(trunks, cones);
+      }
+    }
+    // Silbergras + Mondblumen
+    {
+      const pts = scatter(this.lowPower ? 900 : 3400, 0.7, 1.4);
+      for (const chunk of byChunk(pts)) {
+        const grass = new THREE.InstancedMesh(
+          new THREE.ConeGeometry(0.32, 1.0, 5),
+          new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
+          chunk.length,
+        );
+        const cols = [0x6a7a5a, 0x7a8a6a, 0x5a6b52, 0x8a9a7a].map((c) => new THREE.Color(c));
+        chunk.forEach((p, i) => {
+          dummy.position.set(p.x, p.y + 0.42 * p.s, p.z);
+          dummy.rotation.set((rnd() - 0.5) * 0.35, p.rot, (rnd() - 0.5) * 0.35);
+          dummy.scale.set(p.s, p.s, p.s);
+          dummy.updateMatrix();
+          grass.setMatrixAt(i, dummy.matrix);
+          grass.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        grass.userData.radiusChunk = true;
+        grass.userData.radiusDetail = true; // Stufe 60: Detail = 55 % Lade-Radius
+        this.scene.add(grass);
+      }
+      const flowers = scatter(this.lowPower ? 220 : 850, 0.7, 1.2);
+      for (const chunk of byChunk(flowers)) {
+        const blooms = new THREE.InstancedMesh(
+          new THREE.SphereGeometry(0.2, 7, 6),
+          new THREE.MeshStandardMaterial({ roughness: 0.8, emissive: 0x3a2a5a, emissiveIntensity: 0.35 }),
+          chunk.length,
+        );
+        const cols = [0xb8a8e8, 0xd8c8ff, 0x8a9ac8, 0xe8e2f2].map((c) => new THREE.Color(c));
+        chunk.forEach((p, i) => {
+          dummy.position.set(p.x, p.y + 0.55 * p.s, p.z);
+          dummy.rotation.set(0, p.rot, 0);
+          dummy.scale.set(p.s, p.s, p.s);
+          dummy.updateMatrix();
+          blooms.setMatrixAt(i, dummy.matrix);
+          blooms.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        blooms.userData.radiusChunk = true;
+        blooms.userData.radiusDetail = true;
+        this.scene.add(blooms);
+      }
+    }
+    // Felsen + Mondkristalle (Kristallberge/Leerenruinen)
+    {
+      const pts = scatter(this.lowPower ? 110 : 420, 0.8, 2.4);
+      for (const p of pts) if (p.s > 1.25) this.addCircleCollider(p.x, p.z, 0.9 * p.s);
+      for (const chunk of byChunk(pts)) {
+        const rocks = new THREE.InstancedMesh(
+          new THREE.DodecahedronGeometry(0.9, 0),
+          new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
+          chunk.length,
+        );
+        const cols = [0x7a7488, 0x6a6480, 0x8a84a0].map((c) => new THREE.Color(c));
+        chunk.forEach((p, i) => {
+          dummy.position.set(p.x, p.y + 0.3 * p.s, p.z);
+          dummy.rotation.set(rnd() * 0.6, p.rot, rnd() * 0.6);
+          dummy.scale.set(p.s * 1.2, p.s * 0.85, p.s * 1.2);
+          dummy.updateMatrix();
+          rocks.setMatrixAt(i, dummy.matrix);
+          rocks.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        rocks.castShadow = true;
+        rocks.receiveShadow = true;
+        rocks.userData.radiusChunk = true;
+        this.scene.add(rocks);
+      }
+      const crys = [
+        ...scatter(this.lowPower ? 60 : 220, 0.8, 2.2, [-1380, -1180, -420, -120]),
+        ...scatter(this.lowPower ? 25 : 90, 0.8, 1.8, [-1340, -1180, -640, -460]),
+      ];
+      for (const chunk of byChunk(crys)) {
+        const mesh = new THREE.InstancedMesh(
+          new THREE.OctahedronGeometry(0.55),
+          new THREE.MeshStandardMaterial({ color: 0xb8a8e8, emissive: 0x6a5a9a, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.3 }),
+          chunk.length,
+        );
+        chunk.forEach((p, i) => {
+          dummy.position.set(p.x, p.y + 0.75 * p.s, p.z);
+          dummy.rotation.set((rnd() - 0.5) * 0.4, p.rot, (rnd() - 0.5) * 0.4);
+          dummy.scale.set(p.s, p.s * 2.1, p.s);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        });
+        mesh.userData.radiusChunk = true;
+        this.scene.add(mesh);
+      }
+    }
+    // Sammelknoten: Holz (Mondwald), Mondblumen-Kräuter, Silberadern
+    const woodSpots: [number, number][] = [[-900, -110], [-860, -150], [-940, -170], [-880, -70], [-820, -110], [-960, -120]];
+    for (const [x, z] of woodSpots) {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 3.4, 8), mat(0x3a2e2a, 1));
+      trunk.position.y = 1.7;
+      trunk.castShadow = true;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6.2, 9), mat(0x24382e, 0.95));
+      crown.position.y = 6.2;
+      crown.castShadow = true;
+      const sign = nameSprite("🪓 Mondholz", "#d8c8ff", 0.8);
+      sign.position.y = 3.4;
+      g.add(trunk, crown, sign);
+      this.scene.add(g);
+      this.addCircleCollider(x, z, 0.8);
+      this.nodes.push({ kind: "holz", item: "holz", tier: 2, group: g, pos: new THREE.Vector3(x, y, z), available: true, respawnAt: 0, label: "Mondholz fällen (Mondwald)" });
+    }
+    const herbSpots: [number, number][] = [[-760, 60], [-720, 20], [-860, -30], [-940, -220], [-1080, -300], [-700, 120]];
+    for (const [x, z] of herbSpots) {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      for (let i = 0; i < 7; i++) {
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.0, 6), mat(0x4a6b52, 0.9));
+        const a = (i / 7) * Math.PI * 2;
+        leaf.position.set(Math.cos(a) * 0.34, 0.5, Math.sin(a) * 0.34);
+        leaf.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
+        g.add(leaf);
+      }
+      const bloom = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 9, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd8c8ff, emissive: 0x8a7ac8, emissiveIntensity: 0.8, roughness: 0.6 }),
+      );
+      bloom.position.y = 0.95;
+      const sign = nameSprite("🌙 Mondblumen", "#d8c8ff", 0.8);
+      sign.position.y = 2.2;
+      g.add(bloom, sign);
+      this.scene.add(g);
+      this.nodes.push({ kind: "kraut", item: "kraut", rareItem: "mondblume", group: g, pos: new THREE.Vector3(x, y, z), available: true, respawnAt: 0, label: "Mondblumen ernten 🌙" });
+    }
+    const silverSpots: [number, number][] = [[-960, -330], [-1010, -290], [-1220, -300], [-1270, -210], [-860, -380], [-1180, -450]];
+    for (const [x, z] of silverSpots) {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), mat(0x6a6480, 0.95));
+      rock.position.y = 0.65;
+      rock.castShadow = true;
+      g.add(rock);
+      for (let i = 0; i < 5; i++) {
+        const vein = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.22),
+          new THREE.MeshStandardMaterial({ color: 0xd8dee8, emissive: 0x8a9ac8, emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.8 }),
+        );
+        const a = (i / 5) * Math.PI * 2;
+        vein.position.set(Math.sin(a) * 0.85, 0.7 + (i % 3) * 0.3, Math.cos(a) * 0.85);
+        g.add(vein);
+      }
+      const sign = nameSprite("⛏️ Silberader", "#d8dee8", 0.8);
+      sign.position.y = 2.6;
+      g.add(sign);
+      this.scene.add(g);
+      this.addCircleCollider(x, z, 1.25);
+      this.nodes.push({ kind: "erz", item: "silbererz", tier: 2, group: g, pos: new THREE.Vector3(x, y, z), available: true, respawnAt: 0, label: "Silbererz abbauen (Mondlande)" });
+    }
+  }
+
   private buildCityExpansion58() {
     let parts: THREE.BufferGeometry[] = [];
     const flush = () => {
@@ -20195,7 +20967,7 @@ export class Engine {
     // Wolken (Stufe 52: mehr, größer, weicher – wie im Referenzbild)
     // Stufe 56: über der ganzen gewachsenen Welt (Nord-/Ostlande inkl.),
     // nicht mehr nur über der alten Karte.
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 52; i++) { // Stufe 60: auch über den Mondlanden
       const g = new THREE.Group();
       const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.66, roughness: 1 });
       const puffs = 5 + Math.floor(Math.random() * 3);
@@ -20209,7 +20981,7 @@ export class Engine {
       const mergedCloud = mergeGeometries(parts, false);
       for (const part of parts) part.dispose();
       if (mergedCloud) g.add(new THREE.Mesh(mergedCloud, cm));
-      g.position.set((-420 + Math.random() * 1440) * WORLD_SCALE, 100 + Math.random() * 42, (-820 + Math.random() * 1180) * WORLD_SCALE); // Stufe 56: ganze Welt
+      g.position.set((-1440 + Math.random() * 2480) * WORLD_SCALE, 100 + Math.random() * 42, (-820 + Math.random() * 1180) * WORLD_SCALE); // Stufe 60: ganze Welt inkl. Mondlande
       this.scene.add(g);
       this.clouds.push(g);
     }
@@ -21702,6 +22474,31 @@ export class Engine {
       this.spawnOld("wolf", x, z, { name: "Kronenwolf", level: 32, hpMult: 4.4, dmgMult: 1.95, xpMult: 3.8, questTag: "kronenwolf" });
     for (const [x, z] of [[660, -318], [628, -330], [694, -330], [538, -440], [784, -440], [660, -564]] as [number, number][])
       this.spawnOld("bandit", x, z, { name: "Kronenräuber", level: 33, hpMult: 4.2, dmgMult: 1.9, xpMult: 3.7, questTag: "kronenraeuber" });
+    // ── Stufe 60: Mondlande – Quest-Ziele DRAUSSEN vor Städten/Dörfern
+    // (Noctara, Mondhafen, Silberdorf, Sternenau, Schattenlager feindfrei).
+    // Level 2–35: Die Mondlande sind ein komplettes Levelgebiet ab Stufe 1.
+    for (const [x, z] of [[-900, -40], [-900, -90], [-880, -20], [-1150, -40], [-1020, -160], [-1080, -150]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Mondwolf", level: 3, hpMult: 1.0, dmgMult: 0.9, xpMult: 1.1, questTag: "mondwolf" });
+    for (const [x, z] of [[-880, 20], [-860, 60], [-920, 80], [-1100, 90], [-1150, 70]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Schattenläufer", level: 6, hpMult: 1.2, dmgMult: 1.0, xpMult: 1.3, questTag: "schattenlaeufer" });
+    for (const [x, z] of [[-800, 170], [-760, 180], [-840, 180], [-770, 80], [-830, 70]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Mondspinne", level: 7, hpMult: 1.25, dmgMult: 1.0, xpMult: 1.35, questTag: "mondspinne" });
+    for (const [x, z] of [[-680, 140], [-600, 130], [-700, 130], [-600, 110], [-720, 180]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Strandpirat der Mondlande", level: 9, hpMult: 1.45, dmgMult: 1.1, xpMult: 1.5, questTag: "strandpirat-mond" });
+    for (const [x, z] of [[-860, -250], [-830, -210], [-960, -240], [-820, -320], [-980, -330]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Sternenwolf", level: 14, hpMult: 1.9, dmgMult: 1.25, xpMult: 1.9, questTag: "sternenwolf" });
+    for (const [x, z] of [[-1080, -400], [-1050, -440], [-1200, -420], [-1020, -480], [-1180, -330]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Leerengestalt", level: 17, hpMult: 2.2, dmgMult: 1.35, xpMult: 2.2, questTag: "leerengestalt" });
+    for (const [x, z] of [[-1240, 90], [-1280, 60], [-1220, 140], [-1300, 120], [-1200, 170]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Moorschatten", level: 21, hpMult: 2.6, dmgMult: 1.45, xpMult: 2.6, questTag: "moorschatten" });
+    for (const [x, z] of [[-1280, 130], [-1320, 90], [-1260, 190]] as [number, number][])
+      this.spawnOld("schamane", x, z, { name: "Schattenhexe", level: 24, hpMult: 2.9, dmgMult: 1.55, xpMult: 3.0, questTag: "schattenhexe" });
+    for (const [x, z] of [[-1290, -260], [-1250, -300], [-1320, -200], [-1230, -220]] as [number, number][])
+      this.spawnOld("golem", x, z, { name: "Kristallgolem der Mondlande", level: 27, hpMult: 3.2, dmgMult: 1.6, xpMult: 3.3, questTag: "kristallgolem-mond" });
+    for (const [x, z] of [[-1260, -540], [-1230, -500], [-1290, -500], [-1200, -560], [-1300, -560]] as [number, number][])
+      this.spawnOld("skelett", x, z, { name: "Leerenwächter", level: 30, hpMult: 3.6, dmgMult: 1.7, xpMult: 3.6, questTag: "leerenwaechter" });
+    this.spawnOld("elite", -760, -500, { name: "Wächter der Mondspitze", level: 24, hpMult: 2.2, dmgMult: 1.5, xpMult: 2.8 });
+    this.spawnOld("boss", -1330, -610, { name: "Selunara, Herrin der Mondlande", level: 35, hpMult: 2.1, dmgMult: 1.75, xpMult: 3.0, worldBossId: "selunara", questTag: "selunara" });
     this.buildInns();
     this.spawnNpcs();
   }
@@ -22079,6 +22876,7 @@ export class Engine {
         if (key.includes("königsblick")) return { faction: "Feste Königsblick", level: 27, dmg: 84 }; // Stufe 54
         if (key.includes("smaragdwacht")) return { faction: "Smaragdwacht", level: 30, dmg: 92 }; // Stufe 55
         if (key.includes("auralia")) return { faction: "Kronenstadt Auralia", level: 34, dmg: 104 }; // Stufe 57
+        if (key.includes("noctara") || key.includes("mondhafen") || key.includes("silberdorf") || key.includes("sternenau")) return { faction: "Nachtwacht · Mondlande", level: 32, dmg: 98 }; // Stufe 60
         if (key.includes("grünau")) return { faction: "Grünau", level: 10, dmg: 30 };
         if (key.includes("rebenhain") || key.includes("weinwache")) return { faction: "Rebenhain", level: 13, dmg: 36 };
         return { faction: "Grauwacht · Sonnenbund", level: 12, dmg: 32 };
@@ -22728,7 +23526,104 @@ export class Engine {
         ], undefined, true, /in\b/.test(name), "bewohner", [line]);
       }
     }
-  }
+    // ── Stufe 60: Mondlande (Fraktion 2) – Questgeber, Dienste, Wachen ──
+    mk("Archivarin Selene", "Questgeberin · Archiv von Noctara", -1020, -100, 0x3a2a5a, 0xd8c8ff, [
+      "Willkommen in Noctara, Stadt der tausend Laternen – Hauptstadt der Nachtwacht in den Mondlanden. Hier bist du sicher: Feinde stehen nur draußen vor den Toren, und unsere Wachen verteidigen die Stadt gegen fremde Fraktionen.",
+      "Arbeit gibt es bei mir, Hauptmannin Vespera, Laternenmeisterin Fia und Händlerin Liora Mond. Questlog ist J, annehmen und abgeben geht hier bei uns mit E. Das Schiff nach Salzhafen legt in Mondhafen ab – eine weite Reise über das Westmeer.",
+    ], "quests", false, true, "selene", ["Willkommen in Noctara!", "Die Laternen brennen für die Nachtwacht!", "Sicher hinter unseren Mauern!"]);
+    mk("Hauptmannin Vespera", "Questgeberin · Stadtwache Noctara", -948, -48, 0x2e2440, 0x8a9ac8, [
+      "Hauptmannin Vespera. Die Mauer hält jeden Feind draußen – Mondwölfe und Schattenläufer stehen nur vor den Toren. Und merk dir: Wer nicht zur Nachtwacht gehört, wird in Noctara erst gewarnt und dann von unseren Wachen beschossen.",
+    ], "quests", false, true, "vespera", ["Für die Nachtwacht!", "Die Tore sind sicher!", "Fremde bleiben draußen!"]);
+    mk("Laternenmeisterin Fia", "Questgeberin · Tausend Laternen Noctara", -1036, -28, 0x8a7ac8, 0xffe0b2, [
+      "Tausend Laternen brennen in Noctara, und jede braucht Holz und Pflege. Hilfst du mir, leuchtet die Stadt noch heller. In der Stadt bist du sicher – Wölfe nur draußen vor den Toren.",
+    ], "quests", false, true, "fia", ["Die Laternen brennen!", "Holz für die Laternen!"]);
+    mk("Händlerin Liora Mond", "Markthändlerin · Mondmarkt Noctara", -980, -54, 0x2a4a6a, 0xd8c8ff, [
+      "Der Mondmarkt ist der größte Markt der Mondlande! E öffnet den Spielermarkt und das Lager hier in Noctara.",
+    ], "markt", false, true, "bero", ["Beste Preise in Noctara!", "Der Mondmarkt brummt!"]);
+    mk("Schmiedemeisterin Nox", "Schmiedin · Mondschmiede Noctara", -1076, -68, 0x4a3a5a, 0xd8c8ff, [
+      "Bring mir Silbererz von den Felsen der Mondlande, ich mache daraus Klingen für die Nachtwacht. E öffnet die Schmiede – Bonus-Erfahrung inklusive.",
+    ], "crafting", false, true, "inka", ["Heißes Eisen!", "Silber her, Klingen raus!"]);
+    mk("Wirtin Lumen", "Gasthaus Zur Silberlaterne · Respawn", -1060, 2, 0x5a4a7a, 0xffe0b2, [
+      "Willkommen in der Silberlaterne! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier in Noctara.",
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Noctara?"]);
+    mk("Stallmeisterin Vesper", "🐴 Mondstall Noctara · Reittiere & Rennen", -966, -6, 0x4a3a2a, 0xd8c8ff, [
+      "Pferde, Rennen und frisches Heu – alles hier im Mondstall von Noctara!",
+    ], "reittier", false, true, "stallmeisterin", ["Ein Pferd gefällig?", "Rennen startet hier im Stall!"]);
+    mk("Barbierin Selene Mond", "🪞 Barbierhaus Noctara · Aussehen ändern", -1076, -18, 0x5a2e4a, 0xe8b8d8, [
+      "Setz dich vor den Spiegel – neuer Look für die Stadt der Laternen gefällig?",
+    ], "barbier", false, true, "barbierin", ["Neuer Look gefällig?", "Der Spiegel lügt nie!"]);
+    mk("Maklerin Nyra", "🏠 Maklerhaus Noctara · Häuser kaufen", -966, -18, 0x2a4a6a, 0xd8c8ff, [
+      "Freie Häuser und Grundstücke in ganz Auralis – mit Besichtigung und Rücktransport hierher nach Noctara!",
+    ], "makler", false, true, "maklerin", ["Ein Haus in Noctara gefällig?", "Die besten Lagen der Mondlande!"]);
+    mk("Lagerverwalterin Ondra", "🧰 Lagerhaus Noctara · Markt & Lager", -948, -18, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Noctara – jedes Lager ist getrennt, ein- und auslagern nur vor Ort.",
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    mk("Wache Nox Noctara", "Wache · Noctara Osttor", -940, -40, 0x2e2440, 0x8a9ac8, [
+      "Ich halte das Osttor. Dahinter beginnt die Straße nach Silberdorf und Mondhafen. Feinde kommen hier nicht rein – und fremde Fraktionen warnen wir erst, dann schießen wir.",
+    ], undefined, false, false, "sten", ["Tor ist sicher!", "Für die Nachtwacht!"],
+      [{ x: -940, z: -40 }, { x: -1020, z: -16 }, { x: -1100, z: -40 }, { x: -1020, z: -64 }]);
+    mk("Wache Luna Noctara", "Wache · Noctara Südtor", -1020, 40, 0x2e2440, 0x8a9ac8, [
+      "Südtor sicher. Die Straße führt ins Schattenlager und weiter nach Silberdorf – ein weiter Ritt, aber die Schreine helfen.",
+    ], undefined, false, true, "sten", ["Südtor sicher!", "Pass auf Schattenläufer auf – draußen!"],
+      [{ x: -1020, z: 40 }, { x: -996, z: -40 }, { x: -1020, z: -120 }, { x: -1044, z: -40 }]);
+    // Bewohner von Noctara: die Stadt lebt.
+    {
+      const folk60: [string, string, number, number, number, string][] = [
+        ["Bäckerin Alba Mond", "🥖 Bäckerei Noctara", -1044, -24, 0xc9a24b, "Mondbrot vom Archivplatz – ganz Noctara duftet danach!"],
+        ["Kartenzeichnerin Ilva", "🗺️ Kartenhaus Noctara", -996, -24, 0x2a4a6a, "Die Mondlande sind riesig – ich habe jede Straße von Mondhafen bis zu den Leerenruinen kartiert!"],
+        ["Kind Nilo Mond", "🧒 Kind von Noctara", -1012, -32, 0x4a7a8a, "Ich darf bis zum Osttor! Dahinter sind Mondwölfe, aber die kommen nicht rein!"],
+        ["Kind Sana Mond", "🧒 Kind von Noctara", -1028, -32, 0xe85d9e, "Die Laternen gehen an! Tausend Stück, sagt Fia!"],
+        ["Greisin Anselma Mond", "👴 Älteste von Noctara", -1044, -64, 0x8a8578, "Früher war hier nur Mondwald. Jetzt steht hier die Hauptstadt der Nachtwacht."],
+        ["Musikantin Lyra Mond", "🎵 Musikantin Noctara", -996, -64, 0x7a3b5e, "Abends spiele ich am Archivplatz – das ganze Viertel kommt zuhören."],
+        ["Fischerin Runa Mond", "🎣 Fischerin Noctara", -968, -48, 0x2471a3, "Am Mondsee beißen sie am besten. In der Stadt verkaufe ich den Fang."],
+        ["Schneiderin Embla Mond", "🧵 Schneiderei Noctara", -1072, -48, 0x5a4a8a, "Stoff aus dem Handwerkerviertel, genäht für den Mondmarkt."],
+      ];
+      for (const [name, role, x, z, cloth, line] of folk60) {
+        mk(name, role, x, z, cloth, 0xd8c8ff, [
+          line,
+          "In Noctara sind wir sicher – Feinde stehen nur draußen vor den Toren.",
+        ], undefined, true, /in\b/.test(name), "bewohner", [line]);
+      }
+    }
+    // Mondhafen + Schiff
+    mk("Hafenmeisterin Ondine Mond", "Questgeberin · Hafen Mondhafen", -648, 182, 0x2a4a6a, 0xd8c8ff, [
+      "Willkommen in Mondhafen, dem Hafen der Nachtwacht! Das Schiff nach Salzhafen legt am großen Steg ab – 120 Gold für die weite Überfahrt über das Westmeer. Im Hafen bist du sicher, Strandpiraten stehen nur draußen an der Küste.",
+      "Arbeit gibt es bei mir und in Silberdorf bei Dorfälteste Mira Silber. Questlog ist J.",
+    ], "quests", false, true, "ondinemond", ["Willkommen in Mondhafen!", "Das Schiff wartet am Steg!"]);
+    mk("Lagerverwalter Bram Mond", "🧰 Lagerhaus Mondhafen · Markt & Lager", -624, 190, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Mondhafen – ein- und auslagern nur vor Ort.",
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    mk("Wache Corin Mondhafen", "Wache · Mondhafen", -640, 206, 0x2e2440, 0x8a9ac8, [
+      "Ich halte den Hafen. Strandpiraten bleiben draußen an der Küste – hier am Kai bist du sicher.",
+    ], undefined, false, false, "sten", ["Hafen ist sicher!", "Für die Nachtwacht!"],
+      [{ x: -640, z: 206 }, { x: -664, z: 190 }, { x: -640, z: 174 }, { x: -616, z: 190 }]);
+    mk("Kapitän Corvin Mond", "⛵ Schiff nach Salzhafen · 120 Gold", -637.5, 246, 0x2e2440, 0xd8c8ff, [
+      "Ahoi! Die weite Überfahrt nach Salzhafen kostet 120 Gold. Sprich mich an und bestätige mit E – dann segeln wir über das Westmeer.",
+    ], undefined, false, false, "sim", ["Ahoi! Nach Salzhafen? 120 Gold!"], undefined, 0.8, Math.PI);
+    mk("Kapitänin Vespera Mond", "⛵ Schiff nach Mondhafen · 120 Gold", -219.5, 134, 0x2e2440, 0xd8c8ff, [
+      "Ahoi! Ich fahre die weite Strecke über das Westmeer nach Mondhafen in den Mondlanden – 120 Gold. Aber Vorsicht: Die Mondlande gehören der Nachtwacht. Wer nicht dazugehört, wird in Noctara erst gewarnt und dann von den Wachen beschossen.",
+    ], undefined, false, true, "sim", ["Ahoi! In die Mondlande? 120 Gold!"], undefined, 0.8, Math.PI);
+    // Silberdorf, Sternenau, Schattenlager, Kristallberge
+    mk("Dorfälteste Mira Silber", "Questgeberin · Dorf Silberdorf", -800, 112, 0x5a4a7a, 0xd8c8ff, [
+      "Willkommen in Silberdorf! Mondspinnen machen unsere Felder unsicher – aber im Dorf bist du sicher, die stehen nur draußen. Hilfst du uns? Questlog ist J.",
+    ], "quests", false, true, "mirasilber", ["Willkommen in Silberdorf!", "Die Felder brauchen Hilfe!"]);
+    mk("Wache Silas Silberdorf", "Wache · Silberdorf", -800, 132, 0x2e2440, 0x8a9ac8, [
+      "Ich halte das Dorf. Mondspinnen bleiben draußen auf den Feldern.",
+    ], undefined, false, false, "sten", ["Dorf ist sicher!"],
+      [{ x: -800, z: 132 }, { x: -824, z: 120 }, { x: -800, z: 108 }, { x: -776, z: 120 }]);
+    mk("Seherin Luma", "Questgeberin · Sternenau am Mondsee", -1140, -352, 0x3a2a5a, 0xd8c8ff, [
+      "Die Sterne über dem Mondsee zeigen Unruhe: Leerengestalten streifen nördlich von Sternenau. Im Dorf bist du sicher. Hilfst du uns? Questlog ist J.",
+    ], "quests", false, true, "luma", ["Die Sterne wachen über Sternenau!", "Der Mondsee glänzt heute Nacht!"]);
+    mk("Wache Astra Sternenau", "Wache · Sternenau", -1140, -336, 0x2e2440, 0x8a9ac8, [
+      "Ich halte Sternenau. Leerengestalten bleiben draußen in den Sternenlanden.",
+    ], undefined, false, true, "sten", ["Sternenau ist sicher!"],
+      [{ x: -1140, z: -336 }, { x: -1164, z: -360 }, { x: -1140, z: -384 }, { x: -1116, z: -360 }]);
+    mk("Schattenjägerin Rhea", "Questgeberin · Schattenlager", -1180, 40, 0x2e2440, 0x8a9ac8, [
+      "Das Schattenlager ist der letzte sichere Stützpunkt vor dem Schattenmoor. Moorschatten und die Moorhexe warten draußen im Sumpf. Traust du dich? Questlog ist J.",
+    ], "quests", false, true, "rhea", ["Das Moor ruft …", "Im Lager bist du sicher!"]);
+    mk("Kristallwächterin Aya", "Questgeberin · Kristallberge", -1288, -252, 0x4a3a6a, 0xd8c8ff, [
+      "Kristallgolems bewachen die Berge, Leerenwächter die Ruinen im Norden. Und über allem thront Selunara, Herrin der Mondlande. Starke Klingen gesucht – Questlog ist J.",
+    ], "quests", false, true, "aya", ["Die Kristalle singen!", "Selunara wartet in den Ruinen!"]);  }
 
   // ── Eingabe ───────────────────────────────────────────────────────────────
   private onKeyDown = (e: KeyboardEvent) => {
@@ -24157,7 +25052,7 @@ export class Engine {
     const c = rec.collider;
     // Formwechsel Box<->Zylinder gibt es nicht (Palette legt neu an);
     // Spec-Form muss zur Collider-Form passen, sonst Werte übernehmen.
-    c.x = THREE.MathUtils.clamp(spec.x, -950, 1750); // Stufe 55: Ostlande
+    c.x = THREE.MathUtils.clamp(spec.x, -2450, 1750); // Stufe 60: Mond- + Ostlande
     c.z = THREE.MathUtils.clamp(spec.z, -1450, 950); // Stufe 54: Nordlande
     if (c.kind === "box" && spec.kind === "box") {
       c.hw = THREE.MathUtils.clamp(spec.hw, 0.1, 40);
@@ -25242,7 +26137,7 @@ export class Engine {
   ) {
     const oldX = eo.obj.position.x;
     const oldZ = eo.obj.position.z;
-    x = THREE.MathUtils.clamp(x, -950, 1750); // Stufe 55: Ostlande
+    x = THREE.MathUtils.clamp(x, -2450, 1750); // Stufe 60: Mond- + Ostlande
     z = THREE.MathUtils.clamp(z, -1450, 950); // Stufe 54: Nordlande
     eo.obj.position.set(x, terrainHeight(x, z) + eo.yOffset, z);
     if (eo.home) { eo.home.x = x; eo.home.z = z; }
@@ -34512,7 +35407,7 @@ export class Engine {
         autoBox.getCenter(autoCenter);
         const maxDim = Math.max(autoSize.x, autoSize.z);
         if (maxDim < 0.25 || maxDim > 90 || autoSize.y > 60) continue;
-        if (autoCenter.x > 1750 || autoCenter.x < -750 || autoCenter.z > 750 || autoCenter.z < -1450) continue; // Stufe 55: neue Länder, Instanzen raus
+        if (autoCenter.x > 1750 || autoCenter.x < -2450 || autoCenter.z > 750 || autoCenter.z < -1450) continue; // Stufe 60: neue Länder inkl. Mondlande, Instanzen raus
         let target: THREE.Object3D = root;
         if (Math.abs(root.position.x) < 0.01 && Math.abs(root.position.z) < 0.01 &&
             (Math.abs(autoCenter.x) > 1 || Math.abs(autoCenter.z) > 1)) {
@@ -34806,9 +35701,9 @@ export class Engine {
     // Felsen, Deko). Nur Oberwelt; Instanzen bleiben immer an.
     this.radiusCull = [];
     const detailObjs = new Set(this.detailCull.map((c) => c.obj));
-    // Stufe 55: Oberwelt inkl. Nord-/Ostlande (Laufzeit x −750…1750,
-    // z −1450…750); Instanzen x~4000 / Tiefenstadt z=2150 bleiben an.
-    const inOverworld = (x: number, z: number) => x > -750 && x < 1750 && z > -1450 && z < 750;
+    // Stufe 60: Oberwelt inkl. Mond-/Nord-/Ostlande (Laufzeit
+    // x −2450…1750, z −1450…750); Instanzen/Tiefenstadt bleiben an.
+    const inOverworld = (x: number, z: number) => x > -2450 && x < 1750 && z > -1450 && z < 750;
     for (const c of this.staticCull) {
       if (!inOverworld(c.x, c.z)) continue;
       this.radiusCull.push({ ...c, detail: false, wasHidden: !!c.obj.userData.perfWasHidden });
@@ -35829,12 +36724,11 @@ export class Engine {
 
   /**
    * Stufe 57 (Rainer): „Alle Feinde weg aus Dörfern, Städten und
-   * Quest-Gebieten.“ Das gilt jetzt auch für fremde Fraktions-
-   * Hauptstädte: Keine Stadtwachen/Verteidiger spawnen, verfolgen
-   * oder schießen mehr in einer Stadt – du kannst jede Stadt
-   * friedlich betreten. (Stufe 51 hatte hier noch Beschuss; Rainers
-   * neueste Anweisung hebt das auf.) Nur ein Hinweis zeigt, zu
-   * welcher Fraktion die Stadt gehört.
+   * Quest-Gebieten.“ Alle alten Städte bleiben feindfrei und dürfen
+   * friedlich betreten werden. Stufe 60 (Rainer): Fraktion 2 ist
+   * feindlich – ihre Hauptstadt Noctara in den Mondlanden verteidigt
+   * sich: Fremde Fraktionen werden gewarnt und nach Gnadenfrist von
+   * den Stadtwachen beschossen. Das ist die einzige Ausnahme.
    */
   private updateFactionTerritory() {
     const p = this.player.position;
@@ -35855,6 +36749,51 @@ export class Engine {
     const foreign = territory && territory.faction !== this.state.faction ? territory : null;
     if (!foreign) {
       this.territoryCity = "";
+      this.territoryWarnUntil = 0;
+      return;
+    }
+    // Stufe 60 (Rainer): Fraktion 2 ist feindlich. Noctara verteidigt
+    // sich: erst Warnung mit Gnadenfrist, dann schießen die Wachen.
+    if (foreign.city === "Noctara") {
+      if (this.territoryCity !== foreign.city) {
+        this.territoryCity = foreign.city;
+        this.territoryWarnUntil = this.now + 8;
+        this.territoryShotAt = this.now + 8;
+        this.hooks.toast(
+          "🌙⚠️ HALT! Noctara gehört der Nachtwacht. Du bist hier fremd – verlasse die Stadt, sonst schießen die Wachen in 8 Sekunden!",
+          "#ef9a9a",
+        );
+        this.sound("block");
+        return;
+      }
+      if (this.now >= this.territoryWarnUntil && this.now >= this.territoryShotAt) {
+        this.territoryShotAt = this.now + 1.6;
+        // Schuss vom nächsten Mauerturm / Tor in Richtung Spieler (roh → Laufzeit)
+        const towers: [number, number][] = [
+          [-932, -40], [-1108, -40], [-1020, 48], [-1020, -128],
+          [-958, 22], [-1082, 22], [-958, -102], [-1082, -102],
+        ];
+        let best = towers[0]!;
+        let bestD = Infinity;
+        for (const t of towers) {
+          const d = Math.hypot(p.x - W(t[0]), p.z - W(t[1]));
+          if (d < bestD) { bestD = d; best = t; }
+        }
+        const origin = new THREE.Vector3(W(best[0]), terrainHeight(W(best[0]), W(best[1])) + 9, W(best[1]));
+        const dest = p.clone().add(new THREE.Vector3(0, 1.2, 0));
+        const dir = dest.sub(origin).normalize();
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.26, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xb8a8e8, emissive: 0x8a7ac8, emissiveIntensity: 2.2 }),
+        );
+        mesh.position.copy(origin);
+        this.scene.add(mesh);
+        this.projectiles.push({
+          mesh, vel: dir.multiplyScalar(38), dmg: 46, fromPlayer: false,
+          factionGuard: true, aoe: 0, color: "#b8a8e8", life: 3.2,
+        });
+        this.sound("gunshot");
+      }
       return;
     }
     if (this.territoryCity !== foreign.city) {
@@ -35899,10 +36838,11 @@ export class Engine {
         }
       }
       if (
-        p.z > 108 * WORLD_SCALE &&
+        p.z > 108 * WORLD_SCALE && p.x > W(-520) &&
         Math.hypot(p.x + W(285), p.z - W(235)) > 82 * WORLD_SCALE &&
         Math.hypot(p.x - W(235), p.z - W(238)) > 82 * WORLD_SCALE
       ) zone = "Südmeer";
+      if (p.x < W(-500) && terrainHeight(p.x, p.z) < -0.55) zone = "Westmeer"; // Stufe 60
     }
     // Stufe 57: Besuchs-Quests der Kronenstadt Auralia (Viertel)
     if (p.x < INSTANCE_X && Math.hypot(p.x - W(660), p.z - W(-440)) < W(104)) {
@@ -35910,6 +36850,14 @@ export class Engine {
       if (Math.hypot(p.x - W(706), p.z - W(-440)) < W(34)) this.questEvent("visit", "auralia-markt");
       if (Math.hypot(p.x - W(606), p.z - W(-476)) < W(34)) this.questEvent("visit", "auralia-handwerk");
       if (Math.hypot(p.x - W(660), p.z - W(-486)) < W(34)) this.questEvent("visit", "auralia-rathaus");
+    }
+    // Stufe 60: Besuchs-Events der Mondlande
+    if (p.x < W(-500)) {
+      if (Math.hypot(p.x - W(-1020), p.z - W(-40)) < W(104)) this.questEvent("visit", "noctara");
+      if (Math.hypot(p.x - W(-640), p.z - W(190)) < W(64)) this.questEvent("visit", "mondhafen");
+      if (Math.hypot(p.x - W(-800), p.z - W(120)) < W(56)) this.questEvent("visit", "silberdorf");
+      if (Math.hypot(p.x - W(-900), p.z - W(-300)) < W(64)) this.questEvent("visit", "mondsee");
+      if (Math.hypot(p.x - W(-1140), p.z - W(-360)) < W(56)) this.questEvent("visit", "sternenau");
     }
     // Stufe 51: Besuchs-Quests der Tiefenstadt (Viertel/Bank/Botschaften)
     if (this.inUndergroundCity) {
@@ -36136,7 +37084,7 @@ export class Engine {
     }
     for (const cloud of this.clouds) {
       cloud.position.x += dt * (this.weather === "Sturm" || this.weather === "Gewitter" || this.weather === "Schneesturm" || this.weather === "Sandsturm" ? 7 : 2.2);
-      if (cloud.position.x > 1040 * WORLD_SCALE) cloud.position.x = -440 * WORLD_SCALE; // Stufe 56: ganze Welt inkl. Ostlande
+      if (cloud.position.x > 1040 * WORLD_SCALE) cloud.position.x = -1460 * WORLD_SCALE; // Stufe 60: ganze Welt inkl. Mondlande
     }
     for (const m of this.cloudMats) {
       m.opacity = this.weather === "Klar" ? 0.42 : 0.8;
@@ -36682,10 +37630,9 @@ export class Engine {
         HOUSE_INSTANCE.z + (HOUSE_INSTANCE.d / 2) * hs - 0.6,
       );
     } else {
-      // Stufe 55: Weltgrenzen an die gewachsene Welt angepasst (roh
-      // x −378…975, z −800…330) – vorher klemmte die alte Grenze den
-      // Spieler fest, Nord-/Ostlande waren zu Fuß nicht erreichbar.
-      this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -378 * WORLD_SCALE, 975 * WORLD_SCALE);
+      // Stufe 60: Weltgrenzen an die gewachsene Welt angepasst (roh
+      // x −1430…975, z −800…330) – Mondlande im Westen inklusive.
+      this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -1430 * WORLD_SCALE, 975 * WORLD_SCALE);
       this.player.position.z = THREE.MathUtils.clamp(this.player.position.z, -800 * WORLD_SCALE, 330 * WORLD_SCALE);
     }
     // Widerstand: Häuser, Mauern, Bäume & Felsen sind fest (Admin-NoClip ausgenommen)
@@ -37898,7 +38845,7 @@ export class Engine {
         }
       } else if (pos.distanceTo(this.player.position.clone().add(new THREE.Vector3(0, 1.2, 0))) < 1.1) {
         // Stufe 57: Kein Schuss trifft dich in Stadt/Dorf/Quest-Ort.
-        if (!pr.fromPlayer && this.inSafeZone && !this.inDungeon && !this.inRaid
+        if (!pr.fromPlayer && !pr.factionGuard && this.inSafeZone && !this.inDungeon && !this.inRaid
           && !this.duelState && !this.arenaState && !this.warActive && !this.outpost) {
           dead = true;
         } else {

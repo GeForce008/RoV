@@ -20,8 +20,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.9 Stufe 59 (Stufe-55-Länder erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v5.9 – Stufe 59"') && pkg.version === "5.9.0");
+check("Version v6.0 Stufe 60 (Stufe-55-Länder erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.0 – Stufe 60"') && pkg.version === "6.0.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
@@ -41,11 +41,11 @@ check("Schreine + Gasthaus Smaragdwacht + Safe Zones",
   && SAFE_ZONES.some((z) => z.name === "Smaragdwacht"));
 check("Weltbosse Varghul + Sylvaris",
   WORLD_BOSSES.some((b) => b.id === "varghul") && WORLD_BOSSES.some((b) => b.id === "sylvaris"));
-check("Regionen Königssteppe 24–32 + Smaragdlande 28–38 (Stufe 57 Auralia), Route 9 + 10",
+check("Regionen Königssteppe/Smaragdlande erhalten, Route endet Mondlande (Stufe 60)",
   REGIONS.some((r) => r.id === "koenigssteppe" && r.levelMin === 24 && r.levelMax === 32)
   && REGIONS.some((r) => r.id === "smaragdlande" && r.levelMin === 28 && r.levelMax === 38)
-  && REGION_ROUTE[REGION_ROUTE.length - 2] === "koenigssteppe"
-  && REGION_ROUTE[REGION_ROUTE.length - 1] === "smaragdlande");
+  && REGION_ROUTE.includes("koenigssteppe") && REGION_ROUTE.includes("smaragdlande")
+  && REGION_ROUTE[REGION_ROUTE.length - 1] === "schattenlande");
 check("regionAt erkennt Nord- + Ostlande (Laufzeit)",
   regionAt(30 * WORLD_SCALE, -430 * WORLD_SCALE).id === "koenigssteppe"
   && regionAt(560 * WORLD_SCALE, -120 * WORLD_SCALE).id === "smaragdlande");
@@ -70,8 +70,8 @@ check("Weltgrenzen lassen Nord/Ost zu (Clamp + Spielstand)",
   engine.includes("-800 * WORLD_SCALE, 330 * WORLD_SCALE")
   && engine.includes("975 * WORLD_SCALE")
   && state.includes("980 * WORLD_SCALE") && state.includes("-810 * WORLD_SCALE"));
-check("Radius-Laden umfasst Nord/Ost, Instanzen bleiben an",
-  engine.includes("x > -750 && x < 1750 && z > -1450 && z < 750")
+check("Radius-Laden umfasst Mond/Nord/Ost, Instanzen bleiben an",
+  engine.includes("x > -2450 && x < 1750 && z > -1450 && z < 750")
   && engine.includes("px > INSTANCE_X || pz > 1000")
   && engine.includes("radiusDetail"));
 check("Bau-Funktionen vor Vegetation/Skalierung, Tore mit Level",
@@ -84,8 +84,8 @@ check("Gegner + NPCs Nord/Ost (spawnOld roh, Wachen-Fraktion)",
   && engine.includes("Grenzwächterin Alva") && engine.includes("Waldhüterin Liora")
   && engine.includes('key.includes("königsblick")') && engine.includes('key.includes("smaragdwacht")'));
 check("Karte/Minimap/Fog neue Ausdehnung, negative Zellen ok",
-  app.includes("1360 * WORLD_SCALE") && app.includes("1140 * WORLD_SCALE")
-  && MAP_BOUND_MIN_X === -380 * 1.7 && MAP_BOUND_MIN_Z === -800 * 1.7 && MAP_MAX_X === 980 * 1.7
+  app.includes("2430 * WORLD_SCALE") && app.includes("1140 * WORLD_SCALE")
+  && MAP_BOUND_MIN_X === -1450 * 1.7 && MAP_BOUND_MIN_Z === -800 * 1.7 && MAP_MAX_X === 980 * 1.7
   && discoveryCellsAround(560 * 1.7, -120 * 1.7).length > 0
   && sanitizeDiscoveryCells(["0:0", "-2:-23", "999:999"]).includes("-2:-23"));
 check("Changelog Stufe 55 + 54 oben vor Stufe 53",

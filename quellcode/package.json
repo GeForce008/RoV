@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.7 Stufe 57: Kronenstadt Auralia (groesste Oberwelt-Stadt, Mauerring roh 176 m/Laufzeit ca. 292 m, 4 Viertel, Rathaus/Markt/Handwerk/Gasthaus/Stall) + Vorstaedte Koenigsblick/Smaragdwacht + 31 neue Quests + alle Feinde raus aus Doerfern/Staedten/Quest-Gebieten (kein Spawn/Wandern/Verfolgen/Schiessen hinein, auch fremde Hauptstaedte feindfrei); auf v5.6 Perf-Hotfix, Audio 499 extern ?v=57",
+  "description": "Auralis v5.8 Stufe 58: Landschaft und Staedte viel schoener, mehr Deko, mehr Leben, groesser - Neustadt Grauwacht, Nordstadt Salzhafen, groessere Doerfer Gruenau/Rebenhain, zweiter Vorstadt-Ring Koenigsblick/Smaragdwacht, Vorstadt vor Auralia, viele neue Haeuser (alle feindfrei), Marktstaende/Girlanden/Blumenbeete/Bluetenbaeume/Gaerten/Karren ueberall, Landschaft in allen Gebieten dichter (Blumenwiesen/Lupinen/Gras/Farne/Buesche/neue Waelder), Laternen/Banner/Zaeune/Heu an den Strassen, neue Bewohner/Tiere/Vogelschwaerme; Radius-Laden, Audio 499 extern ?v=58",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -55,8 +55,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:engine60": "bun ./scripts/test-engine60.ts",
     "test:stufe56": "bun ./scripts/test-stufe56.ts",
-    "test:stufe57": "bun ./scripts/test-stufe57.ts"
+    "test:stufe57": "bun ./scripts/test-stufe57.ts",
+    "test:stufe58": "bun ./scripts/test-stufe58.ts"
   },
   "type": "module",
-  "version": "5.7.0"
+  "version": "5.8.0"
 }

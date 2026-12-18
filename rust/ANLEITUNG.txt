@@ -1,46 +1,42 @@
-AURALIS RUST - STUFE 3 (v0.3.0)
-Grafik + Schatten + Menues. Native Rust-Fassung (Vulkan/DX12/OpenGL),
-das Live-Spiel bleibt unveraendert.
+AURALIS RUST v0.6.0 - Schoene PBR-Texturen + richtige 3D-Modelle
+Native Rust-Fassung (Vulkan/DX12/OpenGL), das Live-Spiel bleibt unveraendert.
+Original-Map 1:1 + komplettes Menue 1:1 + jetzt Grafik/Modelle.
 
-START
-1. ZIP entpacken
-2. Auralis-Rust.exe doppelklicken (SmartScreen: "Weitere Informationen" -> "Trotzdem ausfuehren")
-3. Hauptmenue: Pfeile/WASD + ENTER oder Maus-Klick.
-   Spiel starten -> Charakter waehlen (Name/Klasse/Farbe, Links/Rechts) -> ENTER.
+AUTO-UPDATE: Einfach die installierte Auralis-Rust.exe starten - sie laedt
+v0.6.0 selbst herunter und startet neu. Kein ZIP noetig.
+Nur bei Neuinstallation: ZIP entpacken, Auralis-Rust.exe doppelklicken
+(SmartScreen: "Weitere Informationen" -> "Trotzdem ausfuehren").
 
-NEU IN STUFE 3
-- Echte Schatten (2048er Schattenkarte, PCF weiche Kanten)
-- Tag/Nacht-Zyklus mit Sonne/Mond, Abendrot, Wolken; T = Uhrzeit +1 Stunde
-- Wasser mit Wellen, Fresnel und Sonnen-Glitzer; Hoehen-Nebel
-- Kantenglaettung MSAA 4x, Postprocessing (Exposure/Saettigung/Vignette)
-- Hauptmenue, Charakter-Erstellung (Krieger/Magier/Jaeger), Pause-Menue (Esc)
-- Einstellungen: Lautstaerke, Maus, FOV, Tagesgeschwindigkeit
-- F1 Grafik: Qualitaet, Schatten, MSAA, Nebel, Sichtweite, VSync
-- Modernes HUD mit HP/Mana/XP-Balken
-- Animationen: NPCs/Gegner Arme+Beine, Spielerfigur (V = 3rd Person),
-  Schwert-Schwung, Feuerball-Schweif, Wind in Baumkronen
-- Sound: Schwert, Treffer, Feuerball, Heilung, Levelaufstieg, Loot, Voegel
+NEU IN v0.6.0
+- 19 PBR-Materialien (Diffuse + Normal + AO/Roughness/Metalness), alle
+  Texturen selbst erzeugt (CC0): Gras, Pflaster, Ziegel, Stein, Bretter,
+  Dachziegel, Metall, Rinde, Blaetter, Stoff, Leder, Sand, Schnee, Stroh,
+  Marmor, Fell u. a. Terrain-Material je Biom (Sand/Schnee/Fels/Moor).
+- Fachwerkhaeuser mit Balken, Kamin+Rauch, Fensterlaeden, Blumenkaesten,
+  Laternen, Faessern und Zaeunen; Kirche mit Turm/Buntglas/Rosette;
+  Rathaus-Turm mit Uhr; Stadtmauern mit Zinnen, Tortuerme mit Fallgitter,
+  Palisaden aus Einzelpfaehlen.
+- Marktplaetze mit Brunnen, Staenden mit Waren, Baenken, Karren;
+  Schreine, Handwerks-Stationen je Typ, Dungeon-Portale, Segelschiffe
+  mit geblaehten Segeln und Rigging.
+- Figuren: NPC/Spieler mit Tunika/Umhang/Hut, Gegner je Art eigenes Modell
+  (Wolf, Goblin, Skelett, Baer), Pferde mit Sattel an Koppeln,
+  Schwert + Schild als echte Modelle, Loot-Truhen.
+- Baeume: Kiefer/Eiche/Palme je Biom, Felsen mit Moos, Baum-LOD fuer FPS.
 
 STEUERUNG
-WASD + Maus bewegen, Shift rennen, Leertaste springen, V Kamera wechseln
+Hauptmenue: 1 Account -> 2 Charakter -> 3 Server, Maus oder Pfeile/WASD + ENTER
+WASD + Maus bewegen, Shift rennen, Leertaste springen, V Kamera (3rd Person)
 Linksklick = Schwert, 1 = Feuerball, 2 = Heilung, 3 = Wirbelwind, Q = Heiltrank
 E = reden / kaufen / heilen, I = Inventar, M = Karte, H = Hilfe, T = Uhrzeit
-Esc = Pause-Menue, F1 = Grafik
-F4 = Editor (fliegen, Tab Bauplan Baum/Fels/Haus, Klick setzen, R drehen,
-     + / - Groesse, Entf letztes loeschen)
-F2 = Benchmark-Tour durch die ganze Welt (40 s), Ergebnis in auralis-rust-benchmark.log
-F6 = speichern, F9 = laden (inkl. Charakter, Einstellungen, Uhrzeit, Editor-Objekte)
+Esc = Menue (Mein Held / Berufe & Dienste / Welt & Leute / System)
+F1 = Grafik, F4 = Editor, F6 = speichern, F9 = laden
+F2 = Benchmark-Tour (40 s), Ergebnis in auralis-rust-benchmark.log
 
 BENCHMARK BITTE SCHICKEN
-F2 druecken, Tour durchlaufen lassen, auralis-rust-benchmark.log an Muse schicken.
-Stufe 2 waren 1643 FPS im Schnitt auf der RTX 3060 - Stufe 3 hat Schatten/MSAA,
-der neue Wert ist der ehrliche Vergleich.
+F2 druecken, Tour durchlaufen lassen, auralis-rust-benchmark.log an Muse.
+v0.4.0 Original-Map waren 1466 FPS - v0.6 hat viel mehr Detail, der neue
+Wert ist der ehrliche Vergleich.
 
 WENN WAS NICHT GEHT
 auralis-rust.log neben der EXE an Muse schicken. Fehler kommen als Fenster + Log.
-
-AUTO-UPDATE (ab v0.3.1):
-Einmal diese ZIP entpacken und Auralis-Rust.exe starten - danach nie wieder ZIP.
-Bei jedem Start prueft das Spiel GitHub auf eine neue Rust-Version, laedt sie
-herunter, ersetzt sich selbst und startet neu. Fortschritt/Fehler stehen in
-auralis-rust.log. Ohne Internet startet einfach die installierte Version.

@@ -1,16 +1,13 @@
-# Auralis Rust
+# Auralis Rust – Originale Map 1:1 (v0.4.0)
 
-Native Rust/wgpu-Version (Vulkan), eigenes Programm, Live-Spiel unveraendert.
-Benchmark Ronny-PC: Stufe 2 ganze Welt 1.643 FPS Schnitt.
+Rust + wgpu/Vulkan-Portierung der originalen Auralis-Map (Spiel v5.7).
+Daten exportiert aus `quellcode/src/game/engine.ts`, `state.ts` und
+`welt-overrides.json` per `tools/export-original-map.py` nach
+`src/original_map.rs`: 56 Orte, 60 Straßen, 114 Häuser an Original-Positionen,
+92 NPCs, 246 Gegner-Spawns, 6 Dungeon-Eingänge, 9 Weltbosse, 13 Regionen,
+Schreine/Gasthäuser/Fährstege/Stationen, Editor-Wege/-Objekte/Terrain-Deltas.
+Terrain: `terrainHeightRaw()` 1:1 portiert (inkl. Nord-/Ostlande, Auralia,
+Inseln, Silberfluss), Laufzeit-Koordinaten roh × 1,7, Wasser −0,55.
 
-## Auto-Update
-Ab v0.3.1: einmal ZIP entpacken, danach aktualisiert sich die EXE bei jedem
-Start selbst ueber GitHub-Releases dieses Repos (Tag `rust-vX.Y.Z`, Asset
-`Auralis-Rust.exe`). Fortschritt/Fehler in `auralis-rust.log`, alte EXE als
-`.alt` daneben. `--no-update` schaltet die Pruefung ab.
-
-## Neue Version veroeffentlichen
-1. Version in `Cargo.toml` erhoehen, `cargo test --release`
-2. `cargo build --release --target x86_64-pc-windows-gnu`
-3. GitHub-Release Tag `rust-vX.Y.Z` anlegen, Asset exakt `Auralis-Rust.exe`
-4. Quellcode hier in `rust/` aktualisieren
+Auto-Update: Start prüft GitHub-Releases `rust-vX.Y.Z` (Asset `Auralis-Rust.exe`).
+Release: Tag `rust-v0.4.0`, Asset exakt `Auralis-Rust.exe` anhängen.

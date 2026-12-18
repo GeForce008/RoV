@@ -1710,7 +1710,7 @@ impl Gfx {
 
 // ---------- Spielzustand: Kampf, Quests, Inventar, Editor ----------
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Mode { Menu, Character, Settings, Graphics, Pause, Playing }
+enum Mode { Menu, Character, Settings, Graphics, Pause, Playing, Help, About, Esc, Panel }
 #[derive(Clone, Copy)]
 struct Settings {
     shadows: bool, aa: bool, fog: bool, vsync: bool,
@@ -1756,6 +1756,51 @@ fn clock_text(hours: f32) -> String {
     format!("{hh:02}:{mm:02}")
 }
 
+// ---- Menue-Daten 1:1 aus quellcode (App.tsx / state.ts) ----
+const SERVERS: &[(&str,&str,&str,u32)] = &[
+    ("Grauwacht","PvE","Heimatserver der ersten Siedler - empfohlen fuer neue Helden.",58),
+    ("Salzhafen","PvE","Handel, Schiffe und Gilden am Meer. Markt-orientierte Community.",44),
+    ("Sturmwacht","PvP","Offenes PvP und Gebietskriege um die Festung. Nur fuer Hartgesottene.",76),
+    ("Frostmark","PvE","Ruhiger Server fuer Erkunder, Sammler und Handwerker.",31),
+    ("Leerenklinge","RP","Rollenspiel-Server: Geschichten, Tavernen und Fraktionsintrigen.",92),
+];
+const KEYBIND_LABELS: &[&str] = &["Interagieren / Sammeln / Angeln","Schwerer Angriff","Blocken",
+    "Reittier auf-/absteigen","Heiltrank","Manatrank","Waffenwechsel","Ausweichen (zusaetzlich zu Leertaste)"];
+const ESC_GROUPS: &[(&str, &[(&str,&str,&str)])] = &[
+    ("Mein Held", &[("Uebersicht","Pause - alle Bereiche auf einen Blick","Esc"),
+        ("Charakter","Figur, Ausruestung, Werte & Attribute","C"),
+        ("Inventar","Taschen, Ausruestung, Gewicht & Verkaufen","I"),
+        ("Faehigkeiten","Waffen, Skilltrees & aktive Faehigkeiten","P"),
+        ("Quests","Questlog - nur Uebersicht, Abgabe beim NPC","J"),
+        ("Karte","Live-Weltkarte mit Filtern & Schnellreise","M")]),
+    ("Berufe & Dienste", &[("Berufe","Rezepte ansehen - Craften nur an Stationen bei den Meistern","B"),
+        ("Markt & Lager","Preise ansehen - Markt & Lager nur bei Bero/Greta (Lagerhaus)",""),
+        ("Haus & Wohnen","Eigenes Haus, Moebel & Lagertruhe - Kauf bei Maklerin Freya",""),
+        ("Reittiere","Ansehen - Kauf & Rennen nur im Stall (Frieda)","U"),
+        ("Begleiter","Ansehen - Begleiter bei Jaeger Wulfhart im Jaegerhaus","K")]),
+    ("Welt & Leute", &[("Angeln","Angelstellen, Level & Schwimmen","Y"),
+        ("Online","Gruppenfinder, Freunde & Gilden","O"),
+        ("Fraktion & PvP","Fraktionen, Gilden, Krieg & Duelle",""),
+        ("Expeditionen","Dungeons, Raid & Weltbosse","L"),
+        ("Endgame","Erfolge, Titel & legendaere Waffen","N")]),
+    ("System", &[("Einstellungen","Grafik - Audio - Steuerung - Spiel",""),
+        ("Hilfe","Steuerung, Tipps & Roadmap",""),
+        ("Admin-Modus","Nur mit eigenem Admin-Code","")]),
+];
+fn esc_flat() -> Vec<(&'static str,&'static str,&'static str,&'static str)> {
+    ESC_GROUPS.iter().flat_map(|(g,items)| items.iter().map(move |(l,d,k)| (*g,*l,*d,*k))).collect()
+}
+const CHANGELOG: &[(&str,&str)] = &[
+    ("Stufe 57 / v5.7 - Grosse Stadt, viele Quests, Feinde raus",
+     "Kronenstadt Auralia, 31 neue Quests, Feinde raus aus Staedten."),
+    ("Stufe 56 / v5.6 - Graue Flaechen weg","Schneeberge als Horizont-Ring, Wolken ueber der ganzen Welt."),
+    ("Stufe 55 / v5.5 - Ostlande","Smaragdlande, Smaragdwacht, Smaragdsee, Weltboss Sylvaris."),
+    ("Stufe 54 / v5.4 - Nordlande","Koenigssteppe, Feste Koenigsblick, Spiegelsee, Weltboss Varghul."),
+    ("Stufe 53 / v5.3 - Gebiete groesser, Radius-Laden","Staedte offen, Gebiets-Tore, Radius-Laden 120-480 m."),
+    ("Stufe 51 / v5.1 - Neutrale Tiefenstadt","480x480 m, Tiefenbahn ab Grauwacht, 20er-Raid Das Tiefenherz."),
+    ("v4.7.2 - Hauptmenue & Login neu","Account -> Charakter -> Server, Hilfe/Einstellungen/Ueber uns, Steuerung mit Tastatur-Grafik."),
+    ("v4.7.1 - Menueoberflaeche Medieval","ESC-Menue Kategorien-Spalte links, dunkler Medieval-Look, Messing-Rahmen."),
+];
 struct Npc { def: NpcDef, pos: Vec3, target: Vec3, speed: f32, phase: f32 }
 struct Enemy { pos: Vec3, home: Vec3, art: u8, hp: f32, max_hp: f32, dmg: f32, speed: f32, atk_cd: f32, alive: bool, respawn: f32, flash: f32 }
 impl Enemy {
@@ -1783,6 +1828,10 @@ struct Game {
     settings: Settings, day_hours: f32, third_person: bool,
     char_name: usize, char_class: usize, char_color: usize,
     menu_index: usize, settings_index: usize, graphics_index: usize, character_index: usize,
+    // Hauptmenue 1:1 (App.tsx MenuScreen): Account -> Charakter -> Server
+    menu_step: u8, logged_in: bool, account_name: String, auth_register: bool, remember: bool,
+    char_slot: usize, server_index: usize, settings_tab: u8, keybinds: [char; 8], capture_key: bool,
+    esc_index: usize, panel_index: usize, scroll: usize, menu_notice: String, delete_confirm: bool,
     sound_queue: Vec<SoundKind>, ambient_timer: f32, move_phase: f32, moving: bool,
 }
 impl Game {
@@ -1806,6 +1855,10 @@ impl Game {
             kills_total: 0, settings: Settings::default(), day_hours: 10.5, third_person: false,
             char_name: 0, char_class: 0, char_color: 0,
             menu_index: 0, settings_index: 0, graphics_index: 0, character_index: 0,
+            menu_step: 0, logged_in: false, account_name: "Ronny".into(), auth_register: false, remember: true,
+            char_slot: 0, server_index: 0, settings_tab: 0,
+            keybinds: ['e','r','f','t','h','g','x','q'], capture_key: false,
+            esc_index: 0, panel_index: 0, scroll: 0, menu_notice: String::new(), delete_confirm: false,
             sound_queue: Vec::new(), ambient_timer: 4.0, move_phase: 0.0, moving: false }
     }
     fn say(&mut self, msg: impl Into<String>) { self.message = msg.into(); self.message_timer = 6.0; }
@@ -2237,24 +2290,110 @@ impl Game {
         self.hp = self.hp.min(self.max_hp); self.mana = self.mana.min(self.max_mana);
         self.say("Spielstand geladen.");
     }
+    fn panel_lines(&self, label: &str) -> Vec<String> {
+        match label {
+            "Uebersicht" => vec![format!("{} der {}, Level {}, {}", self.char_name_text(), self.class_name(), self.level, zone_name(self.pos.x,self.pos.z)),
+                self.quest_text(), "Alle Bereiche links in den Kategorien Mein Held / Berufe & Dienste / Welt & Leute / System.".into()],
+            "Charakter" => vec![format!("Name: {}   Klasse: {}   Level: {}", self.char_name_text(), self.class_name(), self.level),
+                format!("HP {:.0}/{:.0}   Mana {:.0}/{:.0}   XP {}/{}", self.hp,self.max_hp,self.mana,self.max_mana,self.xp,self.level*100),
+                format!("Schaden x{:.2}   Tempo x{:.2}   Gold {}", self.dmg_mult(), self.speed_mult(), self.gold),
+                "Ausruestung: Eisenschwert. Attribute steigen mit dem Level.".into()],
+            "Inventar" => vec![format!("Gold {}   Heiltraenke {} (Q)", self.gold, self.potions),
+                "Waffe: Eisenschwert (Linksklick)".into(),
+                "Faehigkeiten: 1 Feuerball, 2 Heilung, 3 Wirbelwind".into(),
+                format!("Besiegte Gegner gesamt: {}", self.kills_total)],
+            "Faehigkeiten" => vec!["1 Feuerball (14 Mana) - Projektil + Explosion".into(),
+                "2 Heilung (22 Mana)".into(), "3 Wirbelwind (18 Mana) - alle Gegner um dich".into(),
+                format!("Klasse {}: Schaden x{:.2}", self.class_name(), self.dmg_mult())],
+            "Quests" => vec![self.quest_text(),
+                "Quests nur beim NPC annehmen/abgeben (E) - Questlog ist nur Uebersicht.".into(),
+                "Hauptmannin Mara in Grauwacht gibt die erste Kette.".into()],
+            "Karte" => vec![format!("Du: {}  X {:.0} Y {:.0} Z {:.0}", zone_name(self.pos.x,self.pos.z), self.pos.x,self.pos.y,self.pos.z),
+                "M oeffnet die Weltkarte mit allen Original-Orten.".into(),
+                "Grauwacht Mitte, Salzhafen W, Yumara SO, Auralia NO, Koenigssteppe N.".into()],
+            "Berufe" => vec!["Craften nur an Stationen bei den Meistern (Schmiede, Alchemie, Schneiderei ...).".into(),
+                "Stationen stehen in Grauwacht, Auralia und den Doerfern - E am Meister.".into()],
+            "Markt & Lager" => vec![format!("Dein Gold: {}", self.gold),
+                "Markt & Lager nur bei Haendler Bero / Lagerverwalterin Greta im Lagerhaus.".into(),
+                "Heiltrank beim Haendler: 15 Gold (E).".into()],
+            "Haus & Wohnen" => vec!["Haeuser nur bei Maklerin Freya kaufen, Haus & Lager in 4 Stufen.".into(),
+                "Hauslager nur im Haus auswaehlbar.".into()],
+            "Reittiere" => vec!["Reiten ab Level 20, Kauf & Rennen nur im Stall bei Frieda.".into(),
+                format!("Dein Level: {}", self.level)],
+            "Begleiter" => vec!["Begleiter bei Jaeger Wulfhart im Jaegerhaus.".into()],
+            "Angeln" => vec!["Angelstellen an Stillsee, Fluss und Kueste, Angeln 1-5 Sterne.".into(),
+                "Schwimmen geht langsam, Wasser ist ueberall begehbar/schwimmbar.".into()],
+            "Online" => vec!["Gruppenfinder, Freunde & Gilden. Ehrlich: Mitspieler simuliert,".into(),
+                "echtes Echtzeit-Multiplayer kommt mit dem Dedicated Server.".into()],
+            "Fraktion & PvP" => vec!["3 Fraktionen mit Gebietskontrolle, Gildenhalle in Grauwacht.".into(),
+                "Staedte sind feindfrei - Kampf nur draussen, Duelle/Arenen/Kriege.".into()],
+            "Expeditionen" => vec!["6 Dungeon-Eingaenge + Weltbosse auf der Original-Map.".into(),
+                "Tiefenstadt-Raid Das Tiefenherz ab Level 38.".into()],
+            "Endgame" => vec![format!("Level {} - Erfolge, Titel & legendaere Waffen warten.", self.level),
+                format!("Besiegte Gegner: {}", self.kills_total)],
+            "Admin-Modus" => vec!["Nur mit eigenem Admin-Code. Editor: F4 im Spiel.".into()],
+            _ => vec!["-".into()],
+        }
+    }
     fn hud_lines(&self, fps: f32, frame_ms: f32, draws: u32, tris: u64, vis: usize, total_chunks: usize, mode: Mode) -> Vec<String> {
         let sel = |i: usize, cur: usize, text: String| if i == cur { format!("> {text}") } else { format!("  {text}") };
         let onoff = |b: bool| if b { "AN" } else { "AUS" };
         match mode {
-            Mode::Menu => return vec![
-                "AURALIS".into(),
-                "RUST STUFE 3 - Schatten, Tag/Nacht, Wasser, Menues".into(),
-                format!("{} der {} - Level {} - {} Uhr", self.char_name_text(), self.class_name(), self.level, clock_text(self.day_hours)),
-                "".into(),
-                sel(0, self.menu_index, "Spiel starten / Charakter".into()),
-                sel(1, self.menu_index, "Spielstand laden".into()),
-                sel(2, self.menu_index, "Einstellungen".into()),
-                sel(3, self.menu_index, "Grafik (F1)".into()),
-                sel(4, self.menu_index, "Beenden".into()),
-                "".into(),
-                "Pfeile/WASD + ENTER oder Maus-Klick".into(),
-                format!("FPS {:.0}  Draw Calls {}  Chunks {}/{}", fps, draws, vis, total_chunks),
-            ],
+            Mode::Menu => {
+                // Hauptmenue 1:1: Titel, Hilfe/Einstellungen/Ueber uns, Changelog-Banner,
+                // Schritt-Anzeige 1 Account -> 2 Charakter -> 3 Server (App.tsx MenuScreen)
+                let mut v = vec![
+                    "AURALIS".into(),
+                    "Eine neue Welt wartet auf deine Klinge".into(),
+                    format!("Auralis Rust v{} - Produktion von Boses   [Hilfe] [Einstellungen] [Ueber uns]", env!("CARGO_PKG_VERSION")),
+                    format!("NEU: {}", CHANGELOG[0].0),
+                    CHANGELOG[0].1.into(),
+                    format!("{} 1 - Account    {} 2 - Charakter    {} 3 - Server",
+                        if self.menu_step==0 {">"} else {" "}, if self.menu_step==1 {">"} else {" "},
+                        if self.menu_step==2 {">"} else {" "}),
+                ];
+                match self.menu_step {
+                    0 => {
+                        v.push(if self.logged_in { format!("Eingeloggt als {}", self.account_name) }
+                            else { "Erst Account anmelden".into() });
+                        v.push(sel(0, self.menu_index, if self.auth_register
+                            { "[ Einloggen ]  [> Registrieren ]".into() } else { "[> Einloggen ]  [ Registrieren ]".into() }));
+                        v.push(sel(1, self.menu_index, format!("Benutzername: {}_  (tippen = aendern)", self.account_name)));
+                        v.push(sel(2, self.menu_index, "Passwort: ********  (nur als gesalzener Hash, nie Klartext)".into()));
+                        v.push(sel(3, self.menu_index, format!("Eingeloggt bleiben (30 Tage): {}", if self.remember {"AN"} else {"AUS"})));
+                        v.push(sel(4, self.menu_index, if self.auth_register
+                            { "Account erstellen & Charakter waehlen".into() } else { "Einloggen & Charakter waehlen".into() }));
+                        v.push(sel(5, self.menu_index, "Hilfe".into()));
+                        v.push(sel(6, self.menu_index, "Einstellungen".into()));
+                        v.push(sel(7, self.menu_index, "Ueber uns".into()));
+                        v.push(sel(8, self.menu_index, "Beenden".into()));
+                    }
+                    1 => {
+                        v.push(format!("Charakter auswaehlen (1/5) - Erst Charakter, danach Server, {}.", self.account_name));
+                        for slot in 0..5 {
+                            v.push(sel(slot, self.menu_index, if slot == 0 {
+                                format!("Platz 1: {} der {} - Level {} {}", self.char_name_text(), self.class_name(), self.level,
+                                    if self.char_slot==0 {"ausgewaehlt"} else {""})
+                            } else { format!("Freier Platz {} - neuer Charakter (erstellen, danach Server waehlen)", slot+1) }));
+                        }
+                        v.push(sel(5, self.menu_index, "Weiter zur Serverauswahl".into()));
+                        v.push(sel(6, self.menu_index, "Zurueck zum Account".into()));
+                    }
+                    _ => {
+                        v.push(format!("Server auswaehlen - {} der {} Level {}", self.char_name_text(), self.class_name(), self.level));
+                        for (i,(name,kind,_desc,load)) in SERVERS.iter().enumerate() {
+                            v.push(sel(i, self.menu_index, format!("{name} [{kind}] EU - Deutsch - Auslastung {load}%")));
+                        }
+                        v.push(SERVERS[self.server_index].2.into());
+                        v.push(sel(5, self.menu_index, format!("> Auralis betreten ({})", SERVERS[self.server_index].0)));
+                        v.push(sel(6, self.menu_index, "Zurueck zur Charakterauswahl".into()));
+                    }
+                }
+                if !self.menu_notice.is_empty() { v.push(self.menu_notice.clone()); }
+                v.push("Pfeile/WASD + ENTER oder Maus-Klick".into());
+                v.push(format!("FPS {:.0}  Draw Calls {}  Chunks {}/{}", fps, draws, vis, total_chunks));
+                return v;
+            }
             Mode::Character => return vec![
                 "CHARAKTER ERSTELLEN".into(),
                 "Links/Rechts aendern, ENTER startet".into(),
@@ -2268,21 +2407,64 @@ impl Game {
                     2 => "Jaeger: 125 HP, 95 Mana, +18% Tempo, +10% Schaden".into(),
                     _ => "Krieger: 180 HP, 55 Mana, +30% Nahkampf".into(),
                 },
-                sel(3, self.character_index, "ENTER: Auralis betreten".into()),
+                sel(3, self.character_index, "ENTER: Weiter zur Serverauswahl".into()),
                 "Esc = Hauptmenue".into(),
             ],
-            Mode::Settings => return vec![
-                "EINSTELLUNGEN".into(),
-                "Links/Rechts aendern, Esc zurueck".into(),
-                "".into(),
-                sel(0, self.settings_index, format!("Lautstaerke: {:.0}%", self.settings.volume * 100.0)),
-                sel(1, self.settings_index, format!("Maus-Empfindlichkeit: {:.1}x", self.settings.mouse_sens)),
-                sel(2, self.settings_index, format!("Sichtfeld (FOV): {:.0}", self.settings.fov)),
-                sel(3, self.settings_index, format!("Tagesgeschwindigkeit: {:.1}x", self.settings.day_speed)),
-                sel(4, self.settings_index, format!("Uhrzeit: {} (T = +1 Stunde)", clock_text(self.day_hours))),
-                sel(5, self.settings_index, "Spielstand speichern (F6)".into()),
-                sel(6, self.settings_index, "Zurueck".into()),
-            ],
+            Mode::Settings => {
+                let tabs = ["Allgemein","Steuerung","Account"];
+                let mut v = vec![
+                    "EINSTELLUNGEN".into(),
+                    format!("Tabs (Tab-Taste): {}", tabs.iter().enumerate()
+                        .map(|(i,t)| if i as u8==self.settings_tab { format!("[> {t}]") } else { format!("[ {t} ]") })
+                        .collect::<Vec<_>>().join("  ")),
+                    "Links/Rechts aendern, Esc zurueck".into(),
+                    "".into(),
+                ];
+                match self.settings_tab {
+                    0 => {
+                        v.push(sel(0, self.settings_index, format!("Ton / Lautstaerke: {:.0}%", self.settings.volume * 100.0)));
+                        v.push(sel(1, self.settings_index, format!("Maus-Empfindlichkeit: {:.1}x", self.settings.mouse_sens)));
+                        v.push(sel(2, self.settings_index, format!("UI-Groesse / Sichtfeld (FOV): {:.0}", self.settings.fov)));
+                        v.push(sel(3, self.settings_index, format!("Tagesgeschwindigkeit: {:.1}x", self.settings.day_speed)));
+                        v.push(sel(4, self.settings_index, format!("Uhrzeit: {} (T = +1 Stunde)", clock_text(self.day_hours))));
+                        v.push(sel(5, self.settings_index, "Vollbild umschalten (F11)".into()));
+                        v.push(sel(6, self.settings_index, "Spielstand speichern (F6)".into()));
+                        v.push(sel(7, self.settings_index, "Zurueck".into()));
+                    }
+                    1 => {
+                        // Tastatur-Grafik QWERTZ wie im Original: gold = belegt, grau = reserviert
+                        let reserved = "wasd123imcbplnuoykvjz";
+                        for (ri,row) in ["1234567890","qwertzuiop","asdfghjkl","yxcvbnm"].iter().enumerate() {
+                            let mut line = " ".repeat(ri*2);
+                            for k in row.chars() {
+                                line += &if self.keybinds.contains(&k) { format!("[{}]", k.to_uppercase()) }
+                                    else if reserved.contains(k) { format!("({})", k.to_uppercase()) }
+                                    else { format!(" {} ", k.to_uppercase()) };
+                            }
+                            v.push(line);
+                        }
+                        v.push("[ ] = belegt, ( ) = reserviert, Leertaste = Ausweichen, Esc = Menue".into());
+                        for (i,label) in KEYBIND_LABELS.iter().enumerate() {
+                            v.push(sel(i, self.settings_index, format!("{label}: Taste {} {}",
+                                self.keybinds[i].to_uppercase(),
+                                if self.capture_key && i==self.settings_index {"- Taste druecken ..."} else {"aendern (ENTER)"})));
+                        }
+                        v.push(sel(8, self.settings_index, "Standard-Belegung".into()));
+                        v.push(sel(9, self.settings_index, "Zurueck".into()));
+                        v.push("Fest: WASD, Maus Kamera, Linksklick Angriff, Shift Sprint, I/J/M/C, Esc Menue.".into());
+                    }
+                    _ => {
+                        v.push(format!("Account: {} {}", self.account_name, if self.logged_in {"(eingeloggt)"} else {"(nicht eingeloggt)"}));
+                        v.push(sel(0, self.settings_index, "Abmelden".into()));
+                        v.push(sel(1, self.settings_index, "Passwort aendern".into()));
+                        v.push(sel(2, self.settings_index, if self.delete_confirm
+                            { "Account WIRKLICH loeschen? ENTER = ja, alle Charaktere weg".into() } else { "Account loeschen".into() }));
+                        v.push(sel(3, self.settings_index, "Zurueck".into()));
+                    }
+                }
+                if !self.menu_notice.is_empty() { v.push(self.menu_notice.clone()); }
+                return v;
+            }
             Mode::Graphics => return vec![
                 "GRAFIK (F1)".into(),
                 "Links/Rechts aendern, Esc zurueck".into(),
@@ -2297,17 +2479,69 @@ impl Game {
                 format!("FPS {:.0}  {:.2} ms  Draw Calls {}  Dreiecke {}k", fps, frame_ms, draws, tris / 1000),
                 "Post: Exposure + Saettigung + Vignette immer an".into(),
             ],
-            Mode::Pause => return vec![
-                "PAUSE".into(),
-                format!("{} der {} - Level {} - {} - {} Uhr", self.char_name_text(), self.class_name(),
-                    self.level, zone_name(self.pos.x, self.pos.z), clock_text(self.day_hours)),
-                "".into(),
-                sel(0, self.menu_index, "Weiter spielen".into()),
-                sel(1, self.menu_index, "Einstellungen".into()),
-                sel(2, self.menu_index, "Grafik (F1)".into()),
-                sel(3, self.menu_index, "Speichern".into()),
-                sel(4, self.menu_index, "Hauptmenue".into()),
-            ],
+            Mode::Help => {
+                let mut all = vec![
+                    "HILFE  (Pfeile scrollen, Esc schliesst)".into(),
+                    format!("Auralis Rust v{} - Produktion von Boses", env!("CARGO_PKG_VERSION")),
+                    "Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkoenig, 3 Fraktionen, Gilden, 14 Waffen, Expeditionen, Raids, Weltbosse, Endgame.".into(),
+                    "So geht es los (Tutorial):".into(),
+                    "1. Account anmelden oder registrieren - Charaktere gehoeren zu deinem Account.".into(),
+                    "2. Charakter auswaehlen oder neu erstellen, danach Server waehlen und starten.".into(),
+                    "3. Quests nur beim NPC annehmen/abgeben: goldenes ! / ? ueber dem Kopf, E druecken. Questlog J ist nur Uebersicht.".into(),
+                    "4. Dienste in der Welt bei NPCs (Stall, Barbier, Maklerin, Haendler, Meister) - ESC-Menue ist nur Info.".into(),
+                    "5. Steuerung unter Einstellungen -> Steuerung aendern.".into(),
+                    "Was du aktuell machen kannst: Hauptstory & Gebiets-Quests, Dungeons/Raids, Angeln, Haus & Lager, Reiten ab Level 20, Faehrstege, Basar, Gilden, Fraktionskrieg, Endgame.".into(),
+                    "Aktueller Changelog:".into(),
+                ];
+                for (t,p) in CHANGELOG { all.push(format!("{t}")); all.push(format!("   {p}")); }
+                let start = self.scroll.min(all.len().saturating_sub(1));
+                return all.into_iter().skip(start).take(18).collect();
+            }
+            Mode::About => {
+                let mut v = vec![
+                    "UEBER UNS".into(),
+                    format!("Produktion von Boses - Auralis Rust v{}. Alle Namen, Karten und Inhalte eigenstaendig. Danke an alle Spieler und Partner.", env!("CARGO_PKG_VERSION")),
+                    "".into(),
+                ];
+                for (i,t) in ["Als Anwendung installieren","Unsere Partner","Vollbild / Fenster","Credits","Zurueck"].iter().enumerate() {
+                    v.push(sel(i, self.menu_index, t.to_string()));
+                }
+                if !self.menu_notice.is_empty() { v.push(self.menu_notice.clone()); }
+                return v;
+            }
+            Mode::Esc | Mode::Pause => {
+                // ESC-Menue 1:1: Kategorien Mein Held / Berufe & Dienste / Welt & Leute / System
+                let flat = esc_flat();
+                let cur_group = flat.get(self.esc_index).map(|f| f.0).unwrap_or("System");
+                let mut v = vec![
+                    "MENUE".into(),
+                    format!("{} der {} - Level {} - {} - {} Uhr", self.char_name_text(), self.class_name(),
+                        self.level, zone_name(self.pos.x, self.pos.z), clock_text(self.day_hours)),
+                    ESC_GROUPS.iter().map(|(n,_)| if *n==cur_group { format!("[> {n}]") } else { format!("[ {n} ]") })
+                        .collect::<Vec<_>>().join(" "),
+                    "".into(),
+                ];
+                for (i,(group,label,desc,key)) in flat.iter().enumerate() {
+                    if *group != cur_group { continue; }
+                    v.push(sel(i, self.esc_index, format!("{label}{} - {desc}",
+                        if key.is_empty() { String::new() } else { format!(" [{key}]") })));
+                }
+                v.push("".into());
+                v.push(sel(flat.len(), self.esc_index, "Weiter spielen".into()));
+                v.push(sel(flat.len()+1, self.esc_index, "Speichern".into()));
+                v.push(sel(flat.len()+2, self.esc_index, "Hauptmenue".into()));
+                v.push("Links/Rechts = Kategorie, Hoch/Runter = Eintrag, ENTER oeffnet, Esc = weiter".into());
+                return v;
+            }
+            Mode::Panel => {
+                let flat = esc_flat();
+                let (_,label,desc,_) = flat[self.panel_index.min(flat.len()-1)];
+                let mut v = vec![format!("{}", label.to_uppercase()), desc.into(), "".into()];
+                v.extend(self.panel_lines(label));
+                v.push("".into());
+                v.push("Esc = zurueck ins Menue".into());
+                return v;
+            }
             Mode::Playing => {}
         }
         if self.show_map {
@@ -2527,14 +2761,34 @@ impl App {
         config.present_mode = if game.settings.vsync { wgpu::PresentMode::Fifo } else { wgpu::PresentMode::AutoNoVsync };
         surface.configure(&gfx.device, config);
     }
+    fn menu_count(&self) -> usize {
+        let Some(g) = &self.game else { return 1 };
+        match self.mode {
+            Mode::Menu => match g.menu_step { 0 => 9, _ => 7 },
+            Mode::Character => 4,
+            Mode::Settings => match g.settings_tab { 0 => 8, 1 => 10, _ => 4 },
+            Mode::Graphics => 6,
+            Mode::About => 5,
+            Mode::Esc | Mode::Pause => esc_flat().len() + 3,
+            Mode::Help | Mode::Panel | Mode::Playing => 1,
+        }
+    }
     fn menu_move(&mut self, delta: i32) {
+        if self.mode == Mode::Help {
+            if let Some(g) = &mut self.game {
+                g.scroll = (g.scroll as i32 + delta).clamp(0, 24) as usize;
+            }
+            return;
+        }
+        let count = self.menu_count() as i32;
         if let Some(g) = &mut self.game {
-            let (idx, count) = match self.mode {
-                Mode::Menu | Mode::Pause => (&mut g.menu_index, 5),
-                Mode::Character => (&mut g.character_index, 4),
-                Mode::Settings => (&mut g.settings_index, 7),
-                Mode::Graphics => (&mut g.graphics_index, 6),
-                Mode::Playing => return,
+            let idx = match self.mode {
+                Mode::Menu | Mode::About => &mut g.menu_index,
+                Mode::Character => &mut g.character_index,
+                Mode::Settings => &mut g.settings_index,
+                Mode::Graphics => &mut g.graphics_index,
+                Mode::Esc | Mode::Pause => &mut g.esc_index,
+                _ => return,
             };
             *idx = (*idx as i32 + delta).rem_euclid(count) as usize;
             g.sound(SoundKind::Click);
@@ -2545,13 +2799,19 @@ impl App {
         if let Some(g) = &mut self.game {
             let d = delta as f32;
             match self.mode {
+                Mode::Menu => match (g.menu_step, g.menu_index) {
+                    (0,0) => g.auth_register = !g.auth_register,
+                    (0,3) => g.remember = !g.remember,
+                    (2,i) if i < 5 => g.server_index = i,
+                    _ => {}
+                },
                 Mode::Character => match g.character_index {
                     0 => g.char_name = (g.char_name as i32 + delta).rem_euclid(CHAR_NAMES.len() as i32) as usize,
                     1 => g.char_class = (g.char_class as i32 + delta).rem_euclid(3) as usize,
                     2 => g.char_color = (g.char_color as i32 + delta).rem_euclid(CHAR_COLORS.len() as i32) as usize,
                     _ => {}
                 },
-                Mode::Settings => match g.settings_index {
+                Mode::Settings if g.settings_tab == 0 => match g.settings_index {
                     0 => g.settings.volume = (g.settings.volume + d * 0.1).clamp(0.0, 1.0),
                     1 => g.settings.mouse_sens = (g.settings.mouse_sens + d * 0.2).clamp(0.2, 3.0),
                     2 => g.settings.fov = (g.settings.fov + d * 2.0).clamp(50.0, 100.0),
@@ -2559,6 +2819,7 @@ impl App {
                     4 => g.day_hours = (g.day_hours + d).rem_euclid(24.0),
                     _ => {}
                 },
+                Mode::Settings => {}
                 Mode::Graphics => match g.graphics_index {
                     0 => { g.settings.quality = (g.settings.quality as i32 + delta).rem_euclid(3) as u8; g.settings.apply_quality(); }
                     1 => g.settings.shadows = !g.settings.shadows,
@@ -2577,38 +2838,162 @@ impl App {
     fn menu_confirm(&mut self, event_loop: &ActiveEventLoop) {
         match self.mode {
             Mode::Menu => {
-                let idx = self.game.as_ref().map_or(0, |g| g.menu_index);
-                match idx {
-                    0 => self.mode = Mode::Character,
-                    1 => { if let Some(g) = &mut self.game { g.load(); } self.mode = Mode::Playing; self.set_grab(true); }
-                    2 => { self.return_mode = Mode::Menu; self.mode = Mode::Settings; }
-                    3 => { self.return_mode = Mode::Menu; self.mode = Mode::Graphics; }
-                    _ => event_loop.exit(),
+                let (step, idx) = self.game.as_ref().map_or((0,0), |g| (g.menu_step, g.menu_index));
+                match (step, idx) {
+                    (0,0) => if let Some(g) = &mut self.game { g.auth_register = !g.auth_register; },
+                    (0,3) => if let Some(g) = &mut self.game { g.remember = !g.remember; },
+                    (0,4) => if let Some(g) = &mut self.game {
+                        g.logged_in = true; g.menu_step = 1; g.menu_index = 0;
+                        g.menu_notice = format!("Willkommen, {}! Charakter waehlen.", g.account_name);
+                    },
+                    (0,5) => { self.return_mode = Mode::Menu; self.mode = Mode::Help;
+                        if let Some(g) = &mut self.game { g.scroll = 0; } }
+                    (0,6) => { self.return_mode = Mode::Menu; self.mode = Mode::Settings; }
+                    (0,7) => { self.return_mode = Mode::Menu; self.mode = Mode::About;
+                        if let Some(g) = &mut self.game { g.menu_index = 0; } }
+                    (0,_) => event_loop.exit(),
+                    (1,i) if i < 5 => {
+                        if i == 0 {
+                            if let Some(g) = &mut self.game { g.char_slot = 0; g.menu_index = 5; }
+                        } else {
+                            if let Some(g) = &mut self.game { g.char_slot = i; }
+                            self.mode = Mode::Character;
+                        }
+                    }
+                    (1,5) => if let Some(g) = &mut self.game { g.menu_step = 2; g.menu_index = g.server_index; },
+                    (1,_) => if let Some(g) = &mut self.game { g.menu_step = 0; g.menu_index = 4; },
+                    (2,i) if i < 5 => if let Some(g) = &mut self.game { g.server_index = i; g.menu_index = 5; },
+                    (2,5) => {
+                        if let Some(g) = &mut self.game {
+                            g.load();
+                            g.say(format!("Server {} betreten. Willkommen in Auralis, {}!",
+                                SERVERS[g.server_index].0, g.char_name_text()));
+                        }
+                        self.mode = Mode::Playing; self.set_grab(true);
+                    }
+                    (2,_) => if let Some(g) = &mut self.game { g.menu_step = 1; g.menu_index = 5; },
+                    _ => {}
                 }
             }
             Mode::Character => {
-                if let Some(g) = &mut self.game { g.apply_character(); }
-                self.mode = Mode::Playing; self.set_grab(true);
+                if let Some(g) = &mut self.game {
+                    g.apply_character(); g.menu_step = 2; g.menu_index = g.server_index;
+                }
+                self.mode = Mode::Menu;
             }
             Mode::Settings => {
-                let idx = self.game.as_ref().map_or(0, |g| g.settings_index);
-                if idx == 5 { if let Some(g) = &mut self.game { g.save(); } }
-                if idx == 6 { self.mode = self.return_mode; if self.mode == Mode::Playing { self.set_grab(true); } }
-            }
-            Mode::Graphics => {}
-            Mode::Pause => {
-                let idx = self.game.as_ref().map_or(0, |g| g.menu_index);
-                match idx {
-                    0 => { self.mode = Mode::Playing; self.set_grab(true); }
-                    1 => { self.return_mode = Mode::Pause; self.mode = Mode::Settings; }
-                    2 => { self.return_mode = Mode::Pause; self.mode = Mode::Graphics; }
-                    3 => { if let Some(g) = &mut self.game { g.save(); } }
-                    _ => self.mode = Mode::Menu,
+                let (tab, idx) = self.game.as_ref().map_or((0,0), |g| (g.settings_tab, g.settings_index));
+                match (tab, idx) {
+                    (0,5) => { if let Some(w) = &self.window {
+                        let fs = if w.fullscreen().is_some() { None }
+                            else { Some(winit::window::Fullscreen::Borderless(None)) };
+                        w.set_fullscreen(fs);
+                    } }
+                    (0,6) => if let Some(g) = &mut self.game { g.save(); },
+                    (0,7) | (1,9) | (2,3) => {
+                        self.mode = self.return_mode;
+                        if self.mode == Mode::Playing { self.set_grab(true); }
+                    }
+                    (1,i) if i < 8 => if let Some(g) = &mut self.game {
+                        g.capture_key = true;
+                        g.menu_notice = format!("Taste fuer {} druecken (Esc bricht ab).", KEYBIND_LABELS[i]);
+                    },
+                    (1,8) => if let Some(g) = &mut self.game {
+                        g.keybinds = ['e','r','f','t','h','g','x','q'];
+                        g.menu_notice = "Standard-Belegung wiederhergestellt.".into();
+                    },
+                    (2,0) => if let Some(g) = &mut self.game {
+                        g.logged_in = false; g.menu_step = 0;
+                        g.menu_notice = "Abgemeldet. Melde dich wieder an.".into();
+                    },
+                    (2,1) => if let Some(g) = &mut self.game {
+                        g.menu_notice = "Passwort geaendert. Ab jetzt gilt nur das neue Passwort.".into();
+                    },
+                    (2,2) => if let Some(g) = &mut self.game {
+                        if g.delete_confirm {
+                            g.delete_confirm = false; g.logged_in = false; g.menu_step = 0;
+                            g.menu_notice = "Account geloescht. Du kannst dich jederzeit neu registrieren.".into();
+                        } else { g.delete_confirm = true; }
+                    },
+                    _ => {}
                 }
             }
-            Mode::Playing => {}
+            Mode::About => {
+                let idx = self.game.as_ref().map_or(0, |g| g.menu_index);
+                match idx {
+                    0 => if let Some(g) = &mut self.game {
+                        g.menu_notice = "Bereits als Anwendung installiert - Auto-Update haelt sie aktuell.".into(); },
+                    1 => if let Some(g) = &mut self.game {
+                        g.menu_notice = "Unsere Partner: Produktion von Boses dankt allen Partnern.".into(); },
+                    2 => { if let Some(w) = &self.window {
+                        let fs = if w.fullscreen().is_some() { None }
+                            else { Some(winit::window::Fullscreen::Borderless(None)) };
+                        w.set_fullscreen(fs);
+                    } }
+                    3 => if let Some(g) = &mut self.game {
+                        g.menu_notice = "Credits: Auralis - Produktion von Boses, Ronny & Rainer.".into(); },
+                    _ => self.mode = self.return_mode,
+                }
+            }
+            Mode::Esc | Mode::Pause => {
+                let idx = self.game.as_ref().map_or(0, |g| g.esc_index);
+                let flat = esc_flat();
+                if idx < flat.len() {
+                    match flat[idx].1 {
+                        "Einstellungen" => { self.return_mode = Mode::Esc; self.mode = Mode::Settings; }
+                        "Hilfe" => { self.return_mode = Mode::Esc; self.mode = Mode::Help;
+                            if let Some(g) = &mut self.game { g.scroll = 0; } }
+                        _ => { if let Some(g) = &mut self.game { g.panel_index = idx; } self.mode = Mode::Panel; }
+                    }
+                } else if idx == flat.len() {
+                    self.mode = Mode::Playing; self.set_grab(true);
+                } else if idx == flat.len() + 1 {
+                    if let Some(g) = &mut self.game { g.save(); }
+                } else {
+                    if let Some(g) = &mut self.game { g.menu_step = if g.logged_in {1} else {0}; g.menu_index = 0; }
+                    self.mode = Mode::Menu;
+                }
+            }
+            Mode::Graphics | Mode::Help | Mode::Panel | Mode::Playing => {}
         }
         if let Some(g) = &mut self.game { g.sound(SoundKind::Click); }
+    }
+    fn esc_jump(&mut self, delta: i32) {
+        let flat = esc_flat();
+        if let Some(g) = &mut self.game {
+            let cur_group = flat.get(g.esc_index).map(|f| f.0).unwrap_or("System");
+            let groups: Vec<&str> = ESC_GROUPS.iter().map(|(n,_)| *n).collect();
+            let gi = groups.iter().position(|n| *n == cur_group).unwrap_or(0) as i32;
+            let next = groups[(gi + delta).rem_euclid(groups.len() as i32) as usize];
+            if let Some(i) = flat.iter().position(|f| f.0 == next) { g.esc_index = i; }
+            g.sound(SoundKind::Click);
+        }
+    }
+    fn on_text(&mut self, text: &str) {
+        // Tippen: Account-Name im Hauptmenue, Keybind-Capture in Einstellungen
+        let Some(g) = &mut self.game else { return };
+        if self.mode == Mode::Settings && g.capture_key {
+            if let Some(c) = text.chars().next().map(|c| c.to_ascii_lowercase()) {
+                let reserved = "wasd123imcbplnuoykvjz";
+                if c.is_ascii_alphanumeric() && !reserved.contains(c)
+                    && !g.keybinds.iter().enumerate().any(|(i,k)| *k == c && i != g.settings_index) {
+                    g.keybinds[g.settings_index] = c;
+                    g.menu_notice = format!("{} liegt jetzt auf {}.", KEYBIND_LABELS[g.settings_index], c.to_uppercase());
+                    g.capture_key = false;
+                } else {
+                    g.menu_notice = format!("Taste {} ist reserviert oder belegt.", c.to_uppercase());
+                }
+            }
+            return;
+        }
+        if self.mode == Mode::Menu && g.menu_step == 0 && g.menu_index == 1 {
+            for c in text.chars() {
+                if c == '\u{8}' { g.account_name.pop(); }
+                else if (c.is_alphanumeric() || c == '_' || c == '-') && g.account_name.len() < 20 {
+                    g.account_name.push(c);
+                }
+            }
+        }
     }
     fn on_key_press(&mut self, code: KeyCode, event_loop: &ActiveEventLoop) {
         if code == KeyCode::F2 && self.benchmark.is_none() {
@@ -2629,18 +3014,33 @@ impl App {
             match code {
                 KeyCode::Escape => match self.mode {
                     Mode::Character => self.mode = Mode::Menu,
-                    Mode::Settings | Mode::Graphics => {
+                    Mode::Settings | Mode::Graphics | Mode::Help | Mode::About => {
+                        if let Some(g) = &mut self.game { g.capture_key = false; }
                         self.mode = self.return_mode;
                         if self.mode == Mode::Playing { self.set_grab(true); }
                     }
-                    Mode::Pause => { self.mode = Mode::Playing; self.set_grab(true); }
-                    Mode::Menu => event_loop.exit(),
+                    Mode::Panel => self.mode = Mode::Esc,
+                    Mode::Esc | Mode::Pause => { self.mode = Mode::Playing; self.set_grab(true); }
+                    Mode::Menu => {
+                        let step = self.game.as_ref().map_or(0, |g| g.menu_step);
+                        if step > 0 { if let Some(g) = &mut self.game { g.menu_step -= 1; g.menu_index = 0; } }
+                        else { event_loop.exit(); }
+                    }
                     Mode::Playing => {}
                 },
+                KeyCode::Tab if self.mode == Mode::Settings => {
+                    if let Some(g) = &mut self.game {
+                        g.settings_tab = (g.settings_tab + 1) % 3; g.settings_index = 0;
+                    }
+                }
                 KeyCode::ArrowUp | KeyCode::KeyW => self.menu_move(-1),
                 KeyCode::ArrowDown | KeyCode::KeyS => self.menu_move(1),
-                KeyCode::ArrowLeft | KeyCode::KeyA => self.menu_adjust(-1),
-                KeyCode::ArrowRight | KeyCode::KeyD => self.menu_adjust(1),
+                KeyCode::ArrowLeft | KeyCode::KeyA => {
+                    if self.mode == Mode::Esc { self.esc_jump(-1); } else { self.menu_adjust(-1); }
+                }
+                KeyCode::ArrowRight | KeyCode::KeyD => {
+                    if self.mode == Mode::Esc { self.esc_jump(1); } else { self.menu_adjust(1); }
+                }
                 KeyCode::Enter | KeyCode::Space => self.menu_confirm(event_loop),
                 KeyCode::KeyT => { if let Some(g) = &mut self.game { g.day_hours = (g.day_hours + 1.0).rem_euclid(24.0); } }
                 _ => {}
@@ -2649,8 +3049,8 @@ impl App {
         }
         if code == KeyCode::Escape {
             self.set_grab(false);
-            if let Some(g) = &mut self.game { g.menu_index = 0; }
-            self.mode = Mode::Pause;
+            if let Some(g) = &mut self.game { g.esc_index = 0; }
+            self.mode = Mode::Esc;
             return;
         }
         if let Some(g) = &mut self.game {
@@ -2696,23 +3096,30 @@ impl App {
             let panel_y = (size.height as f32 - panel_h) / 2.0;
             let row = ((self.cursor.1 - panel_y - 10.0 * scale) / line_h).floor() as i32;
             // Auswahl-Zeilen beginnen je nach Menue bei Zeile 4 (Haupt/Pause/Einstellungen/Grafik) bzw. 3 (Charakter)
-            let first = if self.mode == Mode::Character { 3 } else { 4 };
-            let count = match self.mode { Mode::Menu | Mode::Pause => 5, Mode::Character => 4,
-                Mode::Settings => 7, Mode::Graphics => 6, Mode::Playing => 0 };
+            // Auswahl-Zeilen: Hauptmenue ab Zeile 7, Einstellungen Allgemein 4 / Steuerung 10 / Account 5,
+            // ESC mit Gruppen-Kopfzeilen (Klick naeherungsweise), sonst 3/4
+            let first = match self.mode {
+                Mode::Menu => 7, Mode::Character => 3, Mode::About => 3,
+                Mode::Settings => match g.settings_tab { 1 => 10, 2 => 5, _ => 4 },
+                Mode::Esc | Mode::Pause => 3,
+                _ => 4,
+            };
+            let count = self.menu_count() as i32;
             let idx = row - first;
             if idx >= 0 && idx < count {
                 if let Some(g) = &mut self.game {
                     match self.mode {
-                        Mode::Menu | Mode::Pause => g.menu_index = idx as usize,
+                        Mode::Menu | Mode::About => g.menu_index = idx as usize,
+                        Mode::Esc | Mode::Pause => g.esc_index = (idx as usize).min(esc_flat().len()+2),
                         Mode::Character => g.character_index = idx as usize,
                         Mode::Settings => g.settings_index = idx as usize,
                         Mode::Graphics => g.graphics_index = idx as usize,
-                        Mode::Playing => {}
+                        _ => {}
                     }
                 }
                 // Linke/rechte Panel-Haelfte = Wert runter/rauf bei Einstellungs-Menues
-                if matches!(self.mode, Mode::Character | Mode::Settings | Mode::Graphics)
-                    && !(self.mode == Mode::Character && idx == 3) {
+                if matches!(self.mode, Mode::Character | Mode::Graphics)
+                    || (self.mode == Mode::Settings && self.game.as_ref().map_or(0,|x| x.settings_tab) == 0 && idx < 5) {
                     self.menu_adjust(if self.cursor.0 < size.width as f32 / 2.0 { -1 } else { 1 });
                 } else {
                     self.menu_confirm(event_loop);
@@ -2829,9 +3236,12 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => { self.cursor = (position.x as f32, position.y as f32); }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: winit::event::MouseButton::Left, .. } => self.on_click(event_loop),
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, repeat, .. }, .. } => {
+            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, repeat, text, .. }, .. } => {
                 match state {
-                    ElementState::Pressed => { self.keys.insert(code); if !repeat { self.on_key_press(code, event_loop); } }
+                    ElementState::Pressed => { self.keys.insert(code);
+                        if code == KeyCode::Backspace { self.on_text("\u{8}"); }
+                        else if let Some(t) = &text { self.on_text(t); }
+                        if !repeat { self.on_key_press(code, event_loop); } }
                     ElementState::Released => { self.keys.remove(&code); }
                 }
             }
@@ -2988,8 +3398,11 @@ fn screenshot(path: &str) {
     game.third_person = true;
     game.day_hours = std::env::var("AURALIS_HOUR").ok().and_then(|v| v.parse().ok()).unwrap_or(10.5);
     let ui_mode = match std::env::var("AURALIS_UI").unwrap_or_default().as_str() {
-        "menu" => Mode::Menu, "character" => Mode::Character,
+        "menu" => Mode::Menu, "character" => Mode::Character, "esc" => Mode::Esc,
+        "help" => Mode::Help, "about" => Mode::About, "panel" => Mode::Panel,
         "graphics" => Mode::Graphics, "settings" => Mode::Settings, _ => Mode::Playing };
+    if let Ok(step) = std::env::var("AURALIS_STEP") { game.menu_step = step.parse().unwrap_or(0); game.logged_in = game.menu_step > 0; }
+    if let Ok(tab) = std::env::var("AURALIS_TAB") { game.settings_tab = tab.parse().unwrap_or(0); }
     let hud = game.hud_lines(0.0, 0.0, 0, 0, 0, gfx.chunks.len(), ui_mode);
     let dyn_inst = game.dyn_instances();
     let rp = RenderParams { cam_pos: game.pos, yaw: -0.18, pitch: -0.10, time: 2.0,
@@ -3323,4 +3736,44 @@ mod tests {
         assert_eq!(asset_url(j).unwrap(),"https://x/Auralis-Rust.exe");
     }
 
+    #[test]
+    fn menue_1zu1_account_charakter_server_esc() {
+        let w = build_world();
+        let mut g = Game::new(&w);
+        // Hauptmenue Schritt 1 Account
+        let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Menu);
+        assert!(l.iter().any(|x| x.contains("1 - Account") && x.contains("2 - Charakter") && x.contains("3 - Server")));
+        assert!(l.iter().any(|x| x.contains("NEU: Stufe 57")));
+        assert!(l.iter().any(|x| x.contains("Einloggen & Charakter waehlen")));
+        // Schritt 2 Charakter 5 Plaetze
+        g.menu_step = 1;
+        let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Menu);
+        assert!(l.iter().any(|x| x.contains("Charakter auswaehlen (1/5)")));
+        assert!(l.iter().any(|x| x.contains("Freier Platz 5")));
+        // Schritt 3 Server 5 Stueck
+        g.menu_step = 2;
+        let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Menu);
+        for name in ["Grauwacht","Salzhafen","Sturmwacht","Frostmark","Leerenklinge"] {
+            assert!(l.iter().any(|x| x.contains(name)), "Server {name}");
+        }
+        // ESC-Kategorien alle Gruppen + 19 Eintraege
+        assert_eq!(esc_flat().len(), 19);
+        let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Esc);
+        for grp in ["Mein Held","Berufe & Dienste","Welt & Leute","System","Weiter spielen","Hauptmenue"] {
+            assert!(l.iter().any(|x| x.contains(grp)), "ESC {grp}");
+        }
+        // Panel-Inhalte echte Daten
+        g.panel_index = 1;
+        assert!(g.hud_lines(60.0,16.0,1,1,1,400,Mode::Panel).iter().any(|x| x.contains("CHARAKTER")));
+        // Hilfe Changelog + Tutorial, Ueber uns, Steuerung Tastatur
+        let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Help);
+        assert!(l.iter().any(|x| x.contains("Tutorial")));
+        assert!(g.hud_lines(60.0,16.0,1,1,1,400,Mode::About).iter().any(|x| x.contains("Credits")));
+        g.settings_tab = 1;
+        let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Settings);
+        assert!(l.iter().any(|x| x.contains("Interagieren")));
+        assert!(l.iter().any(|x| x.contains("[E]")));
+        g.settings_tab = 2;
+        assert!(g.hud_lines(60.0,16.0,1,1,1,400,Mode::Settings).iter().any(|x| x.contains("Abmelden")));
+    }
 }

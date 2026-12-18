@@ -17,8 +17,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.7 Stufe 57 + Package 5.7.0",
-  sponsors.includes('GAME_VERSION = "Auralis v5.7 – Stufe 57"') && pkg.version === "5.7.0");
+check("Version v5.8 Stufe 58 + Package 5.8.0 (Stufe-57-Inhalte erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v5.8 – Stufe 58"') && pkg.version === "5.8.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("Kronenstadt Auralia: POI/Viertel/Schrein/Gasthaus/Straßen (roh)",
   engine.includes('{ id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440')
@@ -34,19 +34,19 @@ check("buildCity57: Mauer R=86 roh, 4 Tore, Türme, Rathaus/Markt/Handwerk/Stall
   && engine.includes('this.bigBuilding(660, -494, 0, 20, 15')
   && engine.includes('this.bigBuilding(724, -470, 0, 16, 12')
   && engine.includes('suburb(30, -430') && engine.includes('suburb(560, -120')
-  && engine.includes("this.buildCity57(); }], // Stufe 54/55/57"));
+  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); }], // Stufe 54/55/57/58"));
 check("Terrain: Auralia-Plateau + dryTowns Vorstadt/Auralia + Straßen trocken",
   engine.includes("const auraliaD = Math.hypot(x - 660, z + 440);")
-  && engine.includes("[660, -440, 96, 4.05, 999, -999]")
-  && engine.includes("[30, -430, 52, 3.45") && engine.includes("[560, -120, 52, 3.65")
+  && engine.includes("[660, -440, 118, 4.05, 999, -999]")
+  && engine.includes("[30, -430, 70, 3.45") && engine.includes("[560, -120, 70, 3.65")
   && engine.includes("[580, -280, 660, -440, 1.6]"));
-check("SAFE_ZONES: alle Städte/Dörfer/Quest-Orte + Auralia r=100 roh",
-  engine.includes('{ name: "Kronenstadt Auralia", x: 660, z: -440, r: 100 }')
+check("SAFE_ZONES: alle Städte/Dörfer/Quest-Orte + Auralia r=120 roh (Stufe 58 größer)",
+  engine.includes('{ name: "Kronenstadt Auralia", x: 660, z: -440, r: 120 }')
   && engine.includes('{ name: "Festung Sturmwacht", x: 88, z: -38, r: 36 }')
   && engine.includes('{ name: "Windhöhe-Lager", x: -198, z: -32, r: 34 }')
   && engine.includes('{ name: "Nebelmoor-Lager", x: 172, z: 66, r: 34 }')
   && engine.includes('{ name: "Oasen-Camp Sandmeer", x: 228, z: -50, r: 34 }')
-  && engine.includes('{ name: "Feste Königsblick", x: 30, z: -430, r: 56 }')
+  && engine.includes('{ name: "Feste Königsblick", x: 30, z: -430, r: 72 }')
   && engine.includes("export function enemyFreeAt"));
 check("makeEnemy: Spawn vor die Tore (r+16, alle Zonen, nur Instanz/PvP-Modi ausgenommen)",
   engine.includes("x = zn.x + Math.sin(ang) * (zn.r + 16);")

@@ -219,6 +219,11 @@ const POIS_RAW = [
   { id: "auralia-markt", name: "Auralia · Kronenmarkt", x: 706, z: -440, icon: "🛒" },
   { id: "auralia-handwerk", name: "Auralia · Handwerkerviertel", x: 606, z: -476, icon: "🔨" },
   { id: "auralia-rathaus", name: "Auralia · Rathaus", x: 660, z: -486, icon: "🏛️" },
+  // Stufe 58 (Rainer): „Landschaft und Städte viel schöner, mehr Deko,
+  // mehr Leben, größer“ – neue Stadtteile an den großen Städten.
+  { id: "grauwacht-neustadt", name: "Neustadt von Grauwacht", x: 138, z: 94, icon: "🏡" },
+  { id: "salzhafen-nordstadt", name: "Nordstadt Salzhafen", x: -165, z: 32, icon: "⚓" },
+  { id: "auralia-vorstadt", name: "Vorstadt Auralia", x: 660, z: -316, icon: "👑" },
 ] as const;
 
 /**
@@ -248,6 +253,8 @@ const ZONE_RADIUS_RAW: Record<string, number> = {
   morgenroeteturm: 82, smaragdwald: 140,
   // Stufe 57: Kronenstadt Auralia – großes Stadtgebiet, Viertel klein
   auralia: 112, "auralia-markt": 40, "auralia-handwerk": 40, "auralia-rathaus": 40,
+  // Stufe 58: neue Stadtteile
+  "grauwacht-neustadt": 46, "salzhafen-nordstadt": 44, "auralia-vorstadt": 48,
 };
 export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
   Object.entries(ZONE_RADIUS_RAW).map(([k, v]) => [k, v * WORLD_SCALE]),
@@ -296,6 +303,10 @@ export const ROAD_SEGMENTS: [number, number, number, number][] = [
   [30, -430, 220, -470], [220, -470, 420, -460], [420, -460, 574, -440], // Feste Königsblick → Auralia Westtor
   [800, -320, 730, -390], [730, -390, 746, -440], // Kristallruinen → Auralia Osttor
   [660, -440, 660, -526], // Auralia Nordtor (Stadtstraße)
+  // Stufe 58: Straßen in die neuen Stadtteile
+  [104, 82, 138, 94], [138, 94, 136, 62], // Grauwacht → Neustadt
+  [-150, 52, -152, 36], [-196, 34, -134, 34], // Salzhafen → Nordstadt
+  [660, -354, 660, -316], // Auralia Südtor → Vorstadt
 ];
 
 export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -1785,10 +1796,10 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   // feindfreie Zone: Kein Gegner spawnt, wandert, verfolgt oder schießt
   // hier hinein (siehe makeEnemy/updateEnemies). Quest-Ziele stehen
   // draußen in der Wildnis vor den Toren, wo sie hingehören.
-  { name: "Grauwacht", x: 0, z: 72, r: 64 }, // Stufe 57: Stadt + Quest-Ort feindfrei
-  { name: "Grünau", x: -98, z: 48, r: 38 },
-  { name: "Salzhafen", x: -165, z: 92, r: 44 },
-  { name: "Rebenhain", x: -258, z: 52, r: 40 },
+  { name: "Grauwacht", x: 0, z: 72, r: 72 }, // Stufe 57: Stadt + Quest-Ort feindfrei
+  { name: "Grünau", x: -98, z: 48, r: 48 },
+  { name: "Salzhafen", x: -165, z: 92, r: 56 },
+  { name: "Rebenhain", x: -258, z: 52, r: 50 },
   { name: "Sturmblick", x: 132, z: 18, r: 38 },
   { name: "Festung Sturmwacht", x: 88, z: -38, r: 36 }, // Stufe 57: Quest-Ort (Festung roh 88,-38)
   { name: "Aschenwacht", x: 208, z: -188, r: 40 },
@@ -1802,9 +1813,13 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Gildenhalle", x: -38, z: 68, r: 22 },
   { name: "Handwerksviertel Grauwacht", x: 76, z: 77, r: 50 },
   { name: "Tiefenbahnhof Grauwacht", x: -28, z: 118, r: 28 },
-  { name: "Feste Königsblick", x: 30, z: -430, r: 56 }, // Stufe 57: inkl. neuer Vorstadt
-  { name: "Smaragdwacht", x: 560, z: -120, r: 56 }, // Stufe 57: inkl. neuer Vorstadt
-  { name: "Kronenstadt Auralia", x: 660, z: -440, r: 100 }, // Stufe 57: große Stadt, feindfrei
+  { name: "Feste Königsblick", x: 30, z: -430, r: 72 }, // Stufe 57: inkl. neuer Vorstadt
+  { name: "Smaragdwacht", x: 560, z: -120, r: 72 }, // Stufe 57: inkl. neuer Vorstadt
+  { name: "Kronenstadt Auralia", x: 660, z: -440, r: 120 }, // Stufe 57: große Stadt, feindfrei
+  // Stufe 58: neue Stadtteile sind feindfrei wie die Städte selbst
+  { name: "Neustadt Grauwacht", x: 138, z: 94, r: 44 },
+  { name: "Nordstadt Salzhafen", x: -165, z: 32, r: 42 },
+  { name: "Vorstadt Auralia", x: 660, z: -316, r: 46 },
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
@@ -2225,8 +2240,8 @@ function terrainHeightRaw(x: number, z: number): number {
       nh += Math.max(0, 12 - towerD * 0.3);
       // Feste Königsblick: ebenes Plateau (offene Feste, nicht vollgestellt)
       const festeD = Math.hypot(x - 30, z + 430);
-      if (festeD < 54) {
-        const t = Math.max(0, (festeD - 34) / 20);
+      if (festeD < 82) { // Stufe 58: Plateau für den zweiten Vorstadt-Ring
+        const t = Math.max(0, (festeD - 62) / 20);
         const sm = t * t * (3 - 2 * t);
         nh = 3.4 * (1 - sm) + nh * sm;
       }
@@ -2285,8 +2300,8 @@ function terrainHeightRaw(x: number, z: number): number {
       eh += Math.max(0, 12 - towerD * 0.3);
       // Smaragdwacht: ebenes Plateau (offene Stadt, nicht vollgestellt)
       const townD = Math.hypot(x - 560, z + 120);
-      if (townD < 56) {
-        const t = Math.max(0, (townD - 35) / 21);
+      if (townD < 84) { // Stufe 58: Plateau für den zweiten Vorstadt-Ring
+        const t = Math.max(0, (townD - 63) / 21);
         const sm = t * t * (3 - 2 * t);
         eh = 3.6 * (1 - sm) + eh * sm;
       }
@@ -2294,8 +2309,8 @@ function terrainHeightRaw(x: number, z: number): number {
       // (Mauerring roh 176 m), Straßen/Plätze/Häuser stehen eben, Rand
       // läuft sanft aus. Keine Klippe, kein Schweben, kein Einsinken.
       const auraliaD = Math.hypot(x - 660, z + 440);
-      if (auraliaD < 118) {
-        const t = Math.max(0, (auraliaD - 92) / 26);
+      if (auraliaD < 140) { // Stufe 58: Plateau inkl. Vorstadt vor den Toren
+        const t = Math.max(0, (auraliaD - 112) / 28);
         const sm = t * t * (3 - 2 * t);
         eh = 4.0 * (1 - sm) + eh * sm;
       }
@@ -2317,12 +2332,12 @@ function terrainHeightRaw(x: number, z: number): number {
   //    (Süden von Grauwacht, Salzhafen) unter den Meeresspiegel zog.
   //    [x, z, Radius, Höhe, maxZ, minZ] (Küste/Kai bleibt Wasser)
   const dryTowns: [number, number, number, number, number, number][] = [
-    [0, 72, 64, 1.25, 124, -999],      // Stufe 22: Grauwacht größer inkl. Südhäuser + Palisade
+    [0, 72, 72, 1.25, 124, -999],      // Stufe 22: Grauwacht größer inkl. Südhäuser + Palisade
     [76, 77, 56, 1.35, 140, -999],     // Stufe 22: Handwerksviertel größer, Häuser weit getrennt
-    [-165, 86, 42, 1.55, 104, -999],   // Salzhafen (Kai ab z=106 bleibt Wasser)
-    [-98, 48, 24, 1.85, 999, -999],    // Grünau
+    [-165, 86, 52, 1.55, 104, -999],   // Salzhafen (Kai ab z=106 bleibt Wasser)
+    [-98, 48, 38, 1.85, 999, -999],    // Grünau
     [132, 18, 24, 2.65, 999, -999],    // Sturmblick
-    [-258, 52, 28, 2.45, 999, -999],   // Rebenhain
+    [-258, 52, 40, 2.45, 999, -999],   // Rebenhain
     [208, -188, 30, 3.25, 999, -999],  // Aschenwacht
     [-150, -185, 24, 5.55, 999, -999], // Frostmark-Lager
     [228, -52, 16, 1.65, 999, -999],   // Oasen-Camp (Oase selbst bleibt Wasser)
@@ -2331,9 +2346,12 @@ function terrainHeightRaw(x: number, z: number): number {
     [264, 202, 20, 2.75, 999, -999],   // Blattheim
     [88, -38, 26, 3.25, 999, -999],    // Festung Sturmwacht v4.8.1
     [-84, -84, 24, 2.45, 999, -999],   // Ruinen von Karath
-    [30, -430, 52, 3.45, 999, -999],   // Stufe 57: Feste Königsblick + Vorstadt trocken/eben
-    [560, -120, 52, 3.65, 999, -999],  // Stufe 57: Smaragdwacht + Vorstadt trocken/eben
-    [660, -440, 96, 4.05, 999, -999],  // Stufe 57: Kronenstadt Auralia trocken/eben
+    [30, -430, 70, 3.45, 999, -999],   // Stufe 57: Feste Königsblick + Vorstadt trocken/eben
+    [560, -120, 70, 3.65, 999, -999],  // Stufe 57: Smaragdwacht + Vorstadt trocken/eben
+    [660, -440, 118, 4.05, 999, -999],  // Stufe 57: Kronenstadt Auralia trocken/eben
+    [138, 94, 42, 1.6, 126, -999],      // Stufe 58: Neustadt Grauwacht trocken/eben
+    [-165, 32, 36, 1.55, 999, -999],    // Stufe 58: Nordstadt Salzhafen trocken/eben
+    [660, -316, 42, 4.05, 999, -999],   // Stufe 58: Vorstadt Auralia trocken/eben
   ];
   for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
     // Stufe 19: Plateau läuft am Ufer sanft aus (Strandböschung über ~16 m)
@@ -2406,7 +2424,7 @@ function terrainHeightRaw(x: number, z: number): number {
   {
     const plateaus: [number, number, number, number, number][] = [
       // [x, z, ebener Radius, Höhe, Auslauf-Radius]
-      [0, 72, 46, 1.25, 24],   // Grauwacht Altstadt
+      [0, 72, 54, 1.25, 24],   // Grauwacht Altstadt (Stufe 58: größer eben)
       [76, 77, 44, 1.7, 24],   // Handwerksviertel (vorher Hügel bis 6,8 m); Torstraße = sanfte Rampe
     ];
     for (const [px, pz, flatR, ph, blendR] of plateaus) {
@@ -6120,8 +6138,8 @@ export class Engine {
       const patch = Math.sin(ox * 0.021 + 1.3) * Math.cos(oz * 0.019 - 0.6) * 0.5 + 0.5;
       const patch2 = Math.sin(ox * 0.008 - oz * 0.011 + 4.0) * 0.5 + 0.5;
       if (h > 0.42 && h < 10) {
-        tmp.lerp(cMeadowSun, Math.max(0, patch - 0.55) * 0.85);
-        tmp.lerp(cFlowerTint, Math.max(0, patch2 - 0.62) * 0.55);
+        tmp.lerp(cMeadowSun, Math.max(0, patch - 0.5) * 1.0); // Stufe 58: sattere Wiesen
+        tmp.lerp(cFlowerTint, Math.max(0, patch2 - 0.56) * 0.75);
         const forestD = Math.min(Math.hypot(ox + 72, oz - 6), Math.hypot(ox + 40, oz + 70), Math.hypot(ox - 30, oz + 60));
         if (forestD < 62) tmp.lerp(cForestFloor, (1 - forestD / 62) * 0.5);
         const fine = Math.sin(ox * 1.7) * Math.cos(oz * 1.55) * 0.5 + 0.5;
@@ -6245,6 +6263,9 @@ export class Engine {
       // Stufe 53: Ganzes Straßennetz zwischen den großen Gebieten –
       // man sieht im Gelände, welcher Weg in welches Territorium führt.
       for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+        // Stufe 58: Bounding-Box-Skip – schnellerer Weltstart trotz mehr Straßen
+        if (ox < Math.min(rx1, rx2) - 3 || ox > Math.max(rx1, rx2) + 3
+          || oz < Math.min(rz1, rz2) - 3 || oz > Math.max(rz1, rz2) + 3) continue;
         if (distSeg(ox, oz, rx1, rz1, rx2, rz2) < 3.0) { tmp.lerp(cDirt, 0.6); break; }
       }
       // Stufe 8: Jahreszeiten-Färbung der Landschaft (echter Kalender)
@@ -6424,8 +6445,8 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Nordlande & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); }], // Stufe 54/55/57: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Vorstädte)
-      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildTerritories53(); }], // Stufe 52/53: Landschaft + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
+      ["Nordlande & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); }], // Stufe 54/55/57/58: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Vorstädte + Stadtteile/Deko)
+      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
       ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
@@ -14891,6 +14912,811 @@ export class Engine {
     suburb(560, -120, 0xe2d4b4, 0x2a7a4a, "🌿 Vorstadt Smaragdwacht");
   }
 
+  /**
+   * Stufe 58 (Rainer): „Mach Landschaft und Städte viel schöner, mehr
+   * Deko, mehr Leben, größer.“ – Städte wachsen sichtbar: Neustadt
+   * östlich von Grauwacht, Nordstadt in Salzhafen, größere Dörfer
+   * Grünau/Rebenhain, zweiter Vorstadt-Ring um Feste Königsblick und
+   * Smaragdwacht und eine Vorstadt vor den Toren von Auralia. Dazu
+   * Marktstände, Girlanden über den Plätzen, Blumenbeete, Stadtbäume,
+   * Bänke, Karren, Heuballen, Gärten und Banner überall. Offen gebaut
+   * (breite Straßen/Plätze, keine Wildvegetation in der Stadt, nicht
+   * vollgeklatscht) und feindfrei (SAFE_ZONES Stufe 58). Jedes Haus
+   * wird nur gebaut, wenn der Platz wirklich frei ist (Grundrisse,
+   * Grundstücke, Straßen, Wasser) – nie in einem anderen Haus.
+   * Deko wird je Stadtteil zu einem Mesh zusammengefasst, damit das
+   * Radius-Laden sie nur im Umkreis um den Spieler zeichnet.
+   * Bau-Koordinaten roh (Laufzeit 1,7×), wie buildCity57.
+   */
+  private buildCityExpansion58() {
+    let parts: THREE.BufferGeometry[] = [];
+    const flush = () => {
+      if (parts.length > 0) this.scene.add(mergedMesh(parts, 0.92, 0));
+      parts = [];
+    };
+    const distRoad = (x: number, z: number) => {
+      let best = Infinity;
+      for (const [x1, z1, x2, z2] of ROAD_SEGMENTS) {
+        const dx = x2 - x1; const dz = z2 - z1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
+        best = Math.min(best, Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)));
+      }
+      return best;
+    };
+    const facing = (x: number, z: number, cx: number, cz: number) => Math.atan2(cx - x, cz - z);
+    const tryHouse = (x: number, z: number, cx: number, cz: number, w: number, wall: number, roof: number) => {
+      if (terrainHeight(x, z) < 0.55) return false;
+      if (!this.isClearOfBuildings(x, z, 6.2)) return false;
+      if (CRAFT_PLOTS_RAW.some((pl) => Math.hypot(x - pl.x, z - pl.z) < 17)) return false;
+      if (distRoad(x, z) < 8.5) return false;
+      this.house(x, z, facing(x, z, cx, cz), w, w * 0.85, wall, roof);
+      return true;
+    };
+    const stallCols = [0x8a2a3a, 0x2a6b5e, 0xc9a24b, 0x4a5a8a, 0xb84a32, 0x7a3b5e, 0x2a7a8a];
+    let stallIdx = 0;
+    const stall = (x: number, z: number, rot: number) => {
+      if (terrainHeight(x, z) < 0.55 || !this.isClearOfBuildings(x, z, 2.4)) return;
+      const y = terrainHeight(x, z);
+      const col = stallCols[stallIdx++ % stallCols.length]!;
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      for (const [lx, lz] of [[-1.7, -1.0], [1.7, -1.0], [-1.7, 1.0], [1.7, 1.0]] as const) {
+        const [wx, wz] = L(lx, lz);
+        parts.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 2.55, 6), 0x4a3520, wx, y + 1.27, wz));
+      }
+      // Gestreiftes Marktdach: zwei Farben nebeneinander
+      for (let sIdx = 0; sIdx < 4; sIdx++) {
+        const [wx, wz] = L(-1.5 + sIdx, 0);
+        parts.push(colored(
+          new THREE.BoxGeometry(1.02, 0.14, 2.7), sIdx % 2 ? 0xf2e8d0 : col,
+          wx, y + 2.72, wz, 0.14, rot, 0,
+        ));
+      }
+      parts.push(colored(new THREE.BoxGeometry(3.6, 0.85, 1.7), 0x6b4a2a, x, y + 0.55, z, 0, rot, 0));
+      const goods = [0xc0392b, 0xe67e22, 0x27ae60, 0xf2c14e, 0x9b6dd6];
+      for (let k = 0; k < 5; k++) {
+        const [wx, wz] = L(-1.3 + k * 0.65, 0.15);
+        parts.push(colored(new THREE.SphereGeometry(0.27, 8, 7), goods[(stallIdx + k) % goods.length]!, wx, y + 1.18, wz));
+      }
+      const [cx2, cz2] = L(2.25, 0.6);
+      parts.push(colored(new THREE.BoxGeometry(0.85, 0.85, 0.85), 0x8a6a3a, cx2, y + 0.43, cz2, 0, rot + 0.4, 0));
+      parts.push(colored(new THREE.CylinderGeometry(0.42, 0.47, 0.95, 9), 0x6b4a2a, cx2 + 0.8, y + 0.48, cz2 - 0.4));
+      this.registerFootprint(x, z, 4.4, 3.0, rot);
+      this.addBoxCollider(x, z, 3.8, 2.2, rot);
+    };
+    const flowerBed = (x: number, z: number, rot = 0) => {
+      if (terrainHeight(x, z) < 0.55 || !this.isClearOfBuildings(x, z, 1.2)) return;
+      const y = terrainHeight(x, z);
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      parts.push(colored(new THREE.BoxGeometry(3.4, 0.42, 1.4), 0x5a4630, x, y + 0.21, z, 0, rot, 0));
+      parts.push(colored(new THREE.BoxGeometry(3.2, 0.16, 1.2), 0x3d2c1c, x, y + 0.46, z, 0, rot, 0));
+      const cols = [0xe85d75, 0xf2c14e, 0xffffff, 0xb388eb, 0xef7d54, 0xe85d9e];
+      for (let i = 0; i < 18; i++) {
+        const [wx, wz] = L(-1.45 + (i % 9) * 0.36, i < 9 ? -0.32 : 0.32);
+        parts.push(colored(new THREE.CylinderGeometry(0.025, 0.025, 0.44, 5), 0x3f7a3a, wx, y + 0.72, wz));
+        parts.push(colored(new THREE.SphereGeometry(0.14, 8, 7), cols[i % cols.length]!, wx, y + 1.0, wz));
+      }
+    };
+    const planterTree = (x: number, z: number, blossom = false) => {
+      if (terrainHeight(x, z) < 0.55 || !this.isClearOfBuildings(x, z, 1.8)) return;
+      const y = terrainHeight(x, z);
+      parts.push(colored(new THREE.CylinderGeometry(1.15, 0.92, 0.85, 10), 0x8a8578, x, y + 0.42, z));
+      parts.push(colored(new THREE.CylinderGeometry(0.17, 0.26, 2.5, 7), 0x4a3520, x, y + 2.0, z));
+      const crownCols = blossom ? [0xe8a7c3, 0xf2c3d8, 0xe85d9e] : [0x2f6b35, 0x3a7a3e, 0x4a8a42];
+      parts.push(colored(new THREE.IcosahedronGeometry(1.85, 1), crownCols[0]!, x, y + 4.35, z));
+      parts.push(colored(new THREE.IcosahedronGeometry(1.3, 1), crownCols[1]!, x - 1.05, y + 3.6, z + 0.35));
+      parts.push(colored(new THREE.IcosahedronGeometry(1.35, 1), crownCols[2]!, x + 1.05, y + 3.7, z - 0.35));
+      this.registerFootprint(x, z, 3.2, 3.2, 0);
+      this.addCircleCollider(x, z, 1.35);
+    };
+    const bench = (x: number, z: number, rot: number) => {
+      if (terrainHeight(x, z) < 0.55 || !this.isClearOfBuildings(x, z, 1.0)) return;
+      const y = terrainHeight(x, z);
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      parts.push(colored(new THREE.BoxGeometry(2.3, 0.13, 0.65), 0x7a5a34, x, y + 0.56, z, 0, rot, 0));
+      const [bx, bz] = L(0, -0.32);
+      parts.push(colored(new THREE.BoxGeometry(2.3, 0.52, 0.1), 0x7a5a34, bx, y + 1.02, bz, 0, rot, 0));
+      for (const px of [-0.95, 0.95]) {
+        const [wx, wz] = L(px, 0);
+        parts.push(colored(new THREE.BoxGeometry(0.15, 0.56, 0.56), 0x4a3520, wx, y + 0.28, wz, 0, rot, 0));
+      }
+      this.addBoxCollider(x, z, 2.3, 0.75, rot);
+    };
+    // Girlande mit Wimpeln über Straße/Platz – hängt durch, Enden an Pfosten.
+    const bunting = (x1: number, z1: number, x2: number, z2: number) => {
+      const y1 = terrainHeight(x1, z1); const y2 = terrainHeight(x2, z2);
+      if (y1 < 0.55 || y2 < 0.55) return;
+      for (const [px, pz, py] of [[x1, z1, y1], [x2, z2, y2]] as const) {
+        parts.push(colored(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 7), 0x4a3520, px, py + 2.3, pz));
+        parts.push(colored(new THREE.SphereGeometry(0.16, 8, 7), 0xc9a24b, px, py + 4.7, pz));
+        this.addCircleCollider(px, pz, 0.2);
+      }
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        pts.push(new THREE.Vector3(
+          x1 + (x2 - x1) * t,
+          y1 + (y2 - y1) * t + 4.55 - Math.sin(t * Math.PI) * 0.85,
+          z1 + (z2 - z1) * t,
+        ));
+      }
+      parts.push(colored(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.028, 5), 0x3a2a1a));
+      const flagCols = [0x8a2a3a, 0xc9a24b, 0x2a6b5e, 0x4a5a8a, 0xe85d75, 0xf2e8d0];
+      const yaw = Math.atan2(x2 - x1, z2 - z1);
+      for (let i = 1; i < 12; i++) {
+        const p = pts[i]!;
+        parts.push(colored(
+          new THREE.ConeGeometry(0.3, 0.72, 4), flagCols[i % flagCols.length]!,
+          p.x, p.y - 0.38, p.z, Math.PI, yaw, 0, 1, 1, 0.35,
+        ));
+      }
+    };
+    const cart = (x: number, z: number, rot: number, load: number) => {
+      if (terrainHeight(x, z) < 0.55 || !this.isClearOfBuildings(x, z, 2.0)) return;
+      const y = terrainHeight(x, z);
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      parts.push(colored(new THREE.BoxGeometry(2.9, 0.55, 1.7), 0x7a5a34, x, y + 1.05, z, 0, rot, 0));
+      parts.push(colored(new THREE.BoxGeometry(2.9, 0.5, 0.12), 0x6b4a2a, ...((): [number, number, number] => { const [wx, wz] = L(0, 0.82); return [wx, y + 1.5, wz]; })(), 0, rot, 0));
+      parts.push(colored(new THREE.BoxGeometry(2.9, 0.5, 0.12), 0x6b4a2a, ...((): [number, number, number] => { const [wx, wz] = L(0, -0.82); return [wx, y + 1.5, wz]; })(), 0, rot, 0));
+      for (const side of [-1, 1]) {
+        const [wx, wz] = L(0, side * 0.95);
+        parts.push(colored(new THREE.TorusGeometry(0.62, 0.1, 8, 16), 0x4a3520, wx, y + 0.62, wz, 0, rot, 0));
+        parts.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 0.24, 7), 0xc9a24b, wx, y + 0.62, wz, Math.PI / 2, rot, 0));
+      }
+      for (const side of [-0.55, 0.55]) {
+        const [wx, wz] = L(2.1, side);
+        parts.push(colored(new THREE.CylinderGeometry(0.06, 0.06, 1.9, 6), 0x5d4023, wx, y + 0.85, wz, 0, rot, 1.15));
+      }
+      // Ladung: Heu, Kisten oder Fässer
+      if (load === 0) {
+        parts.push(colored(new THREE.IcosahedronGeometry(1.05, 1), 0xd8b45e, x, y + 1.85, z, 0, rot, 0, 1.35, 0.75, 0.85));
+      } else if (load === 1) {
+        for (const [lx, lz] of [[-0.8, 0], [0.25, 0.3], [0.9, -0.25]] as const) {
+          const [wx, wz] = L(lx, lz);
+          parts.push(colored(new THREE.BoxGeometry(0.92, 0.92, 0.92), 0x8a6a3a, wx, y + 1.8, wz, 0, rot + lx, 0));
+        }
+      } else {
+        for (const lx of [-0.85, 0, 0.85]) {
+          const [wx, wz] = L(lx, 0);
+          parts.push(colored(new THREE.CylinderGeometry(0.44, 0.5, 1.05, 10), 0x6b4a2a, wx, y + 1.85, wz));
+        }
+      }
+      this.registerFootprint(x, z, 4.6, 2.6, rot);
+      this.addBoxCollider(x, z, 3.4, 2.1, rot);
+    };
+    const garden = (x: number, z: number, rot: number) => {
+      if (terrainHeight(x, z) < 0.55 || !this.isClearOfBuildings(x, z, 3.4)) return;
+      const y = terrainHeight(x, z);
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      // Zaun rundum mit Lücke vorn
+      for (let i = 0; i <= 8; i++) {
+        for (const lz of [-3.4, 3.4]) {
+          if (lz > 0 && i >= 3 && i <= 5) continue;
+          const [wx, wz] = L(-4.4 + i * 1.1, lz);
+          parts.push(colored(new THREE.BoxGeometry(0.14, 1.05, 0.14), 0x6b4a2a, wx, terrainHeight(wx, wz) + 0.52, wz, 0, rot, 0));
+        }
+      }
+      for (const lz of [-3.4, 3.4]) {
+        const [wx, wz] = L(0, lz);
+        parts.push(colored(new THREE.BoxGeometry(9.0, 0.12, 0.08), 0x7a5a34, wx, y + 0.82, wz, 0, rot, 0));
+        parts.push(colored(new THREE.BoxGeometry(9.0, 0.12, 0.08), 0x7a5a34, wx, y + 0.44, wz, 0, rot, 0));
+      }
+      // Gemüse-/Blumenreihen
+      const rowCols = [0x4a7a3a, 0x7a9a3a, 0xe85d75, 0xf2c14e];
+      for (let r = 0; r < 4; r++) {
+        for (let i = 0; i < 7; i++) {
+          const [wx, wz] = L(-3.6 + i * 1.2, -2.2 + r * 1.45);
+          parts.push(colored(new THREE.IcosahedronGeometry(0.34, 0), rowCols[r]!, wx, terrainHeight(wx, wz) + 0.42, wz));
+        }
+      }
+      this.registerFootprint(x, z, 9.6, 7.6, rot);
+    };
+    const plazaLife = (cx: number, cz: number, r: number, sign: string) => {
+      this.pavedPlaza(cx, cz, r);
+      this.fountain(cx, cz, 2.7);
+      this.addCircleCollider(cx, cz, 3.1);
+      this.districtSign(cx + r * 0.72, cz + r * 0.72, sign);
+      bunting(cx - r, cz - r * 0.55, cx + r, cz - r * 0.55);
+      bunting(cx - r, cz + r * 0.55, cx + r, cz + r * 0.55);
+      planterTree(cx - r * 0.78, cz - r * 0.78);
+      planterTree(cx + r * 0.78, cz - r * 0.78, true);
+      planterTree(cx - r * 0.78, cz + r * 0.78, true);
+      planterTree(cx + r * 0.78, cz + r * 0.78);
+      bench(cx - 4.6, cz - 4.6, 0.8);
+      bench(cx + 4.6, cz - 4.6, -0.8);
+      bench(cx - 4.6, cz + 4.6, 2.3);
+      bench(cx + 4.6, cz + 4.6, -2.3);
+      flowerBed(cx, cz - r - 1.6, 0);
+      flowerBed(cx, cz + r + 1.6, 0);
+      this.torch(cx - r - 1, cz, true);
+      this.torch(cx + r + 1, cz, false);
+      this.banner(cx - r - 1, cz - 4, "#8a2a3a", 0.4);
+      this.banner(cx + r + 1, cz + 4, "#c9a24b", -0.4);
+    };
+
+    // ── Grauwacht: Marktplatz festlich + Neustadt im Osten ─────────────
+    bunting(-11, 63, 11, 63);
+    bunting(-11, 81, 11, 81);
+    flowerBed(-12.5, 66, Math.PI / 2);
+    flowerBed(12.5, 78, Math.PI / 2);
+    planterTree(-12.5, 78);
+    planterTree(12.5, 66, true);
+    cart(-16, 88, 0.5, 1);
+    cart(18, 58, -0.7, 2);
+    flush();
+    {
+      const cx = 138; const cz = 94;
+      this.streetStrip(104, 82, 127, 90, 6);
+      this.streetStrip(138, 94, 136, 62, 5, false);
+      this.streetStrip(138, 94, 156, 94, 5, false);
+      plazaLife(cx, cz, 11, "🏡 Neustadt von Grauwacht");
+      const homes: [number, number][] = [
+        [152, 68], [159, 79], [166, 102], [160, 114], [139, 119], [119, 115], [113, 99], [172, 88],
+      ];
+      homes.forEach(([hx, hz], i) => {
+        tryHouse(hx, hz, cx, cz, 9.5, i % 2 ? 0xe6d8bc : 0xd8c9a8, [0x7a3b2a, 0x2a6b5e, 0x4a5a6a][i % 3]!);
+      });
+      stall(128, 86, 0.7); stall(148, 86, -0.7); stall(128, 102, 2.4); stall(148, 102, -2.4);
+      garden(176, 82, 0.2); garden(176, 108, -0.2);
+      cart(154, 92, 1.2, 0);
+      flush();
+    }
+    // ── Salzhafen: Nordstadt über dem Hafen ────────────────────────────
+    bunting(-176, 80, -154, 80);
+    bunting(-176, 96, -154, 96);
+    stall(-150, 88, -Math.PI / 2); stall(-180, 88, Math.PI / 2);
+    flowerBed(-165, 70, 0);
+    planterTree(-146, 72, true);
+    cart(-186, 84, 0.3, 2);
+    flush();
+    {
+      const cx = -165; const cz = 32;
+      this.streetStrip(-150, 52, -152, 36, 5.5);
+      this.streetStrip(-165, 32, -196, 34, 5, false);
+      this.streetStrip(-165, 32, -134, 34, 5, false);
+      plazaLife(cx, cz, 9.5, "⚓ Nordstadt Salzhafen");
+      const homes: [number, number][] = [[-192, 20], [-172, 14], [-146, 24], [-108, 12], [-198, 46], [-132, 46]];
+      homes.forEach(([hx, hz], i) => {
+        tryHouse(hx, hz, cx, cz, 9.5, i % 2 ? 0xe2d4b4 : 0xdcc8a4, [0x2a6b5e, 0x7a3b2a, 0x4a5a6a][i % 3]!);
+      });
+      stall(-156, 26, 0.6); stall(-174, 26, -0.6); stall(-156, 40, 2.5); stall(-174, 40, -2.5);
+      garden(-206, 26, 0.15); garden(-124, 18, -0.15);
+      cart(-146, 40, -0.9, 1);
+      flush();
+    }
+    // ── Grünau & Rebenhain werden richtige Dörfer ──────────────────────
+    {
+      const cx = -98; const cz = 48;
+      bunting(-108, 42, -88, 42);
+      stall(-90, 52, -0.8); stall(-106, 52, 0.8);
+      flowerBed(-98, 38, 0);
+      planterTree(-88, 40, true);
+      const homes: [number, number][] = [[-128, 52], [-68, 52], [-68, 34], [-112, 14], [-72, 68], [-124, 70]];
+      homes.forEach(([hx, hz], i) => {
+        tryHouse(hx, hz, cx, cz, 9, i % 2 ? 0xe0d0ae : 0xd8c9a8, [0x2a6b5e, 0x7a3b2a, 0x4a5a6a][i % 3]!);
+      });
+      garden(-116, 84, 0.1); garden(-78, 86, -0.1);
+      cart(-88, 62, 0.8, 0);
+      flush();
+    }
+    {
+      const cx = -258; const cz = 52;
+      bunting(-268, 46, -248, 46);
+      stall(-250, 56, -0.8); stall(-266, 56, 0.8);
+      flowerBed(-258, 42, 0);
+      planterTree(-248, 44, true);
+      const homes: [number, number][] = [[-296, 44], [-216, 80], [-258, 84], [-258, 14], [-292, 74], [-224, 30]];
+      homes.forEach(([hx, hz], i) => {
+        tryHouse(hx, hz, cx, cz, 9.5, i % 2 ? 0xe6d8bc : 0xd8c9a8, [0x6b3a5e, 0x7a3b2a, 0x2a6b5e][i % 3]!);
+      });
+      garden(-282, 92, 0.2); garden(-234, 92, -0.2);
+      cart(-246, 70, -0.6, 2);
+      flush();
+    }
+    // ── Feste Königsblick & Smaragdwacht: zweiter Vorstadt-Ring ───────
+    const outerRing = (
+      cx: number, cz: number, homes: [number, number][], roofs: number[], sign: string,
+    ) => {
+      bunting(cx - 12, cz - 8, cx + 12, cz - 8);
+      bunting(cx - 12, cz + 10, cx + 12, cz + 10);
+      stall(cx - 14, cz + 16, 0.5); stall(cx + 14, cz + 16, -0.5);
+      stall(cx - 14, cz - 18, 2.6); stall(cx + 14, cz - 18, -2.6);
+      flowerBed(cx, cz - 24, 0);
+      flowerBed(cx, cz + 26, 0);
+      planterTree(cx - 20, cz, true);
+      planterTree(cx + 20, cz);
+      this.districtSign(cx + 24, cz + 22, sign);
+      homes.forEach(([hx, hz], i) => {
+        tryHouse(hx, hz, cx, cz, 10, i % 2 ? 0xe6d8bc : 0xe2d4b4, roofs[i % roofs.length]!);
+      });
+      cart(cx + 26, cz - 12, 0.9, 0);
+      cart(cx - 26, cz + 14, -0.8, 1);
+      flush();
+    };
+    outerRing(30, -430, [
+      [-36, -446], [0, -486], [38, -494], [68, -484], [88, -404], [44, -368], [-4, -376], [-32, -414],
+    ], [0x2a6b5e, 0x7a3b2a, 0x4a5a6a], "🏰 Große Vorstadt Königsblick");
+    garden(-16, -352, 0.15); garden(88, -356, -0.15);
+    flush();
+    outerRing(560, -120, [
+      [498, -134], [530, -176], [584, -180], [618, -146], [622, -106], [594, -66], [546, -58], [502, -100],
+    ], [0x2a7a4a, 0x7a3b2a, 0x2a6b5e], "🌿 Große Vorstadt Smaragdwacht");
+    garden(540, -36, 0.15); garden(596, -36, -0.15);
+    flush();
+    // ── Auralia: Vorstadt vor den Toren (Süd/West/Ost/Nord) ───────────
+    {
+      const cx = 660; const cz = -316;
+      this.streetStrip(660, -354, 660, -328, 6.5);
+      plazaLife(cx, cz, 11, "👑 Vorstadt Auralia");
+      const homes: [number, number][] = [
+        [622, -330], [698, -330], [620, -312], [700, -306], [634, -286], [686, -286],
+        [548, -470], [548, -410], [772, -470], [772, -410], [630, -544], [690, -544],
+      ];
+      homes.forEach(([hx, hz], i) => {
+        tryHouse(hx, hz, 660, -440, 10, i % 2 ? 0xe6d8bc : 0xe2d4b4, [0x8a2a3a, 0x2a6b5e, 0xc9a24b][i % 3]!);
+      });
+      stall(648, -324, 0.7); stall(672, -324, -0.7); stall(648, -308, 2.4); stall(672, -308, -2.4);
+      garden(600, -316, 0.1); garden(720, -316, -0.1);
+      cart(676, -300, 1.1, 0);
+      // Girlanden auch auf dem Kronenplatz in der Stadt
+      bunting(646, -452, 674, -452);
+      bunting(646, -428, 674, -428);
+      flowerBed(660, -420, 0);
+      planterTree(640, -440, true);
+      planterTree(680, -440);
+      flush();
+    }
+    // ── Inseln: Hafen-/Tempelplätze festlich ───────────────────────────
+    bunting(-296, 220, -274, 220);
+    stall(-278, 232, -0.7); stall(-292, 232, 0.7);
+    flowerBed(-285, 214, 0);
+    planterTree(-272, 224, true);
+    cart(-296, 238, 0.6, 2);
+    flush();
+    bunting(224, 214, 246, 214);
+    stall(242, 228, -0.7); stall(228, 228, 0.7);
+    flowerBed(235, 208, 0);
+    planterTree(248, 218, true);
+    cart(222, 234, -0.6, 1);
+    flush();
+  }
+
+  /**
+   * Stufe 58: Landschaft überall viel schöner und dichter – Blumen-
+   * wiesen, Lupinen, hohes Gras, Farne, Büsche, neue Laub-/Blüten-/
+   * Tannenwälder, Moosfelsen und Baumstämme in ALLEN Gebieten (auch
+   * Nord-/Ostlande und Inseln), dazu Laternen, Banner, Zäune, Heu-
+   * ballen und Karren entlang der Straßen zwischen den Gebieten.
+   * Alles instanziiert/zusammengefasst; das Radius-Laden schneidet
+   * es in Zellen und zeichnet nur den Umkreis um den Spieler, auf
+   * Grafik „niedrig“ geht der Detail-Layer aus. Städte bleiben offen
+   * (keine Wildvegetation in Siedlungen), Wege/Türen/Wasser frei.
+   */
+  private buildLandscape58() {
+    let seed = 58058;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const dummy = new THREE.Object3D();
+    const detail = this.landscapeDetail ?? new THREE.Group();
+    if (!this.landscapeDetail) {
+      this.scene.add(detail);
+      this.landscapeDetail = detail;
+    }
+    const roadMeta = ROAD_SEGMENTS.map(([x1, z1, x2, z2]) => ({
+      x1, z1, x2, z2, mx: (x1 + x2) / 2, mz: (z1 + z2) / 2,
+      half: Math.hypot(x2 - x1, z2 - z1) / 2,
+    }));
+    const distRoad = (x: number, z: number) => {
+      let best = Infinity;
+      for (const r of roadMeta) {
+        // Stufe 58: ferne Segmente überspringen – schnellerer Weltstart
+        if (Math.hypot(x - r.mx, z - r.mz) > r.half + best) continue;
+        const dx = r.x2 - r.x1; const dz = r.z2 - r.z1;
+        const t = Math.max(0, Math.min(1, ((x - r.x1) * dx + (z - r.z1) * dz) / (dx * dx + dz * dz)));
+        best = Math.min(best, Math.hypot(x - (r.x1 + dx * t), z - (r.z1 + dz * t)));
+      }
+      return best;
+    };
+    const clearGround = (x: number, z: number, margin: number, roadDist: number) => {
+      const h = terrainHeight(x, z);
+      if (h < 0.45 || h > 12.5) return false;
+      if (Math.hypot(x + 34, z + 42) < 27.5) return false;
+      if (Math.hypot(x - 214, z + 40) < 10.5) return false;
+      if (Math.hypot(x - 182, z - 84) < 9) return false;
+      if (Math.hypot(x + 140, z + 520) < 46) return false;
+      if (Math.hypot(x - 700, z - 30) < 47) return false;
+      if (distToRiverOld(x, z) < 4.8) return false;
+      if (z > 98 && Math.hypot(x + 285, z - 235) > 60 && Math.hypot(x - 235, z - 238) > 70 && x < 330) return false;
+      if (distRoad(x, z) < roadDist) return false;
+      if (inSettlement(x, z, -4)) return false;
+      if (!this.isClearOfBuildings(x, z, margin)) return false;
+      return true;
+    };
+    // Wiesen-Zentren in jedem Gebiet: [x, z, Radius, Gewicht]
+    const meadows: [number, number, number, number][] = [
+      [0, 2, 58, 3], [-56, 24, 54, 3], [50, 32, 54, 2], [-78, -8, 60, 3],
+      [-122, 18, 56, 2], [-152, 34, 52, 2], [-36, -16, 48, 2], [30, -46, 56, 2],
+      [-122, -54, 60, 2], [-258, 6, 58, 2], [104, 60, 50, 1], [150, -40, 58, 2],
+      [68, -86, 52, 1], [168, -120, 60, 1], [-150, -70, 58, 2], [72, 88, 44, 1],
+      [16, -156, 60, 2], [-228, -118, 58, 1], [118, 84, 46, 1], [-198, -80, 56, 1],
+      // Nordlande / Königssteppe
+      [40, -560, 120, 3], [-80, -470, 90, 2], [130, -500, 95, 2], [-190, -560, 85, 2],
+      [220, -470, 85, 2], [0, -660, 110, 2], [-160, -680, 85, 1], [190, -660, 85, 1],
+      // Ostlande / Smaragdlande
+      [470, -220, 95, 2], [640, -300, 110, 3], [780, -180, 95, 2], [500, 20, 95, 2],
+      [820, 40, 90, 2], [660, -60, 85, 2], [440, -60, 80, 2], [760, -420, 90, 1],
+      // Inseln
+      [-285, 200, 46, 1], [235, 196, 48, 1],
+    ];
+    const meadowWeight = meadows.reduce((a, m) => a + m[3], 0);
+    const pickMeadow = (): [number, number] => {
+      let roll = rnd() * meadowWeight;
+      let c = meadows[0]!;
+      for (const m of meadows) { roll -= m[3]; if (roll <= 0) { c = m; break; } }
+      const gx = (rnd() + rnd() + rnd()) / 3 - 0.5;
+      const gz = (rnd() + rnd() + rnd()) / 3 - 0.5;
+      return [c[0] + gx * c[2] * 2, c[1] + gz * c[2] * 2];
+    };
+    const inDryBiome = (x: number, z: number) =>
+      Math.hypot(x - 235, z + 58) < 82 || Math.hypot(x - 238, z + 218) < 104;
+    // ── Hohes Gras, noch dichter ───────────────────────────────────────
+    {
+      const count = this.lowPower ? 2200 : 9500;
+      const grass = new THREE.InstancedMesh(
+        grassTuftGeometry(9, 0.72, 0.36),
+        new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: THREE.DoubleSide }),
+        count,
+      );
+      let placed = 0;
+      for (let i = 0; i < count * 3 && placed < count; i++) {
+        const [x, z] = pickMeadow();
+        if (inDryBiome(x, z) || !clearGround(x, z, 0.5, 3.4)) continue;
+        const sc = 0.85 + rnd() * 1.3;
+        dummy.position.set(x, terrainHeight(x, z) - 0.03, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.18, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.18);
+        dummy.scale.set(sc, sc * (0.85 + rnd() * 0.85), sc);
+        dummy.updateMatrix();
+        grass.setMatrixAt(placed, dummy.matrix);
+        grass.setColorAt(placed, new THREE.Color().setHSL(0.23 + rnd() * 0.08, 0.36, 0.7 + rnd() * 0.45));
+        placed++;
+      }
+      grass.count = placed;
+      detail.add(grass);
+    }
+    // ── Blumenwiesen + Lupinen, kräftige Farben ────────────────────────
+    {
+      const count = this.lowPower ? 900 : 4400;
+      const stems = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.014, 0.022, 0.44, 5),
+        new THREE.MeshStandardMaterial({ color: 0x3c6630, roughness: 1 }),
+        count,
+      );
+      const blooms = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.08, 8, 6),
+        new THREE.MeshStandardMaterial({ roughness: 0.72 }),
+        count,
+      );
+      const palette = [0xffffff, 0xf2d16b, 0xe85d9e, 0x9b6dd6, 0x6a8fe0, 0xef7d54, 0xf2a7c3, 0xe85d75]
+        .map((c) => new THREE.Color(c));
+      const patches: [number, number][] = [];
+      for (let i = 0; i < 220; i++) patches.push(pickMeadow());
+      let placed = 0;
+      for (let i = 0; i < count * 3 && placed < count; i++) {
+        const patch = patches[Math.floor(rnd() * patches.length)]!;
+        const a = rnd() * Math.PI * 2;
+        const r = Math.sqrt(rnd()) * 5.0;
+        const x = patch[0] + Math.sin(a) * r;
+        const z = patch[1] + Math.cos(a) * r;
+        if (inDryBiome(x, z) || !clearGround(x, z, 0.5, 3.2)) continue;
+        const h = terrainHeight(x, z);
+        const fh = 0.32 + rnd() * 0.3;
+        dummy.position.set(x, h + fh / 2, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3);
+        dummy.scale.set(1, fh / 0.44, 1);
+        dummy.updateMatrix();
+        stems.setMatrixAt(placed, dummy.matrix);
+        dummy.position.set(x, h + fh + 0.03, z);
+        dummy.rotation.set(0, rnd() * Math.PI, 0);
+        const fs = 0.95 + rnd() * 0.95;
+        dummy.scale.set(fs, fs * 0.55, fs);
+        dummy.updateMatrix();
+        blooms.setMatrixAt(placed, dummy.matrix);
+        blooms.setColorAt(placed, palette[Math.floor(rnd() * palette.length)]!);
+        placed++;
+      }
+      stems.count = placed;
+      blooms.count = placed;
+      detail.add(stems, blooms);
+      const lupCount = this.lowPower ? 340 : 1700;
+      const lupines = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.1, 0.68, 7),
+        new THREE.MeshStandardMaterial({ roughness: 0.78 }),
+        lupCount,
+      );
+      const lupPalette = [0x7a4fc9, 0x9b6dd6, 0xe85d9e, 0xf5f0e6, 0x5a6fd6, 0xe85d75].map((c) => new THREE.Color(c));
+      let lupPlaced = 0;
+      for (let i = 0; i < lupCount * 3 && lupPlaced < lupCount; i++) {
+        const patch = patches[Math.floor(rnd() * patches.length)]!;
+        const x = patch[0] + (rnd() - 0.5) * 8;
+        const z = patch[1] + (rnd() - 0.5) * 8;
+        if (inDryBiome(x, z) || !clearGround(x, z, 0.5, 3.4)) continue;
+        const sc = 0.85 + rnd() * 0.95;
+        dummy.position.set(x, terrainHeight(x, z) + 0.45 * sc, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.22, rnd() * Math.PI, (rnd() - 0.5) * 0.22);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        lupines.setMatrixAt(lupPlaced, dummy.matrix);
+        lupines.setColorAt(lupPlaced, lupPalette[Math.floor(rnd() * lupPalette.length)]!);
+        lupPlaced++;
+      }
+      lupines.count = lupPlaced;
+      detail.add(lupines);
+    }
+    // ── Farne, Büsche, Moosfelsen, Stämme ──────────────────────────────
+    {
+      const count = this.lowPower ? 520 : 2600;
+      const ferns = new THREE.InstancedMesh(
+        grassTuftGeometry(11, 0.9, 0.58),
+        new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: THREE.DoubleSide }),
+        count,
+      );
+      let placed = 0;
+      for (let i = 0; i < count * 3 && placed < count; i++) {
+        const [x, z] = pickMeadow();
+        if (inDryBiome(x, z) || !clearGround(x, z, 0.6, 3.6)) continue;
+        const sc = 0.95 + rnd() * 1.35;
+        dummy.position.set(x, terrainHeight(x, z) - 0.02, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.2, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.2);
+        dummy.scale.set(sc, sc * (0.7 + rnd() * 0.5), sc);
+        dummy.updateMatrix();
+        ferns.setMatrixAt(placed, dummy.matrix);
+        ferns.setColorAt(placed, new THREE.Color().setHSL(0.28 + rnd() * 0.05, 0.38, 0.48 + rnd() * 0.32));
+        placed++;
+      }
+      ferns.count = placed;
+      detail.add(ferns);
+    }
+    {
+      const count = this.lowPower ? 180 : 820;
+      const bushes = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(0.9, 1),
+        new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
+        count,
+      );
+      const leafCols = [0x2f5a2e, 0x3a6b35, 0x4a7a3d, 0x5a7a2e, 0x7a9a4a, 0x8a5a7a].map((c) => new THREE.Color(c));
+      let placed = 0;
+      for (let i = 0; i < count * 4 && placed < count; i++) {
+        const [x, z] = pickMeadow();
+        if (!clearGround(x, z, 1.7, 4.8)) continue;
+        const sc = 0.7 + rnd() * 1.45;
+        dummy.position.set(x, terrainHeight(x, z) + 0.45 * sc, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+        dummy.scale.set(sc * (0.9 + rnd() * 0.6), sc * (0.62 + rnd() * 0.35), sc * (0.9 + rnd() * 0.6));
+        dummy.updateMatrix();
+        bushes.setMatrixAt(placed, dummy.matrix);
+        bushes.setColorAt(placed, leafCols[Math.floor(rnd() * leafCols.length)]!);
+        placed++;
+      }
+      bushes.count = placed;
+      bushes.receiveShadow = true;
+      detail.add(bushes);
+    }
+    {
+      const rockCount = this.lowPower ? 90 : 380;
+      const rocks = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(0.85, 0),
+        new THREE.MeshStandardMaterial({ roughness: 0.97, flatShading: true }),
+        rockCount,
+      );
+      const rockCols = [0x6f6a63, 0x7d7668, 0x5f6b58, 0x8a8578].map((c) => new THREE.Color(c));
+      let placed = 0;
+      for (let i = 0; i < rockCount * 4 && placed < rockCount; i++) {
+        const [x, z] = pickMeadow();
+        if (!clearGround(x, z, 1.5, 4.6)) continue;
+        const sc = 0.5 + rnd() * 1.5;
+        dummy.position.set(x, terrainHeight(x, z) + 0.3 * sc, z);
+        dummy.rotation.set(rnd() * 0.6, rnd() * Math.PI * 2, rnd() * 0.6);
+        dummy.scale.set(sc, sc * (0.65 + rnd() * 0.5), sc);
+        dummy.updateMatrix();
+        rocks.setMatrixAt(placed, dummy.matrix);
+        rocks.setColorAt(placed, rockCols[Math.floor(rnd() * rockCols.length)]!);
+        placed++;
+      }
+      rocks.count = placed;
+      rocks.receiveShadow = true;
+      detail.add(rocks);
+      const logCount = this.lowPower ? 36 : 150;
+      const logs = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.32, 0.38, 3.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x5d4630, roughness: 0.98 }),
+        logCount,
+      );
+      let logPlaced = 0;
+      for (let i = 0; i < logCount * 4 && logPlaced < logCount; i++) {
+        const [x, z] = pickMeadow();
+        if (inDryBiome(x, z) || !clearGround(x, z, 1.6, 4.8)) continue;
+        dummy.position.set(x, terrainHeight(x, z) + 0.3, z);
+        dummy.rotation.set(Math.PI / 2, 0, rnd() * Math.PI);
+        dummy.scale.setScalar(0.8 + rnd() * 0.7);
+        dummy.updateMatrix();
+        logs.setMatrixAt(logPlaced, dummy.matrix);
+        logPlaced++;
+      }
+      logs.count = logPlaced;
+      detail.add(logs);
+    }
+    // ── Neue Wälder: Laub-, Blüten- und Tannenbäume in Gruppen ────────
+    {
+      const clusters: [number, number, number, number][] = [
+        [-72, 6, 58, 5], [-110, -34, 54, 3], [42, 38, 44, 3], [-258, 20, 52, 3],
+        [-150, -70, 58, 3], [150, -66, 52, 2], [16, -156, 60, 2], [-285, 208, 40, 1],
+        [235, 208, 42, 1], [-190, -560, 90, 2], [130, -500, 95, 2], [40, -660, 110, 2],
+        [640, -300, 110, 4], [780, -180, 95, 3], [500, 20, 95, 3], [820, 40, 90, 2],
+        [470, -220, 95, 2], [-80, -470, 90, 2],
+      ];
+      const want = this.lowPower ? 90 : 340;
+      const trunks = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.24, 0.42, 3.6, 7),
+        new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.98 }),
+        want,
+      );
+      const canopies = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(2.25, 1),
+        new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
+        want,
+      );
+      const pines = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(1.9, 5.6, 8),
+        new THREE.MeshStandardMaterial({ map: leafTexture(), roughness: 0.95, flatShading: true }),
+        want,
+      );
+      const canopyCols = [0x2f6b35, 0x3a7a3e, 0x4a8a42, 0x5a8a3a, 0x7a9a3a, 0xe8a7c3, 0xd88a3a]
+        .map((c) => new THREE.Color(c));
+      const pineCols = [0x1f4a2e, 0x26543a, 0x2f6b42].map((c) => new THREE.Color(c));
+      const treePts: [number, number][] = [];
+      let placed = 0;
+      let pinePlaced = 0;
+      const weight = clusters.reduce((a, c) => a + c[3], 0);
+      for (let i = 0; i < want * 6 && placed + pinePlaced < want; i++) {
+        let roll = rnd() * weight;
+        let c = clusters[0]!;
+        for (const cl of clusters) { roll -= cl[3]; if (roll <= 0) { c = cl; break; } }
+        const x = c[0] + (rnd() + rnd() - 1) * c[2];
+        const z = c[1] + (rnd() + rnd() - 1) * c[2];
+        if (inDryBiome(x, z) || !clearGround(x, z, 2.4, 7.5)) continue;
+        if (treePts.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < 6.5)) continue;
+        treePts.push([x, z]);
+        const h = terrainHeight(x, z);
+        const sc = 0.85 + rnd() * 0.85;
+        const isPine = z < -300 || Math.hypot(x + 160, z + 205) < 110 || rnd() < 0.28;
+        dummy.position.set(x, h + 1.8 * sc, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.07, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.07);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(placed + pinePlaced, dummy.matrix);
+        if (isPine) {
+          dummy.position.set(x, h + (3.4 + 2.4) * sc, z);
+          dummy.updateMatrix();
+          pines.setMatrixAt(pinePlaced, dummy.matrix);
+          pines.setColorAt(pinePlaced, pineCols[Math.floor(rnd() * pineCols.length)]!);
+          pinePlaced++;
+        } else {
+          dummy.position.set(x, h + 5.1 * sc, z);
+          dummy.scale.set(sc * (0.95 + rnd() * 0.4), sc * (0.85 + rnd() * 0.35), sc * (0.95 + rnd() * 0.4));
+          dummy.updateMatrix();
+          canopies.setMatrixAt(placed, dummy.matrix);
+          canopies.setColorAt(placed, canopyCols[Math.floor(rnd() * canopyCols.length)]!);
+          placed++;
+        }
+        this.addCircleCollider(x, z, 0.55 * sc);
+      }
+      trunks.count = placed + pinePlaced;
+      canopies.count = placed;
+      pines.count = pinePlaced;
+      canopies.castShadow = true;
+      pines.castShadow = true;
+      detail.add(trunks, canopies, pines);
+    }
+    // ── Straßenleben: Laternen, Banner, Zäune, Heu entlang der Wege ───
+    {
+      let parts: THREE.BufferGeometry[] = [];
+      const flush = () => {
+        if (parts.length > 0) detail.add(mergedMesh(parts, 0.92, 0));
+        parts = [];
+      };
+      const bannerCols = ["#2f6b35", "#8a2a3a", "#c9a24b", "#2471a3", "#2a7a4a"];
+      let stepIdx = 0;
+      ROAD_SEGMENTS.forEach(([x1, z1, x2, z2], segIdx) => {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const steps = Math.floor(len / 52);
+        for (let sIdx = 1; sIdx <= steps; sIdx++) {
+          const t = sIdx / (steps + 1);
+          const side = stepIdx % 2 ? 1 : -1;
+          const dx = (x2 - x1) / len; const dz = (z2 - z1) / len;
+          const x = x1 + (x2 - x1) * t - dz * 5.6 * side;
+          const z = z1 + (z2 - z1) * t + dx * 5.6 * side;
+          stepIdx++;
+          if (terrainHeight(x, z) < 0.55 || inSettlement(x, z, -6)) continue;
+          if (!this.isClearOfBuildings(x, z, 1.6)) continue;
+          if (Math.hypot(x + 34, z + 42) < 28 || Math.hypot(x + 140, z + 520) < 47 || Math.hypot(x - 700, z - 30) < 48) continue;
+          const kind = stepIdx % 4;
+          if (kind === 0) {
+            this.torch(x, z, false);
+          } else if (kind === 1) {
+            this.banner(x, z, bannerCols[segIdx % bannerCols.length]!, Math.atan2(dx, dz));
+          } else if (kind === 2) {
+            // Zaunstück parallel zur Straße
+            const y = terrainHeight(x, z);
+            const yaw = Math.atan2(dx, dz);
+            for (let pIdx = -3; pIdx <= 3; pIdx++) {
+              const px = x + dx * pIdx * 1.5;
+              const pz = z + dz * pIdx * 1.5;
+              parts.push(colored(new THREE.BoxGeometry(0.14, 1.05, 0.14), 0x6b4a2a, px, terrainHeight(px, pz) + 0.52, pz, 0, yaw, 0));
+            }
+            parts.push(colored(new THREE.BoxGeometry(0.09, 0.12, 9.4), 0x7a5a34, x, y + 0.84, z, 0, yaw, 0));
+            parts.push(colored(new THREE.BoxGeometry(0.09, 0.12, 9.4), 0x7a5a34, x, y + 0.46, z, 0, yaw, 0));
+          } else {
+            // Heuballen + Kiste am Wegrand
+            const y = terrainHeight(x, z);
+            parts.push(colored(new THREE.CylinderGeometry(0.85, 0.85, 1.25, 12), 0xd8b45e, x, y + 0.85, z, Math.PI / 2, rnd() * Math.PI, 0));
+            parts.push(colored(new THREE.BoxGeometry(0.9, 0.9, 0.9), 0x8a6a3a, x + 1.6, y + 0.45, z + 0.6, 0, rnd(), 0));
+            parts.push(colored(new THREE.CylinderGeometry(0.44, 0.5, 0.98, 10), 0x6b4a2a, x - 1.5, y + 0.49, z - 0.5));
+            this.addCircleCollider(x, z, 0.95);
+          }
+        }
+        if (segIdx % 10 === 9) flush();
+      });
+      flush();
+    }
+    // ── Mehr Leben: Tiere und Vogelschwärme in allen Gebieten ─────────
+    const animals: ["reh" | "hase" | "fuchs" | "ziege" | "schaf" | "huhn" | "rentier" | "schneehase", number, number][] = [
+      ["schaf", 126, 108], ["schaf", 150, 108], ["huhn", 132, 84], ["huhn", 144, 100],
+      ["schaf", -178, 44], ["huhn", -154, 44], ["ziege", -206, 58], ["huhn", -90, 66],
+      ["schaf", -112, 66], ["ziege", -282, 60], ["huhn", -240, 74],
+      ["reh", -36, 36], ["reh", 84, 52], ["hase", -132, -20], ["fuchs", 120, -24],
+      ["reh", 180, 24], ["hase", -220, -60], ["ziege", 96, -118], ["reh", -270, 84],
+      ["reh", -60, -500], ["reh", 96, -548], ["hase", 180, -420], ["fuchs", -120, -620],
+      ["schaf", 52, -392], ["huhn", 8, -392], ["rentier", -210, -500], ["schneehase", 240, -620],
+      ["reh", 520, -220], ["reh", 700, -220], ["hase", 620, 60], ["fuchs", 800, -80],
+      ["schaf", 588, -84], ["huhn", 532, -84], ["reh", 450, -320], ["hase", 760, -460],
+      ["huhn", 648, -292], ["schaf", 700, -296], ["ziege", 596, -290],
+    ];
+    for (const [kind, x, z] of animals) {
+      if (terrainHeight(x, z) > 0.45) this.animal(kind, x, z);
+    }
+    const flocks: [number, number, number, number, number][] = [
+      [138, 94, 30, 24, 0xe8e2d4], [-165, 60, 34, 26, 0xf5f2ea], [660, -440, 44, 34, 0xe8e2d4],
+      [30, -430, 36, 28, 0xd8dee2], [560, -120, 36, 28, 0xe8f2e4], [-140, -520, 38, 24, 0xf5f2ea],
+      [700, 30, 38, 24, 0xe8f2e4], [-98, 48, 26, 20, 0xe8e2d4],
+    ];
+    for (const [cx, cz, r, h, color] of flocks) {
+      const n = this.lowPower ? 4 : 8;
+      for (let i = 0; i < n; i++) {
+        const g = new THREE.Group();
+        g.add(mergedMesh([
+          colored(new THREE.SphereGeometry(0.22, 9, 7), color, 0, 0, 0, 0, 0, 0, 0.8, 0.75, 1.6),
+          colored(new THREE.ConeGeometry(0.07, 0.3, 6), 0xc9a24b, 0, 0.02, 0.42, Math.PI / 2, 0, 0),
+          colored(new THREE.BoxGeometry(0.3, 0.03, 0.34), color, 0, 0, -0.42),
+        ], 0.9, 0));
+        const wingGeo = new THREE.BoxGeometry(1.05, 0.03, 0.34);
+        wingGeo.translate(0.55, 0, 0);
+        const wingR = new THREE.Mesh(wingGeo, mat(color, 0.9));
+        const wingL = new THREE.Mesh(wingGeo, mat(color, 0.9));
+        wingL.rotation.y = Math.PI;
+        g.add(wingL, wingR);
+        this.scene.add(g);
+        this.birds.push({
+          group: g, cx, cz, r: r + (rnd() - 0.5) * 12,
+          h: h + rnd() * 8, speed: 0.13 + rnd() * 0.09,
+          phase: rnd() * Math.PI * 2, wingL, wingR,
+        });
+      }
+    }
+  }
+
   private buildTerritories53() {
     // [x, z, Straßenrichtung dx, dz, Schild, Bannerfarbe]
     const gates: [number, number, number, number, string, number][] = [
@@ -21861,6 +22687,41 @@ export class Engine {
         ["Kind Corin Ost", "🧒 Kind von Smaragdwacht", 566, -108, 0x4a7a8a, "Bis zum Palisadentor darf ich! Dahinter ist der große Wald."],
       ];
       for (const [name, role, x, z, cloth, line] of townFolk) {
+        mk(name, role, x, z, cloth, 0xffe0b2, [
+          line,
+          "Hier in der Stadt sind wir sicher – Feinde bleiben draußen.",
+        ], undefined, true, /in\b/.test(name), "bewohner", [line]);
+      }
+    }
+    // ── Stufe 58: Bewohner der neuen Stadtteile (wandernd, Stadt lebt) ──
+    {
+      const folk58: [string, string, number, number, number, string][] = [
+        ["Bäckerin Lene Neustadt", "🥖 Bäckerei Neustadt Grauwacht", 132, 88, 0xc9a24b, "Die Neustadt wächst! Frisches Brot am neuen Platz, Girlanden über der Straße – Grauwacht ist richtig groß geworden."],
+        ["Schmiedegeselle Ulf Neustadt", "🔨 Schmiede Neustadt Grauwacht", 144, 100, 0x5a3a2a, "Vom Handwerksviertel hierher gezogen. Die Neustadt hat Platz, Gärten und einen eigenen Brunnen."],
+        ["Kind Mia Neustadt", "🧒 Kind der Neustadt", 138, 98, 0xe85d9e, "Ich spiele am Brunnen! Und die Hühner laufen zwischen den Häusern."],
+        ["Gärtnerin Rosa Neustadt", "🌻 Gärtnerin Neustadt Grauwacht", 160, 94, 0x5a7a3a, "Unsere Gärten blühen, die Wiesen draußen auch. Feinde kommen hier nicht rein."],
+        ["Hafenarbeiterin Ilse Nord", "⚓ Nordstadt Salzhafen", -160, 38, 0x2471a3, "Die Nordstadt über dem Hafen – neue Häuser, Marktstände, Blick aufs Meer. Salzhafen wächst!"],
+        ["Fischerin Anke Nord", "🎣 Fischerin Nordstadt Salzhafen", -172, 26, 0x2a6b5e, "Morgens am Kai, mittags Markt in der Nordstadt. So lebt ein Hafen."],
+        ["Kind Piet Nord", "🧒 Kind der Nordstadt", -165, 40, 0x4a7a8a, "Die Girlanden über dem Platz sind die schönsten von Salzhafen!"],
+        ["Bauer Henning Grün", "🌾 Bauer von Grünau", -104, 58, 0x7a9a4a, "Grünau ist ein richtiges Dorf geworden – neue Häuser, Gärten, Schafe auf der Wiese."],
+        ["Kind Lotta Grün", "🧒 Kind von Grünau", -92, 44, 0xe85d9e, "Blumen überall! Und unser Brunnen spritzt am höchsten."],
+        ["Winzerin Marta Reben", "🍇 Winzerin von Rebenhain", -252, 62, 0x6b3a5e, "Rebenhain wächst den Hang hinauf – neue Häuser zwischen den Weinbergen."],
+        ["Kind Jonas Reben", "🧒 Kind von Rebenhain", -264, 50, 0x4a7a8a, "Ich darf Trauben naschen und am Markt helfen!"],
+        ["Bäckerin Signe Fest", "🥖 Bäckerei Vorstadt Königsblick", 22, -404, 0xc9a24b, "Zweiter Vorstadt-Ring! Die Feste ist jetzt eine große Stadt in der Steppe."],
+        ["Schäferin Alva Fest", "🐑 Schäferin Königsblick", 52, -392, 0x8a8578, "Schafe vor den Toren, Blumen in der Steppe – die Königssteppe lebt."],
+        ["Kind Sten Fest", "🧒 Kind von Königsblick", 38, -444, 0x4a7a8a, "Die Girlanden hängen über der ganzen Straße!"],
+        ["Gärtnerin Yuna Smaragd", "🌿 Gärtnerin Smaragdwacht", 572, -96, 0x2a7a4a, "Der zweite Ring steht, die Gärten blühen – Smaragdwacht ist eine große Waldstadt."],
+        ["Händlerin Fenja Smaragd", "🛒 Waldmarkt Smaragdwacht", 548, -138, 0x2a6b5e, "Marktstände, Karren, neue Häuser – der Waldmarkt brummt wie nie."],
+        ["Kind Corin Smaragd", "🧒 Kind von Smaragdwacht", 566, -132, 0x4a7a8a, "Vögel über der Stadt und Blumen am Brunnen!"],
+        ["Bäckerin Tova Vorstadt", "🥖 Bäckerei Vorstadt Auralia", 652, -310, 0xc9a24b, "Die Vorstadt vor dem Südtor – eigener Platz, eigener Brunnen, eigene Girlanden. Auralia wächst weiter!"],
+        ["Honighändlerin Berta Vorstadt", "🍯 Honighaus Vorstadt Auralia", 670, -322, 0xc9a24b, "Honig aus den Gärten der Vorstadt. Draußen sammeln die Bienen, drinnen sind wir sicher."],
+        ["Kind Nilo Vorstadt", "🧒 Kind der Vorstadt Auralia", 660, -306, 0x4a7a8a, "Ich spiele am Vorstadt-Brunnen! Die Mauer ist riesig!"],
+        ["Musikantin Liora Vorstadt", "🎵 Musikantin Vorstadt Auralia", 644, -322, 0x7a3b5e, "Abends Musik auf dem Vorstadtplatz – die ganze Vorstadt kommt zuhören."],
+        ["Wache Dario Vorstadt", "Wache · Vorstadt Auralia", 660, -344, 0x8a2a3a, "Ich halte die Straße zum Südtor. Feinde stehen nur noch draußen in der Wildnis."],
+        ["Hafenarbeiter Piet Sturm", "⚓ Hafenarbeiter Sturmhafen", -280, 236, 0x4a5a6a, "Girlanden am Hafenplatz, Marktstände voll – Sturmhafen lebt!"],
+        ["Tempelgärtnerin Lani Yuma", "🌴 Gärtnerin Yumara", 240, 222, 0x2e6b34, "Blumen am Tempelplatz, Vögel in den Palmen – Yumara blüht."],
+      ];
+      for (const [name, role, x, z, cloth, line] of folk58) {
         mk(name, role, x, z, cloth, 0xffe0b2, [
           line,
           "Hier in der Stadt sind wir sicher – Feinde bleiben draußen.",
@@ -33915,25 +34776,28 @@ export class Engine {
     // → 165 m), perfTick lädt portionsweise nach.
     this.detailCull = [];
     {
-      const dcBox = new THREE.Box3(); const dcC = new THREE.Vector3();
+      const dcC = new THREE.Vector3();
       // Stufe 55: Gras/Blumen der Nord-/Ostlande sind Detail (55 % Radius)
       this.scene.traverse((o) => {
         if (!(o instanceof THREE.InstancedMesh) || !o.userData.radiusDetail) return;
-        dcBox.setFromObject(o);
-        if (dcBox.isEmpty()) return;
-        dcBox.getCenter(dcC);
-        const r = Math.max(dcBox.max.x - dcBox.min.x, dcBox.max.z - dcBox.min.z) / 2;
-        this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r, culled: false });
+        // Stufe 58: BoundingSphere statt Box3 über alle Instanzen –
+        // deutlich schnellerer Start bei dichterer Landschaft.
+        if (!o.boundingSphere) o.computeBoundingSphere();
+        const bs = o.boundingSphere;
+        if (!bs) return;
+        dcC.copy(bs.center).applyMatrix4(o.matrixWorld);
+        this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r: bs.radius, culled: false });
       });
       for (const group of [this.landscapeDetail, this.extraVeg]) {
         if (!group) continue;
         group.traverse((o) => {
           if (!(o instanceof THREE.InstancedMesh)) return;
-          dcBox.setFromObject(o);
-          if (dcBox.isEmpty()) return;
-          dcBox.getCenter(dcC);
-          const r = Math.max(dcBox.max.x - dcBox.min.x, dcBox.max.z - dcBox.min.z) / 2;
-          this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r, culled: false });
+          // Stufe 58: BoundingSphere statt Box3 (siehe oben)
+          if (!o.boundingSphere) o.computeBoundingSphere();
+          const bs = o.boundingSphere;
+          if (!bs) return;
+          dcC.copy(bs.center).applyMatrix4(o.matrixWorld);
+          this.detailCull.push({ obj: o, x: dcC.x, z: dcC.z, r: bs.radius, culled: false });
         });
       }
     }
@@ -33954,16 +34818,17 @@ export class Engine {
       this.radiusCull.push({ ...c, detail: true, wasHidden: false });
     }
     {
-      const rcBox = new THREE.Box3(); const rcC = new THREE.Vector3();
+      const rcC = new THREE.Vector3();
       this.scene.traverse((o) => {
         if (!(o instanceof THREE.InstancedMesh) || !o.userData.perfChunk) return;
         if (detailObjs.has(o)) return;
-        rcBox.setFromObject(o);
-        if (rcBox.isEmpty()) return;
-        rcBox.getCenter(rcC);
+        // Stufe 58: BoundingSphere statt Box3 (siehe oben)
+        if (!o.boundingSphere) o.computeBoundingSphere();
+        const bs = o.boundingSphere;
+        if (!bs) return;
+        rcC.copy(bs.center).applyMatrix4(o.matrixWorld);
         if (!inOverworld(rcC.x, rcC.z)) return;
-        const r = Math.max(rcBox.max.x - rcBox.min.x, rcBox.max.z - rcBox.min.z) / 2;
-        this.radiusCull.push({ obj: o, x: rcC.x, z: rcC.z, r, detail: false, culled: false, wasHidden: !o.visible });
+        this.radiusCull.push({ obj: o, x: rcC.x, z: rcC.z, r: bs.radius, detail: false, culled: false, wasHidden: !o.visible });
       });
     }
     debugLog("PERF", `Radius-Laden: ${this.radiusCull.length} Umgebungs-Objekte/Chunks, Detail-Chunks ${this.detailCull.length}, Radius einstellbar 120-480m`);

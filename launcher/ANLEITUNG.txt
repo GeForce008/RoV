@@ -1,0 +1,44 @@
+AURALIS-LAUNCHER (ohne WebView2)
+================================
+
+Das ist KEIN neues Spiel. Der Launcher laedt bei jedem Start exakt
+das aktuelle Live-Auralis von geforce008.github.io/RoV herunter
+(index.html + Sprachdateien) und startet es in einem eigenen
+Chromium-Fenster (Electron/CEF-Familie) statt in Microsoft WebView2.
+Spiel, Charaktere, Cloud und Editor-Stand bleiben exakt gleich.
+
+START
+1. ZIP komplett entpacken (nicht aus der ZIP heraus starten).
+2. Auralis-Launcher.exe doppelklicken.
+3. Beim ersten Start einmal neu einloggen – die Charaktere kommen
+   aus der Cloud zurueck (anderes Browser-Profil als WebView2).
+4. Kein CMD-Fenster, kein WebView2.
+
+RENDERER WECHSELN (Grafik-Backend)
+- Im Spiel: F1-Grafikmenue wie bisher (Vulkan/DX12/DX11), danach
+  "PC-App jetzt neu starten" – der Launcher startet mit dem neuen
+  Backend.
+- Oder Alt-Taste druecken -> Menue "Renderer": Vulkan, DirectX 12,
+  DirectX 11 oder OpenGL (Desktop-GL). Wechsel startet neu.
+- Oder Datei auralis-renderer.txt neben der EXE: vulkan | d3d12 |
+  d3d11 | gl
+Standard ist Vulkan. Zum Vergleichen in Grauwacht FPS ablesen und
+jeden Modus einmal testen; der beste bleibt stehen.
+
+AUTO-UPDATE
+Bei jedem Start wird die Live-Version geprueft und bei Aenderung
+komplett neu geladen. Der Update-Knopf im Spiel geht auch.
+Offline startet die zuletzt geladene Version.
+
+LOG
+auralis-debug.log liegt neben der EXE (Renderer-Modus steht drin).
+Bei FPS-Problemen Log an Muse schicken.
+
+EHRLICH
+- Der Launcher ist gross (eigenes Chromium, ca. 150 MB ZIP) – das
+  ist der Preis fuer "kein WebView2".
+- Ob Vulkan/OpenGL auf deinem PC mehr FPS bringt als WebView2,
+  zeigt erst dein Test in Grauwacht. Der Engpass aus den Logs
+  (tausende Draw Calls im Hauptthread) wird durch Chunk-Streaming
+  im Spiel selbst angegangen; der Launcher entfernt zusaetzlich
+  die WebView2-Schicht und ihre Drosselungen.

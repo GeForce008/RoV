@@ -16,7 +16,7 @@ const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.9 Stufe 59 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v5.9 – Stufe 59"'));
+check("Version v6.0 Stufe 60 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.0 – Stufe 60"'));
 check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("Tiefenstadt 480 × 480 m (über 4× Grauwacht)",
   UNDERGROUND_CITY.w === 480 && UNDERGROUND_CITY.d === 480 && UNDERGROUND_CITY.name === "Tiefenstadt");

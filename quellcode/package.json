@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.9 Stufe 59: Erst getestet, dann live - grosser Testlauf (272 Quests, Staedte feindfrei, Weltbosse, Gelaende, Angelplaetze, Spielstaende, Account/Server), 4 Angelplaetze ans Wasser, 3 Feinde aus Wasser/Meer aufs Land, kaputte Spielstaende stuerzen nicht mehr ab, Level 38-40 fuer Tiefenherz-Raid erreichbar, Tasten 5/6 frei, Typecheck gruen; Audio 499 extern ?v=59",
+  "description": "Auralis v6.0 Stufe 60: Fraktion 2 gestartet - Nachtwacht mit eigener grosser Map (Mondlande, Hauptstadt Noctara, Mondhafen, Silberdorf, Mondsee, Sternenau, Schattenmoor, Kristallberge, Leerenruinen, Weltboss Selunara), 18 neue Quests Level 1-35, nur per Schiff ab Salzhafen (120 Gold), Noctara verteidigt sich gegen fremde Fraktionen, alte Staedte feindfrei; Audio 499 extern ?v=60",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -57,8 +57,9 @@
     "test:stufe56": "bun ./scripts/test-stufe56.ts",
     "test:stufe57": "bun ./scripts/test-stufe57.ts",
     "test:stufe58": "bun ./scripts/test-stufe58.ts",
-    "test:stufe59": "bun ./scripts/test-stufe59.ts"
+    "test:stufe59": "bun ./scripts/test-stufe59.ts",
+    "test:stufe60": "bun ./scripts/test-stufe60.ts"
   },
   "type": "module",
-  "version": "5.9.0"
+  "version": "6.0.0"
 }

@@ -481,7 +481,7 @@ export interface GameSettings {
   gfxViewFar: number;      // 0 oder 160..700 m
   gfxPixelRatio: number;   // 0 oder 0.5..2 (Schärfe, kein Auto-Absenken)
   gfxAnisotropy: number;   // 0|2|4|8|16
-  gfxPoolLights: number;   // 0 oder 0..14 (0 = auto; aus = -1)
+  gfxPoolLights: number;   // 0 oder 0..4 (0 = auto; aus = -1)
   gfxVegetation: boolean;  // Detail-Vegetation an/aus
   gfxLightShafts: boolean; // Lichtschächte an/aus
   musicVolume: number; // 0..1
@@ -5145,7 +5145,7 @@ export function normalizeState(raw: unknown): GameState | null {
   s.settings.gfxViewFar = s.settings.gfxViewFar ? Math.max(160, Math.min(700, s.settings.gfxViewFar)) : 0;
   s.settings.gfxPixelRatio = s.settings.gfxPixelRatio ? Math.max(0.5, Math.min(2, s.settings.gfxPixelRatio)) : 0;
   s.settings.gfxAnisotropy = [0, 2, 4, 8, 16].includes(s.settings.gfxAnisotropy) ? s.settings.gfxAnisotropy : 0;
-  s.settings.gfxPoolLights = Math.max(-1, Math.min(14, Math.floor(s.settings.gfxPoolLights ?? 0)));
+  s.settings.gfxPoolLights = Math.max(-1, Math.min(4, Math.floor(s.settings.gfxPoolLights ?? 0)));
   s.settings.gfxVegetation = s.settings.gfxVegetation !== false;
   s.settings.gfxLightShafts = s.settings.gfxLightShafts !== false;
   s.settings.musicVolume = Math.max(0, Math.min(1, s.settings.musicVolume ?? defSet.musicVolume));

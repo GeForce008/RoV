@@ -157,3 +157,24 @@ gegen `publish/index.html`: Voice 455, 0 Fehler. Ergebnis
 erhalten, kein `speechSynthesis`. Nicht veroeffentlicht.
 Erwartung: Himmel wieder komplett auf allen Stufen, FPS unveraendert
 (gleiche Draw Calls, nur Skalierung/Position der Himmel-Objekte).
+
+## Runde 4: Fester Vier-Licht-Shader-Pool (v5.6 Hotfix)
+
+Code-Audit des aktuellen Renderpfads ergab, dass `lightPool` weiterhin
+zehn permanente `PointLight`-Objekte erzeugte. Three.js nimmt sichtbare
+Lichter in jeden passenden Mesh-Shader auf, auch wenn ihre Intensität 0
+ist. Der bisherige Qualitäts-/F1-Wert änderte nur, welche Quellen leuchten;
+er reduzierte nicht die zehn Lichtberechnungen pro Fragment. Der Regler
+bot außerdem 14 an, obwohl nur zehn Slots existierten.
+
+Fix: maximal vier permanente Pool-Lichter; Auto nutzt zwei bei Niedrig,
+drei bei Mittel und vier bei Hoch/Ultra. F1-Regler und Settings-Sanitizer
+sind ebenfalls auf vier begrenzt. Bestehende Werte 5–14 werden beim Laden
+auf vier gekappt. Leuchtende Flammen/Objekte bleiben sichtbar, aber
+entfernte dynamische Lichtwürfe fehlen. Das reduziert die dynamische
+PointLight-Arbeit pro Fragment gegenüber zehn Slots um 60 Prozent; das ist
+eine Shader-Kostenreduktion, keine gemessene FPS-Garantie.
+
+Launcher-Audit: Electron aktiviert GPU-Rasterung und lässt Vulkan, D3D12,
+D3D11 sowie OpenGL wählen; kein konkreter Launcher-Fehler im Renderpfad
+gefunden. Der Spiel-Fix wirkt im Browser wie im Launcher.

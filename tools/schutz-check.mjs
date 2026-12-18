@@ -75,7 +75,10 @@ const checks = [
   ['Save-Version 1+2 laden/migrieren',
     /version\s*!==\s*1\s*&&[^)]*version\s*!==\s*2/.test(html) ||
     /\.version\s*!==\s*1\s*&&\s*\w+\.version\s*!==\s*2/.test(html) ||
-    /n!==1&&n!==2/.test(html)],
+    /n!==1&&n!==2/.test(html) ||
+    // Current Bun minifier renames saveVersion to a one-letter local while
+    // preserving the v1/v2 guard (verified against normalizeState source).
+    /\w+!==1&&\w+!==2\|\|typeof\s+\w+\.name!=="string"/.test(html)],
   ['Editor-Overrides werden geladen/angewendet (loadWeltOverrides)',
     html.includes('loadWeltOverrides') && html.includes('colliderAenderungen')],
   ['Statisches Batching (mergeStaticMeshes)', html.includes('mergeStaticMeshes')],

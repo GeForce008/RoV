@@ -3,6 +3,17 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-18 – Performance-Hotfix v5.6: dynamische Stadtbeleuchtung (nur Spiel, zur Veröffentlichung)
+
+- Basis aktueller `main`-Head `16f11c0` (Spiel v5.6/Stufe 56, Editor v1.9.11). Editor und `welt-overrides.json` unverändert.
+- Ursache im Renderpfad: `perfInit()` erzeugte 10 permanente PointLights. Alle blieben sichtbar, damit keine Shader-Neukompilierung passiert; selbst inaktive Lichter (Intensität 0) verursachten also weiterhin die PointLight-Berechnungen in den Mesh-Fragment-Shadern. F1/Auto-Limit steuerte nur Quelllichter, nicht die tatsächliche Shader-Anzahl. Der F1-Regler ging bis 14, obwohl nur 10 Slots existierten.
+- Fix: tatsächlichen festen Shader-Pool auf 4 reduziert; Auto belegt 2/3/4 Quellen für Niedrig/Mittel/Hoch-Ultra. F1-Regler/Sanitizer auf max. 4 angepasst. Bestehende gespeicherte Werte 5–14 werden auf 4 gekappt. Der Regler steuert die belegten Quellen, nicht die konstante Shader-Slot-Zahl. Dynamische Lichtwürfe entfernter Quellen können schwächer sein; emissive Flammen/Objekte bleiben sichtbar. Änderung wirkt im gemeinsamen Renderer auch im Browser.
+- Launcher (`launcher/app/main.js`, `lib.js`) geprüft: GPU-Rasterung ist aktiviert und Renderer Vulkan/D3D12/D3D11/OpenGL sind auswählbar. Kein belegter Launcher-Fehler; keine Launcher-Binärdatei geändert.
+- Spiel bleibt Stufe 56/v5.6, Editor bleibt v1.9.11; Audio 499 extern `voice-audio-1..8.js` unverändert, Cloud-Overlay genau einmal.
+- Checks: Typecheck, Stadt-Perf (14), Perf60 (9), Engine60 (12), Stufe 56/55, Cloud-Marker/Audio-Assets und Schutz-Check 17/17 bestanden. `tools/schutz-check.mjs` erkennt jetzt auch den aktuellen Bun-minifizierten Guard für Save-Version 1/2; die Quellcode-Migration ist unverändert.
+- `tools/smoke.mjs` und `tools/test-cloud.mjs` konnten in dieser Umgebung nicht starten, da ihre jsdom-Imports auf `/home/hatch/workspace/...` zeigen. `tools/test-voice.mjs` kann ohne die separate `auralis-voice`-Pipeline nicht starten; die vorhandenen acht Audiodateien zählen weiterhin 499 Zeilen.
+- Keine echte FPS-Messung mit Spieler/GPU in der Stadt verfügbar. Der erwartete Gewinn ist aus der kleineren Zahl tatsächlicher PointLight-Shader-Slots abgeleitet, nicht als gemessene FPS-Zahl belegt. Head von `main` unmittelbar vor Upload erneut prüfen.
+
 ## 2026-12-17 – Stufe 56 / v5.6 Graue Flächen weg: Horizont-Ring statt Bergkegel in der Welt (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `c743ed0` (Spiel v5.5.1 Engine-Profil auf Stufe 55, Editor v1.9.11; v5.5.1 war entgegen dem Eintrag darunter bereits auf `main`/live), Backup-Branch `backup/stufe-55.1` auf `c743ed0`, Staging-Branch `stufe-56`. Rainer schickte einen Screenshot (X 1060 / Z −135, Ostlande) mit riesiger grauer Fläche, Charakter halb darin, „sehr viel davon“, danach „teste dich mal durch und mach das weg“ und ausdrücklich „Repo-Build und Tests ausführen und Stufe 56 live bringen“. Editor (`editor.html`, Blob `ed7d901`) und `welt-overrides.json` (Blob `00189b46`) unverändert, Editor-Version bleibt v1.9.11. Gemeinsame Datei `engine.ts` nur im Spiel-Teil geändert (Horizont/Wolken/Kamera-Far), Root-Spiegel `src/` synchron.

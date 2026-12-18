@@ -17,4 +17,8 @@ check("F1 Panel", app.includes('e.key === "F1"') && app.includes("Grafikoptionen
 check("Renderer-Schalter UI", app.includes("DirectX 12") && app.includes("WebGPU-Test") && app.includes("/__auralis/renderer"));
 check("Shader-Knopf UI", app.includes("Shader neu kompilieren"));
 check("Settings-Felder", state.includes("rendererMode") && state.includes("shaderQuality") && state.includes("gfxPoolLights"));
+check("Vier echte PointLights als festes Shader-Limit", engine.includes("for (let i = 0; i < 4; i++)")
+  && engine.includes("Math.min(4, Math.max(0, set.gfxPoolLights))"));
+check("F1-Pool-Regler auf vier begrenzt", app.includes('aria-label="Pool-Lichter" type="range" min={-1} max={4}')
+  && state.includes("Math.min(4, Math.floor(s.settings.gfxPoolLights ?? 0))"));
 console.log(`test-stadt-perf: ${n} Checks grün`);

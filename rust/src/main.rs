@@ -15,6 +15,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 mod original_map;
+mod models;
 
 // ---------- Logging: Fehler duerfen nie unsichtbar bleiben ----------
 // GUI-Subsystem (kein CMD-Fenster) heisst: Panics/Fehler sieht man sonst gar nicht.
@@ -108,6 +109,8 @@ struct Uniforms {
     resolution: [f32; 2], exposure: f32, fog_density: f32,
 }
 
+// PBR-Materialien: Diffuse + Normal + ORM (AO/Roughness/Metalness),
+// alle Texturen prozedural selbst erzeugt (tools/generate-textures.py, CC0).
 const MAT_GRASS: usize = 0;
 const MAT_COBBLE: usize = 1;
 const MAT_DIRT: usize = 2;
@@ -117,17 +120,39 @@ const MAT_STONE: usize = 5;
 const MAT_PLANKS: usize = 6;
 const MAT_ROOF: usize = 7;
 const MAT_WATER: usize = 8;
-const MAT_COUNT: usize = 9;
-const TEX_BYTES: [&[u8]; MAT_COUNT] = [
-    include_bytes!("../assets/grass_diff.jpg"),
-    include_bytes!("../assets/cobble_diff.jpg"),
-    include_bytes!("../assets/dirt_diff.jpg"),
-    include_bytes!("../assets/plaster_diff.jpg"),
-    include_bytes!("../assets/brick_diff.jpg"),
-    include_bytes!("../assets/stone_diff.jpg"),
-    include_bytes!("../assets/planks_diff.jpg"),
-    include_bytes!("../assets/roof_diff.jpg"),
-    include_bytes!("../assets/stone_diff.jpg"), // Wasser: Wellen kommen aus dem Shader
+const MAT_GRAVEL: usize = 9;
+const MAT_METAL: usize = 10;
+const MAT_BARK: usize = 11;
+const MAT_LEAVES: usize = 12;
+const MAT_CLOTH: usize = 13;
+const MAT_LEATHER: usize = 14;
+const MAT_SAND: usize = 15;
+const MAT_SNOW: usize = 16;
+const MAT_THATCH: usize = 17;
+const MAT_MARBLE: usize = 18;
+const MAT_FUR: usize = 19;
+const MAT_COUNT: usize = 20;
+const TEX_SETS: [(&[u8], &[u8], &[u8]); MAT_COUNT] = [
+    (include_bytes!("../assets/texturen/grass_diff.jpg"), include_bytes!("../assets/texturen/grass_nor.jpg"), include_bytes!("../assets/texturen/grass_orm.jpg")), // GRASS
+    (include_bytes!("../assets/texturen/cobble_diff.jpg"), include_bytes!("../assets/texturen/cobble_nor.jpg"), include_bytes!("../assets/texturen/cobble_orm.jpg")), // COBBLE
+    (include_bytes!("../assets/texturen/dirt_diff.jpg"), include_bytes!("../assets/texturen/dirt_nor.jpg"), include_bytes!("../assets/texturen/dirt_orm.jpg")), // DIRT
+    (include_bytes!("../assets/texturen/plaster_diff.jpg"), include_bytes!("../assets/texturen/plaster_nor.jpg"), include_bytes!("../assets/texturen/plaster_orm.jpg")), // PLASTER
+    (include_bytes!("../assets/texturen/brick_diff.jpg"), include_bytes!("../assets/texturen/brick_nor.jpg"), include_bytes!("../assets/texturen/brick_orm.jpg")), // BRICK
+    (include_bytes!("../assets/texturen/stone_diff.jpg"), include_bytes!("../assets/texturen/stone_nor.jpg"), include_bytes!("../assets/texturen/stone_orm.jpg")), // STONE
+    (include_bytes!("../assets/texturen/planks_diff.jpg"), include_bytes!("../assets/texturen/planks_nor.jpg"), include_bytes!("../assets/texturen/planks_orm.jpg")), // PLANKS
+    (include_bytes!("../assets/texturen/roof_diff.jpg"), include_bytes!("../assets/texturen/roof_nor.jpg"), include_bytes!("../assets/texturen/roof_orm.jpg")), // ROOF
+    (include_bytes!("../assets/texturen/stone_diff.jpg"), include_bytes!("../assets/texturen/stone_nor.jpg"), include_bytes!("../assets/texturen/stone_orm.jpg")), // WATER
+    (include_bytes!("../assets/texturen/gravel_diff.jpg"), include_bytes!("../assets/texturen/gravel_nor.jpg"), include_bytes!("../assets/texturen/gravel_orm.jpg")), // GRAVEL
+    (include_bytes!("../assets/texturen/metal_diff.jpg"), include_bytes!("../assets/texturen/metal_nor.jpg"), include_bytes!("../assets/texturen/metal_orm.jpg")), // METAL
+    (include_bytes!("../assets/texturen/bark_diff.jpg"), include_bytes!("../assets/texturen/bark_nor.jpg"), include_bytes!("../assets/texturen/bark_orm.jpg")), // BARK
+    (include_bytes!("../assets/texturen/leaves_diff.jpg"), include_bytes!("../assets/texturen/leaves_nor.jpg"), include_bytes!("../assets/texturen/leaves_orm.jpg")), // LEAVES
+    (include_bytes!("../assets/texturen/cloth_diff.jpg"), include_bytes!("../assets/texturen/cloth_nor.jpg"), include_bytes!("../assets/texturen/cloth_orm.jpg")), // CLOTH
+    (include_bytes!("../assets/texturen/leather_diff.jpg"), include_bytes!("../assets/texturen/leather_nor.jpg"), include_bytes!("../assets/texturen/leather_orm.jpg")), // LEATHER
+    (include_bytes!("../assets/texturen/sand_diff.jpg"), include_bytes!("../assets/texturen/sand_nor.jpg"), include_bytes!("../assets/texturen/sand_orm.jpg")), // SAND
+    (include_bytes!("../assets/texturen/snow_diff.jpg"), include_bytes!("../assets/texturen/snow_nor.jpg"), include_bytes!("../assets/texturen/snow_orm.jpg")), // SNOW
+    (include_bytes!("../assets/texturen/thatch_diff.jpg"), include_bytes!("../assets/texturen/thatch_nor.jpg"), include_bytes!("../assets/texturen/thatch_orm.jpg")), // THATCH
+    (include_bytes!("../assets/texturen/marble_diff.jpg"), include_bytes!("../assets/texturen/marble_nor.jpg"), include_bytes!("../assets/texturen/marble_orm.jpg")), // MARBLE
+    (include_bytes!("../assets/texturen/fur_diff.jpg"), include_bytes!("../assets/texturen/fur_nor.jpg"), include_bytes!("../assets/texturen/fur_orm.jpg")), // FUR
 ];
 
 struct Rng(u64);
@@ -145,6 +170,11 @@ impl Builder {
     fn quad(&mut self, p: [Vec3; 4], n: Vec3, uv_scale: f32, color: [f32; 3]) {
         let base = self.verts.len() as u32;
         let uvs = [[0.0, 0.0], [uv_scale, 0.0], [uv_scale, uv_scale], [0.0, uv_scale]];
+        for i in 0..4 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color }); }
+        self.idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    fn quad_uv(&mut self, p: [Vec3; 4], n: Vec3, uvs: [[f32; 2]; 4], color: [f32; 3]) {
+        let base = self.verts.len() as u32;
         for i in 0..4 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color }); }
         self.idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
@@ -236,7 +266,7 @@ impl Builder {
         }
     }
     fn sphere(&mut self, c: Vec3, r: f32, color: [f32; 3]) {
-        let (rings, seg) = (6usize, 10usize);
+        let (rings, seg) = (7usize, 10usize);
         for ri in 0..rings {
             let t0 = ri as f32 / rings as f32 * std::f32::consts::PI;
             let t1 = (ri + 1) as f32 / rings as f32 * std::f32::consts::PI;
@@ -248,6 +278,120 @@ impl Builder {
                 self.quad([pt(t1,a0), pt(t1,a1), pt(t0,a1), pt(t0,a0)], n, 0.3, color);
             }
         }
+    }
+    fn ellipsoid(&mut self, c: Vec3, r: Vec3, color: [f32; 3]) {
+        let (rings, seg) = (7usize, 10usize);
+        for ri in 0..rings {
+            let t0 = ri as f32 / rings as f32 * std::f32::consts::PI;
+            let t1 = (ri + 1) as f32 / rings as f32 * std::f32::consts::PI;
+            for si in 0..seg {
+                let a0 = si as f32 / seg as f32 * std::f32::consts::TAU;
+                let a1 = (si + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+                let pt = |t: f32, a: f32| Vec3::new(c.x + r.x*t.sin()*a.sin(), c.y + r.y*t.cos(), c.z + r.z*t.sin()*a.cos());
+                let mid = pt((t0+t1)/2.0, (a0+a1)/2.0);
+                let n = Vec3::new((mid.x-c.x)/(r.x*r.x), (mid.y-c.y)/(r.y*r.y), (mid.z-c.z)/(r.z*r.z)).normalize_or_zero();
+                let base = self.verts.len() as u32;
+                for (pp, uv) in [(pt(t1,a0),[a0/3.0,t1/2.0]),(pt(t1,a1),[a1/3.0,t1/2.0]),(pt(t0,a1),[a1/3.0,t0/2.0]),(pt(t0,a0),[a0/3.0,t0/2.0])] {
+                    self.verts.push(Vertex { pos: pp.into(), normal: n.into(), uv, color });
+                }
+                self.idx.extend_from_slice(&[base, base+1, base+2, base, base+2, base+3]);
+            }
+        }
+    }
+    // Verjuengter Zylinder (Stamm, Turm, Saeule, Bein)
+    fn frustum(&mut self, c: Vec3, r0: f32, r1: f32, h: f32, seg: usize, color: [f32; 3]) {
+        for i in 0..seg {
+            let a0 = i as f32 / seg as f32 * std::f32::consts::TAU;
+            let a1 = (i + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+            let n = Vec3::new((a0.sin()+a1.sin())/2.0, (r0-r1)/h.max(0.01), (a0.cos()+a1.cos())/2.0).normalize();
+            self.quad([
+                Vec3::new(c.x + r0*a0.sin(), c.y, c.z + r0*a0.cos()),
+                Vec3::new(c.x + r0*a1.sin(), c.y, c.z + r0*a1.cos()),
+                Vec3::new(c.x + r1*a1.sin(), c.y + h, c.z + r1*a1.cos()),
+                Vec3::new(c.x + r1*a0.sin(), c.y + h, c.z + r1*a0.cos())], n, 0.6, color);
+        }
+        let top = Vec3::new(c.x, c.y + h, c.z);
+        for i in 0..seg {
+            let a0 = i as f32 / seg as f32 * std::f32::consts::TAU;
+            let a1 = (i + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+            self.tri([top, Vec3::new(c.x + r1*a1.sin(), c.y+h, c.z + r1*a1.cos()),
+                      Vec3::new(c.x + r1*a0.sin(), c.y+h, c.z + r1*a0.cos())], Vec3::Y, color);
+        }
+    }
+    // Rohr/Balken zwischen zwei Punkten (Aeste, Rigging, Lanzen, Beine)
+    fn tube(&mut self, a: Vec3, b: Vec3, r: f32, seg: usize, color: [f32; 3]) {
+        let axis = (b - a).normalize_or_zero();
+        let helper = if axis.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+        let u = axis.cross(helper).normalize_or_zero();
+        let v = axis.cross(u);
+        for i in 0..seg {
+            let a0 = i as f32 / seg as f32 * std::f32::consts::TAU;
+            let a1 = (i + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+            let d0 = u * a0.cos() + v * a0.sin();
+            let d1 = u * a1.cos() + v * a1.sin();
+            self.quad([a + d0*r, a + d1*r, b + d1*r, b + d0*r], (d0+d1).normalize_or_zero(), 0.4, color);
+        }
+    }
+    // Drehprofil (Fass, Vase, Laterne, Brunnen, Saeulenbasis): (Radius, Hoehe)-Paare
+    fn lathe(&mut self, c: Vec3, profile: &[(f32, f32)], seg: usize, color: [f32; 3]) {
+        for w in profile.windows(2) {
+            let (r0, y0) = w[0]; let (r1, y1) = w[1];
+            for i in 0..seg {
+                let a0 = i as f32 / seg as f32 * std::f32::consts::TAU;
+                let a1 = (i + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+                let n = Vec3::new((a0.sin()+a1.sin())/2.0, (r0-r1)/((y1-y0).abs()+0.05), (a0.cos()+a1.cos())/2.0).normalize();
+                self.quad([
+                    Vec3::new(c.x + r0*a0.sin(), c.y + y0, c.z + r0*a0.cos()),
+                    Vec3::new(c.x + r0*a1.sin(), c.y + y0, c.z + r0*a1.cos()),
+                    Vec3::new(c.x + r1*a1.sin(), c.y + y1, c.z + r1*a1.cos()),
+                    Vec3::new(c.x + r1*a0.sin(), c.y + y1, c.z + r1*a0.cos())], n, 0.5, color);
+            }
+        }
+    }
+    fn torus(&mut self, c: Vec3, r_big: f32, r_small: f32, yaw: f32, color: [f32; 3]) {
+        let (seg, ring) = (16usize, 7usize);
+        let rot = Mat4::from_rotation_y(yaw);
+        for i in 0..seg {
+            let a0 = i as f32 / seg as f32 * std::f32::consts::TAU;
+            let a1 = (i + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+            for j in 0..ring {
+                let b0 = j as f32 / ring as f32 * std::f32::consts::TAU;
+                let b1 = (j + 1) as f32 / ring as f32 * std::f32::consts::TAU;
+                let pt = |a: f32, b: f32| {
+                    let local = Vec3::new((r_big + r_small*b.cos())*a.cos(), (r_big + r_small*b.cos())*a.sin(), r_small*b.sin());
+                    c + rot.transform_vector3(local)
+                };
+                let mid = pt((a0+a1)/2.0, (b0+b1)/2.0);
+                let center = c + rot.transform_vector3(Vec3::new(r_big*((a0+a1)/2.0).cos(), r_big*((a0+a1)/2.0).sin(), 0.0));
+                let n = (mid - center).normalize_or_zero();
+                self.quad([pt(a0,b0), pt(a1,b0), pt(a1,b1), pt(a0,b1)], n, 0.3, color);
+            }
+        }
+    }
+    // Verjuengte Box (Torso, Rumpf, Klinge): unten s0, oben s1
+    fn bx_taper(&mut self, c: Vec3, s0: Vec3, s1: Vec3, h: f32, yaw: f32, color: [f32; 3]) {
+        let rot = Mat4::from_rotation_y(yaw);
+        let pt = |lx: f32, ly: f32, lz: f32| c + rot.transform_vector3(Vec3::new(lx, ly, lz));
+        let a = Vec3::new(s0.x, 0.0, s0.y) * 0.5;
+        let b = Vec3::new(s1.x, 0.0, s1.y) * 0.5;
+        let faces: [([f32;3],[f32;3],[f32;3],[f32;3]); 4] = [
+            ([-a.x,0.0,a.z],[a.x,0.0,a.z],[b.x,h,b.z],[-b.x,h,b.z]),
+            ([a.x,0.0,-a.z],[-a.x,0.0,-a.z],[-b.x,h,-b.z],[b.x,h,-b.z]),
+            ([a.x,0.0,a.z],[a.x,0.0,-a.z],[b.x,h,-b.z],[b.x,h,b.z]),
+            ([-a.x,0.0,-a.z],[-a.x,0.0,a.z],[-b.x,h,b.z],[-b.x,h,-b.z]),
+        ];
+        for (p0,p1,p2,p3) in faces {
+            let (q0,q1,q2) = (pt(p0[0],p0[1],p0[2]), pt(p1[0],p1[1],p1[2]), pt(p2[0],p2[1],p2[2]));
+            let n = (q1-q0).cross(q2-q0).normalize_or_zero();
+            self.quad([q0, q1, q2, pt(p3[0],p3[1],p3[2])], n, 0.7, color);
+        }
+        self.quad([pt(-b.x,h,b.z), pt(b.x,h,b.z), pt(b.x,h,-b.z), pt(-b.x,h,-b.z)],
+                  Vec3::Y, 0.7, color);
+    }
+    // Beidseitiges Quad (Segel, Fahne, Fluegel)
+    fn quad2(&mut self, p: [Vec3; 4], n: Vec3, uv_scale: f32, color: [f32; 3]) {
+        self.quad(p, n, uv_scale, color);
+        self.quad([p[3], p[2], p[1], p[0]], -n, uv_scale, color);
     }
 }
 
@@ -556,20 +700,29 @@ fn terrain_delta(x: f32, z: f32) -> f32 {
 fn terrain_height(x: f32, z: f32) -> f32 {
     terrain_raw(x / WORLD_SCALE, z / WORLD_SCALE) + terrain_delta(x, z)
 }
-fn biome_color(x: f32, z: f32, h: f32) -> [f32; 3] {
+fn biome_material(x: f32, z: f32, h: f32, slope: f32) -> usize {
     let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
-    if h < WATER_Y + 0.45 { return [0.78, 0.70, 0.50]; }                       // Sand/Ufer
-    if ((rx - 235.0).powi(2) + (rz + 58.0).powi(2)).sqrt() < 85.0 { return [0.85, 0.68, 0.42]; } // Sandmeer
-    if ((rx - 208.0).powi(2) + (rz + 188.0).powi(2)).sqrt() < 75.0 { return [0.36, 0.30, 0.28]; } // Aschenlande
-    if h > 19.0 { return [0.93, 0.95, 0.98]; }                                  // Schnee
-    if h > 13.0 { return [0.52, 0.51, 0.53]; }                                  // Fels
-    if ((rx + 150.0).powi(2) + (rz + 185.0).powi(2)).sqrt() < 95.0 { return [0.85, 0.89, 0.94]; } // Frostmark
-    if ((rx - 175.0).powi(2) + (rz - 70.0).powi(2)).sqrt() < 58.0 { return [0.34, 0.44, 0.30]; }  // Nebelmoor
-    if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { return [0.20, 0.50, 0.26]; } // Yumara
-    if rz < -300.0 && rx < 350.0 { return [0.62, 0.64, 0.42]; }                 // Koenigssteppe
-    if rx > 330.0 { return [0.26, 0.55, 0.30]; }                                // Smaragdlande
+    if h > 18.0 || ((rx + 150.0).powi(2) + (rz + 185.0).powi(2)).sqrt() < 95.0 && h > 6.0 { return MAT_SNOW; }
+    if slope > 0.55 || h > 13.0 { return MAT_STONE; }
+    if h < WATER_Y + 0.5 { return MAT_SAND; }
+    if ((rx - 235.0).powi(2) + (rz + 58.0).powi(2)).sqrt() < 85.0 { return MAT_SAND; }   // Sandmeer
+    if ((rx - 208.0).powi(2) + (rz + 188.0).powi(2)).sqrt() < 75.0 { return MAT_GRAVEL; } // Aschenlande
+    if ((rx - 175.0).powi(2) + (rz - 70.0).powi(2)).sqrt() < 58.0 { return MAT_DIRT; }    // Nebelmoor
+    MAT_GRASS
+}
+fn biome_color(x: f32, z: f32, h: f32) -> [f32; 3] {
+    // Nur Tintierung ueber der PBR-Textur (um 1.0), keine Vollfarbe mehr.
+    let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
+    if h < WATER_Y + 0.45 { return [1.05, 0.98, 0.82]; }
+    if ((rx - 235.0).powi(2) + (rz + 58.0).powi(2)).sqrt() < 85.0 { return [1.08, 0.95, 0.72]; }
+    if ((rx - 208.0).powi(2) + (rz + 188.0).powi(2)).sqrt() < 75.0 { return [0.55, 0.48, 0.46]; }
+    if h > 13.0 { return [0.95, 0.96, 1.0]; }
+    if ((rx - 175.0).powi(2) + (rz - 70.0).powi(2)).sqrt() < 58.0 { return [0.62, 0.78, 0.60]; }
+    if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { return [0.72, 1.18, 0.78]; }
+    if rz < -300.0 && rx < 350.0 { return [1.12, 1.05, 0.72]; }
+    if rx > 330.0 { return [0.78, 1.12, 0.82]; }
     let n = noise2(rx * 0.05, rz * 0.05);
-    [0.34 + n * 0.14, 0.54 + n * 0.18, 0.26 + n * 0.08]
+    [0.88 + n * 0.24, 0.96 + n * 0.20, 0.82 + n * 0.16]
 }
 fn zone_name(x: f32, z: f32) -> &'static str {
     let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
@@ -587,7 +740,10 @@ struct ChunkData {
     center: Vec3,
     meshes: HashMap<usize, Builder>,
     trees: Vec<Instance>,
+    trees_oak: Vec<Instance>,
+    trees_palm: Vec<Instance>,
     rocks: Vec<Instance>,
+    horses: Vec<Instance>,
 }
 #[derive(Clone)]
 struct NpcDef { name: &'static str, role: &'static str, pos: Vec3, color: [f32;3], home: Vec3 }
@@ -626,11 +782,10 @@ fn build_world() -> World {
     }).collect();
     let mut colliders = Vec::new();
     // Terrain je Chunk (Original-Formel), Wasser bei -0.55
-    let seg = 30usize;
+    let seg = 24usize;
     for ch in chunks.iter_mut() {
         let c = ch.center; let (x0, z0) = (c.x - CHUNK/2.0, c.z - CHUNK/2.0);
         let step = CHUNK / seg as f32;
-        let b = ch.meshes.entry(MAT_GRASS).or_default();
         for iz in 0..seg { for ix in 0..seg {
             let (xa, za) = (x0 + ix as f32 * step, z0 + iz as f32 * step);
             let pt = |x: f32, z: f32| Vec3::new(x, terrain_height(x, z), z);
@@ -638,9 +793,11 @@ fn build_world() -> World {
             let n = (p10-p00).cross(p01-p00).normalize_or_zero();
             let n = if n.y < 0.0 { -n } else { n };
             let col = biome_color(xa+step/2.0, za+step/2.0, (p00.y+p11.y)/2.0);
+            let mat = biome_material(xa+step/2.0, za+step/2.0, (p00.y+p11.y)/2.0, 1.0 - n.y);
+            let b = ch.meshes.entry(mat).or_default();
             let base = b.verts.len() as u32;
-            for (p, uv) in [(p01,[xa/6.0,(za+step)/6.0]), (p11,[(xa+step)/6.0,(za+step)/6.0]),
-                            (p10,[(xa+step)/6.0,za/6.0]), (p00,[xa/6.0,za/6.0])] {
+            for (p, uv) in [(p01,[xa/3.2,(za+step)/3.2]), (p11,[(xa+step)/3.2,(za+step)/3.2]),
+                            (p10,[(xa+step)/3.2,za/3.2]), (p00,[xa/3.2,za/3.2])] {
                 b.verts.push(Vertex { pos: p.into(), normal: n.into(), uv, color: col });
             }
             b.idx.extend_from_slice(&[base, base+1, base+2, base, base+2, base+3]);
@@ -661,18 +818,20 @@ fn build_world() -> World {
             if terrain_height(p0.x, p0.z) < WATER_Y + 0.15 { continue; }
             let pt = |q: Vec3| Vec3::new(q.x, terrain_height(q.x, q.z) + 0.09, q.z);
             let ci = chunk_index(p0.x, p0.z);
-            chunks[ci].meshes.entry(mat).or_default().quad(
-                [pt(p0 + side), pt(p1 + side), pt(p1 - side), pt(p0 - side)], Vec3::Y, 2.2, col);
+            let (uu, vv) = (width * 2.0 / 2.6, 8.0 / 2.6);
+            chunks[ci].meshes.entry(mat).or_default().quad_uv(
+                [pt(p0 + side), pt(p1 + side), pt(p1 - side), pt(p0 - side)], Vec3::Y,
+                [[0.0, 0.0], [0.0, vv], [uu, vv], [uu, 0.0]], col);
         }
     };
     for (x1, z1, x2, z2) in original_map::ROADS {
         road_strip(&mut chunks, Vec3::new(w(*x1), 0.0, w(*z1)), Vec3::new(w(*x2), 0.0, w(*z2)),
-                   3.2, MAT_DIRT, [0.74, 0.64, 0.50]);
+                   3.2, MAT_GRAVEL, [1.02, 0.94, 0.80]);
     }
     for (_, breite, pts) in original_map::OVERRIDE_ROADS {
         for i in 0..pts.len().saturating_sub(1) {
             road_strip(&mut chunks, Vec3::new(pts[i].0, 0.0, pts[i].1),
-                       Vec3::new(pts[i+1].0, 0.0, pts[i+1].1), breite / 2.0, MAT_COBBLE, [0.85,0.84,0.86]);
+                       Vec3::new(pts[i+1].0, 0.0, pts[i+1].1), breite / 2.0, MAT_COBBLE, [1.05,1.03,1.0]);
         }
     }
     // Silberfluss als Wasserband auf dem Original-Flusslauf
@@ -694,82 +853,330 @@ fn build_world() -> World {
     // Lavafluesse Aschenlande
     for (x1, z1, x2, z2) in original_map::LAVA {
         road_strip(&mut chunks, Vec3::new(w(*x1), 0.0, w(*z1)), Vec3::new(w(*x2), 0.0, w(*z2)),
-                   2.4, MAT_DIRT, [1.0, 0.42, 0.12]);
+                   2.4, MAT_DIRT, [1.45, 0.55, 0.18]);
     }
-    // Haeuser: exakt die bigBuilding/house-Platzierungen des Originals
+    // Haeuser: exakt die bigBuilding/house-Platzierungen des Originals,
+    // jetzt mit Fachwerk, Steinfundament, Kamin, Fensterlaeden, Blumenkaesten,
+    // Tuerbeschlaegen, Treppe, Laterne, Faessern/Kisten und Zaeunen.
     let mut house_count = 0usize;
     for hs in original_map::HOUSES {
         let (x, z) = (w(hs.x), w(hs.z));
         let y = terrain_height(x, z);
         let ci = chunk_index(x, z);
-        let wall = hex(hs.wall); let roof_c = hex(hs.roof);
-        let b = chunks[ci].meshes.entry(MAT_PLASTER).or_default();
-        b.bx_rot(Vec3::new(x, y + hs.h / 2.0, z), Vec3::new(hs.w, hs.h, hs.d), hs.rot, wall);
-        b.bx_rot(Vec3::new(x, y + 0.4, z), Vec3::new(hs.w + 0.2, 0.8, hs.d + 0.2), hs.rot, [0.55,0.42,0.30]);
-        // Tuer + Fenster an der Front (+z lokal, rotiert)
-        let (s, c) = (hs.rot.sin(), hs.rot.cos());
-        let front = |lx: f32, ly: f32| Vec3::new(x + lx * c + (hs.d/2.0 + 0.08) * s, y + ly, z - lx * s + (hs.d/2.0 + 0.08) * c);
-        let b2 = chunks[ci].meshes.entry(MAT_PLANKS).or_default();
-        b2.bx_rot(front(0.0, 1.15), Vec3::new(1.3, 2.3, 0.14), hs.rot, [0.42,0.30,0.19]);
-        for fx in [-hs.w / 4.0, hs.w / 4.0] {
-            b2.bx_rot(front(fx, hs.h * 0.62), Vec3::new(1.1, 1.3, 0.12), hs.rot, [1.0,0.86,0.48]);
-            if hs.h > 6.0 { b2.bx_rot(front(fx, 2.0), Vec3::new(1.1, 1.3, 0.12), hs.rot, [1.0,0.86,0.48]); }
+        let seed = ((hs.x * 73.0 + hs.z * 149.0) as i32).unsigned_abs();
+        let wall_hex = hex(hs.wall);
+        let wall_tint = [0.62 + wall_hex[0] * 0.62, 0.62 + wall_hex[1] * 0.62, 0.62 + wall_hex[2] * 0.62];
+        let wall_mat = match seed % 5 { 0 => MAT_BRICK, 1 => MAT_STONE, _ => MAT_PLASTER };
+        let roof_mat = if hs.h < 5.2 && seed % 3 == 0 { MAT_THATCH } else { MAT_ROOF };
+        let roof_hex = hex(hs.roof);
+        let roof_tint = [0.75 + roof_hex[0] * 0.75, 0.72 + roof_hex[1] * 0.7, 0.72 + roof_hex[2] * 0.7];
+        let (sn, cs) = (hs.rot.sin(), hs.rot.cos());
+        let lp = |lx: f32, ly: f32, lz: f32| Vec3::new(x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs);
+        // Steinfundament + Wandkoerper
+        chunks[ci].meshes.entry(MAT_STONE).or_default()
+            .bx_rot(Vec3::new(x, y + 0.45, z), Vec3::new(hs.w + 0.35, 0.9, hs.d + 0.35), hs.rot, [0.92, 0.92, 0.94]);
+        chunks[ci].meshes.entry(wall_mat).or_default()
+            .bx_rot(Vec3::new(x, y + hs.h / 2.0 + 0.35, z), Vec3::new(hs.w, hs.h, hs.d), hs.rot, wall_tint);
+        // Fachwerk: Eckpfaehle, Schwellen, Staender, Streben (Front + Rueckseite + Seiten)
+        {
+            let tim = chunks[ci].meshes.entry(MAT_BARK).or_default();
+            let dark = [0.58, 0.45, 0.32];
+            for side in [hs.d / 2.0 + 0.06, -hs.d / 2.0 - 0.06] {
+                for lx in [-hs.w / 2.0, -hs.w / 4.0, 0.0, hs.w / 4.0, hs.w / 2.0] {
+                    tim.bx_rot(lp(lx, hs.h / 2.0 + 0.35, side), Vec3::new(0.26, hs.h, 0.12), hs.rot, dark);
+                }
+                for ly in [0.95, hs.h * 0.55, hs.h + 0.2] {
+                    tim.bx_rot(lp(0.0, ly, side), Vec3::new(hs.w + 0.15, 0.26, 0.12), hs.rot, dark);
+                }
+                tim.tube(lp(-hs.w / 2.0, 1.0, side), lp(-hs.w / 4.0, hs.h * 0.55, side), 0.09, 5, dark);
+                tim.tube(lp(hs.w / 2.0, 1.0, side), lp(hs.w / 4.0, hs.h * 0.55, side), 0.09, 5, dark);
+            }
+            for side in [hs.w / 2.0 + 0.06, -hs.w / 2.0 - 0.06] {
+                for lz in [-hs.d / 2.0, 0.0, hs.d / 2.0] {
+                    tim.bx_rot(lp(side, hs.h / 2.0 + 0.35, lz), Vec3::new(0.12, hs.h, 0.26), hs.rot, dark);
+                }
+                tim.bx_rot(lp(side, hs.h + 0.2, 0.0), Vec3::new(0.12, 0.26, hs.d + 0.15), hs.rot, dark);
+            }
         }
-        chunks[ci].meshes.entry(MAT_ROOF).or_default()
-            .roof_rot(Vec3::new(x, 0.0, z), hs.w, hs.d, y + hs.h, (hs.w * 0.28).clamp(2.0, 4.2), hs.rot, roof_c);
-        let ex = (hs.w / 2.0 * c.abs() + hs.d / 2.0 * s.abs());
-        let ez = (hs.w / 2.0 * s.abs() + hs.d / 2.0 * c.abs());
+        // Dach + Firstbalken + Kamin mit Rauch
+        let roof_h = (hs.w * 0.30).clamp(2.1, 4.4);
+        chunks[ci].meshes.entry(roof_mat).or_default()
+            .roof_rot(Vec3::new(x, 0.0, z), hs.w, hs.d, y + hs.h + 0.35, roof_h, hs.rot, roof_tint);
+        chunks[ci].meshes.entry(MAT_BARK).or_default()
+            .tube(lp(-hs.w / 2.0 - 0.4, hs.h + 0.35 + roof_h, 0.0), lp(hs.w / 2.0 + 0.4, hs.h + 0.35 + roof_h, 0.0), 0.13, 6, [0.55, 0.42, 0.3]);
+        if seed % 4 != 0 {
+            let chim = lp(hs.w * 0.28, 0.0, 0.0);
+            chunks[ci].meshes.entry(MAT_BRICK).or_default()
+                .bx_rot(Vec3::new(chim.x, y + hs.h + roof_h * 0.72, chim.z), Vec3::new(0.85, 2.6, 0.85), hs.rot, [0.95, 0.8, 0.72]);
+            chunks[ci].meshes.entry(MAT_STONE).or_default()
+                .bx_rot(Vec3::new(chim.x, y + hs.h + roof_h * 0.72 + 1.38, chim.z), Vec3::new(1.1, 0.22, 1.1), hs.rot, [0.9, 0.9, 0.92]);
+            let smoke = chunks[ci].meshes.entry(MAT_PLASTER).or_default();
+            for i in 0..3 {
+                smoke.sphere(Vec3::new(chim.x + i as f32 * 0.55, y + hs.h + roof_h * 0.72 + 1.9 + i as f32 * 0.75, chim.z - i as f32 * 0.2),
+                    0.42 + i as f32 * 0.22, [0.88, 0.89, 0.92]);
+            }
+        }
+        // Tuer mit Rahmen, Beschlaegen, Griff, Treppe, Laterne
+        {
+            let door = chunks[ci].meshes.entry(MAT_PLANKS).or_default();
+            door.bx_rot(lp(0.0, 1.45, hs.d / 2.0 + 0.10), Vec3::new(1.35, 2.5, 0.16), hs.rot, [0.62, 0.48, 0.34]);
+            door.bx_rot(lp(0.0, 2.82, hs.d / 2.0 + 0.10), Vec3::new(1.65, 0.28, 0.22), hs.rot, [0.55, 0.42, 0.3]);
+            let iron = chunks[ci].meshes.entry(MAT_METAL).or_default();
+            for ly in [0.75, 1.45, 2.15] {
+                iron.bx_rot(lp(-0.45, ly, hs.d / 2.0 + 0.20), Vec3::new(0.55, 0.09, 0.05), hs.rot, [0.5, 0.52, 0.58]);
+            }
+            iron.sphere(lp(0.45, 1.45, hs.d / 2.0 + 0.26), 0.09, [1.2, 0.95, 0.45]);
+            chunks[ci].meshes.entry(MAT_STONE).or_default()
+                .bx_rot(lp(0.0, 0.18, hs.d / 2.0 + 0.75), Vec3::new(2.0, 0.36, 1.3), hs.rot, [0.9, 0.9, 0.92]);
+            models::lantern(&mut chunks[ci].meshes, lp(hs.w / 2.0 + 1.6, 0.0, hs.d / 2.0 + 1.6), hs.rot);
+        }
+        // Fenster: Rahmen, leuchtende Scheibe, Sprossen, Laeden, Blumenkasten
+        for side in [1.0f32, -1.0] {
+            for fx in [-hs.w / 4.0, hs.w / 4.0] {
+                for fy in if hs.h > 6.0 { vec![2.1, hs.h * 0.68] } else { vec![hs.h * 0.60] } {
+                    let lz = side * (hs.d / 2.0 + 0.09);
+                    chunks[ci].meshes.entry(MAT_PLANKS).or_default()
+                        .bx_rot(lp(fx, fy, lz), Vec3::new(1.25, 1.45, 0.14), hs.rot, [0.6, 0.47, 0.33]);
+                    chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+                        .bx_rot(lp(fx, fy, lz + side * 0.05), Vec3::new(1.02, 1.22, 0.08), hs.rot, [1.35, 1.02, 0.55]);
+                    let bars = chunks[ci].meshes.entry(MAT_BARK).or_default();
+                    bars.bx_rot(lp(fx, fy, lz + side * 0.11), Vec3::new(0.09, 1.22, 0.05), hs.rot, [0.5, 0.4, 0.3]);
+                    bars.bx_rot(lp(fx, fy, lz + side * 0.11), Vec3::new(1.02, 0.09, 0.05), hs.rot, [0.5, 0.4, 0.3]);
+                    for sx in [-0.85, 0.85] {
+                        chunks[ci].meshes.entry(MAT_CLOTH).or_default()
+                            .bx_rot(lp(fx + sx, fy, lz), Vec3::new(0.42, 1.35, 0.08), hs.rot,
+                                [[0.75, 0.42, 0.4], [0.42, 0.6, 0.78], [0.45, 0.72, 0.48]][seed as usize % 3]);
+                    }
+                    if side > 0.0 {
+                        chunks[ci].meshes.entry(MAT_PLANKS).or_default()
+                            .bx_rot(lp(fx, fy - 0.85, lz + 0.22), Vec3::new(1.25, 0.28, 0.4), hs.rot, [0.62, 0.48, 0.34]);
+                        let fl = chunks[ci].meshes.entry(MAT_LEAVES).or_default();
+                        fl.ellipsoid(lp(fx, fy - 0.62, lz + 0.22), Vec3::new(0.58, 0.24, 0.24), [0.8, 1.05, 0.8]);
+                        let bl = chunks[ci].meshes.entry(MAT_PLASTER).or_default();
+                        for k in 0..4 {
+                            bl.sphere(lp(fx - 0.42 + k as f32 * 0.28, fy - 0.48, lz + 0.3), 0.09,
+                                [[1.15, 0.4, 0.42], [1.15, 0.8, 0.35], [0.95, 0.6, 1.05]][(seed as usize + k) % 3]);
+                        }
+                    }
+                }
+            }
+        }
+        // Deko am Haus: Fass, Kiste, Zaun, Heuballen (deterministisch)
+        match seed % 4 {
+            0 => { models::barrel(&mut chunks[ci].meshes, lp(-hs.w / 2.0 - 1.3, 0.0, hs.d / 2.0 - 0.6));
+                   models::barrel(&mut chunks[ci].meshes, lp(-hs.w / 2.0 - 2.1, 0.0, hs.d / 2.0 - 1.5)); }
+            1 => { models::crate_box(&mut chunks[ci].meshes, lp(hs.w / 2.0 + 1.4, 0.0, hs.d / 2.0 - 0.8), hs.rot + 0.4, 1.05);
+                   models::crate_box(&mut chunks[ci].meshes, lp(hs.w / 2.0 + 1.5, 1.05, hs.d / 2.0 - 0.7), hs.rot + 0.9, 0.8); }
+            2 => { let a = lp(-hs.w / 2.0 - 3.2, 0.0, hs.d / 2.0 + 2.6);
+                   let b = lp(hs.w / 2.0 + 3.2, 0.0, hs.d / 2.0 + 2.6);
+                   models::fence(&mut chunks[ci].meshes, a, lp(-1.6, 0.0, hs.d / 2.0 + 2.6));
+                   models::fence(&mut chunks[ci].meshes, lp(1.6, 0.0, hs.d / 2.0 + 2.6), b); }
+            _ => { chunks[ci].meshes.entry(MAT_THATCH).or_default()
+                       .tube(lp(hs.w / 2.0 + 1.8, 0.75, -hs.d / 4.0), lp(hs.w / 2.0 + 3.1, 0.75, -hs.d / 4.0), 0.75, 12, [1.05, 0.92, 0.6]); }
+        }
+        let ex = (hs.w / 2.0 * cs.abs() + hs.d / 2.0 * sn.abs());
+        let ez = (hs.w / 2.0 * sn.abs() + hs.d / 2.0 * cs.abs());
         colliders.push((Vec3::new(x - ex, y, z - ez), Vec3::new(x + ex, y + hs.h, z + ez)));
         house_count += 1;
     }
-    // Rathaus-Turm Grauwacht (Original: 9.8/52.5 roh)
+    // Rathaus-Turm Grauwacht (Original: 9.8/52.5 roh) mit Uhr, Fenstern, Spitze
     {
         let (x, z) = (w(9.8), w(52.5)); let y = terrain_height(x, z);
         let ci = chunk_index(x, z);
-        chunks[ci].meshes.entry(MAT_STONE).or_default().cylinder(Vec3::new(x, y, z), 2.4, 15.0, 10, [0.85,0.82,0.75]);
-        chunks[ci].meshes.entry(MAT_ROOF).or_default().cone(Vec3::new(x, y + 15.0, z), 3.1, 5.4, 10, [0.28,0.34,0.40]);
-        colliders.push((Vec3::new(x-2.6,y,z-2.6), Vec3::new(x+2.6,y+15.0,z+2.6)));
+        let stone = chunks[ci].meshes.entry(MAT_STONE).or_default();
+        stone.frustum(Vec3::new(x, y, z), 2.9, 2.35, 15.0, 14, [0.94, 0.93, 0.94]);
+        stone.lathe(Vec3::new(x, y + 12.6, z), &[(2.55, 0.0), (2.95, 0.5), (2.95, 0.9)], 14, [0.9, 0.9, 0.92]);
+        for i in 0..8 {
+            let a = i as f32 / 8.0 * std::f32::consts::TAU;
+            stone.bx_rot(Vec3::new(x + a.sin() * 2.75, y + 14.1, z + a.cos() * 2.75),
+                Vec3::new(0.8, 1.1, 0.5), a, [0.92, 0.92, 0.94]);
+        }
+        chunks[ci].meshes.entry(MAT_ROOF).or_default().cone(Vec3::new(x, y + 15.0, z), 3.2, 5.6, 14, [0.55, 0.62, 0.72]);
+        chunks[ci].meshes.entry(MAT_METAL).or_default().sphere(Vec3::new(x, y + 20.9, z), 0.34, [1.25, 0.98, 0.45]);
+        // Zifferblatt + Zeiger + Fenster
+        let face = chunks[ci].meshes.entry(MAT_MARBLE).or_default();
+        face.cylinder(Vec3::new(x, y + 11.2, z + 2.42), 1.05, 0.18, 20, [0.98, 0.97, 0.94]);
+        let hands = chunks[ci].meshes.entry(MAT_METAL).or_default();
+        hands.tube(Vec3::new(x, y + 11.75, z + 2.66), Vec3::new(x, y + 12.45, z + 2.66), 0.06, 5, [0.25, 0.25, 0.3]);
+        hands.tube(Vec3::new(x, y + 11.75, z + 2.66), Vec3::new(x + 0.62, y + 11.45, z + 2.66), 0.06, 5, [0.25, 0.25, 0.3]);
+        for wy in [4.5, 8.0] {
+            chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+                .bx(Vec3::new(x, y + wy, z + 2.62), Vec3::new(0.85, 1.5, 0.14), [1.3, 1.0, 0.55]);
+        }
+        colliders.push((Vec3::new(x-2.9,y,z-2.9), Vec3::new(x+2.9,y+15.0,z+2.9)));
     }
-    // Schreine, Stationen, Dungeon-Eingaenge, Faehrstege an Original-Positionen
+    // Kirchen in Grauwacht + Auralia: Schiff, Chor, Turm, Spitzbogenfenster, Rosette
+    for (rx, rz, yaw) in [(-32.0, 96.0, 0.35), (622.0, -416.0, -0.5)] {
+        let (x, z) = (w(rx), w(rz)); let y = terrain_height(x, z);
+        let ci = chunk_index(x, z);
+        let pl = models::Place::new(Vec3::new(x, y, z), yaw);
+        let stone = chunks[ci].meshes.entry(MAT_STONE).or_default();
+        stone.bx_rot(pl.pt(0.0, 3.6, 0.0), Vec3::new(11.0, 7.2, 20.0), yaw, [0.96, 0.95, 0.94]);
+        stone.bx_rot(pl.pt(0.0, 0.5, 0.0), Vec3::new(11.8, 1.0, 20.8), yaw, [0.9, 0.9, 0.92]);
+        for sx in [-5.9, 5.9] {
+            for lz in [-8.0, -3.0, 2.0, 7.0] {
+                stone.bx_taper(pl.pt(sx, 0.0, lz), Vec3::new(1.5, 1.5, 0.0), Vec3::new(0.8, 0.9, 0.0), 6.4, yaw, [0.92, 0.92, 0.94]);
+            }
+        }
+        chunks[ci].meshes.entry(MAT_ROOF).or_default()
+            .roof_rot(Vec3::new(x, 0.0, z), 20.0, 11.0, y + 7.2, 4.6, yaw + std::f32::consts::FRAC_PI_2, [0.62, 0.68, 0.8]);
+        // Turm mit Helm + Kreuz
+        let tw = pl.pt(0.0, 0.0, 12.5);
+        chunks[ci].meshes.entry(MAT_STONE).or_default()
+            .bx_rot(pl.pt(0.0, 7.0, 12.5), Vec3::new(5.6, 14.0, 5.6), yaw, [0.95, 0.94, 0.93]);
+        chunks[ci].meshes.entry(MAT_ROOF).or_default().cone(Vec3::new(tw.x, y + 14.0, tw.z), 4.3, 7.5, 4, [0.55, 0.62, 0.74]);
+        let cross = chunks[ci].meshes.entry(MAT_METAL).or_default();
+        cross.tube(Vec3::new(tw.x, y + 21.4, tw.z), Vec3::new(tw.x, y + 23.2, tw.z), 0.09, 6, [1.25, 0.98, 0.45]);
+        cross.tube(pl.pt(-0.7, 22.55, 12.5), pl.pt(0.7, 22.55, 12.5), 0.08, 6, [1.25, 0.98, 0.45]);
+        // Buntglasfenster + Rosette + Portal
+        for sx in [-5.56, 5.56] {
+            for lz in [-5.5, 0.0, 5.5] {
+                chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+                    .bx_rot(pl.pt(sx, 4.1, lz), Vec3::new(0.14, 4.4, 1.7), yaw, [0.55, 0.75, 1.25]);
+                chunks[ci].meshes.entry(MAT_MARBLE).or_default()
+                    .bx_rot(pl.pt(sx * 1.01, 4.1, lz), Vec3::new(0.1, 4.7, 0.28), yaw, [0.96, 0.96, 0.97]);
+            }
+        }
+        chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+            .cylinder(pl.pt(0.0, 10.2, 15.32), 1.5, 0.16, 18, [0.75, 0.55, 1.2]);
+        chunks[ci].meshes.entry(MAT_MARBLE).or_default()
+            .torus(pl.pt(0.0, 10.65, 15.45), 1.55, 0.14, yaw, [0.96, 0.96, 0.97]);
+        chunks[ci].meshes.entry(MAT_PLANKS).or_default()
+            .bx_rot(pl.pt(0.0, 2.1, 15.35), Vec3::new(2.6, 4.2, 0.22), yaw, [0.6, 0.46, 0.32]);
+        models::statue(&mut chunks[ci].meshes, pl.pt(7.5, 0.0, 13.0), yaw + 0.4);
+        models::lantern(&mut chunks[ci].meshes, pl.pt(-4.5, 0.0, 16.5), yaw);
+        models::lantern(&mut chunks[ci].meshes, pl.pt(4.5, 0.0, 16.5), yaw);
+        colliders.push((Vec3::new(x - 9.0, y, z - 14.0), Vec3::new(x + 9.0, y + 12.0, z + 16.0)));
+    }
+    // Schreine mit Statue, Kristallen, Fackeln an Original-Positionen
     for (_, sx, sz) in original_map::SHRINES {
         let (x, z) = (w(*sx), w(*sz)); let y = terrain_height(x, z);
-        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
-        b.cylinder(Vec3::new(x, y, z), 2.6, 0.5, 12, [0.85,0.84,0.82]);
-        b.bx(Vec3::new(x, y + 2.2, z), Vec3::new(0.7, 4.4, 0.7), [0.9,0.88,0.84]);
-        b.sphere(Vec3::new(x, y + 4.9, z), 0.55, [0.45,0.85,1.0]);
-        colliders.push((Vec3::new(x-0.6,y,z-0.6), Vec3::new(x+0.6,y+4.4,z+0.6)));
+        let ci = chunk_index(x, z);
+        let stone = chunks[ci].meshes.entry(MAT_MARBLE).or_default();
+        stone.lathe(Vec3::new(x, y, z), &[(3.1, 0.0), (3.3, 0.35), (2.7, 0.7), (2.7, 0.95)], 16, [0.96, 0.96, 0.97]);
+        for i in 0..6 {
+            let a = i as f32 / 6.0 * std::f32::consts::TAU;
+            stone.frustum(Vec3::new(x + a.sin() * 2.45, y + 0.9, z + a.cos() * 2.45), 0.20, 0.16, 3.4, 8, [0.94, 0.94, 0.96]);
+        }
+        stone.lathe(Vec3::new(x, y + 4.3, z), &[(2.85, 0.0), (2.55, 0.4), (0.4, 1.15)], 16, [0.95, 0.95, 0.96]);
+        stone.bx(Vec3::new(x, y + 1.55, z), Vec3::new(0.85, 1.25, 0.85), [0.93, 0.93, 0.95]);
+        chunks[ci].meshes.entry(MAT_PLASTER).or_default().sphere(Vec3::new(x, y + 2.75, z), 0.52, [0.45, 0.9, 1.25]);
+        models::crystal(&mut chunks[ci].meshes, Vec3::new(x + 3.6, y, z + 1.2), [0.5, 0.9, 1.25], 0.8);
+        models::crystal(&mut chunks[ci].meshes, Vec3::new(x - 3.6, y, z - 1.0), [0.75, 0.6, 1.2], 0.65);
+        models::torch(&mut chunks[ci].meshes, Vec3::new(x + 2.2, y, z + 3.1));
+        models::torch(&mut chunks[ci].meshes, Vec3::new(x - 2.2, y, z + 3.1));
+        colliders.push((Vec3::new(x-0.8,y,z-0.8), Vec3::new(x+0.8,y+2.2,z+0.8)));
     }
-    for (_, _, sx, sz) in original_map::STATIONS {
+    // Handwerks-Stationen je Typ detailliert
+    for (typ, _, sx, sz) in original_map::STATIONS {
         let (x, z) = (w(*sx), w(*sz)); let y = terrain_height(x, z);
-        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_PLANKS).or_default();
-        b.bx(Vec3::new(x, y + 0.55, z), Vec3::new(2.4, 1.1, 1.4), [0.55,0.42,0.30]);
-        b.bx(Vec3::new(x, y + 1.35, z), Vec3::new(0.7, 0.5, 0.7), [1.0,0.72,0.35]);
+        let ci = chunk_index(x, z);
+        let c = Vec3::new(x, y, z);
+        let wood = chunks[ci].meshes.entry(MAT_PLANKS).or_default();
+        wood.bx(Vec3::new(x, y + 0.95, z), Vec3::new(2.7, 0.16, 1.5), [0.95, 0.85, 0.72]);
+        for (lx, lz) in [(-1.2, -0.6), (1.2, -0.6), (-1.2, 0.6), (1.2, 0.6)] {
+            wood.tube(Vec3::new(x + lx, y, z + lz), Vec3::new(x + lx, y + 0.95, z + lz), 0.09, 6, [0.62, 0.48, 0.34]);
+        }
+        // Ueberdachung
+        for lx in [-1.35, 1.35] {
+            chunks[ci].meshes.entry(MAT_BARK).or_default()
+                .tube(Vec3::new(x + lx, y, z - 0.8), Vec3::new(x + lx, y + 2.9, z - 0.8), 0.09, 6, [0.62, 0.48, 0.34]);
+        }
+        chunks[ci].meshes.entry(MAT_THATCH).or_default().quad2(
+            [Vec3::new(x - 1.8, y + 2.75, z + 1.15), Vec3::new(x + 1.8, y + 2.75, z + 1.15),
+             Vec3::new(x + 1.8, y + 3.35, z - 1.15), Vec3::new(x - 1.8, y + 3.35, z - 1.15)],
+            Vec3::new(0.0, 0.9, 0.4).normalize(), 1.8, [1.05, 0.95, 0.75]);
+        if typ.contains("Schmiede") || typ.contains("Schmelz") {
+            chunks[ci].meshes.entry(MAT_STONE).or_default()
+                .bx(Vec3::new(x - 1.9, y + 1.0, z - 0.4), Vec3::new(1.5, 2.0, 1.5), [0.88, 0.86, 0.86]);
+            chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+                .bx(Vec3::new(x - 1.9, y + 0.85, z + 0.38), Vec3::new(0.85, 0.95, 0.1), [1.45, 0.62, 0.22]);
+            chunks[ci].meshes.entry(MAT_BRICK).or_default()
+                .frustum(Vec3::new(x - 1.9, y + 2.0, z - 0.4), 0.42, 0.32, 1.8, 9, [0.95, 0.8, 0.72]);
+            let iron = chunks[ci].meshes.entry(MAT_METAL).or_default();
+            iron.bx(Vec3::new(x + 0.4, y + 1.22, z), Vec3::new(1.05, 0.34, 0.42), [0.62, 0.64, 0.7]); // Amboss
+            iron.bx_taper(Vec3::new(x + 0.95, y + 1.05, z), Vec3::new(0.4, 0.4, 0.0), Vec3::new(0.08, 0.12, 0.0), 0.3, 0.0, [0.62, 0.64, 0.7]);
+            iron.tube(Vec3::new(x - 0.7, y + 1.1, z + 0.3), Vec3::new(x - 0.1, y + 1.35, z + 0.3), 0.045, 6, [0.9, 0.9, 0.95]);
+            models::barrel(&mut chunks[ci].meshes, Vec3::new(x + 1.9, y, z + 0.7));
+        } else if typ.contains("Alchemie") || typ.contains("Arkaner") {
+            let glass = chunks[ci].meshes.entry(MAT_PLASTER).or_default();
+            for (i, col) in [[0.45, 1.15, 0.6], [0.5, 0.75, 1.25], [1.2, 0.5, 0.85], [1.25, 0.95, 0.4]].iter().enumerate() {
+                let bx = x - 0.95 + i as f32 * 0.62;
+                glass.lathe(Vec3::new(bx, y + 1.03, z + 0.25), &[(0.16, 0.0), (0.20, 0.22), (0.07, 0.42), (0.07, 0.58)], 10, *col);
+            }
+            models::crystal(&mut chunks[ci].meshes, Vec3::new(x + 2.0, y, z - 0.5), [0.65, 0.55, 1.25], 0.9);
+        } else if typ.contains("Küche") || typ.contains("Kueche") {
+            chunks[ci].meshes.entry(MAT_METAL).or_default()
+                .lathe(Vec3::new(x, y + 1.03, z), &[(0.42, 0.0), (0.5, 0.4), (0.46, 0.55)], 12, [0.55, 0.56, 0.6]);
+            models::torch(&mut chunks[ci].meshes, Vec3::new(x - 1.8, y, z + 0.9));
+            models::crate_box(&mut chunks[ci].meshes, Vec3::new(x + 1.9, y, z + 0.6), 0.4, 0.9);
+        } else if typ.contains("Webstuhl") || typ.contains("Gerberei") {
+            let cl = chunks[ci].meshes.entry(MAT_CLOTH).or_default();
+            cl.quad2([Vec3::new(x - 1.1, y + 0.4, z - 0.55), Vec3::new(x + 1.1, y + 0.4, z - 0.55),
+                      Vec3::new(x + 1.1, y + 2.2, z - 0.55), Vec3::new(x - 1.1, y + 2.2, z - 0.55)],
+                Vec3::Z, 1.4, [0.9, 0.55, 0.5]);
+            models::barrel(&mut chunks[ci].meshes, Vec3::new(x + 1.9, y, z + 0.6));
+        } else {
+            // Werkbank/Saegewerk/Juwelier: Werkzeug, Holzstapel, Kiste
+            let iron = chunks[ci].meshes.entry(MAT_METAL).or_default();
+            iron.tube(Vec3::new(x - 0.8, y + 1.12, z + 0.2), Vec3::new(x + 0.1, y + 1.12, z + 0.2), 0.04, 6, [0.9, 0.9, 0.95]);
+            iron.bx(Vec3::new(x + 0.55, y + 1.14, z - 0.2), Vec3::new(0.5, 0.18, 0.3), [1.2, 0.95, 0.45]);
+            let logs = chunks[ci].meshes.entry(MAT_BARK).or_default();
+            for i in 0..4 {
+                logs.tube(Vec3::new(x - 2.3, y + 0.28 + (i / 2) as f32 * 0.5, z - 0.6 + (i % 2) as f32 * 0.55),
+                          Vec3::new(x - 0.6, y + 0.28 + (i / 2) as f32 * 0.5, z - 0.6 + (i % 2) as f32 * 0.55), 0.24, 8, [0.9, 0.78, 0.62]);
+            }
+            models::crate_box(&mut chunks[ci].meshes, Vec3::new(x + 1.9, y, z + 0.6), 0.3, 0.9);
+        }
+        let _ = c;
     }
+    // Dungeon-Portale mit Saeulen, Sturz, Runen, Fackeln, Kristallen
     for d in original_map::DUNGEONS {
         let (x, z) = (w(d.x), w(d.z)); let y = terrain_height(x, z);
-        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
-        b.bx(Vec3::new(x - 2.6, y + 2.6, z), Vec3::new(1.1, 5.2, 1.1), [0.62,0.60,0.64]);
-        b.bx(Vec3::new(x + 2.6, y + 2.6, z), Vec3::new(1.1, 5.2, 1.1), [0.62,0.60,0.64]);
-        b.bx(Vec3::new(x, y + 5.6, z), Vec3::new(6.4, 1.0, 1.2), [0.68,0.66,0.70]);
-        let bw = chunks[chunk_index(x,z)].meshes.entry(MAT_WATER).or_default();
-        bw.quad([Vec3::new(x-2.0,y+4.9,z), Vec3::new(x+2.0,y+4.9,z),
-                 Vec3::new(x+2.0,y,z), Vec3::new(x-2.0,y,z)], Vec3::Z, 1.0, [0.55,0.35,1.45]);
+        let ci = chunk_index(x, z);
+        let stone = chunks[ci].meshes.entry(MAT_STONE).or_default();
+        for sx in [-3.1, 3.1] {
+            stone.frustum(Vec3::new(x + sx, y, z), 0.85, 0.65, 6.2, 10, [0.78, 0.77, 0.82]);
+            stone.bx(Vec3::new(x + sx, y + 6.45, z), Vec3::new(1.7, 0.55, 1.7), [0.82, 0.81, 0.86]);
+            stone.bx(Vec3::new(x + sx, y + 0.3, z), Vec3::new(1.9, 0.6, 1.9), [0.8, 0.79, 0.84]);
+        }
+        stone.bx(Vec3::new(x, y + 7.15, z), Vec3::new(8.6, 1.15, 1.8), [0.84, 0.83, 0.88]);
+        stone.cone(Vec3::new(x, y + 7.7, z), 1.15, 1.5, 4, [0.8, 0.79, 0.84]);
+        let bw = chunks[ci].meshes.entry(MAT_WATER).or_default();
+        bw.quad([Vec3::new(x-2.45,y+6.6,z), Vec3::new(x+2.45,y+6.6,z),
+                 Vec3::new(x+2.45,y,z), Vec3::new(x-2.45,y,z)], Vec3::Z, 1.0, [0.55,0.35,1.45]);
+        let rune = chunks[ci].meshes.entry(MAT_PLASTER).or_default();
+        for i in 0..5 {
+            rune.sphere(Vec3::new(x - 2.8 + i as f32 * 1.4, y + 7.15, z + 0.95), 0.17, [0.55, 0.95, 1.25]);
+        }
+        models::torch(&mut chunks[ci].meshes, Vec3::new(x - 4.6, y, z + 1.6));
+        models::torch(&mut chunks[ci].meshes, Vec3::new(x + 4.6, y, z + 1.6));
+        models::crystal(&mut chunks[ci].meshes, Vec3::new(x - 5.4, y, z - 1.2), [0.62, 0.5, 1.25], 1.15);
+        models::crystal(&mut chunks[ci].meshes, Vec3::new(x + 5.4, y, z - 1.2), [0.5, 0.85, 1.25], 0.95);
+        models::statue(&mut chunks[ci].meshes, Vec3::new(x - 6.8, y, z + 2.2), 0.5);
+        models::statue(&mut chunks[ci].meshes, Vec3::new(x + 6.8, y, z + 2.2), -0.5);
     }
+    // Faehrstege mit Planken, Pfaehlen, Laternen, Kisten + echtes Segelschiff
     for (_, _, _, sx, sz) in original_map::PIERS {
         let (x, z) = (w(*sx), w(*sz));
-        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_PLANKS).or_default();
-        b.bx(Vec3::new(x, 0.35, z), Vec3::new(5.0, 0.45, 26.0), [0.58,0.46,0.33]);
-        for dz in [-11.0, -4.0, 4.0, 11.0] {
-            b.cylinder(Vec3::new(x - 2.2, -1.2, z + dz), 0.22, 2.4, 6, [0.45,0.35,0.24]);
-            b.cylinder(Vec3::new(x + 2.2, -1.2, z + dz), 0.22, 2.4, 6, [0.45,0.35,0.24]);
+        let ci = chunk_index(x, z);
+        let wood = chunks[ci].meshes.entry(MAT_PLANKS).or_default();
+        for i in 0..16 {
+            wood.bx(Vec3::new(x, 0.42, z - 13.0 + i as f32 * 1.72), Vec3::new(5.2, 0.32, 1.55), [0.95, 0.86, 0.72]);
         }
-        // Schiff daneben
-        b.bx(Vec3::new(x + 9.0, 0.9, z + 4.0), Vec3::new(5.0, 2.6, 17.0), [0.48,0.36,0.25]);
-        b.cylinder(Vec3::new(x + 9.0, 2.0, z + 4.0), 0.24, 12.0, 7, [0.45,0.35,0.24]);
-        chunks[chunk_index(x,z)].meshes.entry(MAT_PLASTER).or_default()
-            .bx(Vec3::new(x + 9.0, 8.6, z + 4.3), Vec3::new(7.5, 6.5, 0.16), [0.95,0.93,0.88]);
+        for dz in [-12.0, -6.0, 0.0, 6.0, 12.0] {
+            for dx in [-2.4, 2.4] {
+                wood.frustum(Vec3::new(x + dx, -1.6, z + dz), 0.26, 0.22, 2.6, 8, [0.72, 0.6, 0.46]);
+            }
+        }
+        models::lantern(&mut chunks[ci].meshes, Vec3::new(x - 2.2, 0.55, z + 11.5), 0.0);
+        models::lantern(&mut chunks[ci].meshes, Vec3::new(x + 2.2, 0.55, z - 11.5), std::f32::consts::PI);
+        models::crate_box(&mut chunks[ci].meshes, Vec3::new(x - 1.6, 0.58, z + 6.0), 0.3, 1.1);
+        models::barrel(&mut chunks[ci].meshes, Vec3::new(x + 1.7, 0.58, z + 4.6));
+        models::barrel(&mut chunks[ci].meshes, Vec3::new(x + 1.8, 0.58, z + 8.2));
+        models::ship(&mut chunks[ci].meshes, Vec3::new(x + 10.5, -0.7, z + 2.0), 0.12, 1.0);
     }
-    // Stadtmauern/Palisaden um die grossen Orte (Zentren = Original-POIs)
+    // Stadtmauern mit Zinnen/Wehrgang/Tortuermen, Palisaden aus Einzelpfaehlen
     for (name, cx, cz, r, stone) in [
         ("Grauwacht", 0.0, 72.0, 62.0, true), ("Handwerksviertel", 76.0, 77.0, 40.0, true),
         ("Festung Sturmwacht", 88.0, -38.0, 30.0, true), ("Kronenstadt Auralia", 660.0, -440.0, 88.0, true),
@@ -782,36 +1189,139 @@ fn build_world() -> World {
         for i in 0..segs {
             let a = i as f32 / segs as f32 * std::f32::consts::TAU;
             let (x, z) = (cx + a.sin() * r, cz + a.cos() * r);
-            if near_road_raw(x / WORLD_SCALE, z / WORLD_SCALE) { continue; } // Tor-Luecken an Strassen
             let y = terrain_height(x, z);
             if y < WATER_Y + 0.2 { continue; }
             let ci = chunk_index(x, z);
+            let tangent = Vec3::new(a.cos(), 0.0, -a.sin());
+            if near_road_raw(x / WORLD_SCALE, z / WORLD_SCALE) {
+                // Tor an der Strasse: zwei Tuerme + Bogen + Fallgitter + Fackeln
+                if stone && i % 3 == 0 {
+                    for side in [-5.6, 5.6] {
+                        let tp = Vec3::new(x, y, z) + tangent * side;
+                        chunks[ci].meshes.entry(MAT_STONE).or_default()
+                            .frustum(tp, 3.1, 2.7, 11.5, 12, [0.93, 0.92, 0.93]);
+                        chunks[ci].meshes.entry(MAT_ROOF).or_default()
+                            .cone(tp + Vec3::new(0.0, 11.5, 0.0), 3.8, 4.2, 12, [0.72, 0.5, 0.44]);
+                        chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+                            .bx_rot(tp + Vec3::new(a.sin() * 2.85, 8.2, a.cos() * 2.85), Vec3::new(0.8, 1.4, 0.14), a, [1.3, 1.0, 0.55]);
+                        colliders.push((tp - Vec3::new(3.0, 0.0, 3.0), tp + Vec3::new(3.0, 11.5, 3.0)));
+                    }
+                    chunks[ci].meshes.entry(MAT_STONE).or_default()
+                        .bx_rot(Vec3::new(x, y + 9.6, z), Vec3::new(14.5, 2.2, 3.0), a, [0.92, 0.91, 0.92]);
+                    let bars = chunks[ci].meshes.entry(MAT_METAL).or_default();
+                    for k in 0..7 {
+                        let bp = Vec3::new(x, y, z) + tangent * (-3.6 + k as f32 * 1.2);
+                        bars.tube(bp + Vec3::new(0.0, 8.5, 0.0), bp + Vec3::new(0.0, 5.6, 0.0), 0.07, 5, [0.45, 0.47, 0.52]);
+                    }
+                    models::torch(&mut chunks[ci].meshes, Vec3::new(x, y, z) + tangent * -4.6 + Vec3::new(a.sin() * 2.2, 0.0, a.cos() * 2.2));
+                    models::torch(&mut chunks[ci].meshes, Vec3::new(x, y, z) + tangent * 4.6 + Vec3::new(a.sin() * 2.2, 0.0, a.cos() * 2.2));
+                    models::signpost(&mut chunks[ci].meshes, Vec3::new(x, y, z) + tangent * 7.5 + Vec3::new(a.sin() * 4.0, 0.0, a.cos() * 4.0), a);
+                }
+                continue; // Durchfahrt frei
+            }
             if stone {
-                chunks[ci].meshes.entry(MAT_STONE).or_default()
-                    .bx_rot(Vec3::new(x, y + 3.2, z), Vec3::new(7.4, 6.4, 2.2), a, [0.80,0.79,0.80]);
+                let wall = chunks[ci].meshes.entry(MAT_STONE).or_default();
+                wall.bx_rot(Vec3::new(x, y + 3.2, z), Vec3::new(7.4, 6.4, 2.4), a, [0.94, 0.93, 0.94]);
+                wall.bx_rot(Vec3::new(x, y + 6.55, z), Vec3::new(7.4, 0.35, 3.1), a, [0.9, 0.89, 0.9]); // Wehrgang
+                for k in 0..4 { // Zinnen
+                    let mp = Vec3::new(x, y + 7.25, z) + tangent * (-2.7 + k as f32 * 1.8)
+                        + Vec3::new(a.sin() * 1.25, 0.0, a.cos() * 1.25);
+                    wall.bx_rot(mp, Vec3::new(1.05, 1.05, 0.55), a, [0.92, 0.91, 0.92]);
+                }
                 if i % 6 == 0 {
                     chunks[ci].meshes.entry(MAT_STONE).or_default()
-                        .cylinder(Vec3::new(x, y, z), 3.6, 10.5, 10, [0.84,0.83,0.84]);
+                        .frustum(Vec3::new(x, y, z), 3.9, 3.3, 10.8, 13, [0.93, 0.92, 0.93]);
                     chunks[ci].meshes.entry(MAT_ROOF).or_default()
-                        .cone(Vec3::new(x, y + 10.5, z), 4.3, 4.0, 10, [0.48,0.32,0.30]);
-                    colliders.push((Vec3::new(x-3.6,y,z-3.6), Vec3::new(x+3.6,y+10.5,z+3.6)));
+                        .cone(Vec3::new(x, y + 10.8, z), 4.5, 4.4, 13, [0.72, 0.5, 0.44]);
+                    chunks[ci].meshes.entry(MAT_PLASTER).or_default()
+                        .bx_rot(Vec3::new(x + a.sin() * 3.45, y + 8.0, z + a.cos() * 3.45), Vec3::new(0.85, 1.5, 0.14), a, [1.3, 1.0, 0.55]);
+                    // Banner am Turm
+                    chunks[ci].meshes.entry(MAT_CLOTH).or_default().quad2(
+                        [Vec3::new(x + a.sin() * 3.6, y + 9.6, z + a.cos() * 3.6) + tangent * -0.75,
+                         Vec3::new(x + a.sin() * 3.6, y + 9.6, z + a.cos() * 3.6) + tangent * 0.75,
+                         Vec3::new(x + a.sin() * 3.75, y + 6.6, z + a.cos() * 3.75),
+                         Vec3::new(x + a.sin() * 3.75, y + 6.6, z + a.cos() * 3.75)],
+                        Vec3::new(a.sin(), 0.0, a.cos()), 0.9, [0.88, 0.4, 0.38]);
+                    colliders.push((Vec3::new(x-3.8,y,z-3.8), Vec3::new(x+3.8,y+10.8,z+3.8)));
                 }
             } else {
-                chunks[ci].meshes.entry(MAT_PLANKS).or_default()
-                    .bx_rot(Vec3::new(x, y + 1.9, z), Vec3::new(7.4, 3.8, 0.7), a, [0.52,0.40,0.27]);
+                // Palisade: zugespitzte Einzelpfaehle + Querbalken
+                let logs = chunks[ci].meshes.entry(MAT_BARK).or_default();
+                for k in 0..7 {
+                    let lp = Vec3::new(x, y, z) + tangent * (-3.3 + k as f32 * 1.1);
+                    let hh = 4.1 + ((i * 7 + k * 13) % 4) as f32 * 0.22;
+                    logs.frustum(lp, 0.34, 0.27, hh, 7, [0.82, 0.7, 0.55]);
+                    logs.cone(lp + Vec3::new(0.0, hh, 0.0), 0.27, 0.62, 7, [0.9, 0.78, 0.6]);
+                }
+                for hy in [1.4, 3.1] {
+                    logs.tube(Vec3::new(x, y + hy, z) + tangent * -3.7 - Vec3::new(a.sin() * 0.42, 0.0, a.cos() * 0.42),
+                              Vec3::new(x, y + hy, z) + tangent * 3.7 - Vec3::new(a.sin() * 0.42, 0.0, a.cos() * 0.42),
+                              0.11, 6, [0.72, 0.58, 0.42]);
+                }
+                if i % 8 == 0 {
+                    models::torch(&mut chunks[ci].meshes, Vec3::new(x + a.sin() * 1.3, y, z + a.cos() * 1.3));
+                }
             }
             colliders.push((Vec3::new(x-3.4,y,z-1.4), Vec3::new(x+3.4,y+6.0,z+1.4)));
         }
     }
-    // Brunnen/Marktstaende an den Ortszentren
+    // Marktplatz je grossem Ort: Brunnen, Staende, Laternen, Baenke, Karren,
+    // Wegweiser, Statue, Pferde (Reittiere) am Rand
+    let mut horse_rng = Rng(0xBEEF_1234);
     for p in original_map::POIS {
         if p.radius < 50.0 { continue; }
         let (x, z) = (w(p.x), w(p.z)); let y = terrain_height(x, z);
         if y < WATER_Y + 0.3 { continue; }
-        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
-        b.cylinder(Vec3::new(x, y, z), 3.0, 1.1, 14, [0.85,0.85,0.88]);
-        b.cylinder(Vec3::new(x, y, z), 0.45, 3.2, 8, [0.8,0.8,0.83]);
-        colliders.push((Vec3::new(x-3.0,y,z-3.0), Vec3::new(x+3.0,y+1.1,z+3.0)));
+        let ci = chunk_index(x, z);
+        models::well(&mut chunks[ci].meshes, Vec3::new(x, y, z), 0.4);
+        colliders.push((Vec3::new(x-1.8,y,z-1.8), Vec3::new(x+1.8,y+1.2,z+1.8)));
+        let cloth_cols = [[0.92, 0.45, 0.42], [0.45, 0.65, 0.9], [0.5, 0.85, 0.55], [0.95, 0.8, 0.45]];
+        for i in 0..6 {
+            let a = i as f32 / 6.0 * std::f32::consts::TAU + 0.35;
+            let sx = x + a.sin() * 15.0; let sz = z + a.cos() * 15.0;
+            let sy = terrain_height(sx, sz);
+            if sy < WATER_Y + 0.3 { continue; }
+            models::stall(&mut chunks[chunk_index(sx, sz)].meshes, Vec3::new(sx, sy, sz),
+                a + std::f32::consts::PI, cloth_cols[i % 4], i as u32 + 3);
+        }
+        for i in 0..4 {
+            let a = i as f32 / 4.0 * std::f32::consts::TAU + 0.8;
+            let lx = x + a.sin() * 9.5; let lz = z + a.cos() * 9.5;
+            models::lantern(&mut chunks[chunk_index(lx, lz)].meshes,
+                Vec3::new(lx, terrain_height(lx, lz), lz), a + std::f32::consts::PI);
+            let bx = x + a.sin() * 6.5; let bz = z + a.cos() * 6.5;
+            models::bench(&mut chunks[chunk_index(bx, bz)].meshes,
+                Vec3::new(bx, terrain_height(bx, bz), bz), a + std::f32::consts::PI);
+        }
+        let cart_x = x + 11.0; let cart_z = z - 8.0;
+        models::cart(&mut chunks[chunk_index(cart_x, cart_z)].meshes,
+            Vec3::new(cart_x, terrain_height(cart_x, cart_z), cart_z), 0.7);
+        models::signpost(&mut chunks[ci].meshes, Vec3::new(x - 8.0, terrain_height(x - 8.0, z + 10.0), z + 10.0), 0.5);
+        if p.radius >= 80.0 {
+            models::statue(&mut chunks[ci].meshes, Vec3::new(x + 9.0, terrain_height(x + 9.0, z + 9.0), z + 9.0), -0.6);
+        }
+        // Pferde an der Koppel am Ortsrand
+        for i in 0..4 {
+            let a = horse_rng.range(0.0, std::f32::consts::TAU);
+            let rr = p.radius * WORLD_SCALE * horse_rng.range(0.42, 0.58);
+            let hx = x + a.sin() * rr; let hz = z + a.cos() * rr;
+            let hy = terrain_height(hx, hz);
+            if hy < WATER_Y + 0.4 { continue; }
+            let tint = [[0.62, 0.45, 0.32], [0.35, 0.3, 0.3], [0.92, 0.9, 0.88], [0.78, 0.6, 0.42]][i % 4];
+            let m = Mat4::from_translation(Vec3::new(hx, hy, hz))
+                * Mat4::from_rotation_y(horse_rng.range(0.0, std::f32::consts::TAU))
+                * Mat4::from_scale(Vec3::splat(horse_rng.range(0.92, 1.08)));
+            chunks[chunk_index(hx, hz)].horses.push(Instance::new(m, tint));
+        }
+        // Koppel-Zaun
+        let fx = x + p.radius * WORLD_SCALE * 0.5; let fz = z;
+        let fy = terrain_height(fx, fz);
+        if fy > WATER_Y + 0.4 {
+            models::fence(&mut chunks[chunk_index(fx, fz)].meshes,
+                Vec3::new(fx - 7.0, fy, fz - 7.0), Vec3::new(fx + 7.0, fy, fz - 7.0));
+            models::fence(&mut chunks[chunk_index(fx, fz)].meshes,
+                Vec3::new(fx + 7.0, fy, fz - 7.0), Vec3::new(fx + 7.0, fy, fz + 7.0));
+        }
     }
     // Editor-Objekte aus welt-overrides (Ronnys Stand, Laufzeit-Koordinaten)
     for (typ, _, x, z, rot, scale) in original_map::OVERRIDE_NEW {
@@ -852,10 +1362,20 @@ fn build_world() -> World {
         let s = rng.range(0.85, 1.8);
         let m = Mat4::from_translation(Vec3::new(x, h - 0.2, z))
             * Mat4::from_rotation_y(rng.range(0.0, std::f32::consts::TAU)) * Mat4::from_scale(Vec3::splat(s));
-        let tint = if h > 11.0 { [0.78, 0.87, 0.92] }
-            else if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { [0.75, 1.15, 0.8] }
-            else { let g = rng.range(0.75, 1.2); [g, g, g] };
-        chunks[chunk_index(x, z)].trees.push(Instance::new(m, tint));
+        let tint = if h > 11.0 { [0.85, 0.95, 1.0] }
+            else if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { [0.8, 1.15, 0.85] }
+            else { let g = rng.range(0.8, 1.12); [g * 0.92, g, g * 0.9] };
+        // Variante nach Biom: Palme (Yumara/Kueste), Eiche (Tiefland), Kiefer (Rest/Frost)
+        let yumara = ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0;
+        let coast = h < WATER_Y + 1.6;
+        let chunk = &mut chunks[chunk_index(x, z)];
+        if yumara || (coast && rng.f32() < 0.55) {
+            chunk.trees_palm.push(Instance::new(m, tint));
+        } else if h < 9.0 && rng.f32() < 0.48 {
+            chunk.trees_oak.push(Instance::new(m, tint));
+        } else {
+            chunk.trees.push(Instance::new(m, tint));
+        }
         tree_count += 1;
         if tree_count >= 15000 { break; }
     }
@@ -868,7 +1388,7 @@ fn build_world() -> World {
         let m = Mat4::from_translation(Vec3::new(x, h + s * 0.3, z))
             * Mat4::from_rotation_y(rng.range(0.0, std::f32::consts::TAU))
             * Mat4::from_scale(Vec3::new(s, s * 0.7, s));
-        chunks[chunk_index(x, z)].rocks.push(Instance::new(m, [0.85,0.85,0.88]));
+        chunks[chunk_index(x, z)].rocks.push(Instance::new(m, [0.95,0.95,0.97]));
     }
     // NPCs exakt aus spawnNpcs() des Originals
     let npcs = original_map::NPCS.iter().map(|n| {
@@ -896,67 +1416,13 @@ fn build_world() -> World {
     World { chunks, colliders, npcs, enemy_spawns, herbs, house_count, tree_count }
 }
 
-fn tree_geometry() -> Builder {
-    let mut b = Builder::default();
-    b.cylinder(Vec3::new(0.0, 0.0, 0.0), 0.28, 2.6, 7, [0.45, 0.33, 0.22]);
-    b.cone(Vec3::new(0.0, 2.0, 0.0), 2.1, 3.4, 9, [0.22, 0.45, 0.2]);
-    b.cone(Vec3::new(0.0, 3.8, 0.0), 1.6, 3.0, 9, [0.26, 0.52, 0.23]);
-    b.cone(Vec3::new(0.0, 5.4, 0.0), 1.05, 2.4, 9, [0.3, 0.58, 0.26]);
-    b
-}
-fn rock_geometry() -> Builder {
-    let mut b = Builder::default();
-    b.sphere(Vec3::ZERO, 1.0, [0.62, 0.62, 0.65]);
-    b
-}
-fn npc_geometry() -> Builder {
-    let mut b = Builder::default();
-    b.cylinder(Vec3::new(0.0, 0.0, 0.0), 0.34, 1.05, 9, [1.0, 1.0, 1.0]);       // Koerper (Instanzfarbe)
-    b.sphere(Vec3::new(0.0, 1.32, 0.0), 0.24, [0.92, 0.76, 0.62]);              // Kopf
-    b.cone(Vec3::new(0.0, 1.48, 0.0), 0.34, 0.42, 9, [0.5, 0.38, 0.25]);         // Hut
-    b.bx(Vec3::new(-0.45, 0.75, 0.0), Vec3::new(0.16, 0.7, 0.16), [0.9,0.9,0.9]); // Arme
-    b.bx(Vec3::new(0.45, 0.75, 0.0), Vec3::new(0.16, 0.7, 0.16), [0.9,0.9,0.9]);
-    b
-}
-
-
-fn enemy_geometry() -> Builder {
-    // Wolf/Goblin/Skelett/Baer als eine Figur, Farbe+Skalierung je Art
-    let mut b = Builder::default();
-    b.bx(Vec3::new(0.0, 0.65, 0.0), Vec3::new(0.62, 0.62, 1.25), [1.0,1.0,1.0]);   // Koerper
-    b.bx(Vec3::new(0.0, 0.95, 0.85), Vec3::new(0.45, 0.45, 0.55), [0.92,0.9,0.9]); // Kopf
-    b.cone(Vec3::new(-0.16, 1.18, 0.75), 0.11, 0.3, 5, [0.85,0.85,0.85]);          // Ohren/Hoerner
-    b.cone(Vec3::new(0.16, 1.18, 0.75), 0.11, 0.3, 5, [0.85,0.85,0.85]);
-    for (lx, lz) in [(-0.22,0.45),(0.22,0.45),(-0.22,-0.45),(0.22,-0.45)] {
-        b.bx(Vec3::new(lx, 0.25, lz), Vec3::new(0.16, 0.55, 0.16), [0.88,0.88,0.88]);
-    }
-    b.bx(Vec3::new(0.0, 0.8, -0.8), Vec3::new(0.14, 0.14, 0.55), [0.9,0.9,0.9]);    // Schwanz
-    b.bx(Vec3::new(-0.11, 1.0, 1.14), Vec3::new(0.08,0.08,0.03), [1.0,0.15,0.1]);  // Augen
-    b.bx(Vec3::new(0.11, 1.0, 1.14), Vec3::new(0.08,0.08,0.03), [1.0,0.15,0.1]);
-    b
-}
-fn sphere_geometry(r: f32, color: [f32;3]) -> Builder { let mut b = Builder::default(); b.sphere(Vec3::ZERO, r, color); b }
-fn box_geometry(color: [f32;3]) -> Builder { let mut b = Builder::default(); b.bx(Vec3::ZERO, Vec3::splat(0.55), color); b }
-fn herb_geometry() -> Builder {
-    let mut b = Builder::default();
-    b.cone(Vec3::new(0.0, 0.0, 0.0), 0.42, 0.9, 7, [0.25,0.75,0.3]);
-    b.sphere(Vec3::new(0.0, 0.95, 0.0), 0.18, [0.95,0.5,0.85]);
-    b
-}
-fn house_geometry() -> Builder {
-    let mut b = Builder::default();
-    b.bx(Vec3::new(0.0, 1.8, 0.0), Vec3::new(6.0, 3.6, 5.0), [1.0,0.94,0.84]);
-    b.roof(Vec3::ZERO, 6.0, 5.0, 3.6, 2.2, true, [0.72,0.34,0.3]);
-    b.bx(Vec3::new(0.0, 1.0, 2.56), Vec3::new(1.1, 2.0, 0.12), [0.45,0.32,0.2]);
-    b
-}
 /// Dynamische Instanzen je Frame (NPCs, Gegner, Projektile, Loot, Kraeuter, Editor)
 #[derive(Default)]
 struct DynInstances {
-    npc: Vec<Instance>, enemy: Vec<Instance>, proj: Vec<Instance>,
+    npc: Vec<Instance>, enemies: [Vec<Instance>; 4], proj: Vec<Instance>,
     loot: Vec<Instance>, herb: Vec<Instance>, editor_tree: Vec<Instance>,
     editor_rock: Vec<Instance>, editor_house: Vec<Instance>,
-    limbs: Vec<Instance>, clouds: Vec<Instance>, player: Vec<Instance>,
+    limbs: Vec<Instance>, clouds: Vec<Instance>, sword: Vec<Instance>, shield: Vec<Instance>,
 }
 
 fn collide(pos: &mut Vec3, radius: f32, colliders: &[(Vec3, Vec3)]) {
@@ -983,6 +1449,8 @@ struct Uniforms { view_proj: mat4x4<f32>, light_view_proj: mat4x4<f32>,
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var samp: sampler;
+@group(1) @binding(2) var tex_nor: texture_2d<f32>;
+@group(1) @binding(3) var tex_orm: texture_2d<f32>;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_samp: sampler_comparison;
 struct VsIn { @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
@@ -1038,6 +1506,9 @@ struct FsIn { @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>,
     var normal = normalize(in.normal);
     var alpha = 1.0;
     var albedo: vec3<f32>;
+    var ao = 1.0;
+    var roughness = 0.85;
+    var metalness = 0.0;
     if (in.color.b > 1.2) {
         // Wasser: bewegte Wellen, Fresnel zum Himmel, Sonnen-Glitzer
         let w1 = sin(in.world.x * 0.55 + u.time * 1.35) + sin(in.world.z * 0.42 - u.time * 1.05);
@@ -1048,18 +1519,44 @@ struct FsIn { @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>,
         let shallow = vec3<f32>(0.10, 0.42, 0.58);
         albedo = mix(deep, shallow, 0.35 + 0.3 * fresnel) + u.sky_color * fresnel * 0.55;
         alpha = 0.80;
+        roughness = 0.12;
     } else {
+        // PBR: Diffuse + Normal-Map (TBN aus Ableitungen) + ORM (AO/Rough/Metal)
         albedo = textureSample(tex, samp, in.uv).rgb * in.color;
+        let orm = textureSample(tex_orm, samp, in.uv).rgb;
+        ao = orm.r; roughness = clamp(orm.g, 0.06, 1.0); metalness = orm.b;
+        let nm = textureSample(tex_nor, samp, in.uv).rgb * 2.0 - 1.0;
+        let q0 = dpdx(in.world); let q1 = dpdy(in.world);
+        let st0 = dpdx(in.uv); let st1 = dpdy(in.uv);
+        let det = st0.x * st1.y - st1.x * st0.y;
+        if (abs(det) > 1e-8) {
+            var tang = (q0 * st1.y - q1 * st0.y) / det;
+            tang = tang - normal * dot(normal, tang);
+            let tl = length(tang);
+            if (tl > 1e-5) {
+                tang = tang / tl;
+                let bitang = cross(normal, tang) * sign(det);
+                normal = normalize(tang * nm.x - bitang * nm.y + normal * max(nm.z, 0.15));
+            }
+        }
     }
-    let diff = max(dot(normal, normalize(u.sun_dir)), 0.0);
+    let sun = normalize(u.sun_dir);
+    let diff = max(dot(normal, sun), 0.0);
     let shadow = shadow_factor(in.world, normal);
     let hemi = mix(0.55, 1.0, normal.y * 0.5 + 0.5);
-    var lit = albedo * (u.ambient * hemi + u.sun_color * diff * shadow);
-    // Spekular (Wasser stark, sonst dezent)
-    let half_dir = normalize(normalize(u.sun_dir) + view_dir);
-    let spec_pow = select(28.0, 180.0, in.color.b > 1.2);
-    let spec_amt = select(0.05, 0.85, in.color.b > 1.2);
-    lit += u.sun_color * pow(max(dot(normal, half_dir), 0.0), spec_pow) * spec_amt * shadow;
+    // GGX-Spekular nach Roughness/Metalness
+    let half_dir = normalize(sun + view_dir);
+    let ndh = max(dot(normal, half_dir), 0.0);
+    let ndv = max(dot(normal, view_dir), 0.001);
+    let a = roughness * roughness;
+    let d_ggx = (a * a) / (3.14159 * pow(ndh * ndh * (a * a - 1.0) + 1.0, 2.0) + 1e-5);
+    let k = a * 0.5;
+    let g_ggx = (diff / (diff * (1.0 - k) + k + 1e-5)) * (ndv / (ndv * (1.0 - k) + k + 1e-5));
+    let f0 = mix(vec3<f32>(0.04), albedo, metalness);
+    let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(half_dir, view_dir), 0.0), 5.0);
+    let spec = d_ggx * g_ggx * fres / (4.0 * ndv + 1e-4);
+    var lit = albedo * (1.0 - metalness * 0.85) * (u.ambient * hemi * ao + u.sun_color * diff * shadow)
+        + u.sun_color * spec * diff * shadow * select(1.0, 2.6, in.color.b > 1.2);
     // Nebel inkl. Hoehenanteil
     let dist = length(in.world - u.cam_pos);
     var fog = smoothstep(u.fog_near, u.fog_far, dist) * u.fog_density;
@@ -1068,7 +1565,7 @@ struct FsIn { @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>,
     // Post: Exposure, Saettigung, Vignette
     col *= u.exposure;
     let lum = dot(col, vec3<f32>(0.299, 0.587, 0.114));
-    col = mix(vec3<f32>(lum), col, 1.12);
+    col = mix(vec3<f32>(lum), col, 1.05);
     let uv = frag.xy / u.resolution;
     let vig = smoothstep(1.25, 0.35, length(uv - vec2<f32>(0.5)));
     col *= mix(0.78, 1.0, vig);
@@ -1097,7 +1594,15 @@ struct GpuChunk {
     center: Vec3,
     meshes: Vec<(usize, GpuMesh)>,
     trees: Option<(wgpu::Buffer, u32)>,
+    trees_oak: Option<(wgpu::Buffer, u32)>,
+    trees_palm: Option<(wgpu::Buffer, u32)>,
     rocks: Option<(wgpu::Buffer, u32)>,
+    horses: Option<(wgpu::Buffer, u32)>,
+}
+/// Mehrteiliges Modell: je Material ein Mesh (PBR-Textur sitzt korrekt).
+struct ModelMesh { parts: Vec<(usize, GpuMesh)> }
+impl ModelMesh {
+    fn tris(&self) -> u64 { self.parts.iter().map(|(_, m)| (m.count / 3) as u64).sum() }
 }
 struct GlyphInfo { uv: [f32; 4], w: f32, h: f32, xoff: f32, yoff: f32, advance: f32 }
 
@@ -1125,16 +1630,22 @@ struct Gfx {
     tex_bgs: Vec<wgpu::BindGroup>,
     identity_inst: wgpu::Buffer,
     chunks: Vec<GpuChunk>,
-    tree_mesh: GpuMesh,
-    rock_mesh: GpuMesh,
-    npc_mesh: GpuMesh,
-    enemy_mesh: GpuMesh,
-    proj_mesh: GpuMesh,
-    loot_mesh: GpuMesh,
-    herb_mesh: GpuMesh,
-    house_mesh: GpuMesh,
-    limb_mesh: GpuMesh,
-    cloud_mesh: GpuMesh,
+    tree_mesh: ModelMesh,
+    tree_lod_mesh: ModelMesh,
+    oak_mesh: ModelMesh,
+    palm_mesh: ModelMesh,
+    rock_mesh: ModelMesh,
+    horse_mesh: ModelMesh,
+    npc_mesh: ModelMesh,
+    enemy_meshes: [ModelMesh; 4],
+    proj_mesh: ModelMesh,
+    loot_mesh: ModelMesh,
+    herb_mesh: ModelMesh,
+    house_mesh: ModelMesh,
+    limb_mesh: ModelMesh,
+    cloud_mesh: ModelMesh,
+    sword_mesh: ModelMesh,
+    shield_mesh: ModelMesh,
     dyn_bufs: Vec<wgpu::Buffer>, // npc, enemy, proj, loot, herb, ed_tree, ed_rock, ed_house
     dyn_caps: Vec<usize>,
     glyphs: HashMap<char, GlyphInfo>,
@@ -1144,20 +1655,29 @@ struct Gfx {
 }
 
 fn make_texture(device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8], srgb: bool) -> wgpu::TextureView {
+    // Volle Mipmap-Kette (CPU-Boxfilter): scharf nah, kein Flimmern fern.
     let img = image::load_from_memory(bytes).expect("Textur dekodieren").to_rgba8();
     let (w, h) = img.dimensions();
+    let mips = (32 - w.max(h).leading_zeros()).max(1);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+        mip_level_count: mips, sample_count: 1, dimension: wgpu::TextureDimension::D2,
         format: if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm },
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
     });
-    queue.write_texture(wgpu::ImageCopyTexture { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-        &img, wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(h) },
-        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+    let mut level = img;
+    for mip in 0..mips {
+        let (lw, lh) = level.dimensions();
+        queue.write_texture(wgpu::ImageCopyTexture { texture: &tex, mip_level: mip, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            &level, wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * lw), rows_per_image: Some(lh) },
+            wgpu::Extent3d { width: lw, height: lh, depth_or_array_layers: 1 });
+        if lw > 1 || lh > 1 {
+            level = image::imageops::resize(&level, (lw / 2).max(1), (lh / 2).max(1),
+                image::imageops::FilterType::Triangle);
+        }
+    }
     tex.create_view(&wgpu::TextureViewDescriptor::default())
 }
-
 
 fn backend_attempts() -> Vec<(&'static str, wgpu::Backends)> {
     // Reihenfolge mit Fallbacks: Vulkan -> DX12 -> OpenGL. Per AURALIS_BACKEND erzwingbar.
@@ -1199,21 +1719,26 @@ impl Gfx {
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Linear, anisotropy_clamp: 8, ..Default::default()
+            mipmap_filter: wgpu::FilterMode::Linear, anisotropy_clamp: 16, ..Default::default()
         });
+        let tex_entry = |binding: u32| wgpu::BindGroupLayoutEntry { binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
         let tex_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None, entries: &[
-                wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+            label: None, entries: &[tex_entry(0),
                 wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
-            ]});
-        let tex_bgs: Vec<_> = TEX_BYTES.iter().map(|b| {
-            let view = make_texture(&device, &queue, b, true);
+                tex_entry(2), tex_entry(3)]});
+        let tex_bgs: Vec<_> = TEX_SETS.iter().map(|(diff, nor, orm)| {
+            let v_diff = make_texture(&device, &queue, diff, true);
+            let v_nor = make_texture(&device, &queue, nor, false);
+            let v_orm = make_texture(&device, &queue, orm, false);
             device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &tex_layout, entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&v_diff) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&v_nor) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&v_orm) },
             ]})
         }).collect();
         // Uniforms
@@ -1302,31 +1827,45 @@ impl Gfx {
                 Some((device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None,
                     contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX }), v.len() as u32))
             };
-            chunks.push(GpuChunk { center: ch.center, meshes, trees: inst_buf(&ch.trees), rocks: inst_buf(&ch.rocks) });
+            chunks.push(GpuChunk { center: ch.center, meshes, trees: inst_buf(&ch.trees),
+                trees_oak: inst_buf(&ch.trees_oak), trees_palm: inst_buf(&ch.trees_palm),
+                rocks: inst_buf(&ch.rocks), horses: inst_buf(&ch.horses) });
         }
         let identity_inst = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None,
             contents: bytemuck::bytes_of(&Instance::identity()), usage: wgpu::BufferUsages::VERTEX });
-        let dyn_caps: Vec<usize> = vec![256, 320, 96, 192, 192, 512, 512, 256, 1600, 80, 40];
+        let dyn_caps: Vec<usize> = vec![256, 160, 160, 160, 160, 96, 192, 192, 512, 512, 256, 2400, 80, 8, 8];
         let dyn_bufs: Vec<wgpu::Buffer> = dyn_caps.iter().map(|cap| device.create_buffer(&wgpu::BufferDescriptor {
             label: None, size: (cap * std::mem::size_of::<Instance>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })).collect();
-        let tree_mesh = upload(&tree_geometry());
-        let rock_mesh = upload(&rock_geometry());
-        let npc_mesh = upload(&npc_geometry());
-        let enemy_mesh = upload(&enemy_geometry());
-        let proj_mesh = upload(&sphere_geometry(0.32, [1.0, 0.55, 0.15]));
-        let loot_mesh = upload(&box_geometry([1.0, 0.8, 0.25]));
-        let herb_mesh = upload(&herb_geometry());
-        let house_mesh = upload(&house_geometry());
-        let limb_mesh = upload(&box_geometry([1.0,1.0,1.0]));
-        let cloud_mesh = upload(&sphere_geometry(1.0, [1.0,1.0,1.0]));
+        let upload_model = |parts: models::Parts| -> ModelMesh {
+            ModelMesh { parts: parts.iter().filter(|(_, b)| !b.idx.is_empty())
+                .map(|(m, b)| (*m, upload(b))).collect() }
+        };
+        let tree_mesh = upload_model(models::pine_geometry());
+        let tree_lod_mesh = upload_model(models::pine_lod_geometry());
+        let oak_mesh = upload_model(models::oak_geometry());
+        let palm_mesh = upload_model(models::palm_geometry());
+        let rock_mesh = upload_model(models::rock_geometry());
+        let horse_mesh = upload_model(models::horse_geometry());
+        let npc_mesh = upload_model(models::humanoid_geometry());
+        let enemy_meshes = [upload_model(models::wolf_geometry()), upload_model(models::goblin_geometry()),
+            upload_model(models::skeleton_geometry()), upload_model(models::bear_geometry())];
+        let proj_mesh = upload_model(models::fireball_geometry());
+        let loot_mesh = upload_model(models::chest_geometry());
+        let herb_mesh = upload_model(models::herb_geometry());
+        let house_mesh = upload_model(models::editor_house_geometry());
+        let limb_mesh = upload_model(models::limb_geometry());
+        let cloud_mesh = upload_model(models::cloud_geometry());
+        let sword_mesh = upload_model(models::sword_geometry());
+        let shield_mesh = upload_model(models::shield_geometry());
         log_global(&format!("Welt gebaut: {} Haeuser, {} Baeume, {} NPCs, {} Gegner-Spawns, {} Chunks (Original-Map 3315 m inkl. Nord-/Ostlande)",
             world.house_count, world.tree_count, world.npcs.len(), world.enemy_spawns.len(), chunks.len()));
         Ok(Self { device, queue, adapter_info, pipeline, pipeline_msaa, water_pipeline, water_pipeline_msaa,
             shadow_pipeline, shadow_bg, shadow_view, format, msaa_color: None,
             hud_pipeline, hud_pipeline_msaa, uniform_buf, uniform_bg, tex_bgs,
-            identity_inst, chunks, tree_mesh, rock_mesh,
-            npc_mesh, enemy_mesh, proj_mesh, loot_mesh, herb_mesh, house_mesh, limb_mesh, cloud_mesh,
+            identity_inst, chunks, tree_mesh, tree_lod_mesh, oak_mesh, palm_mesh, rock_mesh, horse_mesh,
+            npc_mesh, enemy_meshes, proj_mesh, loot_mesh, herb_mesh, house_mesh, limb_mesh, cloud_mesh,
+            sword_mesh, shield_mesh,
             dyn_bufs, dyn_caps, glyphs, hud_bg, depth: None, world })
     }
 
@@ -1550,20 +2089,24 @@ impl Gfx {
         let visible = visible_chunks(rp.cam_pos, rp.settings.view_distance, &centers);
         let shadow_visible = visible_chunks(rp.cam_pos, 300.0, &centers);
         // Dynamik-Buffer einmal hochladen (Schatten- + Hauptpass teilen sie)
-        let sets: [(&GpuMesh, usize, &Vec<Instance>, usize); 11] = [
-            (&self.npc_mesh, MAT_PLASTER, &dyn_inst.npc, 0),
-            (&self.enemy_mesh, MAT_PLASTER, &dyn_inst.enemy, 1),
-            (&self.proj_mesh, MAT_PLASTER, &dyn_inst.proj, 2),
-            (&self.loot_mesh, MAT_PLANKS, &dyn_inst.loot, 3),
-            (&self.herb_mesh, MAT_GRASS, &dyn_inst.herb, 4),
-            (&self.tree_mesh, MAT_PLANKS, &dyn_inst.editor_tree, 5),
-            (&self.rock_mesh, MAT_STONE, &dyn_inst.editor_rock, 6),
-            (&self.house_mesh, MAT_PLASTER, &dyn_inst.editor_house, 7),
-            (&self.limb_mesh, MAT_PLASTER, &dyn_inst.limbs, 8),
-            (&self.cloud_mesh, MAT_PLASTER, &dyn_inst.clouds, 9),
-            (&self.limb_mesh, MAT_PLASTER, &dyn_inst.player, 10),
+        let sets: Vec<(&ModelMesh, &Vec<Instance>, usize)> = vec![
+            (&self.npc_mesh, &dyn_inst.npc, 0),
+            (&self.enemy_meshes[0], &dyn_inst.enemies[0], 1),
+            (&self.enemy_meshes[1], &dyn_inst.enemies[1], 2),
+            (&self.enemy_meshes[2], &dyn_inst.enemies[2], 3),
+            (&self.enemy_meshes[3], &dyn_inst.enemies[3], 4),
+            (&self.proj_mesh, &dyn_inst.proj, 5),
+            (&self.loot_mesh, &dyn_inst.loot, 6),
+            (&self.herb_mesh, &dyn_inst.herb, 7),
+            (&self.tree_mesh, &dyn_inst.editor_tree, 8),
+            (&self.rock_mesh, &dyn_inst.editor_rock, 9),
+            (&self.house_mesh, &dyn_inst.editor_house, 10),
+            (&self.limb_mesh, &dyn_inst.limbs, 11),
+            (&self.cloud_mesh, &dyn_inst.clouds, 12),
+            (&self.sword_mesh, &dyn_inst.sword, 13),
+            (&self.shield_mesh, &dyn_inst.shield, 14),
         ];
-        for (_, _, inst, bi) in &sets {
+        for (_, inst, bi) in &sets {
             if !inst.is_empty() {
                 let n = inst.len().min(self.dyn_caps[*bi]);
                 self.queue.write_buffer(&self.dyn_bufs[*bi], 0, bytemuck::cast_slice(&inst[..n]));
@@ -1592,29 +2135,33 @@ impl Gfx {
                     pass.draw_indexed(0..mesh.count, 0, 0..1);
                     draws += 1;
                 }
-                if let Some((buf, n)) = &ch.trees {
-                    pass.set_vertex_buffer(0, self.tree_mesh.vbuf.slice(..));
-                    pass.set_vertex_buffer(1, buf.slice(..));
-                    pass.set_index_buffer(self.tree_mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..self.tree_mesh.count, 0, 0..*n);
-                    draws += 1;
-                }
-                if let Some((buf, n)) = &ch.rocks {
-                    pass.set_vertex_buffer(0, self.rock_mesh.vbuf.slice(..));
-                    pass.set_vertex_buffer(1, buf.slice(..));
-                    pass.set_index_buffer(self.rock_mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..self.rock_mesh.count, 0, 0..*n);
-                    draws += 1;
+                let dist_c = Vec3::new(ch.center.x - rp.cam_pos.x, 0.0, ch.center.z - rp.cam_pos.z).length();
+                let pine: &ModelMesh = if dist_c > 160.0 { &self.tree_lod_mesh } else { &self.tree_mesh };
+                let oak: &ModelMesh = if dist_c > 160.0 { &self.tree_lod_mesh } else { &self.oak_mesh };
+                for (model, buf_opt) in [(pine, &ch.trees), (oak, &ch.trees_oak),
+                                         (&self.palm_mesh, &ch.trees_palm), (&self.rock_mesh, &ch.rocks),
+                                         (&self.horse_mesh, &ch.horses)] {
+                    if let Some((buf, n)) = buf_opt {
+                        for (_, mesh) in &model.parts {
+                            pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
+                            pass.set_vertex_buffer(1, buf.slice(..));
+                            pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..mesh.count, 0, 0..*n);
+                            draws += 1;
+                        }
+                    }
                 }
             }
-            for (mesh, _, inst, bi) in &sets[..9] {
+            for (model, inst, bi) in &sets[..12] {
                 if inst.is_empty() { continue; }
                 let n = inst.len().min(self.dyn_caps[*bi]) as u32;
-                pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
-                pass.set_vertex_buffer(1, self.dyn_bufs[*bi].slice(..));
-                pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..mesh.count, 0, 0..n);
-                draws += 1;
+                for (_, mesh) in &model.parts {
+                    pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
+                    pass.set_vertex_buffer(1, self.dyn_bufs[*bi].slice(..));
+                    pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..mesh.count, 0, 0..n);
+                    draws += 1;
+                }
             }
         }
         // --- Hauptpass (MSAA mit Resolve oder direkt) ---
@@ -1653,34 +2200,39 @@ impl Gfx {
                         draws += 1; tris += (mesh.count / 3) as u64;
                     }
                     if !water_pass {
-                        if let Some((buf, n)) = &ch.trees {
-                            pass.set_bind_group(1, &self.tex_bgs[MAT_PLANKS], &[]);
-                            pass.set_vertex_buffer(0, self.tree_mesh.vbuf.slice(..));
-                            pass.set_vertex_buffer(1, buf.slice(..));
-                            pass.set_index_buffer(self.tree_mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                            pass.draw_indexed(0..self.tree_mesh.count, 0, 0..*n);
-                            draws += 1; tris += (self.tree_mesh.count / 3) as u64 * *n as u64;
-                        }
-                        if let Some((buf, n)) = &ch.rocks {
-                            pass.set_bind_group(1, &self.tex_bgs[MAT_STONE], &[]);
-                            pass.set_vertex_buffer(0, self.rock_mesh.vbuf.slice(..));
-                            pass.set_vertex_buffer(1, buf.slice(..));
-                            pass.set_index_buffer(self.rock_mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                            pass.draw_indexed(0..self.rock_mesh.count, 0, 0..*n);
-                            draws += 1; tris += (self.rock_mesh.count / 3) as u64 * *n as u64;
+                        let dist_c = Vec3::new(ch.center.x - rp.cam_pos.x, 0.0, ch.center.z - rp.cam_pos.z).length();
+                        let pine: &ModelMesh = if dist_c > 260.0 { &self.tree_lod_mesh } else { &self.tree_mesh };
+                        let oak: &ModelMesh = if dist_c > 260.0 { &self.tree_lod_mesh } else { &self.oak_mesh };
+                        for (model, buf_opt) in [(pine, &ch.trees), (oak, &ch.trees_oak),
+                                                 (&self.palm_mesh, &ch.trees_palm), (&self.rock_mesh, &ch.rocks),
+                                                 (&self.horse_mesh, &ch.horses)] {
+                            if let Some((buf, n)) = buf_opt {
+                                for (mat, mesh) in &model.parts {
+                                    pass.set_bind_group(1, &self.tex_bgs[*mat], &[]);
+                                    pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
+                                    pass.set_vertex_buffer(1, buf.slice(..));
+                                    pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                                    pass.draw_indexed(0..mesh.count, 0, 0..*n);
+                                    draws += 1;
+                                }
+                                tris += model.tris() * *n as u64;
+                            }
                         }
                     }
                 }
                 if !water_pass {
-                    for (mesh, mat, inst, bi) in &sets {
+                    for (model, inst, bi) in &sets {
                         if inst.is_empty() { continue; }
                         let n = inst.len().min(self.dyn_caps[*bi]);
-                        pass.set_bind_group(1, &self.tex_bgs[*mat], &[]);
-                        pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
-                        pass.set_vertex_buffer(1, self.dyn_bufs[*bi].slice(..));
-                        pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                        pass.draw_indexed(0..mesh.count, 0, 0..n as u32);
-                        draws += 1; tris += (mesh.count / 3) as u64 * n as u64;
+                        for (mat, mesh) in &model.parts {
+                            pass.set_bind_group(1, &self.tex_bgs[*mat], &[]);
+                            pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
+                            pass.set_vertex_buffer(1, self.dyn_bufs[*bi].slice(..));
+                            pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..mesh.count, 0, 0..n as u32);
+                            draws += 1;
+                        }
+                        tris += model.tris() * n as u64;
                     }
                 }
             }
@@ -2113,8 +2665,7 @@ impl Game {
             let rot = Mat4::from_rotation_y(yaw);
             let world_off = rot.transform_vector3(off);
             let m = Mat4::from_translation(base + world_off) * rot * Mat4::from_rotation_x(swing)
-                * Mat4::from_translation(Vec3::new(0.0, -len * 0.5, 0.0))
-                * Mat4::from_scale(Vec3::new(0.30, len / 0.55, 0.30));
+                * Mat4::from_scale(Vec3::new(1.0, len / 0.55, 1.0));
             d.limbs.push(Instance::new(m, color));
         };
         for n in &self.npcs {
@@ -2139,15 +2690,25 @@ impl Game {
             let phase = self.time * 10.0 + e.home.x;
             let bob = if chasing { phase.sin().abs() * 0.09 } else { (self.time * 2.0 + e.home.z).sin() * 0.02 };
             let attack_lunge = if e.atk_cd > 0.95 { 0.18 } else { 0.0 };
-            d.enemy.push(Instance::new(Mat4::from_translation(e.pos + Vec3::new(0.0, bob, 0.0))
+            d.enemies[e.art as usize].push(Instance::new(Mat4::from_translation(e.pos + Vec3::new(0.0, bob, 0.0))
                 * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_x(attack_lunge)
                 * Mat4::from_scale(Vec3::splat(e.scale())), e.color()));
             let sw = if chasing { phase.sin() * 0.8 } else { 0.0 };
-            for (lx, lz, ph) in [(-0.22,0.45,0.0),(0.22,0.45,3.14),(-0.22,-0.45,3.14),(0.22,-0.45,0.0)] {
-                limb(&mut d, e.pos + Vec3::new(0.0, bob, 0.0), yaw,
-                    Vec3::new(lx * e.scale(), 0.52 * e.scale(), lz * e.scale()),
-                    (phase + ph).sin() * if chasing { 0.8 } else { 0.0 } + sw * 0.0,
-                    0.52 * e.scale(), e.color());
+            if e.art == 1 || e.art == 2 {
+                // Goblin/Skelett: Arme + Beine wie Humanoide
+                let base = e.pos + Vec3::new(0.0, bob, 0.0);
+                let sc = e.scale();
+                limb(&mut d, base, yaw, Vec3::new(-0.46 * sc, 1.02 * sc, 0.0), sw, 0.68 * sc, e.color());
+                limb(&mut d, base, yaw, Vec3::new(0.46 * sc, 1.02 * sc, 0.0), -sw - attack_lunge * 3.0, 0.68 * sc, e.color());
+                limb(&mut d, base, yaw, Vec3::new(-0.18 * sc, 0.55 * sc, 0.0), -sw, 0.55 * sc, e.color());
+                limb(&mut d, base, yaw, Vec3::new(0.18 * sc, 0.55 * sc, 0.0), sw, 0.55 * sc, e.color());
+            } else {
+                for (lx, lz, ph) in [(-0.22,0.45,0.0),(0.22,0.45,3.14),(-0.22,-0.45,3.14),(0.22,-0.45,0.0)] {
+                    limb(&mut d, e.pos + Vec3::new(0.0, bob, 0.0), yaw,
+                        Vec3::new(lx * e.scale(), 0.52 * e.scale(), lz * e.scale()),
+                        (phase + ph).sin() * if chasing { 0.8 } else { 0.0 },
+                        0.52 * e.scale(), e.color());
+                }
             }
         }
         for pr in &self.projectiles {
@@ -2183,9 +2744,9 @@ impl Game {
             let x = ((seed + self.time * 2.2 + self.pos.x * 0.25) % span) - span / 2.0 + self.pos.x * 0.75;
             let z = ((seed * 1.7) % span) - span / 2.0 + self.pos.z * 0.75;
             let y = 135.0 + (i % 5) as f32 * 16.0;
-            let sc = 48.0 + (i % 7) as f32 * 11.0;
+            let sc = 26.0 + (i % 7) as f32 * 6.0;
             d.clouds.push(Instance::new(Mat4::from_translation(Vec3::new(x, y, z))
-                * Mat4::from_scale(Vec3::new(sc, sc * 0.16, sc * 0.55)), cloud_col));
+                * Mat4::from_scale(Vec3::new(sc, sc * 0.42, sc * 0.8)), cloud_col));
         }
         let (sun_dir, sun_color, _, _, _, _) = day_light(self.day_hours);
         d.clouds.push(Instance::new(Mat4::from_translation(self.pos + sun_dir * 780.0)
@@ -2216,12 +2777,18 @@ impl Game {
             self.pos + fwd * 0.85 + right * 0.42 - Vec3::new(0.0, 0.38, 0.0)
         };
         let blade_pitch = -0.7 + swing_t * 2.4;
-        d.player.push(Instance::new(Mat4::from_translation(hand + fwd * 0.45)
-            * Mat4::from_rotation_y(self.yaw) * Mat4::from_rotation_x(blade_pitch)
-            * Mat4::from_scale(Vec3::new(0.10, 0.12, 2.0)), [1.25, 1.3, 1.4]));
-        d.player.push(Instance::new(Mat4::from_translation(hand)
-            * Mat4::from_rotation_y(self.yaw) * Mat4::from_rotation_x(blade_pitch)
-            * Mat4::from_scale(Vec3::new(0.55, 0.10, 0.12)), [0.85, 0.65, 0.25]));
+        // Echtes Schwert-Modell (Klinge +z) + Schild
+        d.sword.push(Instance::new(Mat4::from_translation(hand)
+            * Mat4::from_rotation_y(self.yaw + std::f32::consts::PI)
+            * Mat4::from_rotation_x(blade_pitch), [1.0, 1.0, 1.0]));
+        let shield_pos = if self.third_person {
+            feet + Vec3::new(0.0, 1.15, 0.0) - fwd * 0.38
+        } else {
+            self.pos + fwd * 0.75 - right * 0.48 - Vec3::new(0.0, 0.42, 0.0)
+        };
+        d.shield.push(Instance::new(Mat4::from_translation(shield_pos)
+            * Mat4::from_rotation_y(self.yaw + std::f32::consts::PI)
+            * Mat4::from_rotation_x(if self.third_person { 0.12 } else { -0.25 }), [1.0, 1.0, 1.0]));
         d
     }
     fn save_path() -> std::path::PathBuf {
@@ -3386,7 +3953,13 @@ fn screenshot(path: &str) {
     };
     println!("Screenshot-GPU: {}", gfx.adapter_info);
     let mut game = Game::new(&gfx.world);
-    game.pos = Vec3::new(26.0, terrain_height(26.0, 185.0) + 9.0, 185.0);
+    game.pos = Vec3::new(14.0, terrain_height(14.0, 168.0) + 1.7, 168.0);
+    game.yaw = -0.12; game.pitch = -0.06;
+    if let Ok(v) = std::env::var("AURALIS_POS") {
+        let f: Vec<f32> = v.split(',').filter_map(|t| t.parse().ok()).collect();
+        if f.len() >= 2 { game.pos = Vec3::new(f[0], terrain_height(f[0], f[1]) + 1.7, f[1]); }
+        if f.len() >= 3 { game.yaw = f[2]; }
+    }
     for _ in 0..120 { game.update(1.0/60.0); }
     let (w, h) = (1600u32, 900u32);
     let tex = gfx.device.create_texture(&wgpu::TextureDescriptor { label: None,
@@ -3405,7 +3978,9 @@ fn screenshot(path: &str) {
     if let Ok(tab) = std::env::var("AURALIS_TAB") { game.settings_tab = tab.parse().unwrap_or(0); }
     let hud = game.hud_lines(0.0, 0.0, 0, 0, 0, gfx.chunks.len(), ui_mode);
     let dyn_inst = game.dyn_instances();
-    let rp = RenderParams { cam_pos: game.pos, yaw: -0.18, pitch: -0.10, time: 2.0,
+    let back = Vec3::new(-game.yaw.sin(), 0.0, game.yaw.cos());
+    let cam_pos = game.pos + back * 13.0 + Vec3::new(0.0, 5.5, 0.0);
+    let rp = RenderParams { cam_pos, yaw: game.yaw - 0.08, pitch: -0.16, time: 2.0,
         day_hours: game.day_hours, settings: game.settings, centered_ui: ui_mode != Mode::Playing };
     let (d, t, v) = gfx.render(&view, w, h, &hud, &dyn_inst, &rp);
     println!("Draw Calls {d} Dreiecke {t} Chunks {v}/{} Haeuser {} Baeume {} NPCs {} Gegner {}",
@@ -3671,7 +4246,7 @@ mod tests {
         g.editor_objs.push(EditorObj { kind: 2, pos: Vec3::new(10.0, 5.0, 10.0), yaw: 0.5, scale: 1.2 });
         let d = g.dyn_instances();
         assert_eq!(d.editor_house.len(), 1);
-        assert!(d.npc.len() > 0 && d.enemy.len() >= 0);
+        assert!(d.npc.len() > 0 && d.enemies.iter().map(|v| v.len()).sum::<usize>() > 0);
         g.gold = 777; g.save();
         let mut g2 = Game::new(&w);
         g2.load();
@@ -3717,7 +4292,7 @@ mod tests {
         let d = g.dyn_instances();
         assert!(d.limbs.len() > 40, "Gliedmassen: {}", d.limbs.len());
         assert!(d.clouds.len() >= 35);
-        assert_eq!(d.player.len(), 2);
+        assert_eq!(d.sword.len(), 1); assert_eq!(d.shield.len(), 1);
         // Settings/Charakter/Day ueberleben Save/Load
         g.settings.volume = 0.3; g.settings.shadows = false; g.day_hours = 19.25; g.char_name = 3;
         g.save();
@@ -3775,5 +4350,57 @@ mod tests {
         assert!(l.iter().any(|x| x.contains("[E]")));
         g.settings_tab = 2;
         assert!(g.hud_lines(60.0,16.0,1,1,1,400,Mode::Settings).iter().any(|x| x.contains("Abmelden")));
+    }
+
+    #[test]
+    fn pbr_texturen_und_modelle() {
+        // 20 PBR-Materialien, je Diffuse+Normal+ORM eingebettet und dekodierbar
+        assert_eq!(MAT_COUNT, 20);
+        for (diff, nor, orm) in TEX_SETS {
+            for bytes in [diff, nor, orm] {
+                assert!(bytes.len() > 3000, "Textur zu klein");
+                let img = image::load_from_memory(bytes).expect("Textur dekodieren");
+                assert_eq!(img.width(), 512);
+                assert_eq!(img.height(), 512);
+            }
+        }
+        // Modelle: mehrteilig, echte Dreiecke, mehrere Materialien
+        let models: Vec<(&str, models::Parts)> = vec![
+            ("Kiefer", models::pine_geometry()), ("Eiche", models::oak_geometry()),
+            ("Palme", models::palm_geometry()), ("Fels", models::rock_geometry()),
+            ("Mensch", models::humanoid_geometry()), ("Wolf", models::wolf_geometry()),
+            ("Goblin", models::goblin_geometry()), ("Skelett", models::skeleton_geometry()),
+            ("Baer", models::bear_geometry()), ("Pferd", models::horse_geometry()),
+            ("Schwert", models::sword_geometry()), ("Schild", models::shield_geometry()),
+            ("Truhe", models::chest_geometry()),
+        ];
+        for (name, parts) in &models {
+            let tris: usize = parts.iter().map(|(_, b)| b.idx.len() / 3).sum();
+            assert!(tris > 50, "{name} nur {tris} Dreiecke");
+            assert!(parts.len() >= 2, "{name} nur {} Materialien", parts.len());
+            for (mat, b) in parts {
+                assert!(*mat < MAT_COUNT);
+                assert_eq!(b.idx.len() % 3, 0);
+                assert!(b.idx.iter().all(|i| (*i as usize) < b.verts.len()));
+            }
+        }
+        // LOD ist deutlich leichter als Detail-Kiefer
+        let detail: usize = models::pine_geometry().iter().map(|(_, b)| b.idx.len()).sum();
+        let lod: usize = models::pine_lod_geometry().iter().map(|(_, b)| b.idx.len()).sum();
+        assert!(lod < detail / 2, "LOD {lod} vs Detail {detail}");
+        // Welt: Baumvarianten + Pferde + Deko-Materialien vorhanden
+        let w = build_world();
+        let pines: usize = w.chunks.iter().map(|c| c.trees.len()).sum();
+        let oaks: usize = w.chunks.iter().map(|c| c.trees_oak.len()).sum();
+        let palms: usize = w.chunks.iter().map(|c| c.trees_palm.len()).sum();
+        let horses: usize = w.chunks.iter().map(|c| c.horses.len()).sum();
+        assert!(pines > 500 && oaks > 500 && palms > 50, "Kiefer {pines} Eiche {oaks} Palme {palms}");
+        assert!(horses >= 12, "Pferde {horses}");
+        let mats_used: std::collections::HashSet<usize> = w.chunks.iter()
+            .flat_map(|c| c.meshes.keys().copied()).collect();
+        assert!(mats_used.len() >= 16, "Materialien in Welt: {}", mats_used.len());
+        let world_tris: usize = w.chunks.iter()
+            .flat_map(|c| c.meshes.values()).map(|b| b.idx.len() / 3).sum();
+        assert!(world_tris > 400_000, "Welt-Dreiecke {world_tris}");
     }
 }

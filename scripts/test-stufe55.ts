@@ -20,8 +20,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.8 Stufe 58 (Stufe-55-Länder erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v5.8 – Stufe 58"') && pkg.version === "5.8.0");
+check("Version v5.9 Stufe 59 (Stufe-55-Länder erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v5.9 – Stufe 59"') && pkg.version === "5.9.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",

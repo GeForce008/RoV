@@ -24,7 +24,7 @@ check("1326-m-Welt in editor.html", editor.includes("scaleWorldPositions"));
 check("Editor-Löschungen/Overrides in editor.html", editor.includes("loadWeltOverrides") && editor.includes("editorDeleted"));
 
 const spiel = read("../index.html");
-check("Spiel v5.8 mit Audio ?v=58 (Stufe 58, Editor unverändert)", spiel.includes("voice-audio-1.js?v=58") && spiel.includes("voice-audio-8.js?v=57"));
+check("Spiel v5.9 mit Audio ?v=59 (Stufe 59, Editor unverändert)", spiel.includes("voice-audio-1.js?v=59") && spiel.includes("voice-audio-8.js?v=59"));
 
 if (fails) { console.error(`${fails} FAIL`); process.exit(1); }
 console.log("ALL PASSED");

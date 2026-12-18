@@ -17,8 +17,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.8 Stufe 58 + Package 5.8.0",
-  sponsors.includes('GAME_VERSION = "Auralis v5.8 – Stufe 58"') && pkg.version === "5.8.0");
+check("Version v5.9 Stufe 59 + Package 5.9.0",
+  sponsors.includes('GAME_VERSION = "Auralis v5.9 – Stufe 59"') && pkg.version === "5.9.0");
 check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("POIs/Zonen/Straßen neue Stadtteile (roh)",
   engine.includes('{ id: "grauwacht-neustadt", name: "Neustadt von Grauwacht", x: 138, z: 94')
@@ -79,9 +79,9 @@ check("Start schneller: BoundingSphere statt Box3, Straßen-Bounding-Box",
   engine.includes("Stufe 58: BoundingSphere statt Box3 über alle Instanzen")
   && engine.includes("Stufe 58: Bounding-Box-Skip")
   && engine.includes("sattere Wiesen"));
-check("Changelog Stufe 58 oben, ehrlich (Browser-Grafik/Mitspieler/Stimme)",
+check("Changelog Stufe 58 erhalten (nach Stufe 59), ehrlich",
   app.includes('titel: "Stufe 58 / v5.8 – Schöner, mehr Deko, mehr Leben, größer"')
-  && app.indexOf("Stufe 58 / v5.8") < app.indexOf("Stufe 57 / v5.7")
+  && app.indexOf("Stufe 59 / v5.9") < app.indexOf("Stufe 58 / v5.8") && app.indexOf("Stufe 58 / v5.8") < app.indexOf("Stufe 57 / v5.7")
   && app.includes("Grafik wie New World kann der Browser nicht"));
 check("Stufe 57 erhalten: Auralia/Quests/feindfrei",
   engine.includes("private buildCity57()")

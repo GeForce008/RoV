@@ -6018,7 +6018,7 @@ export class Engine {
     });
     this.nodes.push({
       kind: "fisch", group: new THREE.Group(), fishingSpotId: "tiefwasser",
-      pos: new THREE.Vector3(64, -0.55, 104),
+      pos: new THREE.Vector3(64, -0.55, 136), // Stufe 59: am Wasser (vorher trockenes Plateau)
       available: true, respawnAt: 0, label: "Angeln (Tiefwasser vor der Südküste)",
     });
     this.buildFishingSpotMarkers();
@@ -12017,7 +12017,7 @@ export class Engine {
     this.nodes.push({
       kind: "fisch",
       group: new THREE.Group(),
-      pos: new THREE.Vector3(-285, 0.8, 182),
+      pos: new THREE.Vector3(-285, 0.8, 176), // Stufe 59: am Wasser
       available: true, respawnAt: 0, fishingSpotId: "sturmhafen-kai",
       label: "Angeln (Kai von Sturmhafen)",
     });
@@ -12576,7 +12576,7 @@ export class Engine {
     this.nodes.push({
       kind: "fisch",
       group: new THREE.Group(),
-      pos: new THREE.Vector3(235, 0.8, 182),
+      pos: new THREE.Vector3(235, 0.8, 171), // Stufe 59: am Wasser
       available: true, respawnAt: 0, fishingSpotId: "yumara-kai",
       label: "Angeln (Kai von Yumara)",
     });
@@ -16838,7 +16838,7 @@ export class Engine {
     // Stufe 4: weitere Angelplätze (Südmeer-Küste, Nebelmoor-Teich)
     this.nodes.push({
       kind: "fisch", group: new THREE.Group(),
-      pos: new THREE.Vector3(48, -0.55, 104),
+      pos: new THREE.Vector3(48, -0.55, 133), // Stufe 59: am Wasser (vorher trockenes Plateau)
       available: true, respawnAt: 0, fishingSpotId: "suedmeer-kueste", label: "Angeln (Südmeer-Küste)",
     });
     this.nodes.push({
@@ -21547,7 +21547,7 @@ export class Engine {
     // Elitegebiete (Stufe 3): Elitegegner mit Wachen, bessere Beute
     this.spawnOld("elite", -96, -104, { name: "Karath-Hüter", level: 14 });
     this.spawnOld("verdorben", -90, -100, { name: "Karath-Akolyth", level: 12, hpMult: 1.5 });
-    this.spawnOld("elite", 196, 108, { name: "Moorwächter", level: 14 });
+    this.spawnOld("elite", 192, 94, { name: "Moorwächter", level: 14 }); // Stufe 59: trocken (vorher im Wasser)
     this.spawnOld("spinne", 190, 102, { name: "Moorbrutmutter", level: 12, hpMult: 2.2 });
     this.spawnOld("elite", -216, -196, { name: "Frostmark-Hüter", level: 17 });
     this.spawnOld("elite", 244, -96, { name: "Sandmeer-Hüter", level: 16 });
@@ -21587,7 +21587,7 @@ export class Engine {
       this.spawnOld("wolf", x, z, { name: "Dschungeljaguar", level: 24, hpMult: 3.6, dmgMult: 1.75, xpMult: 3.0, questTag: "jaguar" });
     for (const [x, z] of [[208, 240], [202, 234], [214, 246], [196, 240]] as [number, number][])
       this.spawnOld("bandit", x, z, { name: "Tempelwächter", level: 24, hpMult: 3.4, dmgMult: 1.7, xpMult: 3.0, questTag: "tempelwaechter" });
-    this.spawnOld("elite", 190, 286, { name: "Hauptmann der Tempelwächter", level: 26, hpMult: 1.7, dmgMult: 1.5, xpMult: 2.2, questTag: "tempelwaechter" });
+    this.spawnOld("elite", 196, 272, { name: "Hauptmann der Tempelwächter", level: 26, hpMult: 1.7, dmgMult: 1.5, xpMult: 2.2, questTag: "tempelwaechter" }); // Stufe 59: trocken (vorher im Meer)
     for (const [x, z] of [[232, 282], [256, 278]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
     this.spawnOld("wolf", 278, 262, { name: "Sonnenjaguar von Yumara", level: 27, hpMult: 6.5, dmgMult: 2.1, xpMult: 3.2, worldBossId: "sonnenjaguar", questTag: "jaguar" });
@@ -21620,7 +21620,7 @@ export class Engine {
       this.spawnOld("skelett", x, z, { name: "Frostskelett", level: 14, hpMult: 1.5, questTag: "frostskelett" });
     for (const [x, z] of [[202, 64], [164, 92]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Moorspinne", level: 10, hpMult: 1.9, questTag: "moorspinne" });
-    this.spawnOld("schamane", 196, 108, { name: "Moorschamane", level: 12 });
+    this.spawnOld("schamane", 204, 92, { name: "Moorschamane", level: 12 }); // Stufe 59: trocken + eigener Platz (vorher im Wasser)
     for (const [x, z] of [[256, -34], [236, -70]] as [number, number][])
       this.spawnOld("bandit", x, z, { name: "Wüstenräuber", level: 11, hpMult: 1.8 });
     for (const [x, z] of [[228, -88], [266, -52]] as [number, number][])
@@ -31446,7 +31446,7 @@ export class Engine {
     const p = this.player.position;
     let best: THREE.Vector3 | null = null;
     let bestScore = Infinity;
-    for (let r = 0; r <= 6; r += 1.5) {
+    for (let r = 0; r <= 10; r += 1.5) { // Stufe 59: auch von Kai-Kanten ins Wasser
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
         const x = node.pos.x + Math.sin(a) * r;
         const z = node.pos.z + Math.cos(a) * r;

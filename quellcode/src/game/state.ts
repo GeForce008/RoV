@@ -581,7 +581,7 @@ export const DEFAULT_KEYBINDS: Record<KeybindId, string> = {
   heal: "h", mana: "g", swap: "x", dodge: "q",
 };
 /** Tasten, die fest für Bewegung/Menüs reserviert sind. */
-export const RESERVED_KEYS = new Set(["w","a","s","d","1","2","3","i","m","c","b","p","l","n","u","o","y","k","v","j","z","tab","escape"," ","shift","arrowup","arrowdown","arrowleft","arrowright"]);
+export const RESERVED_KEYS = new Set(["w","a","s","d","1","2","3","5","6","i","m","c","b","p","l","n","u","o","y","k","v","j","z","tab","escape"," ","shift","arrowup","arrowdown","arrowleft","arrowright"]); // Stufe 59: 5/6 bleiben frei (kein Dodge/Block)
 export function sanitizeKeybinds(raw: unknown): Record<KeybindId, string> {
   const out = { ...DEFAULT_KEYBINDS };
   if (!raw || typeof raw !== "object") return out;
@@ -1361,14 +1361,14 @@ export interface FishingSpot {
 export const FISHING_SPOTS_RAW: FishingSpot[] = [
   { id: "stillsee-steg", name: "Stillsee-Steg", region: "see", x: -18, z: -39, reqLevel: 1, tier: 1, loot: "Barsch, Silberfisch, Karpfen" },
   { id: "silberfluss", name: "Silberfluss-Ufer", region: "fluss", x: -28.5, z: 28, reqLevel: 10, tier: 2, loot: "Forelle, Karpfen, Aal" },
-  { id: "suedmeer-kueste", name: "Südmeer-Küste", region: "meer", x: 48, z: 104, reqLevel: 15, tier: 2, loot: "Makrele, Silberfisch, Seebarsch" },
+  { id: "suedmeer-kueste", name: "Südmeer-Küste", region: "meer", x: 48, z: 133, reqLevel: 15, tier: 2, loot: "Makrele, Silberfisch, Seebarsch" }, // Stufe 59: ans echte Ufer (vorher kein Wasser im Wurfradius)
   { id: "salzhafen-kai", name: "Kai von Salzhafen", region: "hafen", x: -152, z: 132, reqLevel: 25, tier: 2, loot: "Seebarsch, Makrele, Papageifisch" },
   { id: "moor-teich", name: "Moor-Teich", region: "moor", x: 176, z: 80, reqLevel: 40, tier: 3, loot: "Moor-Aal, Hecht, Mondfisch (nachts)" },
   { id: "oase", name: "Oase im Sandmeer", region: "oase", x: 221, z: -38, reqLevel: 60, tier: 3, loot: "Goldener Oasenfisch, Goldkarpfen" },
-  { id: "sturmhafen-kai", name: "Kai von Sturmhafen", region: "hafen", x: -285, z: 182, reqLevel: 85, tier: 4, loot: "Papageifisch, Thunfisch, Schätze" },
-  { id: "yumara-kai", name: "Kai von Yumara", region: "hafen", x: 235, z: 182, reqLevel: 110, tier: 4, loot: "Piranha, Papageifisch, Schätze" },
+  { id: "sturmhafen-kai", name: "Kai von Sturmhafen", region: "hafen", x: -285, z: 176, reqLevel: 85, tier: 4, loot: "Papageifisch, Thunfisch, Schätze" }, // Stufe 59: ans Wasser gerückt
+  { id: "yumara-kai", name: "Kai von Yumara", region: "hafen", x: 235, z: 171, reqLevel: 110, tier: 4, loot: "Piranha, Papageifisch, Schätze" }, // Stufe 59: ans Wasser gerückt
   { id: "stillsee-tiefe", name: "Stillsee-Tiefenstelle (Westufer)", region: "see", x: -59.5, z: -42, reqLevel: 140, tier: 5, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" },
-  { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 104, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" },
+  { id: "tiefwasser", name: "Tiefwasser vor der Südküste", region: "meer", x: 64, z: 136, reqLevel: 170, tier: 5, loot: "Thunfisch, Mondfisch, große Schätze" }, // Stufe 59: ans echte Ufer
   { id: "spiegelsee", name: "Spiegelsee (Königssteppe)", region: "see", x: -140, z: -476, reqLevel: 45, tier: 3, loot: "Hecht, Karpfen, Goldkarpfen" }, // Stufe 54
   { id: "smaragdsee", name: "Smaragdsee (Smaragdlande)", region: "see", x: 700, z: 74, reqLevel: 55, tier: 4, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" }, // Stufe 55
 ];
@@ -2451,7 +2451,12 @@ export function xpForLevel(level: number): number {
   // steiler als früher – zusammen mit ~40 % weniger XP pro Quest und
   // Gegner bleibt man spürbar länger in jedem Gebiet.
   const late = Math.max(0, level - 10);
-  return Math.round(92 * Math.pow(level, 1.4) + level * 16 + late * late * 18);
+  // Stufe 59 (Test): Alle einmaligen Quests + ihre Kills reichten nur bis
+  // ca. Level 34 – der Tiefenherz-Raid (ab 38, empfohlen 40) war nur mit
+  // ~1500 Extra-Kills erreichbar. Früh bleibt die Kurve gleich (langsam
+  // leveln wie gewünscht, Level-10-Gate unverändert), spät wird sie
+  // flacher, damit Level 38–40 mit dem vorhandenen Inhalt erreichbar ist.
+  return Math.round(92 * Math.pow(level, 1.4) + level * 16 + late * late * 5);
 }
 export function weaponXpForLevel(level: number): number {
   return Math.round(82 * Math.pow(level, 1.35));
@@ -5051,6 +5056,30 @@ export function normalizeState(raw: unknown): GameState | null {
     }
     s.version = 2;
   }
+  // Stufe 59 (Test): Kaputte/fehlende Container dürfen den Charakter
+  // nicht mehr abstürzen lassen – defensiv neu anlegen, Fortschritt bleibt.
+  const obj59 = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  s.weapons = obj59(s.weapons) as GameState["weapons"];
+  s.weaponSkills = obj59(s.weaponSkills) as GameState["weaponSkills"];
+  s.professions = obj59(s.professions) as GameState["professions"];
+  s.quests = obj59(s.quests) as GameState["quests"];
+  s.inventory = obj59(s.inventory) as GameState["inventory"];
+  s.storage = obj59(s.storage) as GameState["storage"];
+  s.houseChest = obj59(s.houseChest) as GameState["houseChest"];
+  s.equipped = obj59(s.equipped) as GameState["equipped"];
+  if (!Array.isArray(s.gear)) s.gear = [];
+  if (!WEAPON_IDS.includes(s.activeWeapon)) s.activeWeapon = "schwert";
+  if (!WEAPON_IDS.includes(s.secondaryWeapon)) s.secondaryWeapon = "bogen";
+  if (!FACTIONS[s.faction]) s.faction = "sonnenbund";
+  // Gold nie negativ, Inventar nur bekannte Items mit positiver Menge.
+  s.gold = Math.max(0, Math.floor(Number.isFinite(s.gold) ? s.gold : 0));
+  for (const bag of [s.inventory, s.storage, s.houseChest]) {
+    for (const k of Object.keys(bag)) {
+      const n = bag[k];
+      if (!ITEMS[k] || typeof n !== "number" || !Number.isFinite(n) || n <= 0) delete bag[k];
+      else bag[k] = Math.floor(n);
+    }
+  }
   for (const id of WEAPON_IDS) {
     s.weapons[id] ??= { xp: 0, level: 1 };
     s.weaponSkills[id] ??= [];
@@ -5537,6 +5566,11 @@ export function normalizeState(raw: unknown): GameState | null {
   s.marking = Math.max(0, Math.min(2, s.marking ?? 0));
   s.outfit = Math.max(0, Math.min(5, s.outfit ?? 0));
   s.level = Math.max(1, Math.min(LEVEL_CAP, s.level || 1));
+  // Stufe 59 (Test): HP/Mana in gültige Grenzen klemmen
+  // (kaputte Stände luden sonst mit 99999 HP oder negativem Leben).
+  if (!s.attrs || typeof s.attrs !== "object") s.attrs = { str: 5, dex: 5, int: 5, foc: 5, con: 5 };
+  s.hp = Math.max(1, Math.min(maxHp(s), Math.round(Number.isFinite(s.hp) ? s.hp : maxHp(s))));
+  s.mana = Math.max(0, Math.min(maxMana(s), Math.round(Number.isFinite(s.mana) ? s.mana : maxMana(s))));
   s.minimapZoom = Math.max(0, Math.min(4, Math.round(s.minimapZoom ?? 2)));
   return s;
 }

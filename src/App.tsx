@@ -5349,6 +5349,15 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 57 / v5.7 – Große Stadt, viele Quests, Feinde raus",
+    punkte: [
+      "👑 Wie du gesagt hast, Rainer: Die Welt lebt jetzt richtig. Neu im Nordosten (Nordstraße ab Smaragdwacht, Weststraße ab Feste Königsblick): die Kronenstadt Auralia – die größte Stadt der Oberwelt mit großer Stadtmauer, 4 Toren, 8 Türmen, Kronenplatz mit Brunnen und Krone, Rathaus, Kronenmarkt, Handwerkerviertel mit allen Stationen, Gasthaus „Zur Krone“ als Respawn, Kronenstall, Barbier, Makler, Lagerhaus und vielen Bewohnern. Dazu Vorstädte vor Feste Königsblick und Smaragdwacht, damit auch sie große Städte werden.",
+      "📜 31 neue Quests: lange Auralia-Reihe bei Bürgermeisterin Aurelia (Level 30–36, Ehrenbürger-Titel) plus Stadtleben-Reihen in Grauwacht, Salzhafen, Königsblick und Smaragdwacht mit neuen Questgebern.",
+      "🕊️ Und ganz wichtig: Alle Feinde sind raus aus Dörfern, Städten und Quest-Gebieten – kein Gegner spawnt, wandert, verfolgt oder schießt mehr in Grauwacht, Salzhafen, Grünau, Rebenhain, Festung, Frostmark-Lager, Windhöhe, Moor-Lager, Oase, Königsblick, Smaragdwacht, Auralia und alle anderen Orte hinein. Quest-Ziele und Welt-Event-Angreifer stehen jetzt draußen vor den Toren, wo sie hingehören. Das gilt auch für fremde Fraktions-Hauptstädte: Dort schießt niemand mehr auf dich. Nur selbst gestartete Duelle/Arenen/Kriege und Dungeons/Raids haben noch Kampf.",
+      "Ehrlich: Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont. Der Performance-Hotfix v5.6 (weniger Lichtberechnungen) bleibt erhalten.",
+    ],
+  },
+  {
     titel: "Performance-Hotfix v5.6 – Weniger Lichtberechnungen in Städten",
     punkte: [
       "Die Grafik-Engine hat bisher zehn dynamische Punktlichter in jedem Objekt-Shader mitgerechnet – auch wenn mehrere davon gerade kein Licht abgegeben haben. In dicht bebauten Städten kostet das GPU-Zeit für fast jedes sichtbare Pixel.",
@@ -5409,7 +5418,7 @@ const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
       "🕊️ Die neutrale Tiefenstadt ist da: Vom neuen Tiefenbahnhof in Grauwacht (Südwest, Schaffnerin Mila) fährt die Tiefenbahn kostenlos in die größte Stadt von Auralis – 480 × 480 m, über viermal so groß wie Grauwacht, voll dekoriert mit über 70 Häusern, schönen Plätzen, Brunnen, Statuen, Kristallen und Laternen. Dort ist kein Kampf und es gibt nur freundliche NPCs: alle Fraktionen gemeinsam.",
       "Meisterhallen mit allen Berufen (+50 %) im Norden, Markt der vier Banner und Bank mit Lagerplätzen (nur vor Ort, niemals über das Menü) im Osten, Wohnviertel mit Gasthaus/Barbier/Makler, Tiefenstall und Begleiterhaus im Westen, vier Botschaften am Friedensplatz (vierte noch versiegelt), Hauptbahnhof und innerstädtische Tiefenbahn im Süden.",
       "Kleine Tiefenstadt-Quests plus Endgame-Kette „Das Tiefenherz“ und riesiger 20er-Raid unter der Stadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert, Endboss: König unter dem Berg).",
-      "Draußen gilt: Nur deine eigene Hauptstadt und die Tiefenstadt sind sicher – fremde Fraktionsstädte warnen dich und beschießen dich dann mit Stadtwachen und Verteidigern (simuliert). Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
+      "Draußen galt damals: Fremde Fraktionsstädte beschossen dich – seit Stufe 57 sind alle Städte feindfrei, auch fremde Hauptstädte. Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
     ],
   },
   {

@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v5.6 Stufe 56: Graue Flaechen weg – ferne Schneeberge als Horizont-Ring um den Spieler statt fest in Nord-/Ostlanden, Wolken ueber ganzer Welt, Kamera-Far +620; auf v5.5.1 Engine-Profil, Audio 499 extern ?v=56",
+  "description": "Auralis v5.7 Stufe 57: Kronenstadt Auralia (groesste Oberwelt-Stadt, Mauerring roh 176 m/Laufzeit ca. 292 m, 4 Viertel, Rathaus/Markt/Handwerk/Gasthaus/Stall) + Vorstaedte Koenigsblick/Smaragdwacht + 31 neue Quests + alle Feinde raus aus Doerfern/Staedten/Quest-Gebieten (kein Spawn/Wandern/Verfolgen/Schiessen hinein, auch fremde Hauptstaedte feindfrei); auf v5.6 Perf-Hotfix, Audio 499 extern ?v=57",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -54,8 +54,9 @@
     "test:welt-overrides-merge": "bun ./scripts/test-welt-overrides-merge.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:engine60": "bun ./scripts/test-engine60.ts",
-    "test:stufe56": "bun ./scripts/test-stufe56.ts"
+    "test:stufe56": "bun ./scripts/test-stufe56.ts",
+    "test:stufe57": "bun ./scripts/test-stufe57.ts"
   },
   "type": "module",
-  "version": "5.6.0"
+  "version": "5.7.0"
 }

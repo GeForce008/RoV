@@ -21,7 +21,7 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
 check("Version v5.5 Stufe 55 + Package 5.5.0",
-  sponsors.includes('GAME_VERSION = "Auralis v5.6 – Stufe 56"') && pkg.version === "5.6.0");
+  sponsors.includes('GAME_VERSION = "Auralis v5.7 – Stufe 57"') && pkg.version === "5.7.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.11"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
@@ -41,9 +41,9 @@ check("Schreine + Gasthaus Smaragdwacht + Safe Zones",
   && SAFE_ZONES.some((z) => z.name === "Smaragdwacht"));
 check("Weltbosse Varghul + Sylvaris",
   WORLD_BOSSES.some((b) => b.id === "varghul") && WORLD_BOSSES.some((b) => b.id === "sylvaris"));
-check("Regionen Königssteppe 24–32 + Smaragdlande 28–36, Route 9 + 10",
+check("Regionen Königssteppe 24–32 + Smaragdlande 28–38 (Stufe 57 Auralia), Route 9 + 10",
   REGIONS.some((r) => r.id === "koenigssteppe" && r.levelMin === 24 && r.levelMax === 32)
-  && REGIONS.some((r) => r.id === "smaragdlande" && r.levelMin === 28 && r.levelMax === 36)
+  && REGIONS.some((r) => r.id === "smaragdlande" && r.levelMin === 28 && r.levelMax === 38)
   && REGION_ROUTE[REGION_ROUTE.length - 2] === "koenigssteppe"
   && REGION_ROUTE[REGION_ROUTE.length - 1] === "smaragdlande");
 check("regionAt erkennt Nord- + Ostlande (Laufzeit)",

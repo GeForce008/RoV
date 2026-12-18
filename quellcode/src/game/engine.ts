@@ -123,9 +123,7 @@ MANA_POTIONS_BEST_FIRST,
 BAZAAR_STALLS,
 npcShopForNpcName,
 UNDERGROUND_CITY,
-UNDERGROUND_STATIONS,
-FACTION_TERRITORIES,
-factionTerritoryAt
+UNDERGROUND_STATIONS, factionTerritoryAt
 } from "./state";
 
 /** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
@@ -214,6 +212,13 @@ const POIS_RAW = [
   { id: "kristallruinen", name: "Kristallruinen", x: 800, z: -320, icon: "💎" },
   { id: "morgenroeteturm", name: "Turm der Morgenröte", x: 860, z: 90, icon: "🗼" },
   { id: "smaragdwald", name: "Smaragdwald", x: 640, z: -300, icon: "🌲" },
+  // Stufe 57 (Rainer): „Belebe die Welt mit Quests, ganz große Städte
+  // oder so“ – Kronenstadt Auralia, größte Oberwelt-Stadt (Mauerring
+  // roh 176 m, Laufzeit 1,7×), feindfrei wie alle Städte/Dörfer/Quest-Orte.
+  { id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440, icon: "👑" },
+  { id: "auralia-markt", name: "Auralia · Kronenmarkt", x: 706, z: -440, icon: "🛒" },
+  { id: "auralia-handwerk", name: "Auralia · Handwerkerviertel", x: 606, z: -476, icon: "🔨" },
+  { id: "auralia-rathaus", name: "Auralia · Rathaus", x: 660, z: -486, icon: "🏛️" },
 ] as const;
 
 /**
@@ -241,6 +246,8 @@ const ZONE_RADIUS_RAW: Record<string, number> = {
   // Stufe 55: Ostlande – große Zonen wie in New World
   osttor: 46, smaragdlande: 88, smaragdsee: 94, kristallruinen: 98,
   morgenroeteturm: 82, smaragdwald: 140,
+  // Stufe 57: Kronenstadt Auralia – großes Stadtgebiet, Viertel klein
+  auralia: 112, "auralia-markt": 40, "auralia-handwerk": 40, "auralia-rathaus": 40,
 };
 export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
   Object.entries(ZONE_RADIUS_RAW).map(([k, v]) => [k, v * WORLD_SCALE]),
@@ -284,6 +291,11 @@ export const ROAD_SEGMENTS: [number, number, number, number][] = [
   [560, -120, 660, -220], [660, -220, 788, -308], // Smaragdwacht → Kristallruinen
   [688, 18, 780, 60], [780, 60, 852, 86], // Smaragdsee → Turm der Morgenröte
   [560, -120, 560, -300], [560, -300, 640, -300], // Smaragdwacht → Smaragdwald
+  // Stufe 57: Straßen zur Kronenstadt Auralia (Nord-, West- und Oststraße)
+  [560, -120, 580, -280], [580, -280, 630, -380], [630, -380, 660, -440], // Smaragdwacht → Auralia Südtor
+  [30, -430, 220, -470], [220, -470, 420, -460], [420, -460, 574, -440], // Feste Königsblick → Auralia Westtor
+  [800, -320, 730, -390], [730, -390, 746, -440], // Kristallruinen → Auralia Osttor
+  [660, -440, 660, -526], // Auralia Nordtor (Stadtstraße)
 ];
 
 export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -313,6 +325,7 @@ const INNS_RAW = [
   { id: "sturmhafen", name: "Taverne „Zum goldenen Anker“", city: "Sturmhafen", innkeeper: "Wirtin Coco", x: -294, z: 217.5 },
   { id: "yumara", name: "Gasthaus „Zur Orchidee“", city: "Yumara", innkeeper: "Wirtin Lani", x: 246, z: 216 },
   { id: "smaragdwacht", name: "Gasthaus „Zum Smaragdblatt“", city: "Smaragdwacht", innkeeper: "Wirtin Tilda", x: 544, z: -104 }, // Stufe 55: Ostlande
+  { id: "auralia", name: "Gasthaus „Zur Krone“", city: "Kronenstadt Auralia", innkeeper: "Wirtin Odile Krone", x: 612, z: -400 }, // Stufe 57: große Stadt
 ] as const;
 /** Gasthäuser in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const INNS = [
@@ -344,6 +357,8 @@ const SHRINE_POINTS_RAW = [
   // Stufe 55: Schreine in den neuen Ostlanden
   { id: "smaragdwacht", name: "Smaragdwacht", x: 552, z: -110 },
   { id: "smaragdsee", name: "Smaragdsee", x: 688, z: 18 },
+  // Stufe 57: Schrein auf dem Kronenplatz von Auralia
+  { id: "auralia", name: "Kronenstadt Auralia", x: 648, z: -428 },
 ] as const;
 
 export const SHRINE_POINTS = SHRINE_POINTS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -1327,6 +1342,48 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       ],
     },
   },
+  aurelia: {
+    start: {
+      text: "Willkommen in der Kronenstadt Auralia, {player}! Die größte Stadt der Oberwelt – Rathaus, Kronenmarkt, Handwerkerviertel, Gasthaus und Stall, alles hinter unserer Mauer. Hier bist du sicher: Feinde kommen nicht durch die Tore. Arbeit gibt es bei mir, Hauptmann Korvin, Schmiedemeisterin Inka und Händlerin Priya – achte auf das ! über unseren Köpfen.",
+      options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
+    },
+  },
+  korvin: {
+    start: {
+      text: "Hauptmann Korvin, Stadtwache von Auralia. In der Stadt hält die Mauer jeden Feind draußen – Wölfe und Räuber stehen nur noch draußen vor den Toren. Genau da brauche ich deine Klinge, {player}.",
+      options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
+    },
+  },
+  inka: {
+    start: {
+      text: "Inka, Schmiedemeisterin der Kronenschmiede. Silber aus den Felsen rund um Auralia, Feuer in der Esse – an meiner Schmiede im Handwerkerviertel gibt es Bonus-Erfahrung.",
+      options: [{ id: "craft", label: "🔨 Schmiede – hier craften.", panel: "crafting" }, END],
+    },
+  },
+  jette: {
+    start: {
+      text: "Jette vom Grauwachter Markt, {player}! Markttag ist jeden Tag, wenn du mir hilfst: Kräuter, Holz, Handgemachtes – und die Wölfe bleiben draußen vor der Stadt, versprochen.",
+      options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
+    },
+  },
+  tammo: {
+    start: {
+      text: "Tammo, Fischer von Salzhafen. Netze, Boote, Hafenmarkt – hier am Kai ist es sicher, Feinde bleiben draußen vor der Stadt. Hilfst du mir, lebt der Hafen wieder.",
+      options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
+    },
+  },
+  signe: {
+    start: {
+      text: "Signe, Bäckerin der Feste Königsblick. Seit die Vorstadt steht, duftet es hier nach Brot statt nach Steppe. In Feste und Vorstadt bist du sicher – Wölfe und Räuber nur noch draußen.",
+      options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
+    },
+  },
+  yunaost: {
+    start: {
+      text: "Yuna, Gärtnerin von Smaragdwacht. Unsere Vorstadt blüht, der Waldmarkt brummt – und Feinde kommen nicht mehr in die Stadt. Draußen im Wald gibt es aber genug zu tun, {player}.",
+      options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
+    },
+  },
   sim: {
     start: {
       text: "Hey {player}! Ich bin {name}. Schön, dich hier draußen zu treffen – Auralis wird von Tag zu Tag größer.",
@@ -1722,21 +1779,32 @@ export const RIVER_PATH: [number, number][] = RIVER_PATH_SMOOTH_RAW.map(([x, z])
 /** Stufe 17: Sichere Zonen – Städte/Dörfer. Hier spawnen keine Gegner,
  *  eingedrungene Gegner kehren um und Wachen greifen sie an. */
 const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
-  { name: "Grauwacht", x: 0, z: 72, r: 58 }, // Stufe 22: noch größere Stadt, Häuser weiter auseinander
-  { name: "Grünau", x: -98, z: 48, r: 32 },
-  { name: "Salzhafen", x: -165, z: 92, r: 36 },
-  { name: "Rebenhain", x: -258, z: 52, r: 34 },
-  { name: "Sturmblick", x: 132, z: 18, r: 32 },
-  { name: "Aschenwacht", x: 208, z: -188, r: 34 },
-  { name: "Lager Frostmark", x: -150, z: -185, r: 30 },
-  { name: "Blattheim", x: 264, z: 202, r: 32 },
-  { name: "Yumara", x: 235, z: 222, r: 36 },
-  { name: "Sturmhafen", x: -285, z: 228, r: 36 },
-  { name: "Gildenhalle", x: -38, z: 68, r: 20 },
-  { name: "Handwerksviertel Grauwacht", x: 76, z: 77, r: 46 }, // Stufe 22
-  { name: "Tiefenbahnhof Grauwacht", x: -28, z: 118, r: 26 }, // Stufe 51
-  { name: "Feste Königsblick", x: 30, z: -430, r: 38 }, // Stufe 54: Nordlande
-  { name: "Smaragdwacht", x: 560, z: -120, r: 38 }, // Stufe 55: Ostlande
+  // Stufe 57 (Rainer): „Alle Feinde weg aus Dörfern, Städten und
+  // Quest-Gebieten.“ – Jede Stadt, jedes Dorf und jeder Quest-Ort
+  // (Questgeber-Lager, Festung, Oase, Windhöhe, Moor-Lager) ist eine
+  // feindfreie Zone: Kein Gegner spawnt, wandert, verfolgt oder schießt
+  // hier hinein (siehe makeEnemy/updateEnemies). Quest-Ziele stehen
+  // draußen in der Wildnis vor den Toren, wo sie hingehören.
+  { name: "Grauwacht", x: 0, z: 72, r: 64 }, // Stufe 57: Stadt + Quest-Ort feindfrei
+  { name: "Grünau", x: -98, z: 48, r: 38 },
+  { name: "Salzhafen", x: -165, z: 92, r: 44 },
+  { name: "Rebenhain", x: -258, z: 52, r: 40 },
+  { name: "Sturmblick", x: 132, z: 18, r: 38 },
+  { name: "Festung Sturmwacht", x: 88, z: -38, r: 36 }, // Stufe 57: Quest-Ort (Festung roh 88,-38)
+  { name: "Aschenwacht", x: 208, z: -188, r: 40 },
+  { name: "Lager Frostmark", x: -150, z: -185, r: 36 },
+  { name: "Windhöhe-Lager", x: -198, z: -32, r: 34 }, // Stufe 57: Quest-Ort (Dorn)
+  { name: "Nebelmoor-Lager", x: 172, z: 66, r: 34 }, // Stufe 57: Quest-Ort (Morla)
+  { name: "Oasen-Camp Sandmeer", x: 228, z: -50, r: 34 }, // Stufe 57: Quest-Ort (Samira)
+  { name: "Blattheim", x: 264, z: 202, r: 38 },
+  { name: "Yumara", x: 235, z: 222, r: 44 },
+  { name: "Sturmhafen", x: -285, z: 228, r: 44 },
+  { name: "Gildenhalle", x: -38, z: 68, r: 22 },
+  { name: "Handwerksviertel Grauwacht", x: 76, z: 77, r: 50 },
+  { name: "Tiefenbahnhof Grauwacht", x: -28, z: 118, r: 28 },
+  { name: "Feste Königsblick", x: 30, z: -430, r: 56 }, // Stufe 57: inkl. neuer Vorstadt
+  { name: "Smaragdwacht", x: 560, z: -120, r: 56 }, // Stufe 57: inkl. neuer Vorstadt
+  { name: "Kronenstadt Auralia", x: 660, z: -440, r: 100 }, // Stufe 57: große Stadt, feindfrei
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
@@ -1750,6 +1818,19 @@ export function safeZoneAt(x: number, z: number): { name: string; x: number; z: 
     if (Math.hypot(x - zn.x, z - zn.z) < zn.r) return zn;
   }
   return null;
+}
+
+/**
+ * Stufe 57: Liegt ein Punkt (Laufzeit-Koordinaten) in einer feindfreien
+ * Stadt/einem Dorf/Quest-Ort? (SAFE_ZONES der Oberwelt; Tiefenstadt ist
+ * eigene Dimension bei x~4000.)
+ */
+export function enemyFreeAt(x: number, z: number, pad = 0): boolean {
+  for (const zn of SAFE_ZONES) {
+    if (zn.x > INSTANCE_X) continue;
+    if (Math.hypot(x - zn.x, z - zn.z) < zn.r + pad) return true;
+  }
+  return false;
 }
 
 /**
@@ -2209,6 +2290,15 @@ function terrainHeightRaw(x: number, z: number): number {
         const sm = t * t * (3 - 2 * t);
         eh = 3.6 * (1 - sm) + eh * sm;
       }
+      // Stufe 57: Kronenstadt Auralia – großes ebenes Stadtplateau
+      // (Mauerring roh 176 m), Straßen/Plätze/Häuser stehen eben, Rand
+      // läuft sanft aus. Keine Klippe, kein Schweben, kein Einsinken.
+      const auraliaD = Math.hypot(x - 660, z + 440);
+      if (auraliaD < 118) {
+        const t = Math.max(0, (auraliaD - 92) / 26);
+        const sm = t * t * (3 - 2 * t);
+        eh = 4.0 * (1 - sm) + eh * sm;
+      }
       const blended = eh * f + -3.2 * (1 - f);
       h = Math.max(h, blended);
     }
@@ -2241,8 +2331,9 @@ function terrainHeightRaw(x: number, z: number): number {
     [264, 202, 20, 2.75, 999, -999],   // Blattheim
     [88, -38, 26, 3.25, 999, -999],    // Festung Sturmwacht v4.8.1
     [-84, -84, 24, 2.45, 999, -999],   // Ruinen von Karath
-    [30, -430, 34, 3.45, 999, -999],   // Stufe 54: Feste Königsblick (Nordlande)
-    [560, -120, 34, 3.65, 999, -999],  // Stufe 55: Smaragdwacht (Ostlande)
+    [30, -430, 52, 3.45, 999, -999],   // Stufe 57: Feste Königsblick + Vorstadt trocken/eben
+    [560, -120, 52, 3.65, 999, -999],  // Stufe 57: Smaragdwacht + Vorstadt trocken/eben
+    [660, -440, 96, 4.05, 999, -999],  // Stufe 57: Kronenstadt Auralia trocken/eben
   ];
   for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
     // Stufe 19: Plateau läuft am Ufer sanft aus (Strandböschung über ~16 m)
@@ -2289,6 +2380,9 @@ function terrainHeightRaw(x: number, z: number): number {
     [232, -58, 560, -120, 1.4],      // Stufe 55: Sandmeer → Osttor → Smaragdwacht
     [560, -120, 688, 18, 1.4],       // Stufe 55: Smaragdwacht → Smaragdsee
     [560, -120, 788, -308, 1.4],     // Stufe 55: Smaragdwacht → Kristallruinen
+    [580, -280, 660, -440, 1.6],     // Stufe 57: Smaragdwacht → Auralia
+    [420, -460, 660, -440, 1.6],     // Stufe 57: Königsblick → Auralia
+    [800, -320, 660, -440, 1.6],     // Stufe 57: Kristallruinen → Auralia
   ];
   if (riverD > 8.5) {
     for (const [x1, z1, x2, z2, rh] of roadSegs) {
@@ -3386,10 +3480,7 @@ export class Engine {
   inGuildHall = false;
   /** Stufe 51: Spieler ist in der neutralen Tiefenstadt (kein Kampf). */
   inUndergroundCity = false;
-  private territoryCity = "";
-  private territoryGraceUntil = 0;
-  private territoryWarnedAt = -999;
-  private territoryWaveAt = 0;
+  private territoryCity = ""; // Stufe 57: nur noch Hinweis, kein Beschuss
   menuMode = true;
   worldReady = false;
   /** v4.8.2 (Ronny): Weltbau erst beim Betreten (Charakter+Server gewählt),
@@ -6333,7 +6424,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Nordlande & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); }], // Stufe 54/55: Bau-Koordinaten, vor Vegetation/Skalierung
+      ["Nordlande & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); }], // Stufe 54/55/57: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Vorstädte)
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildTerritories53(); }], // Stufe 52/53: Landschaft + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
@@ -14538,6 +14629,268 @@ export class Engine {
    * Straßenmitte bleibt frei, nur die Pfeiler haben Kollision.
    */
 
+  /**
+   * Stufe 57 (Rainer): „Jetzt belebe die Welt mit Quests, ganz große
+   * Städte oder so“ + „Alle Feinde weg aus Dörfern, Städten und
+   * Quest-Gebieten.“
+   * Kronenstadt Auralia (roh 660,-440): größte Oberwelt-Stadt – 176 m
+   * Steinmauer-Ring in Bau-Koordinaten (Laufzeit 1,7× ≈ 292 m) mit 4 Toren und 8 Türmen, Kronenplatz mit Brunnen,
+   * Rathaus, Kronenmarkt, Handwerkerviertel (alle Stationen), Gasthaus
+   * „Zur Krone“ (Respawn), Kronenstall, Barbier, Makler, Lagerhaus,
+   * Wohnhäuser, Marktstände, Banner, Laternen, Schilder. Offen gebaut
+   * (breite Straßen, keine Wildvegetation, nicht vollgeklatscht) und
+   * feindfrei (SAFE_ZONE r=100). Dazu Vorstädte vor Feste Königsblick
+   * und Smaragdwacht, damit auch sie große, lebendige Städte werden.
+   * Alle Gebäude registrieren Grundrisse/Kollisionen wie sonst auch;
+   * Vegetation danach hält Abstand (buildWorld-Reihenfolge).
+   */
+  private buildCity57() {
+    const cx = 660;
+    const cz = -440;
+    const cy = terrainHeight(cx, cz);
+    // ── Stadtmauer: Steinring R=86, Tore Süd/West/Ost/Nord frei ──
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      const R = 86;
+      const segs = 144;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const deg = ((a * 180) / Math.PI + 360) % 360;
+        // Tore: Süd 0°, Ost 90°, Nord 180°, West 270° (je ~13 m breit)
+        const nearGate = [0, 90, 180, 270].some((g) => Math.min(Math.abs(deg - g), 360 - Math.abs(deg - g)) < 4.6);
+        if (nearGate) continue;
+        const x = cx + Math.sin(a) * R;
+        const z = cz + Math.cos(a) * R;
+        const y = terrainHeight(x, z);
+        const segLen = (2 * Math.PI * R) / segs + 0.35;
+        parts.push(colored(new THREE.BoxGeometry(segLen, 6.4, 1.7), 0x8a8578, x, y + 3.0, z, 0, a, 0));
+        parts.push(colored(new THREE.BoxGeometry(segLen, 0.8, 2.15), 0x6f6a63, x, y + 6.55, z, 0, a, 0));
+        if (i % 2 === 0) {
+          parts.push(colored(new THREE.BoxGeometry(1.15, 1.0, 2.0), 0x7d7668, x, y + 7.35, z, 0, a, 0));
+          this.addCircleCollider(x, z, 1.35);
+        }
+      }
+      this.scene.add(mergedMesh(parts, 0.95, 0));
+      // Türme an Toren + Diagonalen
+      for (const deg of [14, 76, 104, 166, 194, 256, 284, 346]) {
+        const a = (deg * Math.PI) / 180;
+        this.wallTower(cx + Math.sin(a) * R, cz + Math.cos(a) * R, 3.6, 12.5, 0x7d7668, 0x8a2a3a);
+      }
+      // Tor-Schilder + Banner + Fackeln an allen vier Toren
+      const gates: [string, number, number, number][] = [
+        ["👑 Kronenstadt Auralia · Südtor", cx, cz + R + 2, 0],
+        ["👑 Kronenstadt Auralia · Westtor", cx - R - 2, cz, -Math.PI / 2],
+        ["👑 Kronenstadt Auralia · Osttor", cx + R + 2, cz, Math.PI / 2],
+        ["👑 Kronenstadt Auralia · Nordtor", cx, cz - R - 2, Math.PI],
+      ];
+      for (const [label, gx, gz, rot] of gates) {
+        const sign = wallSign(label, "#ffe9b0", 11, 1.1);
+        sign.position.set(gx, terrainHeight(gx, gz) + 5.2, gz);
+        sign.rotation.y = rot;
+        this.scene.add(sign);
+      }
+      this.banner(cx - 7, cz + R - 4, "#8a2a3a", 0);
+      this.banner(cx + 7, cz + R - 4, "#c9a24b", 0);
+      this.banner(cx - R + 4, cz - 7, "#8a2a3a", Math.PI / 2);
+      this.banner(cx + R - 4, cz + 7, "#c9a24b", -Math.PI / 2);
+      this.torch(cx - 6, cz + R - 6, true);
+      this.torch(cx + 6, cz + R - 6, true);
+      this.torch(cx - R + 6, cz, true);
+      this.torch(cx + R - 6, cz, true);
+    }
+    // ── Kronenplatz: Brunnen, Schrein, Statue, Banner, Laternen ──
+    this.fountain(cx, cz, 5.2);
+    this.addCircleCollider(cx, cz, 5.6);
+    this.shrine(648, -428, "auralia", "Kronenstadt Auralia");
+    {
+      // Kronen-Statue nördlich des Brunnens (Sockel + Säule + Krone)
+      const g = new THREE.Group();
+      const sx = cx;
+      const sz = cz - 14;
+      g.position.set(sx, terrainHeight(sx, sz), sz);
+      this.addBox(g, 4.6, 1.0, 4.6, 0, 0.5, 0, 0x6f6a63);
+      this.addBox(g, 2.6, 3.4, 2.6, 0, 2.7, 0, 0x8a8578);
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.55, 1.85, 1.25, 8, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xc9a24b, emissive: 0x8a6a24, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide }),
+      );
+      crown.position.y = 5.1;
+      crown.castShadow = true;
+      g.add(crown);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.25, 6), mat(0xc9a24b, 0.3, 0.85));
+        spike.position.set(Math.sin(a) * 1.62, 6.25, Math.cos(a) * 1.62);
+        g.add(spike);
+      }
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.55),
+        new THREE.MeshStandardMaterial({ color: 0xb84a6a, emissive: 0x8a2a4a, emissiveIntensity: 0.9, roughness: 0.2 }),
+      );
+      gem.position.y = 5.35;
+      gem.name = "shrineCrystal";
+      g.add(gem);
+      this.animated.push(gem);
+      this.scene.add(g);
+      this.addCircleCollider(sx, sz, 2.6);
+      const sign = wallSign("👑 Kronenplatz · Auralia", "#ffe9b0", 8.5, 0.95);
+      sign.position.set(cx, cy + 4.6, cz + 12);
+      this.scene.add(sign);
+    }
+    for (const [bx, bz, col] of [[-11, -11, "#8a2a3a"], [11, -11, "#c9a24b"], [-11, 11, "#c9a24b"], [11, 11, "#8a2a3a"]] as const) {
+      this.banner(cx + bx, cz + bz, col, bx < 0 ? 0.5 : -0.5);
+      this.torch(cx + bx, cz + bz + (bz < 0 ? -3 : 3), true);
+    }
+    // ── Große Gebäude der vier Viertel ──
+    // Norden: Rathaus; Nordwest: Handwerk; Nordost: Markt;
+    // Südwest: Gasthaus/Barbier/Wohnen; Südost: Stall/Makler/Lager.
+    this.bigBuilding(660, -494, 0, 20, 15, 0xe8dcc0, 0x8a2a3a, "🏛️ Rathaus Auralia", "rathaus", 8.2);
+    this.bigBuilding(596, -470, 0, 16, 12, 0xd8c9a8, 0x5a3a2a, "🔨 Kronenschmiede", "schmiede");
+    this.bigBuilding(596, -492, 0, 13, 10, 0xe0d0ae, 0x7a3b2a, "🪚 Sägewerk Auralia", "saegewerk");
+    this.bigBuilding(622, -492, 0, 13, 10, 0xdcc9a0, 0x4a5a6a, "🧵 Gerberei Auralia", "gerberei");
+    this.bigBuilding(724, -470, 0, 16, 12, 0xe2d4b4, 0x2a6b5e, "🛒 Kronenmarkt", "markt");
+    this.bigBuilding(698, -492, 0, 13, 10, 0xd8c9a8, 0x3a2a5a, "⚗️ Alchemie Auralia", "alchemie");
+    this.bigBuilding(724, -492, 0, 13, 10, 0xe6d8bc, 0xc9a24b, "💎 Juwelier Auralia", "juwelier");
+    this.bigBuilding(612, -386, Math.PI, 16, 12, 0xe8dcc0, 0x8a2a3a, "🍺 Gasthaus Zur Krone", "gasthaus");
+    this.bigBuilding(596, -410, Math.PI, 13, 10, 0xe0d0ae, 0x5a2e4a, "🪞 Barbierhaus Auralia", "barbier");
+    this.bigBuilding(706, -386, Math.PI, 16, 12, 0xdcc9a0, 0x6a4a2a, "🐴 Kronenstall", "stall");
+    this.bigBuilding(706, -410, Math.PI, 13, 10, 0xe2d4b4, 0x2a6b5e, "🏠 Maklerhaus Auralia", "makler");
+    this.bigBuilding(724, -410, Math.PI, 14, 11, 0xd8c9a8, 0x4a5a6a, "🧰 Lagerhaus Auralia", "lager");
+    // Wohnhäuser (locker, Straßen/Plätze bleiben offen)
+    const homes: [number, number, number, number, number][] = [
+      [622, -466, 0, 0xe2d4b4, 0x7a3b2a], [698, -466, 0, 0xe6d8bc, 0x2a6b5e],
+      [636, -414, Math.PI, 0xe0d0ae, 0x4a5a6a], [684, -414, Math.PI, 0xe2d4b4, 0x7a3b2a],
+      [684, -488, 0, 0xdcc9a0, 0x2a6b5e], [636, -392, Math.PI, 0xe6d8bc, 0x8a2a3a],
+      [684, -392, Math.PI, 0xe0d0ae, 0x2a6b5e], [622, -410, Math.PI, 0xd8c9a8, 0x7a3b2a],
+      [606, -494, 0, 0xe2d4b4, 0x4a5a6a], [714, -386, Math.PI, 0xe6d8bc, 0x7a3b2a],
+      [584, -452, Math.PI / 2, 0xe0d0ae, 0x2a6b5e], [736, -452, -Math.PI / 2, 0xe2d4b4, 0x8a2a3a],
+      [584, -428, Math.PI / 2, 0xdcc9a0, 0x7a3b2a], [736, -428, -Math.PI / 2, 0xe6d8bc, 0x4a5a6a],
+    ];
+    for (const [hx, hz, rot, wall, roof] of homes) {
+      this.house(hx, hz, rot, 10, 8.5, wall, roof);
+    }
+    // ── Marktstände am Kronenmarkt + Handwerkerviertel (Deko + Kollision) ──
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      const stallCols = [0x8a2a3a, 0x2a6b5e, 0xc9a24b, 0x4a5a6a, 0x7a3b5e, 0xb84a32];
+      const stalls: [number, number, number][] = [
+        [692, -452, 0], [706, -452, 0], [720, -452, 0],
+        [692, -428, Math.PI], [706, -428, Math.PI], [720, -428, Math.PI],
+        [596, -452, 0], [610, -452, 0], [624, -452, 0],
+        [596, -428, Math.PI], [610, -428, Math.PI],
+        [636, -452, 0], [684, -452, 0],
+      ];
+      stalls.forEach(([sx, sz, rot], i) => {
+        const y = terrainHeight(sx, sz);
+        const col = stallCols[i % stallCols.length]!;
+        const cos = Math.cos(rot);
+        const sin = Math.sin(rot);
+        const L = (lx: number, lz: number): [number, number] => [sx + lx * cos + lz * sin, sz - lx * sin + lz * cos];
+        for (const [lx, lz] of [[-1.7, -1.0], [1.7, -1.0], [-1.7, 1.0], [1.7, 1.0]] as const) {
+          const [wx, wz] = L(lx, lz);
+          parts.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 2.5, 6), 0x4a3520, wx, y + 1.25, wz));
+        }
+        parts.push(colored(new THREE.BoxGeometry(4.0, 0.18, 2.6), col, sx, y + 2.65, sz, 0.16, rot, 0));
+        parts.push(colored(new THREE.BoxGeometry(3.6, 0.85, 1.7), 0x6b4a2a, sx, y + 0.55, sz, 0, rot, 0));
+        for (let k = 0; k < 4; k++) {
+          const [wx, wz] = L(-1.25 + k * 0.85, 0);
+          parts.push(colored(new THREE.BoxGeometry(0.62, 0.5, 0.62), stallCols[(i + k + 2) % stallCols.length]!, wx, y + 1.22, wz, 0, rot + k * 0.4, 0));
+        }
+        this.registerFootprint(sx, sz, 4.4, 3.0, rot);
+        this.addBoxCollider(sx, sz, 3.8, 2.2, rot);
+      });
+      this.scene.add(mergedMesh(parts, 0.9, 0));
+    }
+    // Viertel-Schilder, Laternen entlang der Hauptstraßen, Bänke/Kisten
+    this.districtSign(667, -462, "🏛️ Rathaus · Kronenplatz");
+    this.districtSign(686, -440, "🛒 Kronenmarkt →");
+    this.districtSign(634, -440, "← 🔨 Handwerkerviertel");
+    this.districtSign(667, -418, "🍺 Gasthaus · 🐴 Stall");
+    for (const d of [-64, -40, -16, 16, 40, 64]) {
+      this.torch(cx - 5, cz + d, d % 40 === 16);
+      this.torch(cx + 5, cz + d, false);
+      this.torch(cx + d, cz - 5, false);
+      this.torch(cx + d, cz + 5, d % 40 === -16);
+    }
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      const crates: [number, number][] = [
+        [644, -424], [676, -424], [644, -456], [676, -456],
+        [588, -446], [732, -446], [667, -368], [667, -512],
+        [612, -402], [708, -402], [612, -478], [708, -478],
+      ];
+      for (const [bx, bz] of crates) {
+        const y = terrainHeight(bx, bz);
+        parts.push(colored(new THREE.BoxGeometry(1.15, 1.15, 1.15), 0x8a6a3a, bx, y + 0.58, bz, 0, bx * 0.37, 0));
+        parts.push(colored(new THREE.CylinderGeometry(0.52, 0.58, 1.15, 9), 0x6b4a2a, bx + 1.35, y + 0.58, bz + 0.4));
+        this.addCircleCollider(bx, bz, 0.85);
+      }
+      // Stadtbäume in Pflanzringen (Deko, keine Wildvegetation)
+      for (const [tx, tz] of [[640, -420], [680, -420], [640, -460], [680, -460], [612, -420], [708, -460]] as const) {
+        const y = terrainHeight(tx, tz);
+        parts.push(colored(new THREE.CylinderGeometry(1.25, 1.45, 0.55, 10), 0x8a8578, tx, y + 0.28, tz));
+        parts.push(colored(new THREE.CylinderGeometry(0.22, 0.34, 2.9, 7), 0x4a3520, tx, y + 1.9, tz));
+        parts.push(colored(new THREE.IcosahedronGeometry(2.15, 1), 0x2a6b35, tx, y + 4.6, tz));
+        parts.push(colored(new THREE.IcosahedronGeometry(1.55, 1), 0x357a3e, tx + 1.15, y + 3.8, tz + 0.5));
+        this.addCircleCollider(tx, tz, 1.5);
+      }
+      this.scene.add(mergedMesh(parts, 0.92, 0));
+    }
+    // Silberadern + Kräuter DRAUSSEN vor den Toren (Quest-Ziele, feindfrei bleibt die Stadt)
+    const silverSpots: [number, number][] = [[560, -360], [760, -360], [660, -300], [540, -500], [780, -520]];
+    for (const [x, z] of silverSpots) {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), mat(0x6f6a63, 0.95));
+      rock.position.y = 0.65;
+      rock.castShadow = true;
+      g.add(rock);
+      for (let i = 0; i < 5; i++) {
+        const vein = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.22),
+          new THREE.MeshStandardMaterial({ color: 0xd8dee2, emissive: 0x8a9aa8, emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.8 }),
+        );
+        const a = (i / 5) * Math.PI * 2;
+        vein.position.set(Math.sin(a) * 0.85, 0.7 + (i % 3) * 0.3, Math.cos(a) * 0.85);
+        g.add(vein);
+      }
+      const signN = nameSprite("⛏️ Silberader", "#d8dee2", 0.8);
+      signN.position.y = 2.6;
+      g.add(signN);
+      this.scene.add(g);
+      this.addCircleCollider(x, z, 1.25);
+      this.nodes.push({ kind: "erz", item: "silbererz", tier: 2, group: g, pos: new THREE.Vector3(x, y, z), available: true, respawnAt: 0, label: "Silbererz abbauen (Auralia)" });
+    }
+
+    // ── Vorstädte: Königsblick + Smaragdwacht werden große Städte ──
+    // Häuser locker vor den Palisaden, Straßen/Tore frei, feindfrei
+    // (SAFE_ZONE r=56). Keine Wildvegetation in der Vorstadt.
+    const suburb = (
+      fx: number, fz: number, wall: number, roof: number, label: string,
+    ) => {
+      const spots: [number, number, number][] = [
+        [-40, -34, 0], [-14, -44, 0], [16, -44, 0], [42, -32, -Math.PI / 4],
+        [-44, 30, Math.PI], [-16, 44, Math.PI], [18, 44, Math.PI], [44, 28, Math.PI / 4],
+        [-48, -6, Math.PI / 2], [48, -8, -Math.PI / 2],
+      ];
+      spots.forEach(([dx, dz, rot], i) => {
+        this.house(fx + dx, fz + dz, rot, 9.5, 8, i % 2 ? wall : 0xe6d8bc, i % 3 ? roof : 0x7a3b2a);
+      });
+      this.fountain(fx + 17, fz + 38, 2.6);
+      this.addCircleCollider(fx + 17, fz + 38, 3.0);
+      this.districtSign(fx - 15, fz + 34, label);
+      this.banner(fx - 8, fz + 38, "#c9a24b", 0);
+      this.banner(fx + 8, fz + 38, "#2a6b5e", 0);
+      this.torch(fx - 12, fz - 38, true);
+      this.torch(fx + 12, fz - 38, false);
+      this.torch(fx - 12, fz + 38, false);
+      this.torch(fx + 12, fz + 38, true);
+    };
+    suburb(30, -430, 0xe2d4b4, 0x2a6b5e, "🏰 Vorstadt Königsblick");
+    suburb(560, -120, 0xe2d4b4, 0x2a7a4a, "🌿 Vorstadt Smaragdwacht");
+  }
+
   private buildTerritories53() {
     // [x, z, Straßenrichtung dx, dz, Schild, Bannerfarbe]
     const gates: [number, number, number, number, string, number][] = [
@@ -18877,9 +19230,9 @@ export class Engine {
       signAt(text, x, y + 3.6, z, ry, 13, 1.25, "#ffb74d");
       this.addCircleCollider(x, z, 0.35);
     };
-    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – Fremde werden beschossen!", Math.PI);
-    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – Fremde werden beschossen!", Math.PI / 2);
-    capSign(-58, -66, "🌙 Ruinen von Karath · Nachtwacht – Fremde werden beschossen!", -Math.PI / 4);
+    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – alle Städte feindfrei!", Math.PI); // Stufe 57
+    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – alle Städte feindfrei!", Math.PI / 2); // Stufe 57
+    capSign(-58, -66, "🌙 Ruinen von Karath · Nachtwacht – alle Städte feindfrei!", -Math.PI / 4); // Stufe 57
   }
 
 
@@ -20149,15 +20502,26 @@ export class Engine {
       affe: { name: "Dschungelaffe", level: 23, hp: 540, dmg: 28, speed: 4.6, xp: 130 },
     };
     const d = defs[type];
-    // Stufe 17: Keine Gegner-Spawns in Städten/sicheren Zonen (Instanz-,
-    // Duell-, Kriegs- und Weltboss-Gegner ausgenommen). Offene-Welt-Spawns
-    // werden an den Zonenrand verlegt statt in der Stadt zu erscheinen.
-    if (!opts.dungeonId && !opts.raidId && !opts.duel && !opts.war && !opts.worldBossId && !opts.storyBoss) {
-      const zn = safeZoneAt(x, z);
-      if (zn) {
-        const ang = Math.atan2(x - zn.x, z - zn.z);
-        x = zn.x + Math.sin(ang) * (zn.r + 8);
-        z = zn.z + Math.cos(ang) * (zn.r + 8);
+    // Stufe 57 (Rainer): „Alle Feinde weg aus Dörfern, Städten und
+    // Quest-Gebieten.“ Kein Gegner spawnt in einer Stadt, einem Dorf
+    // oder an einem Quest-Ort – auch keine Weltbosse, Welt-Event-,
+    // Story- oder offenen PvP-Gegner. Spawns werden vor die Tore
+    // verlegt (Zonenradius + 16 m, alle Zonen geprüft). Ausgenommen
+    // bleiben nur Instanzen (Dungeon/Raid) und vom Spieler selbst
+    // gestartete PvP-Modi (Duell/Arena/Krieg/Außenposten-Rush).
+    // Auch fremde Fraktions-Hauptstädte haben keine Feinde mehr.
+    const pvpExempt = opts.pvpMode === "outpost"
+      || opts.pvpMode === "arena" || opts.pvpMode === "duel" || opts.pvpMode === "war";
+    if (!opts.dungeonId && !opts.raidId && !opts.duel && !opts.war && !pvpExempt && x < INSTANCE_X) {
+      for (let pass = 0; pass < 5; pass++) {
+        const zn = safeZoneAt(x, z);
+        if (!zn || zn.x > INSTANCE_X) break;
+        const dx = x - zn.x;
+        const dz = z - zn.z;
+        const d = Math.hypot(dx, dz);
+        const ang = d > 0.5 ? Math.atan2(dx, dz) : (x * 0.37 + z * 0.53) % (Math.PI * 2);
+        x = zn.x + Math.sin(ang) * (zn.r + 16);
+        z = zn.z + Math.cos(ang) * (zn.r + 16);
       }
     }
     const level = opts.level ?? d.level;
@@ -20331,7 +20695,7 @@ export class Engine {
     this.spawnOld("schamane", 22, -104, { name: "Schamane des Weltenbrechers" });
     // Elite-Wächter: Berge & Festung (Elitegebiete)
     this.spawnOld("elite", 84, -76, { name: "Eisenzahn-Wächter", level: 13 });
-    this.spawnOld("elite", 96, -28, { name: "Festungswächter", level: 12 });
+    this.spawnOld("elite", 88, -86, { name: "Festungswächter", level: 12 }); // Stufe 57: draußen vor der Festung
     // Frostmark: Frostwölfe, Frostskelette, Elite-Wächter
     for (const [x, z] of [[-162, -196], [-172, -168], [-146, -214]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Frostwolf", level: 13, hpMult: 2.6, questTag: "frostwolf" });
@@ -20353,7 +20717,7 @@ export class Engine {
       this.spawnOld("wolf", x, z, { name: "Hochlandwolf", level: 10, hpMult: 2.0, questTag: "hochlandwolf" });
     for (const [x, z] of [[-176, -40], [-216, -24]] as [number, number][])
       this.spawnOld("eber", x, z, { name: "Hochlandeber", level: 10, hpMult: 2.0 });
-    this.spawnOld("elite", -204, -58, { name: "Wächter der Windhöhe", level: 14, hpMult: 1.15 });
+    this.spawnOld("elite", -198, -84, { name: "Wächter der Windhöhe", level: 14, hpMult: 1.15 }); // Stufe 57: draußen vor dem Lager
     // Elitegebiete (Stufe 3): Elitegegner mit Wachen, bessere Beute
     this.spawnOld("elite", -96, -104, { name: "Karath-Hüter", level: 14 });
     this.spawnOld("verdorben", -90, -100, { name: "Karath-Akolyth", level: 12, hpMult: 1.5 });
@@ -20371,8 +20735,8 @@ export class Engine {
       this.spawnOld("wolf", x, z, { name: "Hügelwolf", level: 8, hpMult: 1.7, questTag: "huegelwolf" });
     for (const [x, z] of [[-246, 20], [-288, 52], [-252, 14]] as [number, number][])
       this.spawnOld("bandit", x, z, { name: "Rebenräuber", level: 8, hpMult: 1.5, questTag: "rebenraeuber" });
-    this.spawnOld("eber", -232, 58, { name: "Hügeleber", level: 7, hpMult: 1.6 });
-    this.spawnOld("elite", -296, 40, { name: "Räuberhauptmann von Rebenhain", level: 11, hpMult: 1.05 });
+    this.spawnOld("eber", -222, 86, { name: "Hügeleber", level: 7, hpMult: 1.6 });
+    this.spawnOld("elite", -310, 18, { name: "Räuberhauptmann von Rebenhain", level: 11, hpMult: 1.05 });
     // ── Stufe 8: Aschenlande (Vulkanland, Lv. 15–20) ───────────────────────
     for (const [x, z] of [[196, -216], [228, -228], [186, -198]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Glutwolf", level: 16, hpMult: 3.4, dmgMult: 1.5, xpMult: 2.2, questTag: "glutwolf" });
@@ -20380,7 +20744,7 @@ export class Engine {
       this.spawnOld("skelett", x, z, { name: "Aschenskelett", level: 16, hpMult: 2.0, dmgMult: 1.4, xpMult: 2.0, questTag: "aschenskelett" });
     for (const [x, z] of [[218, -232], [246, -236], [200, -230]] as [number, number][])
       this.spawnOld("verdorben", x, z, { name: "Glutkultist", level: 17, hpMult: 2.2, dmgMult: 1.45, xpMult: 2.3, questTag: "glutkultist" });
-    this.spawnOld("elite", 224, -200, { name: "Aschenwächter", level: 18, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.6 });
+    this.spawnOld("elite", 208, -244, { name: "Aschenwächter", level: 18, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.6 }); // Stufe 57: draußen vor Aschenwacht
     this.spawnOld("boss", 242, -220, { name: "Pyrothar, Herz des Vulkans", level: 20, hpMult: 1.45, dmgMult: 1.3, xpMult: 1.7, worldBossId: "pyrothar" });
     // ── Stufe 10: Pirateninsel Sturmhafen (Lv. 16–22, Stadt bleibt sicher) ──
     for (const [x, z] of [[-330, 210], [-326, 220], [-336, 222], [-322, 214], [-334, 204]] as [number, number][])
@@ -20390,14 +20754,14 @@ export class Engine {
     this.spawnOld("elite", -330, 228, { name: "Piratenhauptmann der Meuterer", level: 19, hpMult: 1.35, dmgMult: 1.3, xpMult: 1.7, questTag: "pirat" });
     for (const [x, z] of [[-306, 266], [-264, 240]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Inselspinne", level: 16, hpMult: 2.4, dmgMult: 1.35, xpMult: 2.0, questTag: "inselspinne" });
-    this.spawnOld("eber", -300, 244, { name: "Inseleber", level: 15, hpMult: 2.4, xpMult: 1.8 });
+    this.spawnOld("eber", -332, 262, { name: "Inseleber", level: 15, hpMult: 2.4, xpMult: 1.8 });
     this.spawnOld("boss", -238, 248, { name: "Krakenkapitän von Sturmhafen", level: 22, hpMult: 1.65, dmgMult: 1.4, xpMult: 2.0, worldBossId: "kraken", questTag: "krakenkapitaen" });
     // ── Stufe 11: Dschungelinsel Yumara (Lv. 23–27, Stadt/Dorf bleiben sicher) ──
     for (const [x, z] of [[252, 248], [262, 240], [244, 258], [270, 252]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Dschungeljaguar", level: 24, hpMult: 3.6, dmgMult: 1.75, xpMult: 3.0, questTag: "jaguar" });
     for (const [x, z] of [[208, 240], [202, 234], [214, 246], [196, 240]] as [number, number][])
       this.spawnOld("bandit", x, z, { name: "Tempelwächter", level: 24, hpMult: 3.4, dmgMult: 1.7, xpMult: 3.0, questTag: "tempelwaechter" });
-    this.spawnOld("elite", 206, 252, { name: "Hauptmann der Tempelwächter", level: 26, hpMult: 1.7, dmgMult: 1.5, xpMult: 2.2, questTag: "tempelwaechter" });
+    this.spawnOld("elite", 190, 286, { name: "Hauptmann der Tempelwächter", level: 26, hpMult: 1.7, dmgMult: 1.5, xpMult: 2.2, questTag: "tempelwaechter" });
     for (const [x, z] of [[232, 282], [256, 278]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Dschungelspinne", level: 23, hpMult: 3.2, dmgMult: 1.6, xpMult: 2.8, questTag: "dschungelspinne" });
     this.spawnOld("wolf", 278, 262, { name: "Sonnenjaguar von Yumara", level: 27, hpMult: 6.5, dmgMult: 2.1, xpMult: 3.2, worldBossId: "sonnenjaguar", questTag: "jaguar" });
@@ -20492,20 +20856,26 @@ export class Engine {
     this.spawnOld("elite", 190, -592, { name: "Wächter der Königsruinen", level: 30, hpMult: 1.8, dmgMult: 1.6, xpMult: 2.6 });
     this.spawnOld("boss", 205, -625, { name: "Varghul, der Steppenkönig", level: 31, hpMult: 1.9, dmgMult: 1.6, xpMult: 2.6, worldBossId: "varghul", questTag: "varghul" });
     // ── Stufe 55: Smaragdlande / Ostlande (Lv. 28–36) ─────────────────────
-    for (const [x, z] of [[620, -180], [680, -260], [500, -300], [740, -60], [600, 60], [820, -180]] as [number, number][])
+    for (const [x, z] of [[620, -180], [680, -260], [500, -300], [740, -60], [600, 60], [820, -180], [600, -320], [730, -320]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Smaragdwolf", level: 30, hpMult: 4.2, dmgMult: 1.9, xpMult: 3.6, questTag: "smaragdwolf" });
     for (const [x, z] of [[460, -140], [640, -360], [760, 60], [540, 20]] as [number, number][])
       this.spawnOld("bandit", x, z, { name: "Waldläufer-Räuber", level: 31, hpMult: 4.0, dmgMult: 1.85, xpMult: 3.5, questTag: "waldraeuber" });
     for (const [x, z] of [[788, -306], [812, -306], [800, -338], [776, -328]] as [number, number][])
       this.spawnOld("skelett", x, z, { name: "Kristallwächter", level: 33, hpMult: 2.9, dmgMult: 1.8, xpMult: 3.8, questTag: "kristallwaechter" });
-    for (const [x, z] of [[700, -420], [860, -20]] as [number, number][])
+    for (const [x, z] of [[770, -500], [860, -20], [540, -560]] as [number, number][])
       this.spawnOld("golem", x, z, { name: "Smaragdgolem", level: 32, hpMult: 2.9, dmgMult: 1.7, xpMult: 3.6, questTag: "smaragdgolem" });
-    for (const [x, z] of [[580, -440], [780, 140]] as [number, number][])
+    for (const [x, z] of [[520, -500], [780, 140]] as [number, number][])
       this.spawnOld("baer", x, z, { name: "Smaragdbär", level: 32, hpMult: 2.7, dmgMult: 1.7, xpMult: 3.6, questTag: "smaragdbaer" });
     for (const [x, z] of [[660, -80], [720, 90]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Smaragdspinne", level: 31, hpMult: 3.4, dmgMult: 1.75, xpMult: 3.5, questTag: "smaragdspinne" });
     this.spawnOld("elite", 800, -300, { name: "Hüter der Kristallruinen", level: 34, hpMult: 1.9, dmgMult: 1.7, xpMult: 2.8 });
     this.spawnOld("boss", 815, -335, { name: "Sylvaris, Herz des Smaragdwaldes", level: 35, hpMult: 2.0, dmgMult: 1.7, xpMult: 2.8, worldBossId: "sylvaris", questTag: "sylvaris" });
+    // ── Stufe 57: Kronenstadt Auralia – Quest-Ziele DRAUSSEN vor den
+    // Toren (Stadt selbst ist feindfrei, SAFE_ZONE roh r=100) ──
+    for (const [x, z] of [[620, -322], [700, -318], [660, -308], [540, -400], [782, -400], [600, -562]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Kronenwolf", level: 32, hpMult: 4.4, dmgMult: 1.95, xpMult: 3.8, questTag: "kronenwolf" });
+    for (const [x, z] of [[660, -318], [628, -330], [694, -330], [538, -440], [784, -440], [660, -564]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Kronenräuber", level: 33, hpMult: 4.2, dmgMult: 1.9, xpMult: 3.7, questTag: "kronenraeuber" });
     this.buildInns();
     this.spawnNpcs();
   }
@@ -20760,6 +21130,7 @@ export class Engine {
         saegemeister: "Sägewerk", gerberin: "Gerberei", alchemistin: "Alchemietisch",
         schneiderin: "Webstuhl", koch: "Küche", juwelierin: "Juwelierbank",
         edda: "Schmiede", rurik: "Schmiede", waffenbauer: "Werkbank", ylva: "Arkaner Kreis",
+        baldtur: "Schmiede", yara: "Schmiede", inka: "Schmiede", // Stufe 57
       };
       let panel = opt.panel;
       if (opt.panel === "markt") {
@@ -20881,6 +21252,7 @@ export class Engine {
         if (key.includes("eiswächter") || key.includes("frostmark")) return { faction: "Frostmark", level: 18, dmg: 52 };
         if (key.includes("königsblick")) return { faction: "Feste Königsblick", level: 27, dmg: 84 }; // Stufe 54
         if (key.includes("smaragdwacht")) return { faction: "Smaragdwacht", level: 30, dmg: 92 }; // Stufe 55
+        if (key.includes("auralia")) return { faction: "Kronenstadt Auralia", level: 34, dmg: 104 }; // Stufe 57
         if (key.includes("grünau")) return { faction: "Grünau", level: 10, dmg: 30 };
         if (key.includes("rebenhain") || key.includes("weinwache")) return { faction: "Rebenhain", level: 13, dmg: 36 };
         return { faction: "Grauwacht · Sonnenbund", level: 12, dmg: 32 };
@@ -21268,7 +21640,7 @@ export class Engine {
       // Schaffnerin am Tiefenbahnhof Grauwacht (Questgeberin der Kette)
       mk("Schaffnerin Mila", "🚂 Tiefenbahn · Zug in die Tiefenstadt", -24, 111.5, 0x2a4a4a, 0x7fe7d2, [
         "Einsteigen, bitte! Die Tiefenbahn fährt kostenlos in die neutrale Tiefenstadt – 480 × 480 Meter, über viermal so groß wie Grauwacht. Dort ist kein Kampf: Alle Fraktionen sind friedlich, alle Berufe an einem Ort.",
-        "Draußen sind die Fraktionen feindlich: Nur deine eigene Hauptstadt und die Tiefenstadt sind sicher. Fremde Fraktionsstädte beschießen dich!",
+        "Seit Stufe 57 sind alle Städte und Dörfer feindfrei – auch fremde Fraktions-Hauptstädte beschießen dich nicht mehr. Gekämpft wird nur draußen in der Wildnis.",
       ], "quests", false, true, "schaffnerin", ["Einsteigen, bitte!", "Tiefenstadt, Endstation Frieden!", "Kostenlos für alle Fraktionen!"]);
       mk("Schaffner Bram", "🚂 Hauptbahnhof Tiefenstadt", CX + 8, CZ + 200, 0x2a4a4a, 0x7fe7d2, [
         "Willkommen am Hauptbahnhof der Tiefenstadt! Rückfahrt nach Grauwacht: E am Zug. Innerstädtische Tiefenbahn-Stationen stehen an allen Vierteln – die Leuchtpfosten zeigen die Ziele.",
@@ -21317,13 +21689,13 @@ export class Engine {
       ], "begleiter", false, true, "tierhueterin", ["Ein Begleiter gefällig?"], undefined, cityY, Math.PI / 2);
       // Botschafter der drei Fraktionen + Hüterin der vierten Botschaft
       mk("Botschafterin Selene", "☀️ Botschaft des Sonnenbunds", CX - 47, CZ - 47, 0xc9a24b, 0xffe082, [
-        "Der Sonnenbund grüßt dich in der neutralen Tiefenstadt. Hier gilt Frieden – draußen verteidigt Grauwacht sich gegen jede fremde Fraktion. Betrittst du als Fremder unsere Hauptstadt, beschießen dich Wachen und Verteidiger!",
+        "Der Sonnenbund grüßt dich in der neutralen Tiefenstadt. Hier gilt Frieden – und seit Stufe 57 auch in Grauwacht und jeder anderen Stadt: Niemand schießt dort auf dich.",
       ], "fraktion", false, true, "botschafterin", ["Licht über Auralis!"], undefined, cityY, Math.PI / 4);
       mk("Botschafter Nyx", "🌙 Botschaft der Nachtwacht", CX + 47, CZ - 47, 0x3a2a5a, 0x7a5fd0, [
-        "Die Nachtwacht wacht auch in der Tiefe. Die Ruinen von Karath sind unser Gebiet – Fremde werden dort beschossen. Hier in der Tiefenstadt aber gilt der Stadtfrieden für alle.",
+        "Die Nachtwacht wacht auch in der Tiefe. In den Ruinen von Karath gilt seit Stufe 57 Stadtfrieden für alle – Feinde stehen nur noch draußen in der Wildnis.",
       ], "fraktion", false, false, "botschafter", ["Wir wachen, wenn andere schlafen."], undefined, cityY, -Math.PI / 4);
       mk("Botschafterin Runa", "⚔️ Botschaft der Sturmklinge", CX - 47, CZ + 47, 0xb84a32, 0xffb74d, [
-        "Die Sturmklinge hisst hier friedlich die Flagge – aber Salzhafen verteidigen wir mit Kanonen und Klingen. Fremde Fraktionen werden in unserer Hauptstadt beschossen!",
+        "Die Sturmklinge hisst hier friedlich die Flagge – und seit Stufe 57 ist auch Salzhafen für alle Fraktionen feindfrei. Kanonen bleiben still.",
       ], "fraktion", false, true, "botschafterin", ["Freiheit wird erkämpft!"], undefined, cityY, Math.PI * 0.75);
       mk("Hüterin der vierten Botschaft", "🔒 Vierte Botschaft · versiegelt", CX + 47, CZ + 47, 0x2a6b5e, 0x7fe7d2, [
         "Diese Botschaft wartet versiegelt: Die vierte Fraktion bekommt später ihre eigene große Map – dann öffnet sie hier ihre Tore. Bis dahin halte ich den Platz frei.",
@@ -21337,7 +21709,7 @@ export class Engine {
       ];
       patrols.forEach((patrol, i) => {
         mk(`Tiefenwache ${["Ivo", "Mira", "Tomas", "Elif"][i]}`, "🕊️ Tiefenwache · neutral", patrol[0]!.x, patrol[0]!.z, 0x2a4a4a, 0x7fe7d2, [
-          "Wir hüten den Stadtfrieden: In der Tiefenstadt kämpft niemand – alle Fraktionen sind hier sicher. Draußen dagegen beschießen fremde Hauptstädte jeden Eindringling.",
+          "Wir hüten den Stadtfrieden: In der Tiefenstadt kämpft niemand – und seit Stufe 57 in keiner Stadt und keinem Dorf mehr. Feinde bleiben draußen vor den Toren.",
         ], undefined, false, i % 2 === 1, "tiefenwache", ["Stadtfrieden!", "Alles ruhig in der Tiefe."], patrol, cityY, 0);
       });
       // Bewohner, Händler und Handwerker in ihren Vierteln (wandernd)
@@ -21362,7 +21734,7 @@ export class Engine {
       for (const [name, role, dx, dz, cloth, line] of residents) {
         mk(name, role, CX + dx, CZ + dz, cloth, 0xffe0b2, [
           line,
-          "In der Tiefenstadt leben alle Fraktionen friedlich zusammen – draußen ist das anders, da beschießen fremde Hauptstädte jeden Eindringling.",
+          "In der Tiefenstadt leben alle Fraktionen friedlich zusammen – und seit Stufe 57 gilt das in allen Städten und Dörfern von Auralis.",
         ], undefined, true, /in\b|meisterin/.test(name), "bewohner", [line], undefined, cityY, undefined);
       }
     }
@@ -21399,6 +21771,102 @@ export class Engine {
       "Ich halte das Westtor. Hinter mir beginnt die Straße durchs Osttor zurück ins Sandmeer – ein weiter Ritt, aber die Schreine helfen.",
     ], undefined, false, false, "bramost", ["Tor ist sicher!", "Pass auf Wölfe auf!"],
       [{ x: 532, z: -120 }, { x: 560, z: -138 }, { x: 588, z: -120 }, { x: 560, z: -102 }]);
+    // ── Stufe 57: Kronenstadt Auralia – Questgeber, Dienste, Bewohner ──
+    mk("Bürgermeisterin Aurelia", "Questgeberin · Kronenstadt Auralia", 660, -480, 0x8a2a3a, 0xc9a24b, [
+      "Willkommen in der Kronenstadt Auralia – der größten Stadt der Oberwelt! Rathaus, Kronenmarkt, Handwerkerviertel, Gasthaus und Stall hinter einer großen Stadtmauer. Hier bist du sicher: Feinde kommen nicht durch die Tore.",
+      "Arbeit gibt es bei mir, Hauptmann Korvin, Schmiedemeisterin Inka und Händlerin Priya. Questlog ist J, annehmen und abgeben geht hier bei uns mit E.",
+    ], "quests", false, true, "aurelia", ["Willkommen in Auralia!", "Die Kronenstadt blüht!", "Sicher hinter unseren Mauern!"]);
+    mk("Hauptmann Korvin", "Questgeber · Stadtwache Auralia", 652, -432, 0x2a4a6a, 0xc9a24b, [
+      "Hauptmann Korvin. Die Mauer hält jeden Feind draußen – Kronenwölfe und Kronenräuber stehen nur noch vor den Toren. Genau da brauche ich dich.",
+    ], "quests", false, false, "korvin", ["Für Auralia!", "Die Tore sind sicher!", "Wölfe nur noch draußen!"]);
+    mk("Schmiedemeisterin Inka", "Schmiedin · Kronenschmiede Auralia", 596, -462, 0x5a3a2a, 0xc9a24b, [
+      "Bring mir Silbererz von den Felsen rund um Auralia, ich mache daraus Klingen für die Stadtwache. E öffnet die Schmiede – Bonus-Erfahrung inklusive.",
+    ], "crafting", false, true, "inka", ["Heißes Eisen!", "Silber her, Klingen raus!"]);
+    mk("Händlerin Priya", "Markthändlerin · Kronenmarkt Auralia", 692, -440, 0x2a6b5e, 0xc9a24b, [
+      "Der Kronenmarkt ist der größte Markt des Ostens! E öffnet den Spielermarkt und das Lager hier in Auralia.",
+    ], "markt", false, true, "bero", ["Beste Preise in Auralia!", "Der Kronenmarkt brummt!"]);
+    mk("Wirtin Odile Krone", "Gasthaus Zur Krone · Respawn", 612, -400, 0x7a4a2a, 0xffe0b2, [
+      "Willkommen im Gasthaus Zur Krone! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier in Auralia.",
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in der Kronenstadt?"]);
+    mk("Stallmeisterin Rieke", "🐴 Kronenstall Auralia · Reittiere & Rennen", 706, -398, 0x6a4a2a, 0xc9a24b, [
+      "Pferde, Rennen und frisches Heu – alles hier im Kronenstall von Auralia!",
+    ], "reittier", false, true, "stallmeisterin", ["Ein Pferd gefällig?", "Rennen startet hier im Stall!"]);
+    mk("Barbierin Selin", "🪞 Barbierhaus Auralia · Aussehen ändern", 596, -402, 0x5a2e4a, 0xe8b8d8, [
+      "Setz dich vor den Spiegel – neuer Look für die Kronenstadt gefällig?",
+    ], "barbier", false, true, "barbierin", ["Neuer Look gefällig?", "Der Spiegel lügt nie!"]);
+    mk("Maklerin Ondine", "🏠 Maklerhaus Auralia · Häuser kaufen", 706, -402, 0x2a6b5e, 0xc9a24b, [
+      "Freie Häuser und Grundstücke in ganz Auralis – mit Besichtigung und Rücktransport hierher nach Auralia!",
+    ], "makler", false, true, "maklerin", ["Ein Haus in Auralia gefällig?", "Die besten Lagen der Kronenstadt!"]);
+    mk("Lagerverwalterin Mabel", "🧰 Lagerhaus Auralia · Markt & Lager", 724, -402, 0x4a5a6a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Auralia – jedes Lager ist getrennt, ein- und auslagern nur vor Ort.",
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    mk("Wache Dario Auralia", "Wache · Auralia Südtor", 660, -362, 0x8a2a3a, 0xc9a24b, [
+      "Ich halte das Südtor. Dahinter beginnt die Nordstraße nach Smaragdwacht. Feinde kommen hier nicht rein – die stehen draußen vor den Toren.",
+    ], undefined, false, false, "sten", ["Tor ist sicher!", "Willkommen in Auralia!"],
+      [{ x: 660, z: -362 }, { x: 636, z: -440 }, { x: 660, z: -518 }, { x: 684, z: -440 }]);
+    mk("Wache Lina Auralia", "Wache · Auralia Westtor", 582, -440, 0x8a2a3a, 0xc9a24b, [
+      "Westtor sicher. Die Straße führt zur Feste Königsblick in den Nordlanden – ein weiter Ritt, aber die Schreine helfen.",
+    ], undefined, false, true, "sten", ["Westtor sicher!", "Pass auf Räuber auf – draußen!"],
+      [{ x: 582, z: -440 }, { x: 660, z: -416 }, { x: 738, z: -440 }, { x: 660, z: -464 }]);
+    // Bewohner von Auralia: Markt, Handwerk, Wohnen – die Stadt lebt.
+    {
+      const residents: [string, string, number, number, number, string][] = [
+        ["Bäckerin Tova", "🥖 Bäckerei Auralia", 636, -424, 0xc9a24b, "Frisches Brot vom Kronenplatz – die Vorstadt von Smaragdwacht bestellt schon bei uns!"],
+        ["Töpferin Mira Ost", "🏺 Töpferei Auralia", 610, -440, 0xb84a32, "Ton aus dem Smaragdwald, gebrannt in der Kronenschmiede."],
+        ["Kartenzeichner Jorin", "🗺️ Kartenhaus Auralia", 676, -424, 0x2a5a3a, "Auralia ist 176 Meter breit – ich habe jede Gasse kartiert!"],
+        ["Honighändlerin Berta Ost", "🍯 Honighaus Auralia", 700, -424, 0xc9a24b, "Smaragdhonig von den Waldwiesen, nur draußen sammeln die Bienen."],
+        ["Kind Nilo", "🧒 Kind von Auralia", 648, -448, 0x4a7a8a, "Ich darf bis zum Südtor! Dahinter sind Wölfe, aber die kommen nicht rein!"],
+        ["Kind Sana Ost", "🧒 Kind von Auralia", 672, -448, 0xe85d9e, "Der Brunnen spritzt! Und die Krone oben glänzt wie Gold!"],
+        ["Greis Anselm Ost", "👴 Ältester von Auralia", 644, -456, 0x8a8578, "Früher war hier nur Wald. Jetzt steht die größte Stadt der Oberwelt."],
+        ["Musikantin Liora Ost", "🎵 Musikantin Auralia", 668, -424, 0x7a3b5e, "Abends spiele ich am Kronenplatz – das ganze Viertel kommt zuhören."],
+        ["Fischerin Runa Ost", "🎣 Fischerin Auralia", 716, -424, 0x2471a3, "Am Smaragdsee beißen sie am besten. In der Stadt verkaufe ich den Fang."],
+        ["Schneiderin Embla", "🧵 Schneiderei Auralia", 604, -424, 0x5a4a8a, "Stoff aus dem Handwerkerviertel, genäht für den Kronenmarkt."],
+        ["Alchemist Fenn Ost", "⚗️ Alchemie Auralia", 698, -484, 0x2a6b5e, "Kräuter aus dem Wald, Tränke für die Stadtwache. Vorsicht, grün blubbert!"],
+        ["Juwelierin Odile Ost", "💎 Juwelier Auralia", 724, -484, 0xc9a24b, "Kristalle aus den Ruinen, geschliffen für die Krone des Rathauses."],
+      ];
+      for (const [name, role, x, z, cloth, line] of residents) {
+        mk(name, role, x, z, cloth, 0xffe0b2, [
+          line,
+          "In Auralia sind wir sicher – Feinde stehen nur noch draußen vor den Toren.",
+        ], undefined, true, /in\b|meisterin/.test(name), "bewohner", [line]);
+      }
+    }
+    // ── Stufe 57: Stadtleben-Questgeber + Bewohner in anderen Städten ──
+    mk("Marktfrau Jette", "Questgeberin · Markt Grauwacht", -12, 72, 0x7a3b5e, 0xffe0b2, [
+      "Markttag in Grauwacht! Kräuter, Holz, Handgemachtes – hilf mir, dann lebt der Markt. In der Stadt bist du sicher, Feinde bleiben draußen.",
+    ], "quests", false, true, "jette", ["Markttag!", "Frische Ware gefällig?"]);
+    mk("Fischer Tammo", "Questgeber · Hafen Salzhafen", -158, 98, 0x2471a3, 0xffe0b2, [
+      "Netze, Boote, Hafenmarkt – hier am Kai von Salzhafen ist es sicher. Hilfst du mir, lebt der Hafen wieder.",
+    ], "quests", false, false, "tammo", ["Frischer Fisch!", "Die Boote warten!"]);
+    mk("Bäckerin Signe", "Questgeberin · Feste Königsblick", 18, -418, 0xc9a24b, 0xffe0b2, [
+      "Seit die Vorstadt steht, duftet die Feste nach Brot. In Feste und Vorstadt bist du sicher – Wölfe und Räuber nur noch draußen in der Steppe.",
+    ], "quests", false, true, "signe", ["Frisches Brot!", "Die Vorstadt blüht!"]);
+    mk("Gärtnerin Yuna Ost", "Questgeberin · Smaragdwacht", 572, -102, 0x2a7a4a, 0xffe0b2, [
+      "Unsere Vorstadt blüht und der Waldmarkt brummt. Feinde kommen nicht mehr in die Stadt – draußen im Wald gibt es aber genug zu tun.",
+    ], "quests", false, true, "yunaost", ["Die Gärten blühen!", "Willkommen in Smaragdwacht!"]);
+    {
+      const townFolk: [string, string, number, number, number, string][] = [
+        ["Bürgerin Lene Grau", "🏡 Bürgerin von Grauwacht", -4, 84, 0x5a7a3a, "Grauwacht lebt: Markt voll, Straßen sicher, keine Feinde in der Stadt."],
+        ["Kind Timo Grau", "🧒 Kind von Grauwacht", 8, 76, 0x4a7a8a, "Ich spiele am Marktplatz! Wölfe dürfen hier nicht rein!"],
+        ["Musikant Jaro Grau", "🎵 Musikant Grauwacht", -16, 64, 0x7a3b5e, "Abends Musik am Markt – ganz Grauwacht kommt zuhören."],
+        ["Hafenarbeiter Piet Salz", "⚓ Hafenarbeiter Salzhafen", -172, 96, 0x4a5a6a, "Schiffe rein, Schiffe raus – Salzhafen brummt wieder."],
+        ["Kind Mila Salz", "🧒 Kind von Salzhafen", -156, 86, 0xe85d9e, "Am Kai darf ich spielen, Piraten bleiben draußen vor der Stadt!"],
+        ["Bäuerin Luma Grün", "🌾 Bäuerin von Grünau", -92, 42, 0x7a9a4a, "In Grünau ist es friedlich – Feinde stehen nur noch draußen im Wald."],
+        ["Kind Finn Grün", "🧒 Kind von Grünau", -104, 54, 0x4a7a8a, "Unser Dorf ist sicher! Die Wache passt auf."],
+        ["Winzer Joris Reben", "🍇 Winzer von Rebenhain", -250, 60, 0x6b3a5e, "Die Ernte wird gut – Räuber lauern nur noch draußen auf der Straße."],
+        ["Kind Alba Reben", "🧒 Kind von Rebenhain", -264, 46, 0xe85d9e, "Trauben naschen ist erlaubt, sagt Liese!"],
+        ["Schmiedegeselle Bram Fest", "🔨 Schmiedegeselle Königsblick", 42, -424, 0x5a3a2a, "Baldurs Esse glüht, die Vorstadt wächst – die Feste lebt!"],
+        ["Kind Sten Fest", "🧒 Kind der Feste", 22, -436, 0x4a7a8a, "Ich darf in der ganzen Vorstadt spielen! Wölfe kommen nicht rein!"],
+        ["Händlerin Fenja Ost", "🛒 Händlerin Smaragdwacht", 546, -132, 0x2a6b5e, "Waldmarkt, Vorstadt, neue Häuser – Smaragdwacht ist eine richtige Stadt geworden."],
+        ["Kind Corin Ost", "🧒 Kind von Smaragdwacht", 566, -108, 0x4a7a8a, "Bis zum Palisadentor darf ich! Dahinter ist der große Wald."],
+      ];
+      for (const [name, role, x, z, cloth, line] of townFolk) {
+        mk(name, role, x, z, cloth, 0xffe0b2, [
+          line,
+          "Hier in der Stadt sind wir sicher – Feinde bleiben draußen.",
+        ], undefined, true, /in\b/.test(name), "bewohner", [line]);
+      }
+    }
   }
 
   // ── Eingabe ───────────────────────────────────────────────────────────────
@@ -30785,7 +31253,7 @@ export class Engine {
       // Beschwörung kleinerer Diener (max. 3 pro Boss-Kampf). Stufe 17:
       // In sicheren Zonen (Stadt) beschwört kein Boss Diener – stattdessen
       // eine Schockwelle, damit in Grauwacht & Co. nichts spawnt.
-      if (!e.dungeonId && !e.raidId && safeZoneAt(e.group.position.x, e.group.position.z)) {
+      if (!e.dungeonId && !e.raidId && (enemyFreeAt(e.group.position.x, e.group.position.z) || this.inSafeZone)) { // Stufe 57
         this.bossTelegraph(e, 6.5, 1.25, "#ff7043", "Schockwelle");
         return;
       }
@@ -32424,7 +32892,7 @@ export class Engine {
     const existing = this.enemies.filter((e) => e.pvpMode === "open" && e.state !== "dead").length;
     if (existing >= 3) return;
     const names = ["Kaelith", "Nyxara", "Sturmbart", "Elowen", "Dornfels", "Mirabel"];
-    const spots: [number, number][] = [[-30, 30], [40, 20], [-60, -40], [60, -30], [0, -20], [-90, 40]].map(([x, z]) => [x! * WORLD_SCALE, z! * WORLD_SCALE] as [number, number]);
+    const spots: [number, number][] = [[-80, -20], [90, -46], [-140, 10], [170, -20], [0, -84], [-60, 152]].map(([x, z]) => [x! * WORLD_SCALE, z! * WORLD_SCALE] as [number, number]); // Stufe 57: draußen, nie in Stadt/Dorf
     for (let i = existing; i < 3; i++) {
       const faction = this.rivalFaction();
       const [x, z] = spots[Math.floor(Math.random() * spots.length)] ?? [0, 0];
@@ -32734,7 +33202,8 @@ export class Engine {
     });
     e.ranged = true;
     e.state = "chase";
-    this.teleportTo(region.x, region.z, `Kopfgeld-Jagd: ${region.name}`);
+    // Stufe 57: Ziel steht draußen vor der Stadt – dorthin teleportieren.
+    this.teleportTo(e.home.x, e.home.z, `Kopfgeld-Jagd: ${region.name}`);
     this.hooks.toast(`💰 Kopfgeld-Ziel ${s.bounty.target} [${s.bounty.faction}] in ${region.name} gestellt! Besiege ihn für ${s.bounty.amount} Gold (simulierter Rivale).`, "#ffb74d");
     this.hooks.chat("System", `${s.name} jagt das Kopfgeld auf ${s.bounty.target} in ${region.name} (simuliert).`, "System");
   }
@@ -34494,85 +34963,42 @@ export class Engine {
   }
 
   /**
-   * Stufe 51 (Rainer): Nur eigene Fraktion + neutrale Tiefenstadt sind
-   * sicher. In einer fremden Fraktions-Hauptstadt beschießen dich
-   * Stadtwachen und Verteidiger (simulierte Spieler). Warnung an der
-   * Grenze + kurze Gnadenfrist (auch für alte Charaktere, die dort
-   * ausloggten), danach Verteidiger-Wellen, bis du das Gebiet verlässt.
+   * Stufe 57 (Rainer): „Alle Feinde weg aus Dörfern, Städten und
+   * Quest-Gebieten.“ Das gilt jetzt auch für fremde Fraktions-
+   * Hauptstädte: Keine Stadtwachen/Verteidiger spawnen, verfolgen
+   * oder schießen mehr in einer Stadt – du kannst jede Stadt
+   * friedlich betreten. (Stufe 51 hatte hier noch Beschuss; Rainers
+   * neueste Anweisung hebt das auf.) Nur ein Hinweis zeigt, zu
+   * welcher Fraktion die Stadt gehört.
    */
   private updateFactionTerritory() {
     const p = this.player.position;
+    // Alte Verteidiger aus früheren Sitzungen sicher entfernen.
     const defenders = this.enemies.filter((e) => e.pvpMode === "territory");
-    const clearDefenders = (message?: string) => {
-      if (defenders.length === 0) return;
+    if (defenders.length > 0) {
       for (const e of defenders) this.scene.remove(e.group);
       this.enemies = this.enemies.filter((e) => e.pvpMode !== "territory");
-      if (message) this.hooks.toast(message, "#a5d6a7");
-    };
+    }
     if (
       this.previewMode || this.menuMode || this.inUndergroundCity || this.inDungeon ||
       this.inRaid || this.inHouseInstance || this.inGuildHall || this.state.hp <= 0 || p.x > INSTANCE_X
     ) {
-      clearDefenders();
       this.territoryCity = "";
       return;
     }
-    for (const t of FACTION_TERRITORIES) {
-      if (t.faction === this.state.faction) continue;
-      const d = Math.hypot(p.x - t.x, p.z - t.z);
-      if (d > t.r && d < t.r + 20 && this.now - this.territoryWarnedAt > 25) {
-        this.territoryWarnedAt = this.now;
-        this.hooks.toast(
-          `⚠ Fremdes Fraktionsgebiet: ${t.city} gehört ${FACTIONS[t.faction].name}. Betrittst du die Stadt, beschießen dich Stadtwachen und Spieler-Verteidiger! Sicher sind nur deine eigene Hauptstadt und die neutrale Tiefenstadt.`,
-          "#ffb74d",
-        );
-      }
-    }
     const territory = factionTerritoryAt(p.x, p.z);
-    const hostile = territory && territory.faction !== this.state.faction ? territory : null;
-    if (!hostile) {
-      if (this.territoryCity) {
-        clearDefenders(`Du hast ${this.territoryCity} verlassen – die Verteidiger lassen von dir ab.`);
-        this.territoryCity = "";
-      }
+    const foreign = territory && territory.faction !== this.state.faction ? territory : null;
+    if (!foreign) {
+      this.territoryCity = "";
       return;
     }
-    if (this.territoryCity !== hostile.city) {
-      this.territoryCity = hostile.city;
-      this.territoryGraceUntil = this.now + 6;
-      this.territoryWaveAt = 0;
+    if (this.territoryCity !== foreign.city) {
+      this.territoryCity = foreign.city;
       this.hooks.toast(
-        `🚨 ${hostile.city} ist feindliches Gebiet (${FACTIONS[hostile.faction].name})! Du hast 6 Sekunden, um zu fliehen – dann beschießen dich Stadtwachen und Verteidiger!`,
-        "#ef9a9a",
+        `🕊️ ${foreign.city} gehört ${FACTIONS[foreign.faction].name}. Seit Stufe 57 sind alle Städte feindfrei – du kannst dich hier friedlich umsehen, niemand schießt auf dich.`,
+        "#a5d6a7",
       );
-      this.hooks.chat("System", `${this.state.name} betritt feindliches Gebiet: ${hostile.city} (${FACTIONS[hostile.faction].name}).`, "System");
-      this.sound("block");
     }
-    if (this.now < this.territoryGraceUntil) return;
-    const alive = defenders.filter((e) => e.state !== "dead").length;
-    if (alive >= 4 || this.now < this.territoryWaveAt) return;
-    this.territoryWaveAt = this.now + 25;
-    const lvl = Math.max(12, this.state.level + 2);
-    const factionName = FACTIONS[hostile.faction].name;
-    const spawns: [EnemyType, string][] = [
-      ["bandit", `Stadtwache ${hostile.city} [${factionName}]`],
-      ["bandit", `Stadtwache ${hostile.city} [${factionName}]`],
-      ["schamane", `Verteidiger [${factionName}] (simuliert)`],
-      ["bandit", `Verteidiger [${factionName}] (simuliert)`],
-    ];
-    spawns.slice(alive).forEach(([type, name], i) => {
-      const a = (i / 4) * Math.PI * 2 + this.now % 3;
-      const ex = p.x + Math.sin(a) * 17;
-      const ez = p.z + Math.cos(a) * 17;
-      const foe = this.makeEnemy(type, ex, ez, {
-        name, level: lvl, hpMult: 2.4, dmgMult: 1 + this.state.level * 0.07,
-        xpMult: 0.25, pvpMode: "territory", factionName,
-      });
-      foe.state = "chase";
-      foe.shootCd = 0.8 + i * 0.5;
-    });
-    this.hooks.toast(`🏹 ${hostile.city} verteidigt sich: Stadtwachen und Spieler-Verteidiger (simuliert) beschießen dich! Fliehe aus der Stadt oder kämpfe dich raus!`, "#ef9a9a");
-    this.sound("gunshot");
   }
 
   private updateZone() {
@@ -34612,6 +35038,13 @@ export class Engine {
         Math.hypot(p.x + W(285), p.z - W(235)) > 82 * WORLD_SCALE &&
         Math.hypot(p.x - W(235), p.z - W(238)) > 82 * WORLD_SCALE
       ) zone = "Südmeer";
+    }
+    // Stufe 57: Besuchs-Quests der Kronenstadt Auralia (Viertel)
+    if (p.x < INSTANCE_X && Math.hypot(p.x - W(660), p.z - W(-440)) < W(104)) {
+      this.questEvent("visit", "auralia");
+      if (Math.hypot(p.x - W(706), p.z - W(-440)) < W(34)) this.questEvent("visit", "auralia-markt");
+      if (Math.hypot(p.x - W(606), p.z - W(-476)) < W(34)) this.questEvent("visit", "auralia-handwerk");
+      if (Math.hypot(p.x - W(660), p.z - W(-486)) < W(34)) this.questEvent("visit", "auralia-rathaus");
     }
     // Stufe 51: Besuchs-Quests der Tiefenstadt (Viertel/Bank/Botschaften)
     if (this.inUndergroundCity) {
@@ -35942,13 +36375,25 @@ export class Engine {
       const distToPlayer = pos.distanceTo(p);
       const aggroRange = e.worldBossId || e.type === "boss" || e.raidBoss ? 26 : e.role === "midboss" || e.role === "endboss" ? 24 : e.type === "elite" ? 16 : e.pvpMode === "open" || e.pvpMode === "territory" ? 30 : 10;
       const distHome = Math.hypot(this.player.position.x - e.home.x, this.player.position.z - e.home.z);
-      // Stufe 20: Sichere Zone – offene-Welt-Gegner haben in Städten nichts
-      // verloren. Wer hineingerät (Verfolgung/Wanderung), wird sofort an
-      // seinen Spawn außerhalb der Stadt zurückgesetzt statt sichtbar durch
-      // die Stadt zu laufen. Angekündigte Welt-Events (Invasionen), Duelle,
-      // Kriege, Instanzen und Weltbosse bleiben ausgenommen.
-      if (!e.dungeonId && !e.raidId && !e.duel && !e.war && !e.worldBossId && !e.storyBoss
-        && !e.worldEvent && !e.pvpMode && safeZoneAt(pos.x, pos.z)) {
+      // Stufe 57 (Rainer): Alle Feinde weg aus Dörfern, Städten und
+      // Quest-Gebieten. Wer hineingerät (Verfolgung/Wanderung/Rückstoß),
+      // wird sofort an seinen Spawn draußen vor den Toren zurückgesetzt
+      // – auch Weltbosse, Welt-Event- und offene PvP-Gegner. Nur
+      // Instanzen und selbst gestartete PvP-Modi (Duell/Arena/Krieg/
+      // Außenposten) bleiben ausgenommen. Auch fremde Fraktions-
+      // Hauptstädte sind seit Stufe 57 feindfrei.
+      const pvpExempt = e.duel || e.war
+        || e.pvpMode === "outpost" || e.pvpMode === "arena";
+      if (!e.dungeonId && !e.raidId && !pvpExempt && pos.x < INSTANCE_X && enemyFreeAt(pos.x, pos.z)) {
+        if (enemyFreeAt(e.home.x, e.home.z)) {
+          const zn = safeZoneAt(e.home.x, e.home.z);
+          if (zn) {
+            const ang = Math.atan2(e.home.x - zn.x, e.home.z - zn.z);
+            e.home.x = zn.x + Math.sin(ang) * (zn.r + 16);
+            e.home.z = zn.z + Math.cos(ang) * (zn.r + 16);
+            e.home.y = terrainHeight(e.home.x, e.home.z);
+          }
+        }
         pos.copy(e.home);
         e.state = "idle";
         e.hp = e.maxHp;
@@ -35959,7 +36404,16 @@ export class Engine {
         if (this.targetEnemy === e) { this.target = null; this.targetEnemy = null; }
         continue;
       }
-      if (!this.menuMode && this.state.hp > 0 && distToPlayer < aggroRange && distHome < 42 && e.state === "idle" && !(e.duel && this.duelState && this.now < this.duelState.startsAt)) {
+      // Stufe 57: In Stadt/Dorf/Quest-Ort greift kein Feind an und
+      // keine Verfolgung läuft hinein – Gegner drehen an den Toren um.
+      const playerSafe = this.inSafeZone && !pvpExempt && !e.dungeonId && !e.raidId;
+      if (playerSafe && e.state === "chase" && !e.guardTarget) {
+        e.state = "return";
+        e.aggroPartyName = undefined;
+        e.windup = 0;
+        if (this.targetEnemy === e) { this.target = null; this.targetEnemy = null; }
+      }
+      if (!playerSafe && !this.menuMode && this.state.hp > 0 && distToPlayer < aggroRange && distHome < 42 && e.state === "idle" && !(e.duel && this.duelState && this.now < this.duelState.startsAt)) {
         e.state = "chase";
         if (this.isBossLike(e) && !e.announced) {
           e.announced = true;
@@ -36094,8 +36548,8 @@ export class Engine {
         if (this.now > e.wanderAt) {
           e.wanderAt = this.now + 3 + Math.random() * 5;
           e.wanderTarget = e.home.clone().add(new THREE.Vector3((Math.random() - 0.5) * 15, 0, (Math.random() - 0.5) * 15));
-          // Stufe 20: Wanderziele nie in sichere Zonen/Städte legen.
-          if (!e.worldEvent && safeZoneAt(e.wanderTarget.x, e.wanderTarget.z)) e.wanderTarget.copy(e.home);
+          // Stufe 57: Wanderziele nie in Städte/Dörfer/Quest-Orte legen.
+          if (enemyFreeAt(e.wanderTarget.x, e.wanderTarget.z)) e.wanderTarget.copy(e.home);
         }
         if (pos.distanceTo(e.wanderTarget) > 1.2) {
           moveTarget = e.wanderTarget;
@@ -36578,8 +37032,14 @@ export class Engine {
           dead = true;
         }
       } else if (pos.distanceTo(this.player.position.clone().add(new THREE.Vector3(0, 1.2, 0))) < 1.1) {
-        this.hurtPlayer(pr.dmg, pos.clone().sub(pr.vel));
-        if (pr.status && Math.random() < (pr.statusChance ?? 0)) this.applyPlayerStatus(pr.status, 4.5);
+        // Stufe 57: Kein Schuss trifft dich in Stadt/Dorf/Quest-Ort.
+        if (!pr.fromPlayer && this.inSafeZone && !this.inDungeon && !this.inRaid
+          && !this.duelState && !this.arenaState && !this.warActive && !this.outpost) {
+          dead = true;
+        } else {
+          this.hurtPlayer(pr.dmg, pos.clone().sub(pr.vel));
+        }
+        if (!dead && pr.status && Math.random() < (pr.statusChance ?? 0)) this.applyPlayerStatus(pr.status, 4.5);
         dead = true;
       }
       if (dead) {
@@ -36702,21 +37162,21 @@ export class Engine {
       target: number; seconds: number; route: { x: number; z: number }[];
     };
     const combat: EvDef[] = [
-      { id: "ueberfall-sturmblick", kind: "combat", title: "⚔ Überfall auf Sturmblick", desc: "Banditen greifen den Außenposten Sturmblick an! Verteidige den Wachturm.", x: 132, z: 18, type: "bandit", name: "Event-Bandit", count: 5, elite: true, target: 0, seconds: 300, route: [] },
-      { id: "karawane", kind: "combat", title: "🐴 Verlorene Karawane", desc: "Eine Händlerkarawane auf der Küstenstraße wird von Banditen überfallen! Rette die Waren.", x: -58, z: 80, type: "bandit", name: "Event-Bandit", count: 5, elite: false, target: 0, seconds: 300, route: [] },
-      { id: "ueberfall-salzhafen", kind: "combat", title: "⚓ Piratenangriff auf Salzhafen", desc: "Piraten der Sturmklinge stürmen den Hafen von Salzhafen! Verteidige die Kais.", x: -165, z: 100, type: "bandit", name: "Hafenpirat", count: 6, elite: true, target: 0, seconds: 300, route: [] },
-      { id: "invasion-gruenau", kind: "combat", title: "🌑 Elite-Invasion bei Grünau", desc: "Verdorbene fallen über das Dorf Grünau her! Schütze die Bewohner.", x: -98, z: 48, type: "verdorben", name: "Invasions-Verdorbener", count: 4, elite: true, target: 0, seconds: 300, route: [] },
+      { id: "ueberfall-sturmblick", kind: "combat", title: "⚔ Überfall vor Sturmblick", desc: "Banditen lauern nördlich vor dem Außenposten Sturmblick! In der Siedlung selbst bist du sicher – stelle sie draußen vor den Toren.", x: 132, z: -34, type: "bandit", name: "Event-Bandit", count: 5, elite: true, target: 0, seconds: 300, route: [] },
+      { id: "karawane", kind: "combat", title: "🐴 Verlorene Karawane", desc: "Eine Händlerkarawane auf der Südstraße wird von Banditen überfallen! Rette die Waren draußen vor der Stadt.", x: 30, z: 152, type: "bandit", name: "Event-Bandit", count: 5, elite: false, target: 0, seconds: 300, route: [] },
+      { id: "ueberfall-salzhafen", kind: "combat", title: "⚓ Piratenangriff vor Salzhafen", desc: "Piraten der Sturmklinge lauern östlich vor Salzhafen! In der Hafenstadt selbst bist du sicher – stelle sie draußen auf der Straße.", x: -108, z: 132, type: "bandit", name: "Hafenpirat", count: 6, elite: true, target: 0, seconds: 300, route: [] },
+      { id: "invasion-gruenau", kind: "combat", title: "🌑 Verdorbene vor Grünau", desc: "Verdorbene sammeln sich nördlich vor dem Dorf Grünau! Ins Dorf kommen sie nicht – vertreibe sie draußen vor den Häusern.", x: -98, z: -4, type: "verdorben", name: "Invasions-Verdorbener", count: 4, elite: true, target: 0, seconds: 300, route: [] },
     ];
     const escort: EvDef = {
       id: "eskorte", kind: "escort", title: "🐴 Karawanen-Eskorte",
       desc: "Begleite die Karawane von Grünau nach Grauwacht und verteidige sie gegen Überfälle. Bleib in ihrer Nähe, sonst hält sie an!",
-      x: -98, z: 48, type: "bandit", name: "Wegelagerer", count: 3, elite: false, target: 100, seconds: 420,
+      x: -98, z: 48, type: "bandit", name: "Wegelagerer", count: 0, elite: false, target: 100, seconds: 420, // Stufe 57: Überfälle nur draußen
       route: [{ x: -98, z: 48 }, { x: -72, z: 60 }, { x: -42, z: 70 }, { x: -12, z: 76 }],
     };
     const invasion: EvDef = {
       id: "festungsinvasion", kind: "invasion", title: "🏰 Festungs-Invasion",
-      desc: "Verdorbene stürmen die Festung Sturmwacht in drei Wellen! Halte das Tor.",
-      x: 88, z: -26, type: "verdorben", name: "Invasions-Verdorbener", count: 4, elite: false, target: 3, seconds: 420, route: [],
+      desc: "Verdorbene sammeln sich in drei Wellen nördlich vor der Festung Sturmwacht! In der Festung selbst bist du sicher – stelle sie draußen vor dem Tor.",
+      x: 88, z: -82, type: "verdorben", name: "Invasions-Verdorbener", count: 4, elite: false, target: 3, seconds: 420, route: [],
     };
     const fishing: EvDef = {
       id: "angelturnier", kind: "fishing", title: "🎣 Angel-Turnier am Stillsee",
@@ -36735,7 +37195,7 @@ export class Engine {
           ? { id: "saison-bluetenfest", kind: "crafting", title: "🌸 Blütenfest im Rebenhain", desc: "Zum Blütenfest werden Handwerksstücke gebraucht: Stelle in 4 Minuten 8 Gegenstände her.", x: -258, z: 52, type: "wolf", name: "", count: 0, elite: false, target: 8, seconds: 240, route: [] }
           : season === "sommer"
             ? { id: "saison-sonnenwendfest", kind: "fishing", title: "☀️ Sonnenwend-Angelturnier", desc: "Angel-Turnier am Kai von Salzhafen: Sammle in 4 Minuten 120 Punkte (Taste Y).", x: -178, z: 134, type: "wolf", name: "", count: 0, elite: false, target: 120, seconds: 240, route: [] }
-            : { id: "saison-erntefest", kind: "escort", title: "🍂 Erntekarawane", desc: "Begleite die Erntekarawane vom Rebenhain nach Grauwacht und verteidige sie unterwegs.", x: -248, z: 52, type: "bandit", name: "Wegelagerer", count: 3, elite: false, target: 100, seconds: 540, route: [{ x: -248, z: 52 }, { x: -190, z: 62 }, { x: -130, z: 58 }, { x: -72, z: 64 }, { x: -12, z: 76 }] };
+            : { id: "saison-erntefest", kind: "escort", title: "🍂 Erntekarawane", desc: "Begleite die Erntekarawane vom Rebenhain nach Grauwacht und verteidige sie unterwegs.", x: -248, z: 52, type: "bandit", name: "Wegelagerer", count: 0, elite: false, target: 100, seconds: 540, route: [{ x: -248, z: 52 }, { x: -190, z: 62 }, { x: -130, z: 58 }, { x: -72, z: 64 }, { x: -12, z: 76 }] };
     let def: EvDef;
     if (requested === "eskorte") def = escort;
     else if (requested === "invasion") def = invasion;
@@ -36929,9 +37389,14 @@ export class Engine {
             ev.routeIdx++;
             // Überfall an jedem Wegpunkt
             if (ev.routeIdx < ev.route.length) {
-              ev.enemies.push(...this.spawnEventEnemies(ev.spawnType, ev.spawnName, pos.x, pos.z, 3, ev.level, ev.routeIdx === ev.route.length - 1));
-              this.hooks.toast("🐴 Überfall auf die Karawane! Verteidige den Wagen!", "#ffb74d");
-              this.sound("horn");
+              // Stufe 57: In Stadt/Dorf/Quest-Ort gibt es keinen Überfall.
+              if (enemyFreeAt(pos.x, pos.z)) {
+                this.hooks.toast("🐴 Die Karawane erreicht sicheres Gebiet – hier greift kein Feind an.", "#a5d6a7");
+              } else {
+                ev.enemies.push(...this.spawnEventEnemies(ev.spawnType, ev.spawnName, pos.x, pos.z, 3, ev.level, ev.routeIdx === ev.route.length - 1));
+                this.hooks.toast("🐴 Überfall auf die Karawane! Verteidige den Wagen!", "#ffb74d");
+                this.sound("horn");
+              }
             }
           } else {
             pos.x += (dx / dist) * step;

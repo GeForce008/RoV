@@ -6,7 +6,7 @@ const engine = read("../src/game/engine.ts");
 const sponsors = read("../src/game/sponsors.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
-check("Version v5.2 (Lazyload v4.8.2 erhalten)", sponsors.includes("Auralis v5.7"));
+check("Version v5.8 (Lazyload v4.8.2 erhalten)", sponsors.includes("Auralis v5.8"));
 check("Konstruktor baut Welt nur im Editor", engine.includes("if (this.editorAppMode) this.ensureWorldBuilt();") && engine.includes("else this.buildMenuStage();"));
 check("Menü nur Bühne", engine.includes("Hauptmenü bereit (nur Vorschau-Bühne)"));
 check("Weltbau genau einmal", engine.includes("ensureWorldBuilt(): Promise<void>") && engine.includes("if (!this.buildPromise)"));

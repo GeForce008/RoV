@@ -5349,6 +5349,16 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 58 / v5.8 – Schöner, mehr Deko, mehr Leben, größer",
+    punkte: [
+      "🌸 Wie du gesagt hast, Rainer: Es muss einfach mehr sein. Die Städte sind gewachsen: Neustadt östlich von Grauwacht mit eigenem Platz, Brunnen und Gärten, Nordstadt in Salzhafen, größere Dörfer Grünau und Rebenhain, ein zweiter Vorstadt-Ring um Feste Königsblick und Smaragdwacht und eine Vorstadt vor den Toren von Auralia – viele neue Häuser, alle feindfrei wie die Städte selbst.",
+      "🎪 Überall Deko: Marktstände mit gestreiften Dächern, Girlanden über Plätzen und Straßen, Blumenbeete, Blütenbäume, Bänke, Karren mit Ladung, Gärten mit Zäunen und Gemüsereihen, Banner und Fackeln. Straßen, Plätze und Türen bleiben frei – nicht vollgeklatscht.",
+      "🌿 Die Landschaft ist in allen Gebieten (auch Nord-/Ostlande und Inseln) viel dichter und schöner: Blumenwiesen, Lupinen, hohes Gras, Farne, Büsche, neue Laub-, Blüten- und Tannenwälder, Moosfelsen und sattere Wiesenfarben. Entlang der Straßen stehen jetzt Laternen, Banner, Zäune und Heuballen.",
+      "🐦 Mehr Leben: neue Bewohner in allen Stadtteilen, mehr Rehe, Schafe, Hühner und Vogelschwärme über Städten und Seen. Alles instanziiert und per Radius-Laden nur im Umkreis um dich gezeichnet, damit es nicht ruckelt; auf Grafik „niedrig“ geht der Detail-Layer aus.",
+      "Ehrlich: Grafik wie New World kann der Browser nicht, aber die Welt ist jetzt deutlich voller und lebendiger. Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont.",
+    ],
+  },
+  {
     titel: "Stufe 57 / v5.7 – Große Stadt, viele Quests, Feinde raus",
     punkte: [
       "👑 Wie du gesagt hast, Rainer: Die Welt lebt jetzt richtig. Neu im Nordosten (Nordstraße ab Smaragdwacht, Weststraße ab Feste Königsblick): die Kronenstadt Auralia – die größte Stadt der Oberwelt mit großer Stadtmauer, 4 Toren, 8 Türmen, Kronenplatz mit Brunnen und Krone, Rathaus, Kronenmarkt, Handwerkerviertel mit allen Stationen, Gasthaus „Zur Krone“ als Respawn, Kronenstall, Barbier, Makler, Lagerhaus und vielen Bewohnern. Dazu Vorstädte vor Feste Königsblick und Smaragdwacht, damit auch sie große Städte werden.",

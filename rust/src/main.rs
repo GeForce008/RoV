@@ -14,6 +14,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
+mod original_map;
+
 // ---------- Logging: Fehler duerfen nie unsichtbar bleiben ----------
 // GUI-Subsystem (kein CMD-Fenster) heisst: Panics/Fehler sieht man sonst gar nicht.
 // Deshalb: Log ab der ersten Zeile, Panic-Hook ins Log + Fehlerfenster.
@@ -178,6 +180,34 @@ impl Builder {
         self.tri([p(hw-0.5,y0,-hd+0.5), p(hw-0.5,y0,hd-0.5), p(hw-0.5,y0+h,0.0)], if along_x {Vec3::X} else {Vec3::Z}, g);
         self.tri([p(-hw+0.5,y0,hd-0.5), p(-hw+0.5,y0,-hd+0.5), p(-hw+0.5,y0+h,0.0)], if along_x {-Vec3::X} else {-Vec3::Z}, g);
     }
+    fn bx_rot(&mut self, c: Vec3, s: Vec3, yaw: f32, color: [f32; 3]) {
+        let (sn, cs) = (yaw.sin(), yaw.cos());
+        let h = s * 0.5;
+        let pt = |lx: f32, ly: f32, lz: f32| Vec3::new(c.x + lx * cs + lz * sn, c.y + ly, c.z - lx * sn + lz * cs);
+        let faces: [([f32;3],[f32;3],[f32;3],[f32;3],Vec3); 6] = [
+            ([-h.x,h.y,h.z],[h.x,h.y,h.z],[h.x,h.y,-h.z],[-h.x,h.y,-h.z],Vec3::Y),
+            ([-h.x,-h.y,-h.z],[h.x,-h.y,-h.z],[h.x,-h.y,h.z],[-h.x,-h.y,h.z],-Vec3::Y),
+            ([-h.x,-h.y,h.z],[h.x,-h.y,h.z],[h.x,h.y,h.z],[-h.x,h.y,h.z],Vec3::new(sn,0.0,cs)),
+            ([h.x,-h.y,-h.z],[-h.x,-h.y,-h.z],[-h.x,h.y,-h.z],[h.x,h.y,-h.z],Vec3::new(-sn,0.0,-cs)),
+            ([h.x,-h.y,h.z],[h.x,-h.y,-h.z],[h.x,h.y,-h.z],[h.x,h.y,h.z],Vec3::new(cs,0.0,-sn)),
+            ([-h.x,-h.y,-h.z],[-h.x,-h.y,h.z],[-h.x,h.y,h.z],[-h.x,h.y,-h.z],Vec3::new(-cs,0.0,sn)),
+        ];
+        for (a,b,cc,d,n) in faces {
+            self.quad([pt(a[0],a[1],a[2]),pt(b[0],b[1],b[2]),pt(cc[0],cc[1],cc[2]),pt(d[0],d[1],d[2])], n, 1.6, color);
+        }
+    }
+    fn roof_rot(&mut self, c: Vec3, w: f32, d: f32, y0: f32, h: f32, yaw: f32, color: [f32; 3]) {
+        let (sn, cs) = (yaw.sin(), yaw.cos());
+        let (hw, hd) = (w / 2.0 + 0.5, d / 2.0 + 0.5);
+        let pt = |lx: f32, y: f32, lz: f32| Vec3::new(c.x + lx * cs + lz * sn, y, c.z - lx * sn + lz * cs);
+        let n1 = Vec3::new(sn * hd, h, cs * hd).normalize();
+        let n2 = Vec3::new(-sn * hd, h, -cs * hd).normalize();
+        self.quad([pt(-hw,y0,hd), pt(hw,y0,hd), pt(hw,y0+h,0.0), pt(-hw,y0+h,0.0)], n1, w/4.0, color);
+        self.quad([pt(hw,y0,-hd), pt(-hw,y0,-hd), pt(-hw,y0+h,0.0), pt(hw,y0+h,0.0)], n2, w/4.0, color);
+        let g = [color[0]*0.85, color[1]*0.85, color[2]*0.85];
+        self.tri([pt(hw-0.5,y0,-hd+0.5), pt(hw-0.5,y0,hd-0.5), pt(hw-0.5,y0+h,0.0)], Vec3::new(cs,0.0,-sn), g);
+        self.tri([pt(-hw+0.5,y0,hd-0.5), pt(-hw+0.5,y0,-hd+0.5), pt(-hw+0.5,y0+h,0.0)], Vec3::new(-cs,0.0,sn), g);
+    }
     fn cylinder(&mut self, c: Vec3, r: f32, h: f32, seg: usize, color: [f32; 3]) {
         for i in 0..seg {
             let a0 = i as f32 / seg as f32 * std::f32::consts::TAU;
@@ -221,69 +251,335 @@ impl Builder {
     }
 }
 
-// ---------- Welt: ganz Auralis, 1326 m ----------
-const WORLD_HALF: f32 = 663.0; // 1326 x 1326 m
-const CHUNK: f32 = 110.5;
-const CHUNKS_PER_ROW: usize = 12; // 12*110.5 = 1326 m
-const WATER_Y: f32 = 0.4;
+// ---------- Welt: ORIGINALE Auralis-Map 1:1 (v5.7) ----------
+// Daten: src/original_map.rs (exportiert aus engine.ts/state.ts/welt-overrides.json).
+// Roh-Koordinaten wie im Original, Laufzeit x/z = roh * 1.7, Hoehen unskaliert,
+// Wasser bei -0.55 - exakt wie scaleWorldPositions()/terrainHeight() im Browser-Spiel.
+pub const WORLD_SCALE: f32 = 1.7;
+const WORLD_MIN_X: f32 = -675.0 * WORLD_SCALE; // roh x -675..1275
+const WORLD_MIN_Z: f32 = -875.0 * WORLD_SCALE; // roh z -875..1075
+const WORLD_SIZE: f32 = 1950.0 * WORLD_SCALE;  // 3315 m inkl. Nord-/Ostlande
+const CHUNK: f32 = WORLD_SIZE / 20.0;
+const CHUNKS_PER_ROW: usize = 20;
+const WATER_Y: f32 = -0.55;
+fn w(v: f32) -> f32 { v * WORLD_SCALE }
 
-#[derive(Clone)]
-struct Place { name: &'static str, x: f32, z: f32, radius: f32, houses: usize, kind: &'static str }
-const PLACES: &[Place] = &[
-    Place { name: "Grauwacht", x: 0.0, z: 40.0, radius: 95.0, houses: 54, kind: "stadt" },
-    Place { name: "Salzhafen", x: -470.0, z: 210.0, radius: 70.0, houses: 30, kind: "hafen" },
-    Place { name: "Sturmblick", x: 430.0, z: -260.0, radius: 65.0, houses: 26, kind: "berg" },
-    Place { name: "Yumara", x: 260.0, z: 430.0, radius: 70.0, houses: 28, kind: "wueste" },
-    Place { name: "Festung Sturmwacht", x: 90.0, z: -430.0, radius: 60.0, houses: 10, kind: "festung" },
-    Place { name: "Auralia", x: -260.0, z: -360.0, radius: 85.0, houses: 42, kind: "stadt" },
-    Place { name: "Stillsee-Dorf", x: -330.0, z: -40.0, radius: 50.0, houses: 16, kind: "dorf" },
-    Place { name: "Frostwacht", x: 480.0, z: 120.0, radius: 45.0, houses: 14, kind: "frost" },
-];
-fn place_height(pl: &Place) -> f32 {
-    match pl.kind { "hafen" => 2.0, "berg" => 26.0, "wueste" => 4.0, "festung" => 18.0, "frost" => 14.0, _ => 5.0 }
-}
-fn smoothstep(a: f32, b: f32, x: f32) -> f32 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+fn smooth01(v: f32) -> f32 { let c = v.clamp(0.0, 1.0); c * c * (3.0 - 2.0 * c) }
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 { smooth01((x - a) / (b - a)) }
 fn noise2(x: f32, z: f32) -> f32 {
-    // Deterministisches Wert-Rauschen (keine externe Crate noetig)
     let xi = x.floor(); let zi = z.floor();
     let (xf, zf) = (x - xi, z - zi);
     let h = |a: f32, b: f32| { let v = (a * 127.1 + b * 311.7).sin() * 43758.5453; v - v.floor() };
     let (u, v) = (xf * xf * (3.0 - 2.0 * xf), zf * zf * (3.0 - 2.0 * zf));
     h(xi, zi) * (1.0-u) * (1.0-v) + h(xi+1.0, zi) * u * (1.0-v) + h(xi, zi+1.0) * (1.0-u) * v + h(xi+1.0, zi+1.0) * u * v
 }
-fn terrain_height(x: f32, z: f32) -> f32 {
-    let mut h = 3.0 + noise2(x * 0.006, z * 0.006) * 9.0 + noise2(x * 0.025, z * 0.025) * 2.2;
-    // Ost-/Nordberge
-    h += smoothstep(260.0, 650.0, x) * (26.0 + noise2(x*0.01, z*0.01) * 34.0);
-    h += smoothstep(-330.0, -650.0, z) * (18.0 + noise2(x*0.012+9.0, z*0.012) * 26.0);
-    // Westkueste + Stillsee absenken (Wasser)
-    h -= smoothstep(-430.0, -640.0, x) * 14.0;
-    let lake = Vec3::new(x + 360.0, 0.0, z + 90.0).length();
-    h -= (1.0 - smoothstep(40.0, 130.0, lake)) * 11.0;
-    let river = (z - (x * 0.35 - 60.0)).abs();
-    h -= (1.0 - smoothstep(4.0, 26.0, river)) * 4.5;
-    // Orte einebnen
-    for pl in PLACES {
-        let d = Vec3::new(x - pl.x, 0.0, z - pl.z).length();
-        let t = 1.0 - smoothstep(pl.radius * 0.55, pl.radius, d);
-        h = h * (1.0 - t) + place_height(pl) * t;
+fn dist_seg(x: f32, z: f32, x1: f32, z1: f32, x2: f32, z2: f32) -> f32 {
+    let (dx, dz) = (x2 - x1, z2 - z1);
+    let t = (((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)).clamp(0.0, 1.0);
+    ((x - (x1 + dx * t)).powi(2) + (z - (z1 + dz * t)).powi(2)).sqrt()
+}
+fn river_path() -> &'static Vec<(f32, f32)> {
+    static P: std::sync::OnceLock<Vec<(f32, f32)>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        // Chaikin-Glaettung x3 wie chaikinPath(RIVER_PATH_RAW, 3) im Original
+        let mut pts: Vec<(f32, f32)> = original_map::RIVER.to_vec();
+        for _ in 0..3 {
+            let mut out = vec![pts[0]];
+            for i in 0..pts.len() - 1 {
+                let (a, b) = (pts[i], pts[i + 1]);
+                out.push((a.0 * 0.75 + b.0 * 0.25, a.1 * 0.75 + b.1 * 0.25));
+                out.push((a.0 * 0.25 + b.0 * 0.75, a.1 * 0.25 + b.1 * 0.75));
+            }
+            out.push(*pts.last().unwrap());
+            pts = out;
+        }
+        pts
+    })
+}
+fn dist_river_raw(x: f32, z: f32) -> f32 {
+    let p = river_path();
+    (0..p.len() - 1).map(|i| dist_seg(x, z, p[i].0, p[i].1, p[i + 1].0, p[i + 1].1))
+        .fold(f32::INFINITY, f32::min)
+}
+fn profile(d: f32, prof: &[(f32, f32)], smooth: bool) -> f32 {
+    for i in 1..prof.len() {
+        if d <= prof[i].0 {
+            let (r0, h0) = prof[i - 1]; let (r1, h1) = prof[i];
+            let t = (d - r0) / (r1 - r0);
+            return h0 + (h1 - h0) * if smooth { smooth01(t) } else { t };
+        }
+    }
+    prof[prof.len() - 1].1
+}
+fn plateau(h: f32, x: f32, z: f32, cx: f32, cz: f32, inner: f32, outer: f32, target: f32) -> f32 {
+    let d = ((x - cx).powi(2) + (z - cz).powi(2)).sqrt();
+    if d < outer { let t = ((d - inner) / (outer - inner)).max(0.0); target * (1.0 - t) + h * t } else { h }
+}
+
+/// terrainHeightRaw() aus engine.ts, 1:1 portiert (Roh-Koordinaten).
+fn terrain_raw(x: f32, z: f32) -> f32 {
+    let mut h = (x * 0.021).sin() * 2.2 + (z * 0.017).cos() * 2.6 + ((x + z) * 0.008).sin() * 3.4;
+    let md = ((x - 105.0).powi(2) + (z + 105.0).powi(2)).sqrt();
+    h += (26.0 - md * 0.32).max(0.0) * 1.15;
+    let md2 = ((x - 60.0).powi(2) + (z + 135.0).powi(2)).sqrt();
+    h += (18.0 - md2 * 0.3).max(0.0);
+    if z > 96.0 { h -= smooth01((z - 96.0) / 34.0) * 6.8; }
+    let ld = ((x + 34.0).powi(2) + (z + 42.0).powi(2)).sqrt();
+    if ld < 40.0 {
+        let ph = profile(ld, &[(0.0,-2.7),(12.0,-2.5),(18.0,-1.7),(21.0,-1.05),(23.6,-0.5),(26.0,-0.05),(29.0,0.4),(34.0,0.85)], true);
+        let sm = smooth01((ld - 29.0) / 11.0);
+        h = ph * (1.0 - sm) + h * sm;
+    }
+    h = plateau(h, x, z, 0.0, 72.0, 38.0, 58.0, 1.2);          // Grauwacht
+    h = plateau(h, x, z, 88.0, -38.0, 20.0, 34.0, 3.2);       // Festung Sturmwacht
+    h = plateau(h, x, z, -84.0, -84.0, 18.0, 32.0, 2.4);      // Ruinen Karath
+    for (px, pz, ph) in [(-195.0,-240.0,34.0),(-125.0,-245.0,30.0),(-225.0,-185.0,27.0),(-105.0,-205.0,22.0),(-175.0,-275.0,38.0)] {
+        let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
+        h += (ph - d * 0.42).max(0.0);
+    }
+    h = plateau(h, x, z, -150.0, -185.0, 26.0, 46.0, 5.5);     // Frostlager
+    { let d = ((x + 198.0).powi(2) + (z + 32.0).powi(2)).sqrt();
+      if d < 62.0 { let t = ((d - 34.0) / 28.0).max(0.0); h = (11.0 + (x * 0.05).sin() * 1.1) * (1.0 - t) + h * t; } }
+    h = plateau(h, x, z, 175.0, 70.0, 36.0, 58.0, 0.7);        // Nebelmoor
+    { let d = ((x - 235.0).powi(2) + (z + 58.0).powi(2)).sqrt();
+      if d < 85.0 { let dune = 2.2 + (x * 0.055 + z * 0.02).sin() * 1.7 + (z * 0.07).cos() * 1.1;
+        let t = ((d - 55.0) / 30.0).max(0.0); h = dune * (1.0 - t) + h * t; } }
+    h = plateau(h, x, z, 228.0, -52.0, 11.0, 22.0, 1.6);       // Oasen-Camp
+    let od = ((x - 214.0).powi(2) + (z + 40.0).powi(2)).sqrt();
+    if od < 20.0 {
+        let ph = profile(od, &[(0.0,0.15),(4.0,0.3),(6.5,0.62),(8.4,1.0),(10.0,1.45),(12.5,1.8)], false);
+        let sm = smooth01((od - 10.0) / 7.0); h = ph * (1.0 - sm) + h * sm;
+    }
+    h = plateau(h, x, z, -165.0, 86.0, 40.0, 62.0, 1.5);       // Salzhafen
+    if z > 108.0 && x > -215.0 && x < -115.0 { h -= (z - 108.0) * 0.18; }
+    h = plateau(h, x, z, -98.0, 48.0, 17.0, 30.0, 1.8);        // Gruenau
+    h = plateau(h, x, z, 132.0, 18.0, 17.0, 30.0, 2.6);        // Sturmblick
+    let volc = ((x - 266.0).powi(2) + (z + 252.0).powi(2)).sqrt();
+    h += (36.0 - volc * 0.5).max(0.0);
+    if volc < 15.0 { h -= (15.0 - volc) * 0.85; }
+    h = plateau(h, x, z, 208.0, -188.0, 24.0, 42.0, 3.2);      // Aschenwacht
+    h = plateau(h, x, z, 242.0, -220.0, 15.0, 30.0, 7.5);
+    { let d = ((x + 258.0).powi(2) + (z - 52.0).powi(2)).sqrt();
+      if d < 100.0 { let fall = (1.0 - d / 100.0).max(0.0);
+        h += ((x * 0.045).sin() * (z * 0.04).cos() * 2.7 + 2.3) * fall; } }
+    h = plateau(h, x, z, -258.0, 52.0, 21.0, 38.0, 2.4);       // Rebenhain
+    if z > 104.0 && x > -215.0 && x < -115.0 { h = h.min(1.5 - (z - 104.0) * 0.17); }
+    else if z > 94.0 { h = h.min(1.3 - (z - 94.0) * 0.16); }
+    let edge = x.abs().max((z + 40.0).abs());
+    if edge > 322.0 { let sm = smooth01((edge - 322.0) / 58.0); h = h * (1.0 - sm) + (-3.2) * sm; }
+    // Pirateninsel Sturmhafen
+    let isl_d = ((x + 285.0).powi(2) + (z - 235.0).powi(2)).sqrt();
+    if isl_d < 105.0 {
+        let mut ih = if isl_d < 40.0 { 2.3 + (x * 0.06).sin() * (z * 0.05).cos() * 0.35 }
+            else if isl_d < 62.0 { let sm = smooth01((isl_d - 40.0) / 22.0); 2.3 * (1.0 - sm) + (-2.1) * sm }
+            else { -2.1 - ((isl_d - 62.0) * 0.05).min(1.4) };
+        let hill = ((x + 320.0).powi(2) + (z - 264.0).powi(2)).sqrt();
+        ih += (13.5 - hill * 0.42).max(0.0);
+        ih = plateau(ih, x, z, -285.0, 222.0, 21.0, 34.0, 2.3);
+        ih = plateau(ih, x, z, -238.0, 248.0, 14.0, 24.0, 2.6);
+        ih = plateau(ih, x, z, -285.0, 186.0, 9.0, 20.0, 1.1);
+        let bsm = smooth01((isl_d - 82.0) / 20.0);
+        h = ih * (1.0 - bsm) + h * bsm;
+    }
+    // Dschungelinsel Yumara
+    let jun_d = ((x - 235.0).powi(2) + (z - 238.0).powi(2)).sqrt();
+    if jun_d < 115.0 {
+        let mut jh = if jun_d < 50.0 { 2.6 + (x * 0.05).sin() * (z * 0.045).cos() * 0.5 }
+            else if jun_d < 74.0 { let sm = smooth01((jun_d - 50.0) / 24.0); 2.6 * (1.0 - sm) + (-2.2) * sm }
+            else { -2.2 - ((jun_d - 74.0) * 0.05).min(1.4) };
+        let hill = ((x - 210.0).powi(2) + (z - 206.0).powi(2)).sqrt();
+        jh += (12.5 - hill * 0.4).max(0.0);
+        jh = plateau(jh, x, z, 235.0, 222.0, 31.0, 46.0, 2.6);
+        jh = plateau(jh, x, z, 264.0, 202.0, 20.0, 32.0, 2.7);
+        jh = plateau(jh, x, z, 200.0, 246.0, 18.0, 30.0, 3.0);
+        jh = plateau(jh, x, z, 278.0, 262.0, 15.0, 26.0, 2.9);
+        jh = plateau(jh, x, z, 235.0, 182.0, 10.0, 22.0, 1.2);
+        let bsm = smooth01((jun_d - 92.0) / 22.0);
+        h = jh * (1.0 - bsm) + h * bsm;
+    }
+    // Nordlande / Koenigssteppe (Stufe 54)
+    {
+        let ndx = (-310.0 - x).max(x - 330.0).max(0.0);
+        let ndz = (-770.0 - z).max(z + 230.0).max(0.0);
+        let nd = (ndx * ndx + ndz * ndz).sqrt();
+        if nd < 70.0 {
+            let f = smooth01(1.0 - nd / 70.0);
+            let mut nh = 2.7 + (x * 0.012 + 1.3).sin() * 2.0 + (z * 0.010 - 0.7).cos() * 2.3
+                + ((x - z) * 0.005).sin() * 1.6 + ((-z - 320.0) * 0.006).clamp(0.0, 3.2);
+            for (px, pz, ph) in [(-260.0,-740.0,40.0),(-120.0,-765.0,46.0),(30.0,-775.0,42.0),(180.0,-760.0,44.0),(300.0,-735.0,38.0),(-300.0,-640.0,26.0),(320.0,-560.0,24.0),(-305.0,-450.0,20.0),(325.0,-380.0,18.0)] {
+                let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
+                nh += (ph - d * 0.34).max(0.0);
+            }
+            let sd = ((x + 140.0).powi(2) + (z + 520.0).powi(2)).sqrt();
+            if sd < 64.0 {
+                let ph = profile(sd, &[(0.0,-1.6),(22.0,-1.3),(32.0,-0.4),(41.0,0.9),(45.0,1.5),(52.0,2.3)], false);
+                let sm = smooth01((sd - 50.0) / 12.0); nh = ph * (1.0 - sm) + nh * sm;
+            }
+            nh = plateau(nh, x, z, 190.0, -610.0, 26.0, 44.0, 4.4);
+            let tw = ((x + 230.0).powi(2) + (z + 640.0).powi(2)).sqrt();
+            nh += (12.0 - tw * 0.3).max(0.0);
+            let fd = ((x - 30.0).powi(2) + (z + 430.0).powi(2)).sqrt();
+            if fd < 54.0 { let sm = smooth01((fd - 34.0) / 20.0); nh = 3.4 * (1.0 - sm) + nh * sm; }
+            h = h.max(nh * f + (-3.2) * (1.0 - f));
+        }
+    }
+    // Ostlande / Smaragdlande (Stufe 55) inkl. Auralia-Plateau (Stufe 57)
+    {
+        let edx = (300.0 - x).max(x - 940.0).max(0.0);
+        let edz = (-560.0 - z).max(z - 180.0).max(0.0);
+        let ed = (edx * edx + edz * edz).sqrt();
+        if ed < 70.0 {
+            let f = smooth01(1.0 - ed / 70.0);
+            let mut eh = 3.0 + (x * 0.010 - 0.6).sin() * 2.1 + (z * 0.011 + 1.1).cos() * 2.2
+                + ((x + z) * 0.005).sin() * 1.7 + ((x - 560.0) * 0.005).clamp(0.0, 3.0);
+            for (px, pz, ph) in [(880.0,-520.0,44.0),(760.0,-545.0,40.0),(620.0,-540.0,36.0),(480.0,-535.0,30.0),(920.0,-360.0,34.0),(930.0,-140.0,30.0),(915.0,60.0,26.0),(900.0,160.0,22.0),(360.0,-500.0,24.0)] {
+                let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
+                eh += (ph - d * 0.34).max(0.0);
+            }
+            let sd = ((x - 700.0).powi(2) + (z - 30.0).powi(2)).sqrt();
+            if sd < 66.0 {
+                let ph = profile(sd, &[(0.0,-1.5),(23.0,-1.2),(33.0,-0.3),(42.0,1.0),(46.0,1.6),(54.0,2.4)], false);
+                let sm = smooth01((sd - 52.0) / 12.0); eh = ph * (1.0 - sm) + eh * sm;
+            }
+            eh = plateau(eh, x, z, 800.0, -320.0, 27.0, 46.0, 4.6);
+            let tw = ((x - 860.0).powi(2) + (z - 90.0).powi(2)).sqrt();
+            eh += (12.0 - tw * 0.3).max(0.0);
+            eh = plateau(eh, x, z, 560.0, -120.0, 35.0, 56.0, 3.6);
+            let ad = ((x - 660.0).powi(2) + (z + 440.0).powi(2)).sqrt();
+            if ad < 118.0 { let sm = smooth01((ad - 92.0) / 26.0); eh = 4.0 * (1.0 - sm) + eh * sm; }
+            h = h.max(eh * f + (-3.2) * (1.0 - f));
+        }
+    }
+    // Silberfluss-Bett + trockene Siedlungen/Strassen (Stufe 16/19/22, v1.9.6)
+    let river_d = dist_river_raw(x, z);
+    if river_d < 5.5 && isl_d > 70.0 && jun_d > 80.0 {
+        let t = 1.0 - river_d / 5.5; h -= t * t * 1.15;
+    }
+    const DRY: [(f32,f32,f32,f32,f32,f32); 17] = [
+        (0.0,72.0,64.0,1.25,124.0,-999.0),(76.0,77.0,56.0,1.35,140.0,-999.0),
+        (-165.0,86.0,42.0,1.55,104.0,-999.0),(-98.0,48.0,24.0,1.85,999.0,-999.0),
+        (132.0,18.0,24.0,2.65,999.0,-999.0),(-258.0,52.0,28.0,2.45,999.0,-999.0),
+        (208.0,-188.0,30.0,3.25,999.0,-999.0),(-150.0,-185.0,24.0,5.55,999.0,-999.0),
+        (228.0,-52.0,16.0,1.65,999.0,-999.0),(-285.0,222.0,30.0,2.35,999.0,204.0),
+        (235.0,222.0,30.0,2.65,999.0,204.0),(264.0,202.0,20.0,2.75,999.0,-999.0),
+        (88.0,-38.0,26.0,3.25,999.0,-999.0),(-84.0,-84.0,24.0,2.45,999.0,-999.0),
+        (30.0,-430.0,52.0,3.45,999.0,-999.0),(560.0,-120.0,52.0,3.65,999.0,-999.0),
+        (660.0,-440.0,96.0,4.05,999.0,-999.0)];
+    for (tx, tz, tr, th, max_z, min_z) in DRY {
+        let mut target = th;
+        if z > max_z { if z > max_z + 32.0 { continue; } target = th - (z - max_z) * 0.14; }
+        else if z < min_z { if z < min_z - 32.0 { continue; } target = th - (min_z - z) * 0.14; }
+        if ((x - 214.0).powi(2) + (z + 40.0).powi(2)).sqrt() < 10.5 { continue; }
+        let d = ((x - tx).powi(2) + (z - tz).powi(2)).sqrt();
+        let coast_t = (if max_z > -900.0 { smooth01((z - max_z) / 18.0) } else { 0.0 })
+            .max(if min_z < 900.0 { smooth01((min_z - z) / 18.0) } else { 0.0 });
+        let reach = tr + 14.0 + 14.0 * coast_t;
+        if d < reach && h < target {
+            let t = if d <= tr { 1.0 } else { 1.0 - (d - tr) / (reach - tr) };
+            h += (target - h) * smooth01(t);
+        }
+    }
+    const ROAD_DRY: [(f32,f32,f32,f32,f32); 18] = [
+        (0.0,-118.0,0.0,72.0,0.95),(36.0,72.0,74.0,72.0,1.2),(74.0,38.0,74.0,106.0,1.2),
+        (56.0,72.0,92.0,72.0,1.2),(-16.0,72.0,-98.0,80.0,1.15),(-98.0,80.0,-162.0,88.0,1.15),
+        (-165.0,92.0,-258.0,52.0,1.2),(228.0,-48.0,208.0,-188.0,1.1),(-98.0,48.0,-84.0,-20.0,1.0),
+        (16.0,-156.0,30.0,-430.0,1.4),(30.0,-430.0,-128.0,-496.0,1.4),(30.0,-430.0,186.0,-600.0,1.4),
+        (232.0,-58.0,560.0,-120.0,1.4),(560.0,-120.0,688.0,18.0,1.4),(560.0,-120.0,788.0,-308.0,1.4),
+        (580.0,-280.0,660.0,-440.0,1.6),(420.0,-460.0,660.0,-440.0,1.6),(800.0,-320.0,660.0,-440.0,1.6)];
+    if river_d > 8.5 {
+        for (x1, z1, x2, z2, rh) in ROAD_DRY {
+            let d = dist_seg(x, z, x1, z1, x2, z2);
+            if d < 9.0 && h < rh {
+                let t = if d <= 4.5 { 1.0 } else { 1.0 - (d - 4.5) / 4.5 };
+                h += (rh - h) * smooth01(t);
+            }
+        }
+    }
+    for (px, pz, flat_r, ph, blend_r) in [(0.0,72.0,46.0,1.25,24.0),(76.0,77.0,44.0,1.7,24.0)] {
+        let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
+        if d < flat_r + blend_r {
+            let mut wt = if d <= flat_r { 1.0 } else { 1.0 - smooth01((d - flat_r) / blend_r) };
+            wt *= smooth01((river_d - 5.5) / 7.0);
+            if z > 124.0 { wt *= 1.0 - smooth01((z - 124.0) / 26.0); }
+            if wt > 0.0 { h = h * (1.0 - wt) + ph * wt; }
+        }
+    }
+    let teich_d = ((x + 48.0).powi(2) + (z - 44.0).powi(2)).sqrt();
+    if teich_d < 30.0 {
+        let ph = profile(teich_d, &[(0.0,-1.9),(6.0,-1.7),(9.5,-1.05),(11.5,-0.55),(14.0,-0.15),(17.0,0.25),(21.0,0.5)], true);
+        let sm = smooth01((teich_d - 13.0) / 15.0);
+        h = ph * (1.0 - sm) + h * sm;
+    }
+    let lake_d = ld;
+    let oasis_d = od;
+    let pond_d = ((x - 182.0).powi(2) + (z - 84.0).powi(2)).sqrt();
+    let spiegel_d = ((x + 140.0).powi(2) + (z + 520.0).powi(2)).sqrt();
+    let smaragd_d = ((x - 700.0).powi(2) + (z - 30.0).powi(2)).sqrt();
+    let in_north = z < -220.0 && x > -330.0 && x < 350.0;
+    let in_east = x > 290.0 && x < 960.0 && z > -580.0 && z < 200.0;
+    let in_water = lake_d < 32.0 || oasis_d < 10.5 || pond_d < 9.0 || teich_d < 15.0 || river_d < 11.0
+        || spiegel_d < 45.0 || smaragd_d < 46.0
+        || (z >= 94.0 && !in_east) || (edge > 322.0 && !in_north && !in_east)
+        || isl_d <= 70.0 || jun_d <= 82.0;
+    if !in_water {
+        let dry_floor = 0.52 + (x * 0.11 + 1.7).sin() * (z * 0.09).cos() * 0.13;
+        let water_dist = (lake_d - 32.0).min(oasis_d - 10.5).min(pond_d - 9.0).min(teich_d - 15.0)
+            .min(river_d - 11.0).min(spiegel_d - 45.0).min(smaragd_d - 46.0)
+            .min(if in_east { 999.0 } else { 94.0 - z });
+        let w_dry = smooth01(water_dist / 10.0);
+        if h < dry_floor { h += (dry_floor - h) * w_dry; }
+    }
+    for (px, pz, ph) in [(76.0,118.0,1.7),(-14.0,20.0,1.35),(114.0,72.0,1.9),(-120.0,30.0,1.25),
+        (-98.0,74.0,1.7),(-152.0,82.0,1.55),(-202.0,84.0,2.4),(-238.0,82.0,1.25),
+        (-276.0,34.0,2.45),(212.0,228.0,3.0),(264.0,180.0,2.6),(-270.0,254.0,2.45)] {
+        let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
+        if d < 17.0 { let wt = 1.0 - smooth01((d - 10.5) / 6.5); h = h * (1.0 - wt) + ph * wt; }
+    }
+    if river_d < 17.0 && isl_d > 70.0 && jun_d > 80.0 {
+        let bed = (-0.92 - (z + 24.0).max(0.0) * 0.0045).max(-1.55);
+        let coast_lower = smooth01((z - 92.0) / 26.0) * 1.15;
+        let bank = h.max(bed + 1.15).min(bed + 1.9 - coast_lower);
+        let prof = if river_d < 3.4 { bed + (river_d / 3.4).powi(2) * 0.18 }
+            else if river_d < 9.5 { let sm = smooth01((river_d - 3.4) / 6.1); (bed + 0.18) * (1.0 - sm) + bank * sm }
+            else { let sm = smooth01((river_d - 9.5) / 7.5); bank * (1.0 - sm) + h * sm };
+        if prof < h { h = prof; }
     }
     h
 }
+fn terrain_delta(x: f32, z: f32) -> f32 {
+    // Editor-Terrain-Deltas aus welt-overrides (Laufzeit-Koordinaten, sparse)
+    static M: std::sync::OnceLock<HashMap<(i32, i32), f32>> = std::sync::OnceLock::new();
+    let m = M.get_or_init(|| original_map::TERRAIN_DELTAS.iter()
+        .map(|(dx, dz, v)| (((dx / 2.83).round() as i32, (dz / 2.83).round() as i32), *v)).collect());
+    m.get(&((x / 2.83).round() as i32, (z / 2.83).round() as i32)).copied().unwrap_or(0.0)
+}
+fn terrain_height(x: f32, z: f32) -> f32 {
+    terrain_raw(x / WORLD_SCALE, z / WORLD_SCALE) + terrain_delta(x, z)
+}
 fn biome_color(x: f32, z: f32, h: f32) -> [f32; 3] {
-    if h < WATER_Y + 0.7 { return [0.76, 0.68, 0.48]; }                    // Sand/Ufer
-    if z > 300.0 && x > 60.0 { return [0.82, 0.66, 0.42]; }               // Wueste Yumara
-    if h > 34.0 { return [0.92, 0.94, 0.97]; }                             // Schnee
-    if h > 22.0 { return [0.48, 0.47, 0.5]; }                              // Fels
-    if x > 330.0 && z > 40.0 { return [0.78, 0.84, 0.88]; }                // Frost
-    let n = noise2(x * 0.03, z * 0.03);
-    [0.32 + n * 0.16, 0.52 + n * 0.2, 0.24 + n * 0.1]                     // Wiese/Wald
+    let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
+    if h < WATER_Y + 0.45 { return [0.78, 0.70, 0.50]; }                       // Sand/Ufer
+    if ((rx - 235.0).powi(2) + (rz + 58.0).powi(2)).sqrt() < 85.0 { return [0.85, 0.68, 0.42]; } // Sandmeer
+    if ((rx - 208.0).powi(2) + (rz + 188.0).powi(2)).sqrt() < 75.0 { return [0.36, 0.30, 0.28]; } // Aschenlande
+    if h > 19.0 { return [0.93, 0.95, 0.98]; }                                  // Schnee
+    if h > 13.0 { return [0.52, 0.51, 0.53]; }                                  // Fels
+    if ((rx + 150.0).powi(2) + (rz + 185.0).powi(2)).sqrt() < 95.0 { return [0.85, 0.89, 0.94]; } // Frostmark
+    if ((rx - 175.0).powi(2) + (rz - 70.0).powi(2)).sqrt() < 58.0 { return [0.34, 0.44, 0.30]; }  // Nebelmoor
+    if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { return [0.20, 0.50, 0.26]; } // Yumara
+    if rz < -300.0 && rx < 350.0 { return [0.62, 0.64, 0.42]; }                 // Koenigssteppe
+    if rx > 330.0 { return [0.26, 0.55, 0.30]; }                                // Smaragdlande
+    let n = noise2(rx * 0.05, rz * 0.05);
+    [0.34 + n * 0.14, 0.54 + n * 0.18, 0.26 + n * 0.08]
 }
 fn zone_name(x: f32, z: f32) -> &'static str {
-    for pl in PLACES { if Vec3::new(x-pl.x,0.0,z-pl.z).length() < pl.radius { return pl.name; } }
-    if x < -520.0 { "Westmeer" } else if Vec3::new(x+360.0,0.0,z+90.0).length() < 110.0 { "Stillsee" }
-    else if x > 330.0 && z < -80.0 { "Sturmberge" } else if z > 320.0 && x > 40.0 { "Sandmeer von Yumara" }
-    else if z < -420.0 { "Nordlande" } else if x > 380.0 { "Ostlande" } else { "Wildnis von Auralis" }
+    let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
+    let mut best: Option<(&str, f32)> = None;
+    for p in original_map::POIS {
+        let d = ((rx - p.x).powi(2) + (rz - p.z).powi(2)).sqrt() / p.radius;
+        if d < 1.0 && best.map_or(true, |(_, bd)| d < bd) { best = Some((p.name, d)); }
+    }
+    if let Some((n, _)) = best { return n; }
+    if terrain_height(x, z) < WATER_Y { "Meer" } else { "Wildnis von Auralis" }
 }
 
 #[derive(Default)]
@@ -299,14 +595,14 @@ struct World {
     chunks: Vec<ChunkData>,
     colliders: Vec<(Vec3, Vec3)>,
     npcs: Vec<NpcDef>,
-    enemy_spawns: Vec<(Vec3, u8)>, // pos, art 0 Wolf 1 Goblin 2 Skelett 3 Baer
+    enemy_spawns: Vec<(Vec3, u8)>,
     herbs: Vec<Vec3>,
     house_count: usize,
     tree_count: usize,
 }
 fn chunk_index(x: f32, z: f32) -> usize {
-    let cx = (((x + WORLD_HALF) / CHUNK).floor() as i32).clamp(0, CHUNKS_PER_ROW as i32 - 1) as usize;
-    let cz = (((z + WORLD_HALF) / CHUNK).floor() as i32).clamp(0, CHUNKS_PER_ROW as i32 - 1) as usize;
+    let cx = (((x - WORLD_MIN_X) / CHUNK).floor() as i32).clamp(0, CHUNKS_PER_ROW as i32 - 1) as usize;
+    let cz = (((z - WORLD_MIN_Z) / CHUNK).floor() as i32).clamp(0, CHUNKS_PER_ROW as i32 - 1) as usize;
     cz * CHUNKS_PER_ROW + cx
 }
 fn visible_chunks(cam: Vec3, radius: f32, centers: &[Vec3]) -> Vec<usize> {
@@ -314,27 +610,23 @@ fn visible_chunks(cam: Vec3, radius: f32, centers: &[Vec3]) -> Vec<usize> {
         .filter(|(_, c)| Vec3::new(c.x - cam.x, 0.0, c.z - cam.z).length() < radius + CHUNK * 0.75)
         .map(|(i, _)| i).collect()
 }
-fn near_road(x: f32, z: f32) -> bool {
-    // Strassen Grauwacht <-> Orte (Linienabstand)
-    let a = Vec3::new(0.0, 0.0, 40.0);
-    for pl in PLACES.iter().skip(1) {
-        let b = Vec3::new(pl.x, 0.0, pl.z);
-        let p = Vec3::new(x, 0.0, z);
-        let ab = b - a; let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
-        if (p - (a + ab * t)).length() < 7.0 { return true; }
-    }
-    false
+fn near_road_raw(x: f32, z: f32) -> bool {
+    original_map::ROADS.iter().any(|(a, b, c, d)| dist_seg(x, z, *a, *b, *c, *d) < 5.0)
+}
+fn hex(c: u32) -> [f32; 3] {
+    [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0]
 }
 
 fn build_world() -> World {
     let mut rng = Rng(0xA0A1_2026_1218);
     let mut chunks: Vec<ChunkData> = (0..CHUNKS_PER_ROW * CHUNKS_PER_ROW).map(|i| {
         let cx = (i % CHUNKS_PER_ROW) as f32; let cz = (i / CHUNKS_PER_ROW) as f32;
-        ChunkData { center: Vec3::new(-WORLD_HALF + cx * CHUNK + CHUNK / 2.0, 0.0, -WORLD_HALF + cz * CHUNK + CHUNK / 2.0), ..Default::default() }
+        ChunkData { center: Vec3::new(WORLD_MIN_X + cx * CHUNK + CHUNK / 2.0, 0.0,
+                                      WORLD_MIN_Z + cz * CHUNK + CHUNK / 2.0), ..Default::default() }
     }).collect();
     let mut colliders = Vec::new();
-    // Terrain je Chunk: Hoehennetz 18x18, Biom-Farben, Wasserflaeche
-    let seg = 18usize;
+    // Terrain je Chunk (Original-Formel), Wasser bei -0.55
+    let seg = 30usize;
     for ch in chunks.iter_mut() {
         let c = ch.center; let (x0, z0) = (c.x - CHUNK/2.0, c.z - CHUNK/2.0);
         let step = CHUNK / seg as f32;
@@ -346,7 +638,6 @@ fn build_world() -> World {
             let n = (p10-p00).cross(p01-p00).normalize_or_zero();
             let n = if n.y < 0.0 { -n } else { n };
             let col = biome_color(xa+step/2.0, za+step/2.0, (p00.y+p11.y)/2.0);
-            // quad() nutzt eine UV-Skala; hier direkt Vertices fuer Welt-UV
             let base = b.verts.len() as u32;
             for (p, uv) in [(p01,[xa/6.0,(za+step)/6.0]), (p11,[(xa+step)/6.0,(za+step)/6.0]),
                             (p10,[(xa+step)/6.0,za/6.0]), (p00,[xa/6.0,za/6.0])] {
@@ -354,185 +645,253 @@ fn build_world() -> World {
             }
             b.idx.extend_from_slice(&[base, base+1, base+2, base, base+2, base+3]);
         }}
-        // Wasser (eigene transparente Pipeline, Wellen/Spekular im Shader; Blau-Kanal >1 = Marker)
         ch.meshes.entry(MAT_WATER).or_default().quad(
             [Vec3::new(c.x-CHUNK/2.0,WATER_Y,c.z+CHUNK/2.0), Vec3::new(c.x+CHUNK/2.0,WATER_Y,c.z+CHUNK/2.0),
              Vec3::new(c.x+CHUNK/2.0,WATER_Y,c.z-CHUNK/2.0), Vec3::new(c.x-CHUNK/2.0,WATER_Y,c.z-CHUNK/2.0)],
             Vec3::Y, 20.0, [0.18, 0.45, 1.45]);
     }
-    let add_box = |chunks: &mut Vec<ChunkData>, mat: usize, c: Vec3, s: Vec3, color: [f32;3]| {
-        let i = chunk_index(c.x, c.z);
-        chunks[i].meshes.entry(mat).or_default().bx(c, s, color);
-    };
-    // Strassen von Grauwacht zu allen Orten, dem Terrain folgend
-    let hub = Vec3::new(0.0, 0.0, 40.0);
-    for pl in PLACES.iter().skip(1) {
-        let target = Vec3::new(pl.x, 0.0, pl.z);
-        let dist = (target - hub).length(); let steps = (dist / 9.0) as usize;
-        for i in 0..=steps {
-            let p = hub + (target - hub) * (i as f32 / steps as f32);
-            let y = terrain_height(p.x, p.z);
-            if y < WATER_Y + 0.3 { continue; }
-            // Rotiertes Strassenstueck in Fahrtrichtung (Top-Quad)
-            let dir = (target - hub).normalize();
-            let side = Vec3::new(-dir.z, 0.0, dir.x) * 3.4;
-            let fwd = dir * 5.2;
+    // Strassen: exakt ROAD_SEGMENTS des Originals + Editor-Wege (welt-overrides)
+    let road_strip = |chunks: &mut Vec<ChunkData>, a: Vec3, b: Vec3, width: f32, mat: usize, col: [f32;3]| {
+        let dist = (b - a).length(); let steps = ((dist / 8.0) as usize).max(1);
+        let dir = (b - a).normalize_or_zero();
+        let side = Vec3::new(-dir.z, 0.0, dir.x) * width;
+        for i in 0..steps {
+            let p0 = a + (b - a) * (i as f32 / steps as f32);
+            let p1 = a + (b - a) * ((i + 1) as f32 / steps as f32);
+            if terrain_height(p0.x, p0.z) < WATER_Y + 0.15 { continue; }
             let pt = |q: Vec3| Vec3::new(q.x, terrain_height(q.x, q.z) + 0.09, q.z);
-            let ci = chunk_index(p.x, p.z);
-            chunks[ci].meshes.entry(MAT_DIRT).or_default().quad(
-                [pt(p - fwd + side), pt(p + fwd + side), pt(p + fwd - side), pt(p - fwd - side)],
-                Vec3::Y, 2.2, [0.72,0.62,0.48]);
+            let ci = chunk_index(p0.x, p0.z);
+            chunks[ci].meshes.entry(mat).or_default().quad(
+                [pt(p0 + side), pt(p1 + side), pt(p1 - side), pt(p0 - side)], Vec3::Y, 2.2, col);
+        }
+    };
+    for (x1, z1, x2, z2) in original_map::ROADS {
+        road_strip(&mut chunks, Vec3::new(w(*x1), 0.0, w(*z1)), Vec3::new(w(*x2), 0.0, w(*z2)),
+                   3.2, MAT_DIRT, [0.74, 0.64, 0.50]);
+    }
+    for (_, breite, pts) in original_map::OVERRIDE_ROADS {
+        for i in 0..pts.len().saturating_sub(1) {
+            road_strip(&mut chunks, Vec3::new(pts[i].0, 0.0, pts[i].1),
+                       Vec3::new(pts[i+1].0, 0.0, pts[i+1].1), breite / 2.0, MAT_COBBLE, [0.85,0.84,0.86]);
         }
     }
-    // Orte: Platz, Haeuser, Spezialgebaeude, Mauern/Tuerme, Laternen, Staende
-    let wall_mats = [MAT_PLASTER, MAT_BRICK, MAT_PLASTER, MAT_STONE];
-    let wall_tints = [[1.0,0.95,0.85],[0.95,0.85,0.75],[1.0,1.0,0.95],[0.9,0.82,0.7],[0.98,0.9,0.8]];
-    let roof_tints = [[0.75,0.35,0.3],[0.6,0.3,0.28],[0.45,0.4,0.42],[0.7,0.45,0.32],[0.35,0.45,0.6]];
+    // Silberfluss als Wasserband auf dem Original-Flusslauf
+    {
+        let p = river_path().clone();
+        for i in 0..p.len() - 1 {
+            let a = Vec3::new(w(p[i].0), 0.0, w(p[i].1));
+            let b = Vec3::new(w(p[i+1].0), 0.0, w(p[i+1].1));
+            let dir = (b - a).normalize_or_zero();
+            let side = Vec3::new(-dir.z, 0.0, dir.x) * 4.2;
+            let y = -0.5f32;
+            let ci = chunk_index(a.x, a.z);
+            chunks[ci].meshes.entry(MAT_WATER).or_default().quad(
+                [Vec3::new(a.x+side.x,y,a.z+side.z), Vec3::new(b.x+side.x,y,b.z+side.z),
+                 Vec3::new(b.x-side.x,y,b.z-side.z), Vec3::new(a.x-side.x,y,a.z-side.z)],
+                Vec3::Y, 3.0, [0.20, 0.48, 1.45]);
+        }
+    }
+    // Lavafluesse Aschenlande
+    for (x1, z1, x2, z2) in original_map::LAVA {
+        road_strip(&mut chunks, Vec3::new(w(*x1), 0.0, w(*z1)), Vec3::new(w(*x2), 0.0, w(*z2)),
+                   2.4, MAT_DIRT, [1.0, 0.42, 0.12]);
+    }
+    // Haeuser: exakt die bigBuilding/house-Platzierungen des Originals
     let mut house_count = 0usize;
-    for pl in PLACES {
-        let gy = place_height(pl);
-        add_box(&mut chunks, MAT_COBBLE, Vec3::new(pl.x, gy + 0.05, pl.z), Vec3::new(34.0, 0.1, 34.0), [0.85,0.84,0.86]);
-        // Brunnen
-        {
-            let ci = chunk_index(pl.x, pl.z);
-            let b = chunks[ci].meshes.entry(MAT_STONE).or_default();
-            b.cylinder(Vec3::new(pl.x, gy, pl.z), 3.0, 1.1, 14, [0.85,0.85,0.88]);
-            b.cylinder(Vec3::new(pl.x, gy, pl.z), 0.45, 3.2, 8, [0.8,0.8,0.83]);
-            colliders.push((Vec3::new(pl.x-3.0,gy,pl.z-3.0), Vec3::new(pl.x+3.0,gy+1.1,pl.z+3.0)));
+    for hs in original_map::HOUSES {
+        let (x, z) = (w(hs.x), w(hs.z));
+        let y = terrain_height(x, z);
+        let ci = chunk_index(x, z);
+        let wall = hex(hs.wall); let roof_c = hex(hs.roof);
+        let b = chunks[ci].meshes.entry(MAT_PLASTER).or_default();
+        b.bx_rot(Vec3::new(x, y + hs.h / 2.0, z), Vec3::new(hs.w, hs.h, hs.d), hs.rot, wall);
+        b.bx_rot(Vec3::new(x, y + 0.4, z), Vec3::new(hs.w + 0.2, 0.8, hs.d + 0.2), hs.rot, [0.55,0.42,0.30]);
+        // Tuer + Fenster an der Front (+z lokal, rotiert)
+        let (s, c) = (hs.rot.sin(), hs.rot.cos());
+        let front = |lx: f32, ly: f32| Vec3::new(x + lx * c + (hs.d/2.0 + 0.08) * s, y + ly, z - lx * s + (hs.d/2.0 + 0.08) * c);
+        let b2 = chunks[ci].meshes.entry(MAT_PLANKS).or_default();
+        b2.bx_rot(front(0.0, 1.15), Vec3::new(1.3, 2.3, 0.14), hs.rot, [0.42,0.30,0.19]);
+        for fx in [-hs.w / 4.0, hs.w / 4.0] {
+            b2.bx_rot(front(fx, hs.h * 0.62), Vec3::new(1.1, 1.3, 0.12), hs.rot, [1.0,0.86,0.48]);
+            if hs.h > 6.0 { b2.bx_rot(front(fx, 2.0), Vec3::new(1.1, 1.3, 0.12), hs.rot, [1.0,0.86,0.48]); }
         }
-        let mut placed = 0usize; let mut tries = 0;
-        while placed < pl.houses && tries < pl.houses * 30 {
-            tries += 1;
-            let a = rng.range(0.0, std::f32::consts::TAU);
-            let r = rng.range(24.0, pl.radius * 0.92);
-            let (x, z) = (pl.x + a.cos()*r, pl.z + a.sin()*r);
-            if near_road(x, z) && r > 30.0 { continue; }
-            let w = rng.range(7.0, 12.0); let d = rng.range(7.0, 11.0);
-            let floors = if rng.f32() < 0.4 { 2.0 } else { 1.0 };
-            let h = 3.2 * floors + rng.range(0.0, 0.8);
+        chunks[ci].meshes.entry(MAT_ROOF).or_default()
+            .roof_rot(Vec3::new(x, 0.0, z), hs.w, hs.d, y + hs.h, (hs.w * 0.28).clamp(2.0, 4.2), hs.rot, roof_c);
+        let ex = (hs.w / 2.0 * c.abs() + hs.d / 2.0 * s.abs());
+        let ez = (hs.w / 2.0 * s.abs() + hs.d / 2.0 * c.abs());
+        colliders.push((Vec3::new(x - ex, y, z - ez), Vec3::new(x + ex, y + hs.h, z + ez)));
+        house_count += 1;
+    }
+    // Rathaus-Turm Grauwacht (Original: 9.8/52.5 roh)
+    {
+        let (x, z) = (w(9.8), w(52.5)); let y = terrain_height(x, z);
+        let ci = chunk_index(x, z);
+        chunks[ci].meshes.entry(MAT_STONE).or_default().cylinder(Vec3::new(x, y, z), 2.4, 15.0, 10, [0.85,0.82,0.75]);
+        chunks[ci].meshes.entry(MAT_ROOF).or_default().cone(Vec3::new(x, y + 15.0, z), 3.1, 5.4, 10, [0.28,0.34,0.40]);
+        colliders.push((Vec3::new(x-2.6,y,z-2.6), Vec3::new(x+2.6,y+15.0,z+2.6)));
+    }
+    // Schreine, Stationen, Dungeon-Eingaenge, Faehrstege an Original-Positionen
+    for (_, sx, sz) in original_map::SHRINES {
+        let (x, z) = (w(*sx), w(*sz)); let y = terrain_height(x, z);
+        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
+        b.cylinder(Vec3::new(x, y, z), 2.6, 0.5, 12, [0.85,0.84,0.82]);
+        b.bx(Vec3::new(x, y + 2.2, z), Vec3::new(0.7, 4.4, 0.7), [0.9,0.88,0.84]);
+        b.sphere(Vec3::new(x, y + 4.9, z), 0.55, [0.45,0.85,1.0]);
+        colliders.push((Vec3::new(x-0.6,y,z-0.6), Vec3::new(x+0.6,y+4.4,z+0.6)));
+    }
+    for (_, _, sx, sz) in original_map::STATIONS {
+        let (x, z) = (w(*sx), w(*sz)); let y = terrain_height(x, z);
+        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_PLANKS).or_default();
+        b.bx(Vec3::new(x, y + 0.55, z), Vec3::new(2.4, 1.1, 1.4), [0.55,0.42,0.30]);
+        b.bx(Vec3::new(x, y + 1.35, z), Vec3::new(0.7, 0.5, 0.7), [1.0,0.72,0.35]);
+    }
+    for d in original_map::DUNGEONS {
+        let (x, z) = (w(d.x), w(d.z)); let y = terrain_height(x, z);
+        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
+        b.bx(Vec3::new(x - 2.6, y + 2.6, z), Vec3::new(1.1, 5.2, 1.1), [0.62,0.60,0.64]);
+        b.bx(Vec3::new(x + 2.6, y + 2.6, z), Vec3::new(1.1, 5.2, 1.1), [0.62,0.60,0.64]);
+        b.bx(Vec3::new(x, y + 5.6, z), Vec3::new(6.4, 1.0, 1.2), [0.68,0.66,0.70]);
+        let bw = chunks[chunk_index(x,z)].meshes.entry(MAT_WATER).or_default();
+        bw.quad([Vec3::new(x-2.0,y+4.9,z), Vec3::new(x+2.0,y+4.9,z),
+                 Vec3::new(x+2.0,y,z), Vec3::new(x-2.0,y,z)], Vec3::Z, 1.0, [0.55,0.35,1.45]);
+    }
+    for (_, _, _, sx, sz) in original_map::PIERS {
+        let (x, z) = (w(*sx), w(*sz));
+        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_PLANKS).or_default();
+        b.bx(Vec3::new(x, 0.35, z), Vec3::new(5.0, 0.45, 26.0), [0.58,0.46,0.33]);
+        for dz in [-11.0, -4.0, 4.0, 11.0] {
+            b.cylinder(Vec3::new(x - 2.2, -1.2, z + dz), 0.22, 2.4, 6, [0.45,0.35,0.24]);
+            b.cylinder(Vec3::new(x + 2.2, -1.2, z + dz), 0.22, 2.4, 6, [0.45,0.35,0.24]);
+        }
+        // Schiff daneben
+        b.bx(Vec3::new(x + 9.0, 0.9, z + 4.0), Vec3::new(5.0, 2.6, 17.0), [0.48,0.36,0.25]);
+        b.cylinder(Vec3::new(x + 9.0, 2.0, z + 4.0), 0.24, 12.0, 7, [0.45,0.35,0.24]);
+        chunks[chunk_index(x,z)].meshes.entry(MAT_PLASTER).or_default()
+            .bx(Vec3::new(x + 9.0, 8.6, z + 4.3), Vec3::new(7.5, 6.5, 0.16), [0.95,0.93,0.88]);
+    }
+    // Stadtmauern/Palisaden um die grossen Orte (Zentren = Original-POIs)
+    for (name, cx, cz, r, stone) in [
+        ("Grauwacht", 0.0, 72.0, 62.0, true), ("Handwerksviertel", 76.0, 77.0, 40.0, true),
+        ("Festung Sturmwacht", 88.0, -38.0, 30.0, true), ("Kronenstadt Auralia", 660.0, -440.0, 88.0, true),
+        ("Feste Königsblick", 30.0, -430.0, 30.0, false), ("Smaragdwacht", 560.0, -120.0, 30.0, false),
+        ("Salzhafen", -165.0, 88.0, 46.0, false), ("Sturmhafen", -285.0, 222.0, 36.0, false),
+        ("Yumara", 235.0, 222.0, 40.0, false)] {
+        let _ = name;
+        let (cx, cz, r) = (w(cx), w(cz), r * WORLD_SCALE);
+        let segs = ((r * std::f32::consts::TAU / 7.0) as usize).max(20);
+        for i in 0..segs {
+            let a = i as f32 / segs as f32 * std::f32::consts::TAU;
+            let (x, z) = (cx + a.sin() * r, cz + a.cos() * r);
+            if near_road_raw(x / WORLD_SCALE, z / WORLD_SCALE) { continue; } // Tor-Luecken an Strassen
             let y = terrain_height(x, z);
-            let mat = *rng.pick(&wall_mats); let tint = *rng.pick(&wall_tints);
-            add_box(&mut chunks, mat, Vec3::new(x, y + h/2.0, z), Vec3::new(w, h, d), tint);
-            add_box(&mut chunks, MAT_PLANKS, Vec3::new(x, y + 0.4, z), Vec3::new(w+0.15, 0.8, d+0.15), [0.55,0.42,0.3]);
-            add_box(&mut chunks, MAT_PLANKS, Vec3::new(x, y + h - 0.15, z), Vec3::new(w+0.2, 0.3, d+0.2), [0.5,0.38,0.27]);
+            if y < WATER_Y + 0.2 { continue; }
             let ci = chunk_index(x, z);
-            chunks[ci].meshes.entry(MAT_ROOF).or_default().roof(Vec3::new(x,0.0,z), w, d, y + h, rng.range(2.0,3.4), rng.f32()<0.5, *rng.pick(&roof_tints));
-            add_box(&mut chunks, MAT_PLANKS, Vec3::new(x, y + 1.1, z + d/2.0 + 0.06), Vec3::new(1.2, 2.2, 0.12), [0.45,0.32,0.2]);
-            for fx in [-w/4.0, w/4.0] { for fy in 0..floors as i32 {
-                add_box(&mut chunks, MAT_PLANKS, Vec3::new(x+fx, y + 1.9 + fy as f32*3.2, z + d/2.0 + 0.06), Vec3::new(1.0,1.2,0.1), [1.0,0.85,0.45]);
-            }}
-            add_box(&mut chunks, MAT_BRICK, Vec3::new(x + w/4.0, y + h + 2.0, z), Vec3::new(0.8,2.2,0.8), [0.8,0.7,0.65]);
-            colliders.push((Vec3::new(x-w/2.0,y,z-d/2.0), Vec3::new(x+w/2.0,y+h,z+d/2.0)));
-            placed += 1; house_count += 1;
-        }
-        // Spezial: Kirche/Gildenhalle/Turm je Ort
-        let (sx, sz) = (pl.x - 26.0, pl.z - 24.0); let sy = terrain_height(sx, sz);
-        add_box(&mut chunks, MAT_STONE, Vec3::new(sx, sy + 5.0, sz), Vec3::new(15.0, 10.0, 22.0), [0.9,0.88,0.85]);
-        chunks[chunk_index(sx,sz)].meshes.entry(MAT_ROOF).or_default().roof(Vec3::new(sx,0.0,sz), 22.0, 15.0, sy+10.0, 4.5, false, [0.4,0.42,0.5]);
-        add_box(&mut chunks, MAT_STONE, Vec3::new(sx, sy + 12.0, sz + 13.0), Vec3::new(6.5, 24.0, 6.5), [0.92,0.9,0.87]);
-        chunks[chunk_index(sx,sz+13.0)].meshes.entry(MAT_ROOF).or_default().cone(Vec3::new(sx, sy+24.0, sz+13.0), 4.8, 8.0, 4, [0.35,0.38,0.48]);
-        colliders.push((Vec3::new(sx-7.5,sy,sz-11.0), Vec3::new(sx+7.5,sy+10.0,sz+11.0)));
-        // Marktstaende + Laternen
-        for i in 0..8 {
-            let a = i as f32 / 8.0 * std::f32::consts::TAU;
-            let (x, z) = (pl.x + a.cos()*14.0, pl.z + a.sin()*14.0);
-            add_box(&mut chunks, MAT_PLANKS, Vec3::new(x, gy + 1.0, z), Vec3::new(3.4,2.0,2.2), [0.7,0.55,0.38]);
-            let cols = [[0.85,0.3,0.3],[0.3,0.5,0.85],[0.35,0.7,0.4],[0.9,0.75,0.3]];
-            chunks[chunk_index(x,z)].meshes.entry(MAT_PLANKS).or_default().roof(Vec3::new(x,0.0,z), 3.8, 2.8, gy+2.4, 1.0, true, cols[i%4]);
-            colliders.push((Vec3::new(x-1.7,gy,z-1.1), Vec3::new(x+1.7,gy+2.4,z+1.1)));
-            let (lx, lz) = (pl.x + a.cos()*20.0, pl.z + a.sin()*20.0);
-            let b = chunks[chunk_index(lx,lz)].meshes.entry(MAT_PLANKS).or_default();
-            b.cylinder(Vec3::new(lx, gy, lz), 0.09, 3.6, 6, [0.25,0.22,0.2]);
-            b.bx(Vec3::new(lx, gy+3.8, lz), Vec3::new(0.45,0.55,0.45), [1.0,0.8,0.4]);
-        }
-        // Hafen: Stege + Schiffe; Festung: Ringmauer + Tuerme
-        if pl.kind == "hafen" {
-            for i in 0..4 {
-                let z = pl.z - 30.0 + i as f32 * 20.0;
-                add_box(&mut chunks, MAT_PLANKS, Vec3::new(pl.x - 55.0, 1.0, z), Vec3::new(46.0, 0.5, 4.0), [0.6,0.48,0.34]);
-                add_box(&mut chunks, MAT_PLANKS, Vec3::new(pl.x - 82.0, 2.2, z + 6.0), Vec3::new(16.0, 3.0, 5.0), [0.5,0.38,0.26]);
-                chunks[chunk_index(pl.x-82.0,z+6.0)].meshes.entry(MAT_PLANKS).or_default()
-                    .cylinder(Vec3::new(pl.x-82.0, 3.5, z+6.0), 0.25, 11.0, 7, [0.45,0.35,0.24]);
-                add_box(&mut chunks, MAT_PLASTER, Vec3::new(pl.x - 82.0, 10.0, z + 6.3), Vec3::new(7.0, 6.0, 0.15), [0.95,0.93,0.88]);
-            }
-        }
-        if pl.kind == "festung" || pl.kind == "stadt" {
-            let rr = pl.radius * 0.98;
-            for i in 0..28 {
-                let a = i as f32 / 28.0 * std::f32::consts::TAU;
-                let (x, z) = (pl.x + a.cos()*rr, pl.z + a.sin()*rr);
-                if near_road(x, z) { continue; } // Tor-Luecke an der Strasse
-                let y = terrain_height(x, z);
-                add_box(&mut chunks, MAT_STONE, Vec3::new(x, y + 3.5, z), Vec3::new(9.0, 7.0, 2.4), [0.82,0.82,0.85]);
-                if i % 4 == 0 {
-                    let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
-                    b.cylinder(Vec3::new(x, y, z), 4.0, 11.0, 12, [0.85,0.85,0.88]);
-                    chunks[chunk_index(x,z)].meshes.entry(MAT_ROOF).or_default().cone(Vec3::new(x, y+11.0, z), 4.8, 4.2, 12, [0.5,0.32,0.3]);
-                    colliders.push((Vec3::new(x-4.0,y,z-4.0), Vec3::new(x+4.0,y+11.0,z+4.0)));
+            if stone {
+                chunks[ci].meshes.entry(MAT_STONE).or_default()
+                    .bx_rot(Vec3::new(x, y + 3.2, z), Vec3::new(7.4, 6.4, 2.2), a, [0.80,0.79,0.80]);
+                if i % 6 == 0 {
+                    chunks[ci].meshes.entry(MAT_STONE).or_default()
+                        .cylinder(Vec3::new(x, y, z), 3.6, 10.5, 10, [0.84,0.83,0.84]);
+                    chunks[ci].meshes.entry(MAT_ROOF).or_default()
+                        .cone(Vec3::new(x, y + 10.5, z), 4.3, 4.0, 10, [0.48,0.32,0.30]);
+                    colliders.push((Vec3::new(x-3.6,y,z-3.6), Vec3::new(x+3.6,y+10.5,z+3.6)));
                 }
+            } else {
+                chunks[ci].meshes.entry(MAT_PLANKS).or_default()
+                    .bx_rot(Vec3::new(x, y + 1.9, z), Vec3::new(7.4, 3.8, 0.7), a, [0.52,0.40,0.27]);
+            }
+            colliders.push((Vec3::new(x-3.4,y,z-1.4), Vec3::new(x+3.4,y+6.0,z+1.4)));
+        }
+    }
+    // Brunnen/Marktstaende an den Ortszentren
+    for p in original_map::POIS {
+        if p.radius < 50.0 { continue; }
+        let (x, z) = (w(p.x), w(p.z)); let y = terrain_height(x, z);
+        if y < WATER_Y + 0.3 { continue; }
+        let b = chunks[chunk_index(x,z)].meshes.entry(MAT_STONE).or_default();
+        b.cylinder(Vec3::new(x, y, z), 3.0, 1.1, 14, [0.85,0.85,0.88]);
+        b.cylinder(Vec3::new(x, y, z), 0.45, 3.2, 8, [0.8,0.8,0.83]);
+        colliders.push((Vec3::new(x-3.0,y,z-3.0), Vec3::new(x+3.0,y+1.1,z+3.0)));
+    }
+    // Editor-Objekte aus welt-overrides (Ronnys Stand, Laufzeit-Koordinaten)
+    for (typ, _, x, z, rot, scale) in original_map::OVERRIDE_NEW {
+        let y = terrain_height(*x, *z);
+        let ci = chunk_index(*x, *z);
+        match *typ {
+            "baum" => {
+                let m = Mat4::from_translation(Vec3::new(*x, y - 0.2, *z))
+                    * Mat4::from_rotation_y(*rot) * Mat4::from_scale(Vec3::splat(*scale));
+                chunks[ci].trees.push(Instance::new(m, [1.0, 1.0, 1.0]));
+            }
+            "teich" => {
+                chunks[ci].meshes.entry(MAT_WATER).or_default().cylinder(
+                    Vec3::new(*x, WATER_Y - 0.05, *z), 9.0 * scale, 0.12, 20, [0.20, 0.48, 1.45]);
+            }
+            _ => {
+                chunks[ci].meshes.entry(MAT_STONE).or_default()
+                    .cylinder(Vec3::new(*x, y, *z), 2.6 * scale, 1.1, 12, [0.85,0.85,0.88]);
             }
         }
     }
-    // Baeume/Felsen als Instanzen, Biom-abhaengig
+    // Vegetation/Felsen: gestreut, aber nicht in Siedlungen/Strassen/Wasser
     let mut tree_count = 0usize;
-    for _ in 0..9000 {
-        let x = rng.range(-650.0, 650.0); let z = rng.range(-650.0, 650.0);
+    for _ in 0..90000 {
+        let rx = rng.range(-660.0, 1260.0); let rz = rng.range(-860.0, 1060.0);
+        let (x, z) = (w(rx), w(rz));
         let h = terrain_height(x, z);
-        if h < WATER_Y + 0.8 || h > 30.0 { continue; }
-        if z > 320.0 && x > 40.0 && rng.f32() < 0.92 { continue; } // Wueste fast leer
-        if near_road(x, z) { continue; }
-        if PLACES.iter().any(|pl| Vec3::new(x-pl.x,0.0,z-pl.z).length() < pl.radius * 0.8) && rng.f32() < 0.9 { continue; }
-        let s = rng.range(0.8, 1.7);
+        if h < WATER_Y + 0.55 || h > 17.0 { continue; }
+        if near_road_raw(rx, rz) { continue; }
+        if original_map::POIS.iter().any(|p| p.radius >= 50.0
+            && ((rx - p.x).powi(2) + (rz - p.z).powi(2)).sqrt() < p.radius * 0.72) { continue; }
+        // Biom-Dichte: Wueste/Asche/Steppe duenn, Wald/Smaragd/Yumara dicht
+        let desert = ((rx - 235.0).powi(2) + (rz + 58.0).powi(2)).sqrt() < 85.0;
+        let ash = ((rx - 208.0).powi(2) + (rz + 188.0).powi(2)).sqrt() < 75.0;
+        let steppe = rz < -300.0 && rx < 350.0;
+        let keep = if desert || ash { 0.05 } else if steppe { 0.30 } else { 0.95 };
+        if rng.f32() > keep { continue; }
+        let s = rng.range(0.85, 1.8);
         let m = Mat4::from_translation(Vec3::new(x, h - 0.2, z))
             * Mat4::from_rotation_y(rng.range(0.0, std::f32::consts::TAU)) * Mat4::from_scale(Vec3::splat(s));
-        let g = rng.range(0.7, 1.2);
-        let tint = if h > 18.0 { [0.75, 0.85, 0.9] } else { [g, g, g] };
+        let tint = if h > 11.0 { [0.78, 0.87, 0.92] }
+            else if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { [0.75, 1.15, 0.8] }
+            else { let g = rng.range(0.75, 1.2); [g, g, g] };
         chunks[chunk_index(x, z)].trees.push(Instance::new(m, tint));
         tree_count += 1;
+        if tree_count >= 15000 { break; }
     }
-    for _ in 0..1600 {
-        let x = rng.range(-650.0, 650.0); let z = rng.range(-650.0, 650.0);
+    for _ in 0..7000 {
+        let rx = rng.range(-660.0, 1260.0); let rz = rng.range(-860.0, 1060.0);
+        let (x, z) = (w(rx), w(rz));
         let h = terrain_height(x, z);
-        if h < WATER_Y { continue; }
-        let s = rng.range(0.5, 2.6);
-        let m = Mat4::from_translation(Vec3::new(x, h + s*0.3, z))
-            * Mat4::from_rotation_y(rng.range(0.0, std::f32::consts::TAU)) * Mat4::from_scale(Vec3::new(s, s*0.7, s));
+        if h < WATER_Y + 0.2 { continue; }
+        let s = rng.range(0.5, 2.8);
+        let m = Mat4::from_translation(Vec3::new(x, h + s * 0.3, z))
+            * Mat4::from_rotation_y(rng.range(0.0, std::f32::consts::TAU))
+            * Mat4::from_scale(Vec3::new(s, s * 0.7, s));
         chunks[chunk_index(x, z)].rocks.push(Instance::new(m, [0.85,0.85,0.88]));
     }
-    // NPCs mit Namen/Rollen an allen Orten
-    let names: &[(&str,&str)] = &[("Buergermeisterin Ilse","Questgeberin"),("Schmied Bram","Schmied"),("Haendlerin Mira","Haendlerin"),
-        ("Wache Ilse","Stadtwache"),("Fischerin Lina","Fischerin"),("Kapitaen Rurik","Kapitaen"),("Alchemistin Sanna","Alchemistin"),
-        ("Jaeger Finn","Jaeger"),("Barbierin Noor","Barbierin"),("Stallmeisterin Pia","Stallmeisterin"),("Lagerverwalterin Ada","Lager"),
-        ("Priesterin Elin","Priesterin"),("Gildenmeister Korv","Gilde"),("Wirtin Hanne","Wirtin"),("Magier Thalos","Magier"),
-        ("Kundschafterin Yara","Kundschafterin")];
-    let cols = [[0.75,0.35,0.3],[0.35,0.5,0.8],[0.4,0.65,0.4],[0.85,0.7,0.35],[0.6,0.45,0.75],[0.8,0.6,0.45]];
-    let mut npcs = Vec::new();
-    for (pi, pl) in PLACES.iter().enumerate() {
-        for i in 0..10 {
-            let (name, role) = names[(pi * 3 + i) % names.len()];
-            let a = rng.range(0.0, std::f32::consts::TAU); let r = rng.range(6.0, 22.0);
-            let pos = Vec3::new(pl.x + a.cos()*r, place_height(pl), pl.z + a.sin()*r);
-            npcs.push(NpcDef { name, role, pos, color: cols[(pi+i) % cols.len()], home: Vec3::new(pl.x, place_height(pl), pl.z) });
-        }
-    }
-    // Gegner-Spawns in der Wildnis (nicht in Orten)
-    let mut enemy_spawns = Vec::new();
-    for _ in 0..420 {
-        let x = rng.range(-620.0, 620.0); let z = rng.range(-620.0, 620.0);
-        let h = terrain_height(x, z);
-        if h < WATER_Y + 0.5 { continue; }
-        if PLACES.iter().any(|pl| Vec3::new(x-pl.x,0.0,z-pl.z).length() < pl.radius + 25.0) { continue; }
-        let art = if h > 24.0 { 2 } else if z > 320.0 { 1 } else if rng.f32() < 0.18 { 3 } else { 0 };
-        enemy_spawns.push((Vec3::new(x, h, z), art));
-        if enemy_spawns.len() >= 220 { break; }
-    }
-    // Kraeuter (Quest/Sammeln)
+    // NPCs exakt aus spawnNpcs() des Originals
+    let npcs = original_map::NPCS.iter().map(|n| {
+        let (x, z) = (w(n.x), w(n.z));
+        let pos = Vec3::new(x, terrain_height(x, z), z);
+        NpcDef { name: n.name, role: n.role, pos, color: hex(n.cloth), home: pos }
+    }).collect();
+    // Gegner exakt aus spawnAll() des Originals (Art -> Rust-Modell)
+    let enemy_spawns = original_map::ENEMIES.iter().map(|e| {
+        let (x, z) = (w(e.x), w(e.z));
+        let art = match e.kind {
+            "skelett" | "geist" => 2, "baer" | "golem" | "boss" | "elite" => 3,
+            "bandit" | "verdorben" | "schamane" | "affe" => 1, _ => 0,
+        };
+        (Vec3::new(x, terrain_height(x, z), z), art)
+    }).collect();
+    // Kraeuter in der Wildnis
     let mut herbs = Vec::new();
-    for _ in 0..160 {
-        let x = rng.range(-600.0, 600.0); let z = rng.range(-600.0, 600.0);
-        let h = terrain_height(x, z);
-        if h > WATER_Y + 0.5 && h < 26.0 { herbs.push(Vec3::new(x, h, z)); }
-        if herbs.len() >= 90 { break; }
+    for _ in 0..600 {
+        let rx = rng.range(-320.0, 900.0); let rz = rng.range(-700.0, 300.0);
+        let (x, z) = (w(rx), w(rz)); let h = terrain_height(x, z);
+        if h > WATER_Y + 0.5 && h < 12.0 && !near_road_raw(rx, rz) { herbs.push(Vec3::new(x, h, z)); }
+        if herbs.len() >= 120 { break; }
     }
     World { chunks, colliders, npcs, enemy_spawns, herbs, house_count, tree_count }
 }
@@ -961,7 +1320,7 @@ impl Gfx {
         let house_mesh = upload(&house_geometry());
         let limb_mesh = upload(&box_geometry([1.0,1.0,1.0]));
         let cloud_mesh = upload(&sphere_geometry(1.0, [1.0,1.0,1.0]));
-        log_global(&format!("Welt gebaut: {} Haeuser, {} Baeume, {} NPCs, {} Gegner-Spawns, {} Chunks (1326 m)",
+        log_global(&format!("Welt gebaut: {} Haeuser, {} Baeume, {} NPCs, {} Gegner-Spawns, {} Chunks (Original-Map 3315 m inkl. Nord-/Ostlande)",
             world.house_count, world.tree_count, world.npcs.len(), world.enemy_spawns.len(), chunks.len()));
         Ok(Self { device, queue, adapter_info, pipeline, pipeline_msaa, water_pipeline, water_pipeline_msaa,
             shadow_pipeline, shadow_bg, shadow_view, format, msaa_color: None,
@@ -1435,14 +1794,14 @@ impl Game {
             let (hp, dmg, speed) = match art { 0 => (55.0, 7.0, 4.6), 1 => (75.0, 9.0, 3.8), 2 => (130.0, 14.0, 3.2), _ => (240.0, 20.0, 3.5) };
             Enemy { pos: *p, home: *p, art: *art, hp, max_hp: hp, dmg, speed, atk_cd: 0.0, alive: true, respawn: 0.0, flash: 0.0 }
         }).collect();
-        Self { pos: Vec3::new(0.0, terrain_height(0.0, 72.0) + 1.7, 72.0), vel_y: 0.0, yaw: 0.0, pitch: -0.04,
+        Self { pos: Vec3::new(0.0, terrain_height(0.0, 122.4) + 1.7, 122.4), vel_y: 0.0, yaw: 0.0, pitch: -0.04,
             time: 0.0, rng, npcs, enemies, projectiles: Vec::new(), loots: Vec::new(),
             herbs: world.herbs.iter().map(|p| (*p, true)).collect(),
             editor_objs: Vec::new(), editor_kind: 0,
             hp: 140.0, max_hp: 140.0, mana: 80.0, max_mana: 80.0, level: 1, xp: 0, gold: 25, potions: 3,
             atk_cd: 0.0, swing: 0.0, hurt_flash: 0.0, dead_timer: 0.0,
             quest_stage: 0, kills: 0, herbs_collected: 0, talked: false,
-            message: "Willkommen in Auralis! Sprich mit Buergermeisterin Ilse (E).".into(), message_timer: 8.0,
+            message: "Willkommen in Auralis! Sprich mit Hauptmannin Mara (E).".into(), message_timer: 8.0,
             dialog: None, show_inventory: false, show_map: false, show_help: false, editor: false, fly: false,
             kills_total: 0, settings: Settings::default(), day_hours: 10.5, third_person: false,
             char_name: 0, char_class: 0, char_color: 0,
@@ -1473,10 +1832,10 @@ impl Game {
     }
     fn quest_text(&self) -> String {
         match self.quest_stage {
-            0 => "Quest: Sprich mit Buergermeisterin Ilse in Grauwacht (E)".into(),
+            0 => "Quest: Sprich mit Hauptmannin Mara in Grauwacht (E)".into(),
             1 => format!("Quest: Besiege Woelfe in der Wildnis ({}/5)", self.kills.min(5)),
             2 => format!("Quest: Sammle Heilkräuter ({}/5) - gruene Pflanzen mit Bluete", self.herbs_collected.min(5)),
-            3 => "Quest: Kehre zu Buergermeisterin Ilse zurueck (E)".into(),
+            3 => "Quest: Kehre zu Hauptmannin Mara zurueck (E)".into(),
             _ => "Quest abgeschlossen! Erkunde Auralis, kaempfe, level auf.".into(),
         }
     }
@@ -1489,13 +1848,13 @@ impl Game {
         }
         let Some((_, i)) = best else { self.say("Niemand in der Naehe zum Reden."); return };
         let (name, role) = (self.npcs[i].def.name, self.npcs[i].def.role);
-        if name == "Buergermeisterin Ilse" {
+        if name == "Hauptmannin Mara" {
             match self.quest_stage {
                 0 => { self.quest_stage = 1; self.talked = true;
-                    self.dialog = Some("Ilse: Woelfe bedrohen unsere Wege! Besiege 5 Woelfe ausserhalb der Stadt. Schwert: Linksklick, Feuerball: 1.".into()); }
+                    self.dialog = Some("Mara: Woelfe bedrohen unsere Wege! Besiege 5 Woelfe ausserhalb der Stadt. Schwert: Linksklick, Feuerball: 1.".into()); }
                 3 => { self.quest_stage = 4; self.gold += 150; self.potions += 2; self.gain_xp(120);
-                    self.dialog = Some("Ilse: Auralis dankt dir! +150 Gold, +2 Heiltraenke, +120 XP.".into()); }
-                _ => self.dialog = Some(format!("Ilse: {}", self.quest_text())),
+                    self.dialog = Some("Mara: Auralis dankt dir! +150 Gold, +2 Heiltraenke, +120 XP.".into()); }
+                _ => self.dialog = Some(format!("Mara: {}", self.quest_text())),
             }
         } else if role == "Haendlerin" || role == "Alchemistin" {
             if self.gold >= 15 { self.gold -= 15; self.potions += 1;
@@ -1603,7 +1962,7 @@ impl Game {
             self.dead_timer -= dt;
             if self.dead_timer <= 0.0 {
                 self.hp = self.max_hp; self.mana = self.max_mana;
-                self.pos = Vec3::new(0.0, terrain_height(0.0, 72.0) + 1.7, 72.0);
+                self.pos = Vec3::new(0.0, terrain_height(0.0, 122.4) + 1.7, 122.4);
                 self.say("Du erwachst in Grauwacht. Weiter geht's!");
             }
             return;
@@ -1953,20 +2312,25 @@ impl Game {
         }
         if self.show_map {
             // ASCII-Karte: Orte + Spieler
-            let mut lines = vec!["KARTE VON AURALIS  (M schliesst)  @ = du".to_string()];
-            for row in 0..13 {
-                let z = 663.0 - row as f32 * 110.5;
+            let mut lines = vec!["KARTE VON AURALIS (Original)  (M schliesst)  @ = du".to_string()];
+            for row in 0..15 {
+                let z = WORLD_MIN_Z + WORLD_SIZE - row as f32 * (WORLD_SIZE / 14.0);
                 let mut line = String::new();
-                for col in 0..37 {
-                    let x = -663.0 + col as f32 * 36.8;
-                    let mut ch = if terrain_height(x, z) < WATER_Y { '~' } else if terrain_height(x,z) > 30.0 { '^' } else { '.' };
-                    for pl in PLACES { if (x-pl.x).abs() < 20.0 && (z-pl.z).abs() < 55.0 { ch = pl.name.chars().next().unwrap(); } }
-                    if (x-self.pos.x).abs() < 20.0 && (z-self.pos.z).abs() < 55.0 { ch = '@'; }
+                for col in 0..61 {
+                    let x = WORLD_MIN_X + col as f32 * (WORLD_SIZE / 60.0);
+                    let h = terrain_height(x, z);
+                    let mut ch = if h < WATER_Y { '~' } else if h > 14.0 { '^' } else { '.' };
+                    for p in original_map::POIS {
+                        if (x - p.x * WORLD_SCALE).abs() < 28.0 && (z - p.z * WORLD_SCALE).abs() < 120.0 {
+                            ch = p.name.chars().next().unwrap();
+                        }
+                    }
+                    if (x - self.pos.x).abs() < 28.0 && (z - self.pos.z).abs() < 120.0 { ch = '@'; }
                     line.push(ch);
                 }
                 lines.push(line);
             }
-            lines.push("G Grauwacht  S Salzhafen  A Auralia  F Festung  Y Yumara".into());
+            lines.push("Grauwacht Mitte, Salzhafen W, Yumara SO, Auralia NO, Koenigssteppe N".into());
             lines.push(format!("Du: {}  X {:.0} Z {:.0}", zone_name(self.pos.x, self.pos.z), self.pos.x, self.pos.z));
             return lines;
         }
@@ -2482,9 +2846,9 @@ impl ApplicationHandler for App {
                     if let Some(t) = &mut self.benchmark {
                         *t += dt; let tt = *t;
                         // Tour ueber die ganze Welt: Wegpunkte interpolieren
-                        let pts = [Vec3::new(0.0,0.0,130.0), Vec3::new(0.0,0.0,40.0), Vec3::new(-300.0,0.0,150.0),
-                            Vec3::new(-470.0,0.0,210.0), Vec3::new(-260.0,0.0,-360.0), Vec3::new(90.0,0.0,-430.0),
-                            Vec3::new(430.0,0.0,-260.0), Vec3::new(260.0,0.0,430.0), Vec3::new(0.0,0.0,72.0)];
+                        let pts = [Vec3::new(0.0,0.0,200.0), Vec3::new(0.0,0.0,122.4), Vec3::new(-280.5,0.0,156.4),
+                            Vec3::new(-399.5,0.0,377.4), Vec3::new(399.5,0.0,377.4), Vec3::new(1122.0,0.0,-748.0),
+                            Vec3::new(51.0,0.0,-731.0), Vec3::new(149.6,0.0,-64.6), Vec3::new(0.0,0.0,122.4)];
                         let seg_t = (tt / 40.0 * (pts.len() - 1) as f32).min((pts.len() - 1) as f32 - 0.001);
                         let i = seg_t.floor() as usize; let f = seg_t - i as f32;
                         let p = pts[i] + (pts[i+1] - pts[i]) * f;
@@ -2516,8 +2880,8 @@ impl ApplicationHandler for App {
                             g.pos.y += g.vel_y * dt;
                             if g.pos.y < ground { g.pos.y = ground; g.vel_y = 0.0; }
                         }
-                        g.pos.x = g.pos.x.clamp(-655.0, 655.0);
-                        g.pos.z = g.pos.z.clamp(-655.0, 655.0);
+                        g.pos.x = g.pos.x.clamp(WORLD_MIN_X + 10.0, WORLD_MIN_X + WORLD_SIZE - 10.0);
+                        g.pos.z = g.pos.z.clamp(WORLD_MIN_Z + 10.0, WORLD_MIN_Z + WORLD_SIZE - 10.0);
                         if !g.editor {
                             if let Some(gfx) = &self.gfx {
                                 let mut p = g.pos;
@@ -2531,7 +2895,7 @@ impl ApplicationHandler for App {
                         g.time += dt;
                         g.day_hours = (g.day_hours + dt * g.settings.day_speed * 24.0 / 720.0).rem_euclid(24.0);
                         let t = g.time * 0.05;
-                        g.pos = Vec3::new(t.sin() * 90.0, terrain_height(0.0, 40.0) + 42.0, 40.0 + t.cos() * 90.0);
+                        g.pos = Vec3::new(t.sin() * 110.0, terrain_height(0.0, 122.4) + 46.0, 122.4 + t.cos() * 110.0);
                         g.yaw = (-t.sin()).atan2(t.cos()) + std::f32::consts::PI;
                         g.pitch = -0.32;
                     } else {
@@ -2543,7 +2907,7 @@ impl ApplicationHandler for App {
                     self.finish_benchmark();
                     if self.auto_benchmark { event_loop.exit(); return; }
                     if let Some(g) = &mut self.game {
-                        g.pos = Vec3::new(0.0, terrain_height(0.0, 72.0) + 1.7, 72.0); g.yaw = 0.0;
+                        g.pos = Vec3::new(0.0, terrain_height(0.0, 122.4) + 1.7, 122.4); g.yaw = 0.0;
                     }
                 }
                 self.stat_timer += dt;
@@ -2612,7 +2976,7 @@ fn screenshot(path: &str) {
     };
     println!("Screenshot-GPU: {}", gfx.adapter_info);
     let mut game = Game::new(&gfx.world);
-    game.pos = Vec3::new(16.0, terrain_height(16.0, 96.0) + 7.0, 96.0);
+    game.pos = Vec3::new(26.0, terrain_height(26.0, 185.0) + 9.0, 185.0);
     for _ in 0..120 { game.update(1.0/60.0); }
     let (w, h) = (1600u32, 900u32);
     let tex = gfx.device.create_texture(&wgpu::TextureDescriptor { label: None,
@@ -2768,7 +3132,7 @@ fn main() {
     let log_path = init_logging();
     install_panic_hook();
     let args: Vec<String> = std::env::args().collect();
-    log_global(&format!("Auralis Rust Stufe 3 v{} startet", env!("CARGO_PKG_VERSION")));
+    log_global(&format!("Auralis Rust Original-Map v{} startet", env!("CARGO_PKG_VERSION")));
     log_global(&format!("Log-Datei: {}", log_path.display()));
     log_global(&format!("EXE: {}", std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "?".into())));
     log_global(&format!("Argumente: {:?}", &args[1..]));
@@ -2802,29 +3166,40 @@ fn main() {
 mod tests {
     use super::*;
     #[test]
-    fn welt_1326_mit_orten() {
+    fn originale_map_1zu1() {
         let w = build_world();
-        assert_eq!(WORLD_HALF * 2.0, 1326.0);
-        assert_eq!(w.chunks.len(), 144);
-        assert!(w.house_count > 180, "Haeuser: {}", w.house_count);
-        assert!(w.tree_count > 1500, "Baeume: {}", w.tree_count);
-        assert_eq!(w.npcs.len(), PLACES.len() * 10);
-        assert!(w.enemy_spawns.len() > 120, "Gegner: {}", w.enemy_spawns.len());
-        assert!(w.herbs.len() > 40);
-        for pl in PLACES { assert!(terrain_height(pl.x, pl.z) > WATER_Y, "Ort {} unter Wasser", pl.name); }
-        assert!(terrain_height(-640.0, 210.0) < WATER_Y, "Westmeer muss Wasser sein");
-        assert!(terrain_height(620.0, -300.0) > 25.0, "Ostberge muessen hoch sein");
-        assert_eq!(zone_name(0.0, 40.0), "Grauwacht");
-        assert_eq!(zone_name(-470.0, 210.0), "Salzhafen");
+        // Original-Ausdehnung roh x -675..1275, z -875..1075, Laufzeit x1.7
+        assert_eq!(WORLD_SIZE, 3315.0);
+        assert_eq!(w.chunks.len(), 400);
+        assert_eq!(original_map::POIS.len(), 56);
+        assert!(original_map::HOUSES.len() > 100, "Haeuser {}", original_map::HOUSES.len());
+        assert_eq!(w.house_count, original_map::HOUSES.len());
+        assert!(w.npcs.len() > 85, "NPCs {}", w.npcs.len());
+        assert!(w.enemy_spawns.len() > 200, "Gegner {}", w.enemy_spawns.len());
+        assert_eq!(original_map::DUNGEONS.len(), 6);
+        assert!(w.tree_count > 3000, "Baeume {}", w.tree_count);
+        // Grauwacht Marktplatz roh (0,72) -> Laufzeit (0,122.4), Plateau 1.25
+        assert!((terrain_height(0.0, 122.4) - 1.25).abs() < 0.35, "Grauwacht {}", terrain_height(0.0,122.4));
+        // Rathaus roh (0,47), Auralia roh (660,-440) Plateau 4.05
+        assert!(terrain_height(0.0, 79.9) > WATER_Y);
+        assert!((terrain_height(1122.0, -748.0) - 4.05).abs() < 0.4, "Auralia {}", terrain_height(1122.0,-748.0));
+        // Stillsee roh (-34,-42) unter Wasser, Suedmeer Wasser, Frostberge hoch
+        assert!(terrain_height(-57.8, -71.4) < WATER_Y, "Stillsee");
+        assert!(terrain_height(0.0, 500.0) < WATER_Y, "Suedmeer");
+        assert!(terrain_height(-331.5, -408.0) > 12.0, "Frostmark-Berge {}", terrain_height(-331.5,-408.0));
+        assert_eq!(zone_name(0.0, 122.4), "Grauwacht (Stadt)");
+        assert_eq!(zone_name(1122.0, -748.0), "Kronenstadt Auralia");
+        assert!(w.npcs.iter().any(|n| n.name == "Hauptmannin Mara"));
+        assert!(w.npcs.iter().any(|n| n.name == "Bürgermeisterin Aurelia"));
     }
     #[test]
     fn chunk_culling_reduziert() {
         let w = build_world();
         let centers: Vec<Vec3> = w.chunks.iter().map(|c| c.center).collect();
-        let near = visible_chunks(Vec3::new(0.0, 8.0, 40.0), 200.0, &centers).len();
-        let far = visible_chunks(Vec3::new(0.0, 8.0, 40.0), 1400.0, &centers).len();
+        let near = visible_chunks(Vec3::new(0.0, 8.0, 122.4), 260.0, &centers).len();
+        let far = visible_chunks(Vec3::new(0.0, 8.0, 122.4), 4000.0, &centers).len();
         assert!(near < far && near >= 9, "near={near} far={far}");
-        assert_eq!(far, 144);
+        assert_eq!(far, 400);
     }
     #[test]
     fn kollision_blockt() {
@@ -2838,7 +3213,7 @@ mod tests {
         let w = build_world();
         let mut g = Game::new(&w);
         // Quest annehmen: Ilse steht in Grauwacht, Spieler daneben stellen
-        let ilse = g.npcs.iter().find(|n| n.def.name == "Buergermeisterin Ilse").unwrap().pos;
+        let ilse = g.npcs.iter().find(|n| n.def.name == "Hauptmannin Mara").unwrap().pos;
         g.pos = ilse + Vec3::new(1.5, 1.7, 0.0);
         g.interact();
         assert_eq!(g.quest_stage, 1);

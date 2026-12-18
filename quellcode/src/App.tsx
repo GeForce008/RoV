@@ -5349,6 +5349,15 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 59 / v5.9 – Erst getestet, dann live",
+    punkte: [
+      "🔧 Wie du gesagt hast, Rainer: langsam und richtig testen, keine Ausreden. Geprüft wurden u. a. alle 272 Quests, Städte (feindfrei), Weltbosse, Gelände, Angelplätze, Spielstände, Account/Anmeldung und der Server.",
+      "🎣 Gefunden und behoben: 4 Angelplätze ohne Wasser (Südmeer, Tiefwasser, Kai Sturmhafen/Yumara) ans echte Ufer gerückt und die Wurfsuche großzügiger gemacht, 3 Feinde standen im Wasser/Meer (Moor + Tempelwächter) und stehen jetzt auf trockenem Land.",
+      "💾 Kaputte Spielstände lassen den Charakter nicht mehr abstürzen (Gold/HP/Inventar werden sauber begrenzt), der Levelverlauf ist spät flacher – Level 38–40 für den Tiefenherz-Raid ist jetzt mit den Quests erreichbar statt nur mit ~1500 Extra-Kills. Tasten 5/6 bleiben frei (kein Dodge/Block darauf), Code fehlerfrei geprüft (Typecheck grün). Backup von Stufe 58 liegt bereit.",
+      "Ehrlich: Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont – und deine Sichtprüfung im Spiel ersetzt kein Test hier.",
+    ],
+  },
+  {
     titel: "Stufe 58 / v5.8 – Schöner, mehr Deko, mehr Leben, größer",
     punkte: [
       "🌸 Wie du gesagt hast, Rainer: Es muss einfach mehr sein. Die Städte sind gewachsen: Neustadt östlich von Grauwacht mit eigenem Platz, Brunnen und Gärten, Nordstadt in Salzhafen, größere Dörfer Grünau und Rebenhain, ein zweiter Vorstadt-Ring um Feste Königsblick und Smaragdwacht und eine Vorstadt vor den Toren von Auralia – viele neue Häuser, alle feindfrei wie die Städte selbst.",

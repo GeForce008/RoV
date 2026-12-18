@@ -17,8 +17,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v5.8 Stufe 58 + Package 5.8.0 (Stufe-57-Inhalte erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v5.8 – Stufe 58"') && pkg.version === "5.8.0");
+check("Version v5.9 Stufe 59 + Package 5.9.0 (Stufe-57-Inhalte erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v5.9 – Stufe 59"') && pkg.version === "5.9.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
 check("Kronenstadt Auralia: POI/Viertel/Schrein/Gasthaus/Straßen (roh)",
   engine.includes('{ id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440')

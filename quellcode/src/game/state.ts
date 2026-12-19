@@ -784,7 +784,7 @@ export const FACTIONS: Record<
     name: "Sonnenbund",
     color: "#c9a24b",
     motto: "Licht über Auralis",
-    desc: "Ordensritter und Siedler, die Grauwacht gegründet haben. Sie glauben an Recht, Mauern und ein geeintes Reich.",
+    desc: "Ordensritter und Siedler von Map 1 (Auralis) mit Hauptstadt Grauwacht. Sie glauben an Recht, Mauern und ein geeintes Reich. In die Mondlande der Nachtwacht geht es nur per Zug durch die neutrale Tiefenstadt – übers Westmeer kommt niemand.",
     history: "Nach dem Fall von Karath führte Hochmeisterin Selene die ersten Siedler an die Südküste und gründete Grauwacht. Der Sonnenbund schwor, die Verderbnis hinter Mauern und Gesetzen zu halten – und Auralis unter einem Banner zu einen.",
     capital: "Grauwacht",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -793,7 +793,7 @@ export const FACTIONS: Record<
     name: "Nachtwacht",
     color: "#7a5fd0",
     motto: "Wir wachen, wenn andere schlafen",
-    desc: "Gelehrte und Schattenläufer, die die alten Ruinen und die Verderbnis erforschen – notfalls mit verbotenen Mitteln. Ihre Hauptstadt ist Noctara, die Stadt der tausend Laternen in den Mondlanden jenseits des Westmeers.",
+    desc: "Gelehrte und Schattenläufer der Mondlande – ihre eigene Map im fernen Westen, silber-violett mit Laternen, Mondwald und Kristallen. Hauptstadt Noctara, Dörfer wie Silberdorf, Kristalldorf und Silberhain, eigene Dungeons. Erreichbar nur per Zug durch die neutrale Tiefenstadt; fremde Fraktionen werden von den Wachen angegriffen.",
     history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten und über das Westmeer segelten. In den Mondlanden gründeten sie Noctara und sammeln dort verbotenes Wissen über die Leere – Fremde sind in ihrer Hauptstadt nicht willkommen.",
     capital: "Noctara (Mondlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -802,9 +802,9 @@ export const FACTIONS: Record<
     name: "Sturmklinge",
     color: "#b84a32",
     motto: "Freiheit wird erkämpft",
-    desc: "Seefahrer, Söldner und Freibeuter. Kein König, keine Ketten – nur der Sturm und die eigene Klinge.",
+    desc: "Seefahrer, Söldner und Freibeuter von Salzhafen. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Ihre eigene Map folgt als nächste Fraktions-Map; bis dahin teilen sie sich Map 1 mit dem Sonnenbund.",
     history: "Als der Sonnenbund Steuern auf jeden Hafen legte, hissten die Kapitäne der Südküste die Sturmklinge. Seitdem kämpfen freie Kompanien gegen jeden, der Auralis beherrschen will – auch gegen die Leere.",
-    capital: "Banditenküste",
+    capital: "Salzhafen (eigene Map folgt)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
   },
 };
@@ -1811,6 +1811,54 @@ export const UNDERGROUND_CITY = {
   stationZ: 118,
 } as const;
 
+/**
+ * Stufe 61 (Rainer): GETRENNTE FRAKTIONS-MAPS. Jede Fraktion hat ihre
+ * eigene Map und sieht auf der Weltkarte nur diese eine Map:
+ *  - "auralis"    = Map 1 (Fraktion 1 Sonnenbund, Grauwacht …; die
+ *                   Sturmklinge teilt sie sich, bis ihre eigene Map kommt)
+ *  - "mondlande"  = Map 2 (Fraktion 2 Nachtwacht, Noctara …)
+ *  - "tiefenstadt"= neutrale Unterstadt mit eigener extra Map
+ * Zwischen den Fraktions-Maps gibt es KEIN Schwimmen und kein Schiff:
+ * Das Westmeer bei roh x = -470 ist eine harte Grenze (Strömung/Bojen).
+ * Der einzige Weg führt durch die Tiefenstadt: Zug Grauwacht ↔
+ * Tiefenstadt ↔ Mondbahnhof Noctara. Fraktion 3/4 bekommen später
+ * eigene Maps nach demselben Muster (hier erweiterbar).
+ * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE),
+ * Tiefenstadt ist Instanz (x~4000, nie skaliert).
+ */
+export type MapId = "auralis" | "mondlande" | "tiefenstadt";
+/** Harte Westmeer-Grenze zwischen Map 1 und den Mondlanden (Laufzeit). */
+export const SEA_BARRIER_X = -470 * WORLD_SCALE;
+/** Fahrpreis Tiefenstadt ↔ Mondlande (Grauwacht ↔ Tiefenstadt bleibt frei). */
+export const MOND_TRAIN_PRICE = 60;
+export interface MapDef {
+  id: MapId;
+  name: string;
+  /** Anzeige-Zusatz, z. B. "Fraktion 2 · Nachtwacht". */
+  owner: string;
+  minX: number; maxX: number; minZ: number; maxZ: number;
+}
+export const MAP_DEFS: Record<MapId, MapDef> = {
+  auralis: { id: "auralis", name: "Auralis", owner: "Fraktion 1 · Sonnenbund", minX: -470 * WORLD_SCALE, maxX: 980 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 340 * WORLD_SCALE },
+  mondlande: { id: "mondlande", name: "Mondlande", owner: "Fraktion 2 · Nachtwacht", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 340 * WORLD_SCALE },
+  tiefenstadt: { id: "tiefenstadt", name: "Tiefenstadt", owner: "Neutrale Unterstadt", minX: 3760, maxX: 4240, minZ: 1910, maxZ: 2390 },
+};
+/** Auf welcher Map liegt eine Weltposition? "instanz" = Dungeon/Haus/Raid. */
+export function mapIdAt(x: number, z: number): MapId | "instanz" {
+  const t = MAP_DEFS.tiefenstadt;
+  if (x >= t.minX && x <= t.maxX && z >= t.minZ && z <= t.maxZ) return "tiefenstadt";
+  if (x > 2000) return "instanz";
+  return x < SEA_BARRIER_X ? "mondlande" : "auralis";
+}
+/** Liegen zwei Positionen auf derselben Map (Schnellreise/Respawn-Regel)? */
+export function sameMap(ax: number, az: number, bx: number, bz: number): boolean {
+  return mapIdAt(ax, az) === mapIdAt(bx, bz);
+}
+/** Heimat-Map einer Fraktion (Sturmklinge: eigene Map folgt noch). */
+export function factionHomeMap(faction: FactionId): MapId {
+  return faction === "nachtwacht" ? "mondlande" : "auralis";
+}
+
 /** Alle Berufs-Stationen der Tiefenstadt (Meisterhallen im Norden). */
 export const UNDERGROUND_STATIONS: { name: string; master: string; dx: number }[] = [
   { name: "Schmiede", master: "Meisterschmiedin Bruna", dx: -180 },
@@ -1877,6 +1925,13 @@ export const STATIONS_RAW: StationDef[] = [
   { name: "Küche", place: "Noctara · Gasthaus Zur Silberlaterne", x: -1060, z: -8, bonus: 0.45 },
   { name: "Juwelierbank", place: "Noctara · Mondmarkt", x: -957, z: -100, bonus: 0.45 },
   { name: "Arkaner Kreis", place: "Noctara · Archivplatz", x: -1020, z: -92, bonus: 0.45 },
+  // Stufe 61: Neue Dörfer der Mondlande (eigener Stil, keine Kopie)
+  { name: "Schmiede", place: "Kristalldorf · Kristallschmiede", x: -1212, z: -168, bonus: 0.3 },
+  { name: "Außenposten-Werkbank", place: "Kristalldorf", x: -1228, z: -192, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Silberhain", x: -692, z: -72, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Silberdorf", x: -792, z: 112, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Sternenau", x: -1132, z: -352, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Mondhafen", x: -632, z: 182, bonus: 0.25 },
 ];
 
 export const STATIONS: StationDef[] = [
@@ -1980,6 +2035,11 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "lager-noctara", npc: "Lagerverwalterin Ondra", title: "🧰 Lagerhaus Noctara – Markt & Lager", place: "Noctara (Ostseite)", x: -948 * WORLD_SCALE, z: -18 * WORLD_SCALE },
   { id: "markt-noctara", npc: "Händlerin Liora Mond", title: "🛒 Mondmarkt Noctara – Spielermarkt & Lager", place: "Noctara (Marktplatz Ost)", x: -980 * WORLD_SCALE, z: -54 * WORLD_SCALE },
   { id: "lager-mondhafen", npc: "Lagerverwalter Bram Mond", title: "🧰 Lagerhaus Mondhafen – Markt & Lager", place: "Mondhafen", x: -624 * WORLD_SCALE, z: 190 * WORLD_SCALE },
+  // Stufe 61: Neue Dörfer der Mondlande
+  { id: "lager-kristalldorf", npc: "Lagerverwalterin Juna Kristall", title: "🧰 Lagerhaus Kristalldorf – Markt & Lager", place: "Kristalldorf (Dorfplatz)", x: -1216 * WORLD_SCALE, z: -176 * WORLD_SCALE },
+  { id: "lager-silberhain", npc: "Lagerverwalter Fenn Silber", title: "🧰 Lagerhaus Silberhain – Markt & Lager", place: "Silberhain (Fischerdorf)", x: -696 * WORLD_SCALE, z: -84 * WORLD_SCALE },
+  { id: "lager-silberdorf", npc: "Lagerverwalterin Lina Silber", title: "🧰 Lagerhaus Silberdorf – Markt & Lager", place: "Silberdorf (Dorfplatz)", x: -808 * WORLD_SCALE, z: 128 * WORLD_SCALE },
+  { id: "lager-sternenau", npc: "Lagerverwalter Orin Stern", title: "🧰 Lagerhaus Sternenau – Markt & Lager", place: "Sternenau (Dorfplatz)", x: -1148 * WORLD_SCALE, z: -368 * WORLD_SCALE },
 ];
 export function serviceNpc(id: string): ServiceNpc | undefined {
   return SERVICE_NPCS.find((n) => n.id === id);
@@ -2014,6 +2074,10 @@ export const WAREHOUSES: { id: string; name: string; x: number; z: number; place
   { id: "smaragdwacht", name: "Lagerhaus Smaragdwacht", x: 554 * WORLD_SCALE, z: -126 * WORLD_SCALE, place: "Smaragdwacht (bei Corin)" },
   { id: "noctara", name: "Lagerhaus Noctara", x: -948 * WORLD_SCALE, z: -18 * WORLD_SCALE, place: "Noctara (Ostseite, bei Ondra)" }, // Stufe 60
   { id: "mondhafen", name: "Lagerhaus Mondhafen", x: -624 * WORLD_SCALE, z: 190 * WORLD_SCALE, place: "Mondhafen (bei Bram Mond)" }, // Stufe 60
+  { id: "kristalldorf", name: "Lagerhaus Kristalldorf", x: -1216 * WORLD_SCALE, z: -176 * WORLD_SCALE, place: "Kristalldorf (bei Juna Kristall)" }, // Stufe 61
+  { id: "silberhain", name: "Lagerhaus Silberhain", x: -696 * WORLD_SCALE, z: -84 * WORLD_SCALE, place: "Silberhain (bei Fenn Silber)" }, // Stufe 61
+  { id: "silberdorf", name: "Lagerhaus Silberdorf", x: -808 * WORLD_SCALE, z: 128 * WORLD_SCALE, place: "Silberdorf (bei Lina Silber)" }, // Stufe 61
+  { id: "sternenau", name: "Lagerhaus Sternenau", x: -1148 * WORLD_SCALE, z: -368 * WORLD_SCALE, place: "Sternenau (bei Orin Stern)" }, // Stufe 61
 ];
 /** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
 export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {
@@ -2027,11 +2091,17 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
 }
 
 /**
- * Stufe 51/57 (Rainer): Alle alten Fraktions-Hauptstädte sind feindfrei
- * und dürfen friedlich betreten werden. Stufe 60 (Rainer): Fraktion 2
- * ist feindlich – Noctara in den Mondlanden verteidigt sich (Warnung,
- * dann Wach-Beschuss auf fremde Fraktionen). Einzige Ausnahme.
- * Koordinaten in der 1326-m-Welt.
+ * Stufe 60/61 (Rainer): Fraktion 2 – die Nachtwacht hat ihre eigene
+ * große Map, die Mondlande im Westen. Seit Stufe 61 gilt: KEIN
+ * Schwimmen und KEIN Schiff zwischen den Fraktions-Maps, nur der Zug
+ * durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt ↔
+ * Mondbahnhof Noctara). Wer als fremde Fraktion in einer Siedlung der
+ * anderen Map steht, wird von den Wachen gewarnt und nach kurzer
+ * Gnadenfrist beschossen (GUARD_ZONES unten). Normale Feinde bleiben
+ * weiterhin aus Städten/Dörfern/Quest-Gebieten draußen (Stufe 57).
+ * Fraktion 3/4 bekommen ihre eigenen Maps später; die Sturmklinge
+ * teilt sich bis dahin Map 1 mit dem Sonnenbund.
+ * Koordinaten in der 1326-m-Welt (Laufzeit).
  */
 export const FACTION_TERRITORIES: {
   faction: FactionId; city: string; x: number; z: number; r: number;
@@ -2047,6 +2117,40 @@ export function factionTerritoryAt(x: number, z: number) {
 export function factionSpawn(faction: FactionId): { x: number; z: number; city: string } {
   const t = FACTION_TERRITORIES.find((entry) => entry.faction === faction) ?? FACTION_TERRITORIES[0]!;
   return { x: t.spawnX, z: t.spawnZ, city: t.city };
+}
+
+/**
+ * Stufe 61 (Rainer): Wachen-Zonen. Steht ein Spieler in einer Siedlung
+ * der FREMDEN Fraktions-Map, warnen die Wachen und greifen nach kurzer
+ * Gnadenfrist an. `hostileTo` listet die Fraktionen, die dort fremd
+ * sind. Sonnenbund + Sturmklinge teilen sich noch Map 1 und sind
+ * füreinander dort nicht feindlich; die Nachtwacht ist auf Map 1 fremd,
+ * alle anderen sind in den Mondlanden fremd. Die Tiefenstadt ist
+ * neutral (keine Wachen-Zone). Laufzeit-Koordinaten (roh × WORLD_SCALE).
+ */
+export interface GuardZone {
+  place: string; owner: FactionId; hostileTo: FactionId[];
+  x: number; z: number; r: number;
+}
+export const GUARD_ZONES: GuardZone[] = [
+  // Mondlande (Fraktion 2 · Nachtwacht) – alle Fremden werden angegriffen
+  { place: "Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 112 * WORLD_SCALE },
+  { place: "Mondhafen", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -640 * WORLD_SCALE, z: 190 * WORLD_SCALE, r: 56 * WORLD_SCALE },
+  { place: "Silberdorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -800 * WORLD_SCALE, z: 120 * WORLD_SCALE, r: 50 * WORLD_SCALE },
+  { place: "Sternenau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1140 * WORLD_SCALE, z: -360 * WORLD_SCALE, r: 50 * WORLD_SCALE },
+  { place: "Schattenlager", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1180 * WORLD_SCALE, z: 40 * WORLD_SCALE, r: 40 * WORLD_SCALE },
+  { place: "Kristalldorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1220 * WORLD_SCALE, z: -180 * WORLD_SCALE, r: 50 * WORLD_SCALE },
+  { place: "Silberhain", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -700 * WORLD_SCALE, z: -80 * WORLD_SCALE, r: 50 * WORLD_SCALE },
+  { place: "Mondbahnhof Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 34 * WORLD_SCALE },
+  // Map 1 (Fraktion 1) – die Nachtwacht ist hier die fremde Fraktion
+  { place: "Grauwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 0, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE },
+  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE },
+  { place: "Salzhafen", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 54 * WORLD_SCALE },
+];
+export function guardZoneAt(x: number, z: number, faction: FactionId): GuardZone | null {
+  return GUARD_ZONES.find(
+    (g) => g.hostileTo.includes(faction) && Math.hypot(x - g.x, z - g.z) <= g.r,
+  ) ?? null;
 }
 
 /** An der Handelsstation handelbare Waren. */
@@ -2622,12 +2726,13 @@ const REGIONS_RAW: RegionDef[] = [
   // Stufe 55 (Rainer): Schritt 2 der echten Welt-Vergrößerung – die
   // Ostlande östlich der bisherigen Welt (ca. 640 × 740 m neues Land roh).
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 38, r: 345, settlement: "Smaragdwacht & Kronenstadt Auralia", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen, Kronenstadt Auralia und Bergkette am fernen Ostrand" }, // Stufe 57
-  // Stufe 60 (Rainer): Fraktion 2 – die Mondlande, eigene Map der Nachtwacht
-  // im Westen (ca. 840 × 960 m), nur per Schiff ab Salzhafen erreichbar.
-  { id: "silberkueste", name: "Silberküste (Mondlande)", x: -720, z: 110, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt Mondhafen", r: 190, levelMin: 1, levelMax: 12, settlement: "Mondhafen & Silberdorf", biome: "Silberne Küste, Mondhafen, Silberdorf und lichte Mondwiesen" },
+  // Stufe 60/61 (Rainer): Fraktion 2 – die Mondlande, eigene Map der
+  // Nachtwacht im Westen (ca. 840 × 960 m). Seit Stufe 61 nur per Zug
+  // durch die neutrale Tiefenstadt erreichbar, nicht übers Meer.
+  { id: "silberkueste", name: "Silberküste (Mondlande)", x: -720, z: 110, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt Mondhafen", r: 190, levelMin: 1, levelMax: 12, settlement: "Mondhafen, Silberdorf & Silberhain", biome: "Silberne Küste, Mondhafen, Silberdorf, Silberhain und lichte Mondwiesen" },
   { id: "noctara", name: "Noctara & Mondwald (Mondlande)", x: -990, z: -80, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Mondmarkt & Archive", r: 230, levelMin: 1, levelMax: 16, settlement: "Hauptstadt Noctara", biome: "Hauptstadt Noctara, dunkler Mondwald und Mondblumen-Lichtungen" },
   { id: "sternenlande", name: "Sternenlande (Mondlande)", x: -1030, z: -430, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Mondblumen", r: 300, levelMin: 12, levelMax: 26, settlement: "Sternenau am Mondsee", biome: "Mondsee, Sternenau, Mondspitze und weite Sternensteppe" },
-  { id: "schattenlande", name: "Schattenlande (Mondlande)", x: -1230, z: -120, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Kristalle & Leerenbeute", r: 330, levelMin: 16, levelMax: 36, settlement: "Schattenlager", biome: "Schattenmoor, Kristallberge und die Leerenruinen im fernen Nordwesten" },];
+  { id: "schattenlande", name: "Schattenlande (Mondlande)", x: -1230, z: -120, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Kristalle & Leerenbeute", r: 330, levelMin: 16, levelMax: 36, settlement: "Schattenlager & Kristalldorf", biome: "Schattenmoor, Kristallberge mit Kristalldorf und die Leerenruinen im fernen Nordwesten" },];
 
 /** Gebiete in der 1326-m-Welt (x/z und Radius × WORLD_SCALE). */
 export const REGIONS: RegionDef[] = REGIONS_RAW.map((e) => ({
@@ -2747,9 +2852,10 @@ const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
   { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, r: 120, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
   { id: "koenigssteppe", name: "Königssteppe (Nordlande)", levelMin: 24, levelMax: 32, x: 30, z: -430, r: 270, hint: "Durchs Nordtor hinter der Nordwildnis in die weite Königssteppe zur Feste Königsblick." },
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", levelMin: 28, levelMax: 36, x: 560, z: -120, r: 300, hint: "Durchs Osttor östlich des Sandmeers (oder über Aschenwacht/Nebelmoor) in die Smaragdlande nach Smaragdwacht." },
-  // Stufe 60: Mondlande – eigene Map der Nachtwacht, nur per Schiff
-  { id: "silberkueste", name: "Silberküste & Mondhafen", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Nur per Schiff ab Salzhafen (West-Steg, 120 Gold) über das Westmeer nach Mondhafen. Land der Nachtwacht – in Noctara werden fremde Fraktionen beschossen." },
-  { id: "noctara", name: "Noctara & Mondwald", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Hauptstadt der Nachtwacht: Stadt der tausend Laternen, alle Stationen mit +45 %. Straße ab Mondhafen über Silberdorf." },
+  // Stufe 60/61: Mondlande – eigene Map der Nachtwacht, nur per Zug
+  // durch die neutrale Tiefenstadt (kein Schiff, kein Schwimmen)
+  { id: "silberkueste", name: "Silberküste & Mondhafen", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Eigene Map der Nachtwacht: Nur per Zug durch die neutrale Tiefenstadt (Grauwacht → Tiefenstadt → Mondbahnhof Noctara, 60 Gold). Übers Westmeer kommt niemand – Schwimmen und Schiffe sind gesperrt." },
+  { id: "noctara", name: "Noctara & Mondwald", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Von Mondhafen über Silberdorf nach Westen in die Hauptstadt Noctara (Mondbahnhof südlich vor dem Südtor). Fremde Fraktionen werden in allen Mondlande-Siedlungen von den Wachen angegriffen!" },
   { id: "sternenlande", name: "Sternenlande & Mondsee", levelMin: 12, levelMax: 26, x: -1030, z: -430, r: 300, hint: "Von Noctara nach Nordwesten: Mondsee, Sternenau und die Mondspitze." },
   { id: "schattenlande", name: "Schattenlande & Leerenruinen", levelMin: 16, levelMax: 36, x: -1230, z: -120, r: 330, hint: "Schattenmoor, Kristallberge und Weltboss Selunara in den Leerenruinen im fernen Nordwesten." },
 ];
@@ -2773,6 +2879,7 @@ export function zoneLevelLabel(zoneName: string): string {
     ["Noctara", 1, 16], ["Mondwald", 1, 16], ["Mondsee", 12, 26],
     ["Sternenau", 12, 26], ["Mondspitze", 16, 30], ["Schattenmoor", 16, 30],
     ["Schattenlager", 16, 30], ["Kristallberge", 22, 34], ["Leerenruinen", 26, 36],
+    ["Kristalldorf", 20, 28], ["Silberhain", 6, 12], ["Mondbahnhof", 1, 16], // Stufe 61
   ];
   for (const [part, lo, hi] of partLevels) {
     if (zoneName.includes(part)) return `Level ${lo}–${hi}`;
@@ -4548,6 +4655,29 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_leben_noctara2", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Laternenmeisterin Fia", title: "Wölfe vor dem Westtor", desc: "Mondwölfe heulen vor dem Westtor und erschrecken die Händler. Erlege 7 von ihnen draußen vor der Mauer.", kind: "kill", target: "mondwolf", count: 7, xp: 320, gold: 280, x: -1140, z: -40, recommendedLevel: 7 },
   { id: "sq_leben_noctara3", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Händlerin Liora Mond", title: "Ware für den Mondmarkt", desc: "Stelle 6 Gegenstände an einer Station im Handwerkerviertel von Noctara her – der Mondmarkt kauft Handgemachtes aus den ganzen Mondlanden.", kind: "craft", target: "any", count: 6, xp: 650, gold: 600, x: -1020, z: -40, recommendedLevel: 12 },
   { id: "sq_leben_noctara4", chain: "stadtleben-noctara", chainName: "Stadtleben · Noctara", giver: "Hauptmannin Vespera", title: "Straße nach Mondhafen", desc: "Schattenläufer machen die Oststraße nach Silberdorf und Mondhafen unsicher. Vertreibe 8 von ihnen und halte die Straße offen.", kind: "kill", target: "schattenlaeufer", count: 8, xp: 950, gold: 850, gearQuality: 0.65, rewardTitle: "Freund von Noctara", x: -860, z: 40, recommendedLevel: 15 },
+  // ── Stufe 61 (Rainer): Fraktion 2 wird wie Fraktion 1 aufgebaut, aber
+  // im eigenen silber-violetten Stil: Dörfer mit Missionen, Kreaturen
+  // und eigene Dungeons – keine Kopie von Grauwacht. ──────────────────
+  // Dorfleben Silberdorf + Silberhain (Silberküste)
+  { id: "sq_silber1", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Dorfälteste Mira Silber", title: "Silberhirsche in den Wiesen", desc: "Silberhirsche zertrampeln die Gärten südlich von Silberdorf. Vertreibe 6 von ihnen – im Dorf selbst bist du sicher, sie stehen nur draußen in den Wiesen.", kind: "kill", target: "silberhirsch", count: 6, xp: 220, gold: 160, x: -800, z: 190, recommendedLevel: 7 },
+  { id: "sq_silber2", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Fischerin Alba Silber", title: "Krabben von Silberhain", desc: "Nördlich an der Küste liegt unser Fischerdorf Silberhain. Silberkrabben knacken dort die Netze der Fischer – erlege 8 von ihnen in den Wiesen nördlich vor dem Dorf.", kind: "kill", target: "kuestenkrabbe-mond", count: 8, xp: 340, gold: 260, x: -700, z: -130, recommendedLevel: 9 },
+  { id: "sq_silber3", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Fischerin Alba Silber", title: "Holz für die Fischerboote", desc: "Für neue Boote in Silberhain brauche ich Holz: Sammle 10× Holz an den markierten Bäumen im Silberhain-Wald (Taste E).", kind: "gather", target: "holz", count: 10, xp: 420, gold: 340, x: -740, z: -60, recommendedLevel: 10 },
+  { id: "sq_silber4", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Dorfälteste Mira Silber", title: "Mondbären im Mondwald", desc: "Mondbären sind aus dem Mondwald an die Silberküste gewandert und plündern die Vorräte. Erlege 5 von ihnen westlich von Silberdorf.", kind: "kill", target: "mondbaer", count: 5, xp: 620, gold: 520, gearQuality: 0.55, rewardTitle: "Freund der Silberküste", x: -880, z: 90, recommendedLevel: 12 },
+  // Hafenleben Mondhafen
+  { id: "sq_mondhafen1", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Kein Schiff über das Westmeer", desc: "Merke dir, Reisender: Über das Westmeer fährt kein Schiff und niemand schwimmt hinüber – die Strömung ist unüberwindbar. Zwischen den Fraktions-Maps geht es nur per Zug durch die neutrale Tiefenstadt. Sieh dir den Mondbahnhof südlich vor Noctara an.", kind: "visit", target: "mondbahnhof", count: 1, xp: 300, gold: 200, x: -1020, z: 66, recommendedLevel: 8 },
+  { id: "sq_mondhafen2", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Strandräuber am Kai", desc: "Strandräuber lauern westlich von Mondhafen auf unsere Fischer. Vertreibe 8 von ihnen – im Hafen selbst halten die Wachen alles feindfrei.", kind: "kill", target: "strandpirat-mond", count: 8, xp: 480, gold: 400, x: -720, z: 210, recommendedLevel: 10 },
+  { id: "sq_mondhafen3", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Lagerverwalter Bram Mond", title: "Ware für den Mondmarkt", desc: "Stelle 5 Gegenstände an der Werkbank in Mondhafen oder Noctara her – der Mondmarkt zahlt für Handgemachtes aus den Mondlanden.", kind: "craft", target: "any", count: 5, xp: 560, gold: 520, x: -640, z: 190, recommendedLevel: 11 },
+  // Sternenau & Mondsee
+  { id: "sq_sternenau1", chain: "sternenau", chainName: "Sternenau & Mondsee", giver: "Seherin Luma", title: "Schatteneber der Sternenwiesen", desc: "Schatteneber wühlen die Sternenwiesen südlich von Sternenau um. Erlege 7 von ihnen – im Dorf bist du sicher.", kind: "kill", target: "schatteneber", count: 7, xp: 780, gold: 640, x: -1140, z: -300, recommendedLevel: 15 },
+  { id: "sq_sternenau2", chain: "sternenau", chainName: "Sternenau & Mondsee", giver: "Wirtin Stella Stern", title: "Mondblumen fürs Gasthaus", desc: "Für mein Gasthaus „Zur Sternenlaterne“ in Sternenau brauche ich Mondblumen: Ernte 8× Kraut an den leuchtenden Kräutern rund um den Mondsee (Taste E).", kind: "gather", target: "kraut", count: 8, xp: 900, gold: 760, x: -980, z: -320, recommendedLevel: 17 },
+  // Kristalldorf (Kristallberge)
+  { id: "sq_kristall1", chain: "kristalldorf", chainName: "Kristalldorf · Kristallberge", giver: "Bergmeisterin Ilya Kristall", title: "Willkommen im Kristalldorf", desc: "Reise von Noctara nach Westen in die Kristallberge und sieh dir unser Bergdorf Kristalldorf an – violette Kristalle, Laternen und die Kristallschmiede warten.", kind: "visit", target: "kristalldorf", count: 1, xp: 700, gold: 500, x: -1220, z: -180, recommendedLevel: 18 },
+  { id: "sq_kristall2", chain: "kristalldorf", chainName: "Kristalldorf · Kristallberge", giver: "Bergmeisterin Ilya Kristall", title: "Kristallspinnen in den Stollen", desc: "Kristallspinnen haben sich in den Außenstollen östlich des Dorfs eingenistet. Erlege 8 von ihnen – im Dorf selbst steht kein Feind.", kind: "kill", target: "kristallspinne", count: 8, xp: 1150, gold: 950, x: -1150, z: -210, recommendedLevel: 21 },
+  { id: "sq_kristall3", chain: "kristalldorf", chainName: "Kristalldorf · Kristallberge", giver: "Bergmeisterin Ilya Kristall", title: "Silber für die Kristallschmiede", desc: "Baue 10× Silbererz an den Silberadern der Kristallberge ab (Taste E) – unsere Kristallschmiede macht daraus die Klingen der Nachtwacht.", kind: "gather", target: "silbererz", count: 10, xp: 1300, gold: 1100, x: -1280, z: -230, recommendedLevel: 23 },
+  // Eigene Dungeons der Mondlande (Stufe 61)
+  { id: "sq_mond_dungeon1", chain: "mond-dungeons", chainName: "Dungeons der Mondlande", giver: "Schattenjägerin Rhea", title: "Katakomben des Schattenmoors", desc: "Unter dem Schattenmoor liegen die Katakomben der ersten Nachtwacht – doch Moorschatten haben sie besetzt. Betritt die Katakomben östlich des Schattenlagers und besiege die Moorhexe Vessara in der Tiefe.", kind: "dungeon", target: "schattenkatakomben", count: 1, xp: 1200, gold: 1000, gearQuality: 0.6, rewardTitle: "Katakomben-Läufer", x: -1120, z: 70, recommendedLevel: 14 },
+  { id: "sq_mond_dungeon2", chain: "mond-dungeons", chainName: "Dungeons der Mondlande", giver: "Bergmeisterin Ilya Kristall", title: "Die Kristallminen von Noctara", desc: "Tief in den Kristallminen westlich des Kristalldorfs ist der Kristallwächter erwacht und versiegelt die Adern. Betritt die Minen und zerschlage ihn.", kind: "dungeon", target: "kristallminen", count: 1, xp: 1700, gold: 1450, gearQuality: 0.72, rewardTitle: "Kristallbrecher", x: -1310, z: -250, recommendedLevel: 20 },
+  { id: "sq_mond_dungeon3", chain: "mond-dungeons", chainName: "Dungeons der Mondlande", giver: "Archivarin Selene", title: "Das Archiv der Leere", desc: "Unter den Leerenruinen liegt das Archiv der Leere – die verbotenen Schriften der Nachtwacht. Der Leerenarchivar bewacht sie. Betritt das Archiv und bringe die Schriften zurück ans Licht.", kind: "dungeon", target: "archiv-der-leere", count: 1, xp: 2400, gold: 2100, tokens: 60, gearQuality: 0.85, rewardTitle: "Hüter des Archivs", x: -1260, z: -520, recommendedLevel: 28 },
 ];
 
 
@@ -4561,13 +4691,16 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
 // ─────────────────────────────────────────────────────────────────────────────
 export const SIDE_QUESTS: SideQuestDef[] = [
   ...scaleXZ(SIDE_QUESTS_RAW),
+  // Stufe 61: Zug-Quest (Ziel Tiefenstadt = Instanz-Koordinaten)
+  // Zug & Unterstadt
+  { id: "sq_zug1", chain: "zug-unterstadt", chainName: "Zug & Unterstadt", giver: "Schaffnerin Nyra Mond", title: "Der Zug durch die Tiefenstadt", desc: "Ich fahre den Mondzug: Mondbahnhof Noctara ↔ Tiefenstadt (60 Gold). Von der Tiefenstadt geht es weiter nach Grauwacht auf Map 1. Übers Meer kommt dagegen niemand. Fahre einmal in die neutrale Tiefenstadt und sieh dir den Hauptbahnhof an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
   { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Schaffnerin Mila", title: "Die Tiefenbahn", desc: "Vom Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg) fährt die Tiefenbahn in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Steige mit E in den Zug und fahre hin. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
   { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 4000, z: 2150, recommendedLevel: 5 },
   { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 4150, z: 2215, recommendedLevel: 7 },
-  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – und seit Stufe 57 sind auch draußen alle Städte und Dörfer feindfrei.", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
+  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – draußen bleiben normale Feinde aus Städten/Dörfern draußen, aber Fraktionswachen greifen fremde Fraktionen an (Stufe 61).", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
   { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 4000, z: 2150, recommendedLevel: 30 },
   { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 4180, z: 1980, recommendedLevel: 34 },
   { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 4150, z: 2215, recommendedLevel: 36 },
@@ -4735,6 +4868,9 @@ export const VIEWPOINTS_RAW: ViewpointDef[] = [
   { id: "aussicht_noctara", name: "Noctara", desc: "Die Stadt der tausend Laternen glitzert im Mondwald – Hauptstadt der Nachtwacht.", x: -1008, z: -28 }, // Stufe 60
   { id: "aussicht_mondsee", name: "Mondsee-Ufer", desc: "Der Mondsee spiegelt den Himmel, Sternenau liegt im Nordwesten.", x: -900, z: -256 }, // Stufe 60
   { id: "aussicht_mondspitze", name: "Mondspitze", desc: "Vom Wachturm siehst du über die ganzen Mondlande bis zu den Leerenruinen.", x: -760, z: -520 }, // Stufe 60
+  { id: "aussicht_kristalldorf", name: "Kristalldorf", desc: "Violette Kristalle glitzern über den Dächern des Bergdorfs der Nachtwacht.", x: -1220, z: -196 }, // Stufe 61
+  { id: "aussicht_silberhain", name: "Silberhain", desc: "Silberne Birken, Fischerboote und das unüberquerbare Westmeer.", x: -700, z: -96 }, // Stufe 61
+  { id: "aussicht_mondbahnhof", name: "Mondbahnhof Noctara", desc: "Der Zug aus der Tiefenstadt hält vor den Toren von Noctara – der einzige Weg zwischen den Fraktions-Maps.", x: -1020, z: 66 }, // Stufe 61
 ];
 
 export const VIEWPOINTS: ViewpointDef[] = scaleXZ(VIEWPOINTS_RAW);

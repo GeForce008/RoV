@@ -123,7 +123,9 @@ MANA_POTIONS_BEST_FIRST,
 BAZAAR_STALLS,
 npcShopForNpcName,
 UNDERGROUND_CITY,
-UNDERGROUND_STATIONS, factionTerritoryAt
+UNDERGROUND_STATIONS,
+MAP_DEFS, MOND_TRAIN_PRICE, SEA_BARRIER_X, guardZoneAt, mapIdAt, sameMap,
+type MapId
 } from "./state";
 
 /** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
@@ -237,6 +239,14 @@ const POIS_RAW = [
   { id: "kristallberge", name: "Kristallberge", x: -1300, z: -260, icon: "💎" },
   { id: "leerenruinen", name: "Leerenruinen", x: -1260, z: -540, icon: "🏛️" },
   { id: "silberkueste", name: "Silberküste", x: -700, z: 60, icon: "🌊" },
+  // Stufe 61 (Rainer): getrennte Fraktions-Maps, Zug durch die
+  // Tiefenstadt, Fraktion 2 im eigenen Stil weiter ausgebaut.
+  { id: "mondbahnhof", name: "Mondbahnhof Noctara · Zug in die Tiefenstadt", x: -1020, z: 66, icon: "🚂" },
+  { id: "kristalldorf", name: "Dorf Kristalldorf", x: -1220, z: -180, icon: "💎" },
+  { id: "silberhain", name: "Fischerdorf Silberhain", x: -700, z: -80, icon: "🐟" },
+  { id: "schattenkatakomben", name: "Katakomben des Schattenmoors (Expedition)", x: -1120, z: 70, icon: "🌑" },
+  { id: "kristallminen", name: "Kristallminen von Noctara (Expedition)", x: -1310, z: -250, icon: "💎" },
+  { id: "archiv-der-leere", name: "Archiv der Leere (Expedition)", x: -1260, z: -520, icon: "📚" },
 ] as const;
 
 /**
@@ -272,6 +282,10 @@ const ZONE_RADIUS_RAW: Record<string, number> = {
   noctara: 118, mondhafen: 76, silberdorf: 62, mondwald: 110, mondsee: 92,
   sternenau: 78, mondspitze: 84, schattenmoor: 110, schattenlager: 52,
   kristallberge: 110, leerenruinen: 104, silberkueste: 110,
+  // Stufe 61: neue Orte der Mondlande + Tiefenstadt
+  mondbahnhof: 40, kristalldorf: 66, silberhain: 64,
+  schattenkatakomben: 46, kristallminen: 46, "archiv-der-leere": 46,
+  tiefenstadt: 260,
 };
 export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
   Object.entries(ZONE_RADIUS_RAW).map(([k, v]) => [k, v * WORLD_SCALE]),
@@ -335,9 +349,22 @@ export const ROAD_SEGMENTS: [number, number, number, number][] = [
   [-900, -300, -820, -430], [-820, -430, -760, -520], // Mondsee → Mondspitze
   [-1140, -360, -1230, -300], [-1230, -300, -1300, -260], // Sternenau → Kristallberge
   [-1180, 40, -1240, -120], [-1240, -120, -1300, -260], // Schattenlager → Kristallberge
+  // Stufe 61: Straßen zu Mondbahnhof, Kristalldorf, Silberhain, Dungeons
+  [-1020, -40, -1020, 66], // Noctara Südtor → Mondbahnhof
+  [-1020, 66, -920, 96], [-920, 96, -800, 120], // Mondbahnhof → Silberdorf
+  [-800, 120, -750, 20], [-750, 20, -700, -80], // Silberdorf → Silberhain (Küstenweg)
+  [-700, -80, -760, -190], [-760, -190, -860, -250], // Silberhain → Mondsee Westufer
+  [-1140, -360, -1180, -270], [-1180, -270, -1220, -180], // Sternenau → Kristalldorf
+  [-1220, -180, -1270, -215], [-1270, -215, -1310, -250], // Kristalldorf → Kristallminen
+  [-1180, 40, -1120, 70], // Schattenlager → Katakomben des Schattenmoors
+  [-1260, -540, -1260, -520], // Leerenruinen → Archiv der Leere
 ];
 
-export const POIS = POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
+export const POIS = [
+  ...POIS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) })),
+  // Stufe 61: Tiefenstadt ist Instanz (x~4000, nie skalieren)
+  { id: "tiefenstadt", name: "Tiefenstadt · Hauptbahnhof", x: 4000, z: 2355, icon: "🚂" },
+];
 
 /**
  * Stufe 43: Jede Meeres-Überfahrt hat ihren eigenen großen Steg mit
@@ -348,9 +375,10 @@ const FERRY_PIERS_RAW = [
   { id: "salz-sturm", from: "Salzhafen", to: "Sturmhafen", captain: "Kapitän Joren", cost: 40, x: -178, z: 136 },
   { id: "sturm-salz", from: "Sturmhafen", to: "Salzhafen", captain: "Kapitän Roan", cost: 40, x: -285, z: 184 },
   { id: "yumara-salz", from: "Yumara", to: "Salzhafen", captain: "Kapitänin Tia", cost: 60, x: 235, z: 184 },
-  // Stufe 60: Weite Überfahrt in die Mondlande (Fraktion 2, feindlich)
-  { id: "salz-mond", from: "Salzhafen", to: "Mondhafen (Mondlande)", captain: "Kapitänin Vespera Mond", cost: 120, x: -222, z: 136 },
-  { id: "mond-salz", from: "Mondhafen", to: "Salzhafen", captain: "Kapitän Corvin Mond", cost: 120, x: -640, z: 248 },
+  // Stufe 61 (Rainer): KEIN Schiff und KEIN Schwimmen zwischen den
+  // Fraktions-Maps. In die Mondlande geht es nur per Zug durch die
+  // neutrale Tiefenstadt (Mondbahnhof Noctara). Die Stege in Salzhafen
+  // und Mondhafen bleiben als Angel-/Aussichtsstege ohne Überfahrt.
 ] as const;
 /** Fährstege in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const FERRY_PIERS = FERRY_PIERS_RAW.map((p) => ({ ...p, x: p.x * WORLD_SCALE, z: p.z * WORLD_SCALE }));
@@ -370,6 +398,11 @@ const INNS_RAW = [
   { id: "auralia", name: "Gasthaus „Zur Krone“", city: "Kronenstadt Auralia", innkeeper: "Wirtin Odile Krone", x: 612, z: -400 }, // Stufe 57: große Stadt
   { id: "noctara", name: "Gasthaus „Zur Silberlaterne“", city: "Noctara", innkeeper: "Wirtin Lumen", x: -1060, z: -2 }, // Stufe 60: Mondlande
   { id: "mondhafen", name: "Gasthaus „Zum Mondanker“", city: "Mondhafen", innkeeper: "Wirtin Ondine Mond", x: -656, z: 178 }, // Stufe 60
+  // Stufe 61: Gasthäuser der neuen Mondlande-Dörfer (Respawn nur auf derselben Map)
+  { id: "sternenau", name: "Gasthaus „Zur Sternenlaterne“", city: "Sternenau", innkeeper: "Wirtin Stella Stern", x: -1152, z: -348 },
+  { id: "kristalldorf", name: "Gasthaus „Zum Violetten Kristall“", city: "Kristalldorf", innkeeper: "Wirtin Violetta Kristall", x: -1232, z: -168 },
+  { id: "silberhain", name: "Gasthaus „Zum Silbernen Netz“", city: "Silberhain", innkeeper: "Wirtin Alba Silber", x: -712, z: -68 },
+  { id: "silberdorf", name: "Gasthaus „Zur Silberlinde“", city: "Silberdorf", innkeeper: "Wirtin Lina Silber", x: -812, z: 108 },
 ] as const;
 /** Gasthäuser in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const INNS = [
@@ -409,6 +442,9 @@ const SHRINE_POINTS_RAW = [
   { id: "silberdorf", name: "Dorf Silberdorf", x: -792, z: 112 },
   { id: "mondsee", name: "Mondsee", x: -900, z: -248 },
   { id: "sternenau", name: "Sternenau", x: -1132, z: -352 },
+  // Stufe 61: Schreine der neuen Mondlande-Dörfer
+  { id: "kristalldorf", name: "Kristalldorf", x: -1212, z: -172 },
+  { id: "silberhain", name: "Silberhain", x: -692, z: -72 },
 ] as const;
 
 export const SHRINE_POINTS = SHRINE_POINTS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -428,7 +464,7 @@ export const LAVA_SEGMENTS: [number, number, number, number][] =
 // (wie der Haus-Innenraum). Betreten per Portal in der Welt oder über den
 // Dungeonfinder im Menü, jeweils mit Lade-Übergang. Gruppenmitglieder sind
 // ehrlich simuliert, bis das Multiplayer-Backend echte Spieler bringt.
-export type DungeonId = "karath" | "frosthoehle" | "moorruine" | "glutkammer" | "weinkeller" | "sonnentempel";
+export type DungeonId = "karath" | "frosthoehle" | "moorruine" | "glutkammer" | "weinkeller" | "sonnentempel" | "schattenkatakomben" | "kristallminen" | "archiv-der-leere";
 export type DungeonDifficulty = "normal" | "schwer" | "mutiert";
 export interface DungeonDef {
   id: DungeonId;
@@ -486,6 +522,31 @@ const DUNGEONS_RAW: DungeonDef[] = [
     midBoss: "Sonnenpriesterin Ixchel", endBoss: "Hohepriester der Sonne",
     desc: "Uralter Tempel unter den Ruinen von Yumara: Tempelwächter, Dschungelspinnen, Giftfallen, Runensiegel und der Hohepriester der Sonne. Set-Beute: Tempelwacht.",
     lootItem: "tempelrelikt", accent: "#66bb6a", setId: "tempelwacht",
+  },
+  // Stufe 61 (Rainer): Eigene Dungeons der Mondlande (Fraktion 2) im
+  // silber-violetten Nachtwacht-Stil – wie Fraktion 1 aufgebaut, aber
+  // keine Kopie. Eingänge liegen auf der Mondlande-Map; betreten geht
+  // nur von dort (kein Dungeonfinder-Sprung über die Maps).
+  {
+    id: "schattenkatakomben", name: "Katakomben des Schattenmoors", region: "Schattenmoor (Mondlande)", recommendedLevel: 14,
+    entrance: { x: -1120, z: 70, label: "Schattenmoor, östlich des Schattenlagers" }, center: { x: 4000, z: 1820 },
+    midBoss: "Grabhüterin Nyssa", endBoss: "Moorhexe Vessara",
+    desc: "Violette Grabkammern der ersten Nachtwacht unter dem Schattenmoor: Moorschatten, Schattenfallen, Runensiegel und die Moorhexe Vessara.",
+    lootItem: "mondblume", accent: "#9575cd",
+  },
+  {
+    id: "kristallminen", name: "Kristallminen von Noctara", region: "Kristallberge (Mondlande)", recommendedLevel: 20,
+    entrance: { x: -1310, z: -250, label: "Kristallberge, westlich von Kristalldorf" }, center: { x: 4000, z: -1540 },
+    midBoss: "Minenaufseherin Ilya", endBoss: "Der Kristallwächter",
+    desc: "Glitzernde Stollen voller violetter Kristalle: Kristallspinnen, Kristallfallen, Runensiegel und der erwachte Kristallwächter.",
+    lootItem: "edelstein", accent: "#b39ddb",
+  },
+  {
+    id: "archiv-der-leere", name: "Archiv der Leere", region: "Leerenruinen (Mondlande)", recommendedLevel: 28,
+    entrance: { x: -1260, z: -520, label: "Leerenruinen" }, center: { x: 4000, z: 3080 },
+    midBoss: "Archivarin der Stille", endBoss: "Der Leerenarchivar",
+    desc: "Verbotene Schriften unter den Leerenruinen: Leerenwächter, Leerenfallen, Runensiegel und der Leerenarchivar selbst.",
+    lootItem: "arkanessenz", accent: "#7e57c2",
   },
 ];
 export const DUNGEONS: DungeonDef[] = DUNGEONS_RAW.map((d) => ({
@@ -1870,6 +1931,11 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Silberdorf", x: -800, z: 120, r: 48 },
   { name: "Sternenau", x: -1140, z: -360, r: 48 },
   { name: "Schattenlager", x: -1180, z: 40, r: 38 },
+  // Stufe 61: neue Dörfer + Mondbahnhof feindfrei (nur Fraktionswachen
+  // greifen fremde Fraktionen an, normale Feinde bleiben draußen)
+  { name: "Kristalldorf", x: -1220, z: -180, r: 50 },
+  { name: "Silberhain", x: -700, z: -80, r: 50 },
+  { name: "Mondbahnhof Noctara", x: -1020, z: 66, r: 36 },
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
@@ -2426,7 +2492,7 @@ function terrainHeightRaw(x: number, z: number): number {
         mh = 5.2 * (1 - sm) + mh * sm;
       }
       // Stadt-/Dorf-Plateaus eben (offen gebaut, nicht vollgestellt)
-      for (const [px, pz, pr, ph] of [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6]] as [number, number, number, number][]) {
+      for (const [px, pz, pr, ph] of [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6], [-1220, -180, 52, 3.2], [-700, -80, 52, 2.4], [-1020, 66, 44, 3.4]] as [number, number, number, number][]) {
         const d = Math.hypot(x - px, z - pz);
         if (d < pr + 26) {
           const t = Math.max(0, (d - pr) / 26);
@@ -2479,6 +2545,12 @@ function terrainHeightRaw(x: number, z: number): number {
     [-800, 120, 42, 2.65, 999, -999],   // Stufe 60: Silberdorf
     [-1140, -360, 44, 3.45, 999, -999], // Stufe 60: Sternenau
     [-1180, 40, 34, 1.65, 999, -999],   // Stufe 60: Schattenlager
+    [-1220, -180, 46, 3.25, 999, -999], // Stufe 61: Kristalldorf trocken/eben
+    [-700, -80, 46, 2.45, 999, -999],   // Stufe 61: Silberhain trocken/eben
+    [-1020, 66, 40, 3.45, 999, -999],   // Stufe 61: Mondbahnhof Noctara trocken/eben
+    [-1120, 70, 20, 1.85, 999, -999],   // Stufe 61: Eingang Schattenkatakomben trocken
+    [-1310, -250, 20, 3.45, 999, -999], // Stufe 61: Eingang Kristallminen trocken
+    [-1260, -520, 20, 4.85, 999, -999], // Stufe 61: Eingang Archiv der Leere trocken
   ];
   for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
     // Stufe 19: Plateau läuft am Ufer sanft aus (Strandböschung über ~16 m)
@@ -2540,6 +2612,13 @@ function terrainHeightRaw(x: number, z: number): number {
     [-900, -252, -1140, -360, 1.6],  // Stufe 60: Mondsee → Sternenau
     [-1140, -360, -1260, -540, 1.6], // Stufe 60: Sternenau → Leerenruinen
     [-1020, -40, -1180, 40, 1.4],    // Stufe 60: Noctara → Schattenlager
+    [-1020, -40, -1020, 66, 1.8],    // Stufe 61: Noctara → Mondbahnhof
+    [-1020, 66, -800, 120, 1.6],     // Stufe 61: Mondbahnhof → Silberdorf
+    [-800, 120, -700, -80, 1.6],     // Stufe 61: Silberdorf → Silberhain
+    [-700, -80, -860, -250, 1.6],    // Stufe 61: Silberhain → Mondsee
+    [-1140, -360, -1220, -180, 1.8], // Stufe 61: Sternenau → Kristalldorf
+    [-1220, -180, -1310, -250, 1.8], // Stufe 61: Kristalldorf → Kristallminen
+    [-1180, 40, -1120, 70, 1.4],     // Stufe 61: Schattenlager → Katakomben
     [-800, 120, -1180, 40, 1.4],     // Stufe 60: Silberdorf → Schattenlager
   ];
   if (riverD > 8.5) {
@@ -3643,6 +3722,7 @@ export class Engine {
   private territoryCity = ""; // Stufe 57: Hinweis; Stufe 60: Noctara verteidigt sich
   private territoryWarnUntil = 0; // Stufe 60: Gnadenfrist in Noctara (fremde Fraktion)
   private territoryShotAt = 0; // Stufe 60: nächster Wach-Schuss in Noctara
+  private seaBarrierToastAt = 0; // Stufe 61: Westmeer-Sperre Hinweis (gedrosselt)
   menuMode = true;
   worldReady = false;
   /** v4.8.2 (Ronny): Weltbau erst beim Betreten (Charakter+Server gewählt),
@@ -4828,6 +4908,13 @@ export class Engine {
   /** Stufe 9: Gildenhalle betreten (Eingang in Grauwacht oder Gildenmenü). */
   enterGuildHall() {
     if (this.inGuildHall) return;
+    // Stufe 61: Die Gildenhalle steht in Grauwacht (Map 1). Aus den
+    // Mondlanden oder der Tiefenstadt gibt es keinen Menü-Sprung dorthin –
+    // erst per Zug durch die neutrale Tiefenstadt nach Grauwacht fahren.
+    if (mapIdAt(this.player.position.x, this.player.position.z) !== "auralis") {
+      this.hooks.toast("🏰 Die Gildenhalle steht in Grauwacht auf Map 1. Von hier aus geht es nur per Zug durch die neutrale Tiefenstadt dorthin – kein Sprung über die Maps.", "#ef9a9a");
+      return;
+    }
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.duelState || this.outpost || this.warActive) {
       this.hooks.toast("Verlasse zuerst die laufende Instanz bzw. den PvP-Modus, bevor du die Gildenhalle betrittst.", "#ef9a9a");
       return;
@@ -4908,6 +4995,66 @@ export class Engine {
       () => {
         this.inUndergroundCity = false;
         this.hooks.toast("Du bist zurück am Tiefenbahnhof von Grauwacht. Draußen sind die Fraktionen wieder feindlich – pass auf dich auf!", "#7fe7d2");
+      },
+    );
+  }
+
+  /**
+   * Stufe 61 (Rainer): Mondzug Tiefenstadt ↔ Mondbahnhof Noctara.
+   * EINZIGER Weg zwischen den Fraktions-Maps: Grauwacht (Map 1) ↔
+   * Tiefenstadt (neutral) ↔ Noctara (Mondlande, Map 2). Kein Schiff,
+   * kein Schwimmen über das Westmeer. Ankunft vor dem Südtor von
+   * Noctara, damit Fremde nicht mitten in der Hauptstadt spawnen –
+   * die Wachen warnen sie dort und greifen nach Gnadenfrist an.
+   */
+  rideTrainToMondlande() {
+    if (!this.inUndergroundCity || this.transitioning) return;
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.duelState || this.outpost || this.warActive || this.arenaState) {
+      this.hooks.toast("Verlasse zuerst die laufende Instanz bzw. den PvP-Modus, bevor du in die Mondlande fährst.", "#ef9a9a");
+      return;
+    }
+    if (this.state.gold < MOND_TRAIN_PRICE) {
+      this.hooks.toast(`🚂 Der Mondzug in die Mondlande kostet ${MOND_TRAIN_PRICE} Gold – du hast nur ${this.state.gold} Gold. Verdiene erst Gold in der Tiefenstadt oder auf deiner Map.`, "#ef9a9a");
+      return;
+    }
+    this.state.gold -= MOND_TRAIN_PRICE;
+    this.mounted = false;
+    this.transitionTeleport(
+      "🌙🚂 Der Mondzug fährt durch den Berg in die Mondlande …",
+      W(-1020), W(58), Math.PI,
+      () => {
+        this.inUndergroundCity = false;
+        this.questEvent("visit", "mondbahnhof");
+        const foreign = this.state.faction !== "nachtwacht";
+        this.hooks.toast(foreign
+          ? "🌙 Mondbahnhof Noctara – du bist als fremde Fraktion in den Mondlanden (Map 2 der Nachtwacht)! Die Wachen von Noctara warnen dich und greifen nach kurzer Gnadenfrist an. Fliehe in die Wildnis oder fahre mit dem Zug zurück in die Tiefenstadt."
+          : "🌙 Willkommen zu Hause in den Mondlanden! Mondbahnhof Noctara, südlich vor dem Südtor der Hauptstadt. Der Zug zurück in die neutrale Tiefenstadt kostet 60 Gold.",
+          foreign ? "#ef9a9a" : "#d8c8ff");
+        this.hooks.chat("System", `${this.state.name} erreicht mit dem Mondzug die Mondlande.`, "Stadt");
+      },
+    );
+  }
+
+  /** Stufe 61: Mondzug zurück: Mondbahnhof Noctara → Tiefenstadt. */
+  rideTrainToTiefenstadtFromMond() {
+    if (this.inUndergroundCity || this.transitioning) return;
+    if (mapIdAt(this.player.position.x, this.player.position.z) !== "mondlande") {
+      this.hooks.toast("🚂 Der Mondzug fährt nur vom Mondbahnhof Noctara in den Mondlanden ab.", "#ef9a9a");
+      return;
+    }
+    if (this.state.gold < MOND_TRAIN_PRICE) {
+      this.hooks.toast(`🚂 Der Mondzug in die Tiefenstadt kostet ${MOND_TRAIN_PRICE} Gold – du hast nur ${this.state.gold} Gold.`, "#ef9a9a");
+      return;
+    }
+    this.state.gold -= MOND_TRAIN_PRICE;
+    this.mounted = false;
+    this.transitionTeleport(
+      "🚂 Der Mondzug fährt durch den Berg zurück in die Tiefenstadt …",
+      UNDERGROUND_CITY.x, UNDERGROUND_CITY.z + 175, 0,
+      () => {
+        this.inUndergroundCity = true;
+        this.questEvent("visit", "tiefenstadt");
+        this.hooks.toast("🚂 Willkommen zurück in der neutralen Tiefenstadt. Von hier fährt die Tiefenbahn kostenlos nach Grauwacht (Map 1) – oder der Mondzug für 60 Gold zurück in die Mondlande.", "#7fe7d2");
       },
     );
   }
@@ -6605,7 +6752,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Mondlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); }], // Stufe 54/55/57/58/60: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
+      ["Mondlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); }], // Stufe 54/55/57/58/60/61: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
@@ -11842,7 +11989,7 @@ export class Engine {
     this.ferryPier(-192, 102, 136, "⛵ Schiff nach Yumara · 60 Gold", "#a5d6a7", 0x2e7a35);
     this.ferryPier(-178, 102, 136, "⛵ Schiff nach Sturmhafen · 40 Gold", "#ffd54f", 0xb84a32);
     // Stufe 60: Großer West-Steg für die weite Überfahrt in die Mondlande
-    this.ferryPier(-222, 96, 136, "🌙 Schiff nach Mondhafen (Mondlande) · 120 Gold", "#d8c8ff", 0x3a2a5a);
+    this.ferryPier(-222, 96, 136, "🌊 Westmeer · keine Überfahrt in die Mondlande – nur Zug durch die Tiefenstadt", "#d8c8ff", 0x3a2a5a); // Stufe 61
     this.decoShip60(-234, 140, 0.4, 1.3, 0x8a9ac8, 3); // Stufe 60: Mondlande-Schiff
     this.buildPier({ x: -152, z: 97.5, dx: 0, dz: 1, length: 35, width: 4.4, endY: 0.72, sign: "⚓ Kai von Salzhafen" });
     // Leuchtturm mit rotierendem Lichtkegel
@@ -11995,41 +12142,14 @@ export class Engine {
   }
 
   /**
-   * Stufe 60: Weite Überfahrt Salzhafen ↔ Mondhafen (Mondlande,
-   * Fraktion 2). 120 Gold, kein leichtes Portal – die Mondlande sind
-   * schwer zu erreichen, aber erreichbar (Rainers Weltidee).
+   * Stufe 61 (Rainer): KEIN Schiff und KEIN Schwimmen zwischen den
+   * Fraktions-Maps. Die Stege in Salzhafen und Mondhafen erklären nur
+   * noch den einzigen Weg: Zug Grauwacht ↔ neutrale Tiefenstadt ↔
+   * Mondbahnhof Noctara.
    */
-  shipTravelMond(toMondlande: boolean) {
-    const s = this.state;
-    if (this.transitioning || this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall) return;
-    const cost = 120;
-    if (s.gold < cost) {
-      this.hooks.toast(`🌙 Die weite Überfahrt in die Mondlande kostet ${cost} Gold – du hast ${s.gold}. Verdiene Gold mit Quests oder am Markt!`, "#ef9a9a");
-      this.sound("block");
-      return;
-    }
-    s.gold -= cost;
-    s.goldSpent += cost;
-    this.mounted = false;
-    this.blocking = false;
-    if (toMondlande) {
-      this.transitionTeleport("🌙 Weite Überfahrt über das Westmeer nach Mondhafen …", W(-640), W(240), 0, () => {
-        s.shipTrips++;
-        if (s.faction === "nachtwacht") {
-          this.hooks.toast("🌙 Ankunft in Mondhafen. Willkommen zu Hause in den Mondlanden, Nachtwacht! Noctara liegt im Nordwesten – die Straße führt über Silberdorf.", "#d8c8ff");
-        } else {
-          this.hooks.toast("🌙 Ankunft in Mondhafen (Mondlande). Vorsicht: Das ist Nachtwacht-Land. In Noctara wirst du als fremde Fraktion erst gewarnt und dann von den Wachen beschossen!", "#ffe082");
-        }
-        this.questEvent("visit", "mondhafen");
-        this.sound("levelup");
-      });
-    } else {
-      this.transitionTeleport("⛵ Weite Überfahrt über das Westmeer nach Salzhafen …", W(-222), W(128), 0, () => {
-        s.shipTrips++;
-        this.hooks.toast("⛵ Ankunft in Salzhafen. Die Mondlande liegen weit hinter dir im Westen.", "#a8e6ff");
-        this.questEvent("visit", "salzhafen");
-      });
-    }
+  explainNoShipMond() {
+    this.hooks.toast("🌊 Über das Westmeer fährt kein Schiff und niemand schwimmt hinüber – die Strömung ist unüberwindbar. Zwischen den Fraktions-Maps geht es nur per Zug durch die neutrale Tiefenstadt: Grauwacht → Tiefenstadt → Mondbahnhof Noctara (60 Gold).", "#d8c8ff");
+    this.sound("block");
   }
 
   /** Piratenstadt Sturmhafen: Taverne, Markt, Häuser, Kai, Lager, Arena. */
@@ -15141,8 +15261,9 @@ export class Engine {
   /**
    * Stufe 60 (Rainer): „Fraktion 2 starten, langsam und richtig.“
    * Die Nachtwacht bekommt ihre eigene große Map: die Mondlande im
-   * Westen (ca. 840 × 960 m Land), durch das Westmeer getrennt und nur
-   * per Schiff ab Salzhafen erreichbar (120 Gold, kein leichtes Portal).
+   * Westen (ca. 840 × 960 m Land), durch das Westmeer getrennt.
+   * (Stufe 61: kein Schiff/Schwimmen mehr – nur Zug durch die
+   * neutrale Tiefenstadt, siehe buildMondlande61.)
    * Hauptstadt Noctara (176 m Mauer, 4 Viertel, alle Stationen +45 %,
    * Stall/Barbier/Makler/Lager/Markt), Hafenstadt Mondhafen, Silberdorf,
    * Sternenau am Mondsee, Schattenlager im Schattenmoor, Mondspitze,
@@ -15326,7 +15447,7 @@ export class Engine {
       this.torch(cx + d, cz + 5, d % 40 === -16);
     }
 
-    // ── Mondhafen: Hafenstadt + Pier + Schiff nach Salzhafen ──
+    // ── Mondhafen: Hafenstadt + Pier (kein Schiff übers Westmeer, Stufe 61) ──
     this.bigBuilding(-640, 168, 0, 18, 13, 0xe2dcf0, 0x2a4a6a, "⚓ Hafen-Kontor von Mondhafen", "rathaus", 7.2);
     this.bigBuilding(-664, 184, Math.PI / 2, 15, 11, wallC, 0x3a2a5a, "🍺 Gasthaus Zum Mondanker", "gasthaus");
     this.bigBuilding(-616, 184, -Math.PI / 2, 15, 11, 0xd0c8e0, 0x2a4a6a, "🧰 Lagerhaus Mondhafen", "lager");
@@ -15337,12 +15458,12 @@ export class Engine {
     this.fountain(-640, 196, 3.4);
     this.addCircleCollider(-640, 196, 3.8);
     this.shrine(-632, 182, "mondhafen", "Mondhafen");
-    this.districtSign(-633, 204, "⚓ Mondhafen · Schiff nach Salzhafen (120 Gold)");
+    this.districtSign(-633, 204, "⚓ Mondhafen · kein Schiff übers Westmeer – Zug ab Mondbahnhof Noctara");
     this.banner(-652, 204, "#3a2a5a", 0);
     this.banner(-628, 204, "#8a9ac8", 0);
     this.torch(-652, 196, true);
     this.torch(-628, 196, true);
-    this.ferryPier(-640, 214, 248, "⛵ Schiff nach Salzhafen · 120 Gold", "#d8c8ff", 0x3a2a5a);
+    this.ferryPier(-640, 214, 248, "🌊 Westmeer · keine Überfahrt – nur Zug durch die Tiefenstadt", "#d8c8ff", 0x3a2a5a);
     this.decoShip60(-652, 252, 0.4, 1.25, 0x8a9ac8, 3);
     this.decoShip60(-618, 258, -0.5, 1.0, 0xd8dee8);
     // Angel-Kai Mondhafen (Ostseite des Piers)
@@ -15353,15 +15474,15 @@ export class Engine {
     });
     this.interactables.push({
       pos: new THREE.Vector3(-640, 0, 246),
-      label: "⛵ Mit Kapitän Corvin Mond nach Salzhafen (weite Überfahrt 120 Gold)",
+      label: "🌊 Westmeer: Warum fährt hier kein Schiff nach Salzhafen?",
       radius: 5.5,
-      action: () => this.shipTravelMond(false),
+      action: () => this.explainNoShipMond(),
     });
     this.interactables.push({
       pos: new THREE.Vector3(-222, 0, 134),
-      label: "🌙 Mit Kapitänin Vespera Mond nach Mondhafen – Mondlande (weite Überfahrt 120 Gold)",
+      label: "🌊 Westmeer: Warum fährt hier kein Schiff in die Mondlande?",
       radius: 5.5,
-      action: () => this.shipTravelMond(true),
+      action: () => this.explainNoShipMond(),
     });
 
     // ── Silberdorf ──
@@ -15697,6 +15818,293 @@ export class Engine {
       this.scene.add(g);
       this.addCircleCollider(x, z, 1.25);
       this.nodes.push({ kind: "erz", item: "silbererz", tier: 2, group: g, pos: new THREE.Vector3(x, y, z), available: true, respawnAt: 0, label: "Silbererz abbauen (Mondlande)" });
+    }
+  }
+
+  /**
+   * Stufe 61 (Rainer): Getrennte Fraktions-Maps + Fraktion 2 im
+   * eigenen Stil weiter ausgebaut, ähnlich vollständig wie Fraktion 1,
+   * aber keine Kopie: silber-violett, Laternen, Mond-/Kristallmotive.
+   *  - Mondbahnhof Noctara südlich vor dem Südtor (Zug in die
+   *    neutrale Tiefenstadt, einziger Weg zwischen den Maps)
+   *  - Neue Dörfer Kristalldorf (Kristallberge) und Silberhain
+   *    (Fischerdorf an der Silberküste) mit Gasthaus, Lager, Schrein,
+   *    Werkbank/Schmiede, Marktständen und Bewohnern (NPCs in
+   *    spawnNpcs)
+   *  - Mondhafen, Silberdorf, Sternenau, Schattenlager dichter und
+   *    lebendiger (mehr Häuser, Stände, Laternen, Banner)
+   *  - Westmeer-Bojenlinie bei x = -470 mit Warnschildern: kein
+   *    Schwimmen, kein Schiff zwischen den Fraktions-Maps
+   * Alles offen gebaut, Straßen frei, keine Wildvegetation in den
+   * Siedlungen, feindfrei (SAFE_ZONES) – nur Wachen gegen Fremde.
+   */
+  private buildMondlande61() {
+    const wallC = 0xd8d2e4;
+    const stallRow = (cx: number, cz: number, cols: number[]) => {
+      const parts: THREE.BufferGeometry[] = [];
+      const spots: [number, number, number][] = [
+        [-14, -8, 0], [0, -9, 0], [14, -8, 0], [-14, 9, Math.PI], [14, 9, Math.PI],
+      ];
+      spots.forEach(([dx, dz, rot], i) => {
+        const sx = cx + dx;
+        const sz = cz + dz;
+        const y = terrainHeight(sx, sz);
+        const col = cols[i % cols.length]!;
+        const cos = Math.cos(rot);
+        const sin = Math.sin(rot);
+        const L = (lx: number, lz: number): [number, number] => [sx + lx * cos + lz * sin, sz - lx * sin + lz * cos];
+        for (const [lx, lz] of [[-1.7, -1.0], [1.7, -1.0], [-1.7, 1.0], [1.7, 1.0]] as const) {
+          const [wx, wz] = L(lx, lz);
+          parts.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 2.5, 6), 0x3a2e4a, wx, y + 1.25, wz));
+        }
+        parts.push(colored(new THREE.BoxGeometry(4.0, 0.18, 2.6), col, sx, y + 2.65, sz, 0.16, rot, 0));
+        parts.push(colored(new THREE.BoxGeometry(3.6, 0.85, 1.7), 0x4a3a5a, sx, y + 0.55, sz, 0, rot, 0));
+        for (let k = 0; k < 4; k++) {
+          const [wx, wz] = L(-1.25 + k * 0.85, 0);
+          parts.push(colored(new THREE.BoxGeometry(0.62, 0.5, 0.62), cols[(i + k + 2) % cols.length]!, wx, y + 1.22, wz, 0, rot + k * 0.4, 0));
+        }
+        this.registerFootprint(sx, sz, 4.4, 3.0, rot);
+        this.addBoxCollider(sx, sz, 3.8, 2.2, rot);
+      });
+      this.scene.add(mergedMesh(parts, 0.92, 0));
+    };
+    const stationTables = (places: string[]) => {
+      for (const st of STATIONS_RAW) {
+        if (!places.some((pl) => st.place.includes(pl))) continue;
+        const g = new THREE.Group();
+        g.position.set(st.x, terrainHeight(st.x, st.z), st.z);
+        this.addBox(g, 2.2, 0.95, 1.1, 0, 0.48, 0, 0x4a3a5a);
+        this.addBox(g, 2.35, 0.12, 1.25, 0, 1.0, 0, 0x2e2440);
+        const glow = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xc8d8ff, emissive: 0x8a9ac8, emissiveIntensity: 1.6 }),
+        );
+        glow.position.set(0.7, 1.35, 0);
+        g.add(glow);
+        const sign = nameSprite(st.name, "#d8c8ff", 0.85);
+        sign.position.y = 2.6;
+        g.add(sign);
+        this.scene.add(g);
+        this.addBoxCollider(st.x, st.z, 2.2, 1.1);
+      }
+    };
+
+    // ── Mondbahnhof Noctara (südlich vor dem Südtor) ──────────────────
+    {
+      const bx = -1020;
+      const bz = 66;
+      const by = terrainHeight(bx, bz);
+      // Bahnsteig + Gleise (Ost-West, Zug steht bereit)
+      this.addBox(this.scene, 64, 0.9, 7, bx, by + 0.45, bz + 2, 0x6a6480);
+      this.addFloor(bx, bz + 2, 64, 7, 0, by + 0.95);
+      this.addBox(this.scene, 76, 0.35, 5.4, bx, by + 0.18, bz + 11, 0x3a342c);
+      for (const s of [-1.55, 1.55]) this.addBox(this.scene, 76, 0.22, 0.32, bx, by + 0.45, bz + 11 + s, 0x9a958a);
+      for (let i = 0; i < 22; i++) this.addBox(this.scene, 0.7, 0.18, 4.6, bx - 36 + i * 3.5, by + 0.38, bz + 11, 0x4a3520);
+      // Tunnelportal im Süden (Zug fährt durch den Berg in die Tiefenstadt)
+      this.addBox(this.scene, 26, 18, 4, bx, by + 9, bz + 26, 0x5d5870);
+      this.addBox(this.scene, 15, 12, 4.6, bx, by + 6, bz + 25.6, 0x14100c);
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(7.6, 1.0, 10, 24, Math.PI),
+        mat(0x8a7ac8, 0.6, 0.3),
+      );
+      arch.position.set(bx, by + 6.5, bz + 23.2);
+      arch.castShadow = true;
+      this.scene.add(arch);
+      this.addBoxCollider(bx - 13, bz + 26, 12, 5);
+      this.addBoxCollider(bx + 13, bz + 26, 12, 5);
+      // Violetter Mondzug: Lok + zwei Wagen mit Laternen-Fenstern
+      const trainG = new THREE.Group();
+      trainG.position.set(bx, by + 0.55, bz + 11);
+      this.addBox(trainG, 11, 2.6, 3.6, -14, 2.2, 0, 0x2e2440);
+      this.addBox(trainG, 4.6, 3.6, 3.8, -18.4, 3.6, 0, 0x3a2a5a);
+      this.addBox(trainG, 5, 0.5, 4.3, -18.4, 5.65, 0, 0x8a7ac8);
+      this.addBox(trainG, 11.6, 0.5, 4, -14, 0.95, 0, 0x5a4a7a);
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 2.6, 10), mat(0x2e2a24, 0.9));
+      chimney.position.set(-10.5, 4.7, 0);
+      chimney.castShadow = true;
+      trainG.add(chimney);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd8c8ff, emissive: 0x6a5a9a, emissiveIntensity: 0.9, roughness: 0.3 }),
+      );
+      dome.position.set(-13.5, 3.9, 0);
+      dome.scale.y = 0.8;
+      trainG.add(dome);
+      for (const carX of [-1.5, 12.5]) {
+        this.addBox(trainG, 12.5, 3.4, 3.9, carX, 2.75, 0, carX < 0 ? 0x3a2a5a : 0x2a3a5a);
+        this.addBox(trainG, 13.1, 0.55, 4.4, carX, 4.75, 0, 0x2e2440);
+        this.addBox(trainG, 12.7, 0.45, 4.1, carX, 1.15, 0, 0x8a7ac8);
+        for (let i = 0; i < 5; i++) {
+          for (const side of [-1.99, 1.99]) {
+            const win = new THREE.Mesh(
+              new THREE.BoxGeometry(1.5, 1.25, 0.18),
+              new THREE.MeshStandardMaterial({ color: 0xd8c8ff, emissive: 0x8a7ac8, emissiveIntensity: 1.4 }),
+            );
+            win.position.set(carX - 4.6 + i * 2.3, 3.25, side);
+            trainG.add(win);
+          }
+        }
+      }
+      for (const wx of [-18.5, -14.5, -10, -5.5, 2.5, 8.5, 16.5]) {
+        for (const side of [-1.55, 1.55]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.32, 14), mat(0x1c1a16, 0.8, 0.4));
+          wheel.position.set(wx, 0.78, side);
+          wheel.rotation.x = Math.PI / 2;
+          trainG.add(wheel);
+        }
+      }
+      trainG.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
+      this.scene.add(trainG);
+      this.addBoxCollider(bx, bz + 11, 42, 4.4, 0, undefined, 6);
+      this.registerFootprint(bx, bz + 11, 44, 7, 0);
+      // Stationsgebäude + Schilder + Laternen/Banner im Nachtwacht-Stil
+      this.bigBuilding(bx - 24, bz - 8, 0, 15, 11, 0xe2dcf0, 0x3a2a5a, "🌙🚂 Mondbahnhof Noctara", "rathaus", 7.2);
+      this.house(bx + 24, bz - 8, 0, 10, 8.5, wallC, 0x4a3a6a);
+      this.house(bx + 24, bz + 16, Math.PI, 9.5, 8, 0xe6e0f2, 0x2a4a6a);
+      const sign = wallSign("🌙🚂 Abfahrt: Tiefenstadt (neutral) · 60 Gold – einziger Weg zwischen den Fraktions-Maps", "#d8c8ff", 16, 1.25);
+      sign.position.set(bx, by + 6.2, bz - 2);
+      this.scene.add(sign);
+      const sign2 = wallSign("⚠️ Fremde Fraktionen: Die Wachen von Noctara greifen nach Warnung an!", "#ef9a9a", 13, 1.1);
+      sign2.position.set(bx, by + 4.7, bz - 2);
+      this.scene.add(sign2);
+      this.districtSign(bx + 7, bz - 4, "🌙 Mondbahnhof Noctara");
+      this.banner(bx - 10, bz - 4, "#3a2a5a", 0);
+      this.banner(bx + 10, bz - 4, "#8a9ac8", 0);
+      for (const dx of [-28, -14, 14, 28]) this.torch(bx + dx, bz - 2, true);
+      this.interactables.push({
+        pos: new THREE.Vector3(bx, 0, bz + 2),
+        label: "🌙🚂 Mondzug in die neutrale Tiefenstadt (60 Gold)",
+        radius: 8,
+        action: () => this.rideTrainToTiefenstadtFromMond(),
+      });
+    }
+
+    // ── Kristalldorf (Bergdorf der Nachtwacht, Kristallberge) ────────
+    {
+      const vx = -1220;
+      const vz = -180;
+      this.bigBuilding(vx - 24, vz - 16, Math.PI / 2, 15, 11, 0xe2dcf0, 0x4a3a6a, "💎 Kristallschmiede", "schmiede", 6.8);
+      this.bigBuilding(vx + 24, vz - 16, -Math.PI / 2, 14, 11, wallC, 0x3a2a5a, "🧰 Lagerhaus Kristalldorf", "lager", 6.4);
+      this.bigBuilding(vx - 24, vz + 16, Math.PI / 2, 15, 11, 0xe6e0f2, 0x5a2e4a, "🍺 Gasthaus Zum Violetten Kristall", "gasthaus", 6.8);
+      this.house(vx + 24, vz + 16, -Math.PI / 2, 10, 8.5, wallC, 0x2a4a6a);
+      this.house(vx, vz - 30, 0, 11, 9, 0xe6e0f2, 0x4a3a6a);
+      this.house(vx - 12, vz + 30, Math.PI, 9.5, 8, wallC, 0x3a2a5a);
+      this.house(vx + 12, vz + 30, Math.PI, 9.5, 8, 0xe2dcf0, 0x5a4a7a);
+      this.fountain(vx, vz, 3.2);
+      this.addCircleCollider(vx, vz, 3.6);
+      this.shrine(-1212, -172, "kristalldorf", "Kristalldorf");
+      this.districtSign(vx + 7, vz + 8, "💎 Kristalldorf · Bergdorf der Nachtwacht");
+      this.banner(vx - 8, vz + 8, "#3a2a5a", 0);
+      this.banner(vx + 8, vz + 8, "#b8a8e8", 0);
+      for (const [dx, dz] of [[-10, -10], [10, -10], [-10, 12], [10, 12]] as const) this.torch(vx + dx, vz + dz, true);
+      stallRow(vx, vz, [0x4a3a6a, 0x6a5a9a, 0x3a2a5a, 0x8a7ac8, 0x5a2e4a]);
+      // Violette Kristalle als Dorf-Deko (eigener Stil)
+      const parts: THREE.BufferGeometry[] = [];
+      for (const [dx, dz, sc] of [[-16, -24, 1.3], [16, -24, 1.0], [-30, 0, 1.6], [30, 2, 1.2], [0, -38, 1.8]] as const) {
+        const x = vx + dx;
+        const z = vz + dz;
+        const y = terrainHeight(x, z);
+        parts.push(colored(new THREE.OctahedronGeometry(0.7 * sc), 0xb8a8e8, x, y + 1.1 * sc, z, 0.15, dx, 0.1, 1, 2.1, 1));
+        this.addCircleCollider(x, z, 0.9 * sc);
+      }
+      this.scene.add(mergedMesh(parts, 0.35, 0.3));
+    }
+
+    // ── Silberhain (Fischerdorf an der Silberküste) ──────────────────
+    {
+      const vx = -700;
+      const vz = -80;
+      this.bigBuilding(vx - 24, vz - 14, Math.PI / 2, 15, 11, 0xe6e0f2, 0x2a4a6a, "🍺 Gasthaus Zum Silbernen Netz", "gasthaus", 6.8);
+      this.bigBuilding(vx + 24, vz - 14, -Math.PI / 2, 14, 11, wallC, 0x3a2a5a, "🧰 Lagerhaus Silberhain", "lager", 6.4);
+      this.house(vx - 24, vz + 16, Math.PI / 2, 10, 8.5, wallC, 0x4a3a6a);
+      this.house(vx + 24, vz + 16, -Math.PI / 2, 10, 8.5, 0xe2dcf0, 0x2a4a6a);
+      this.house(vx, vz - 28, 0, 11, 9, 0xe6e0f2, 0x3a2a5a);
+      this.house(vx - 12, vz + 28, Math.PI, 9.5, 8, wallC, 0x5a4a7a);
+      this.house(vx + 12, vz + 28, Math.PI, 9.5, 8, 0xe2dcf0, 0x4a3a6a);
+      this.fountain(vx, vz, 3.0);
+      this.addCircleCollider(vx, vz, 3.4);
+      this.shrine(-692, -72, "silberhain", "Silberhain");
+      this.districtSign(vx + 7, vz + 8, "🐟 Silberhain · Fischerdorf der Nachtwacht");
+      this.banner(vx - 8, vz + 8, "#2a4a6a", 0);
+      this.banner(vx + 8, vz + 8, "#d8dee8", 0);
+      for (const [dx, dz] of [[-10, -10], [10, -10], [-10, 12], [10, 12]] as const) this.torch(vx + dx, vz + dz, true);
+      stallRow(vx, vz, [0x2a4a6a, 0x8a9ac8, 0x3a2a5a, 0xd8dee8, 0x4a6a7a]);
+      // Silberbirken + Fischerboote/Kisten als Deko
+      const parts: THREE.BufferGeometry[] = [];
+      for (const [dx, dz] of [[-32, -20], [32, -18], [-30, 22], [30, 24], [-16, -34], [18, -34]] as const) {
+        const x = vx + dx;
+        const z = vz + dz;
+        const y = terrainHeight(x, z);
+        parts.push(colored(new THREE.CylinderGeometry(0.16, 0.24, 3.6, 7), 0xd8dee8, x, y + 1.8, z));
+        parts.push(colored(new THREE.IcosahedronGeometry(1.9, 1), 0x7a9a8a, x, y + 4.6, z));
+        parts.push(colored(new THREE.IcosahedronGeometry(1.3, 1), 0x8aae9a, x + 1.0, y + 3.9, z + 0.4));
+        this.addCircleCollider(x, z, 0.8);
+      }
+      for (const [dx, dz, rot] of [[-18, 20, 0.4], [18, 20, -0.4], [-18, -22, 2.7]] as const) {
+        const x = vx + dx;
+        const z = vz + dz;
+        const y = terrainHeight(x, z);
+        parts.push(colored(new THREE.BoxGeometry(3.4, 0.8, 1.5), 0x4a3a5a, x, y + 0.55, z, 0, rot, 0));
+        parts.push(colored(new THREE.BoxGeometry(1.0, 1.0, 1.0), 0xa9743f, x + 2.2, y + 0.5, z + 0.6, 0, rot, 0));
+        this.addBoxCollider(x, z, 3.4, 1.7, rot);
+      }
+      this.scene.add(mergedMesh(parts, 0.92, 0));
+    }
+
+    // ── Bestehende Orte dichter/lebendiger (mehr Häuser + Stände) ────
+    // Mondhafen wächst
+    this.house(-688, 160, Math.PI / 2, 9.5, 8, wallC, 0x3a2a5a);
+    this.house(-592, 160, -Math.PI / 2, 9.5, 8, 0xe6e0f2, 0x2a4a6a);
+    this.house(-664, 212, Math.PI, 9.5, 8, wallC, 0x4a3a6a);
+    this.house(-616, 212, Math.PI, 9.5, 8, 0xe2dcf0, 0x5a2e4a);
+    stallRow(-640, 190, [0x2a4a6a, 0x3a2a5a, 0x8a9ac8, 0x4a6a7a, 0x5a4a7a]);
+    // Silberdorf wächst + Gasthaus/Lager
+    this.bigBuilding(-836, 120, Math.PI / 2, 14, 11, 0xe6e0f2, 0x4a3a6a, "🍺 Gasthaus Zur Silberlinde", "gasthaus", 6.4);
+    this.bigBuilding(-764, 120, -Math.PI / 2, 14, 11, wallC, 0x2a4a6a, "🧰 Lagerhaus Silberdorf", "lager", 6.4);
+    this.house(-800, 152, Math.PI, 10, 8.5, wallC, 0x3a2a5a);
+    stallRow(-800, 120, [0x3a2a5a, 0x8a9ac8, 0x4a3a6a, 0xd8dee8, 0x2a4a6a]);
+    // Sternenau wächst + Gasthaus/Lager
+    this.bigBuilding(-1176, -360, Math.PI / 2, 14, 11, 0xe6e0f2, 0x3a2a5a, "🍺 Gasthaus Zur Sternenlaterne", "gasthaus", 6.4);
+    this.bigBuilding(-1104, -360, -Math.PI / 2, 14, 11, wallC, 0x2a4a6a, "🧰 Lagerhaus Sternenau", "lager", 6.4);
+    stallRow(-1140, -360, [0x3a2a5a, 0xb8a8e8, 0x4a3a6a, 0x8a9ac8, 0x5a2e4a]);
+    // Schattenlager: mehr Stützpunkt-Leben
+    this.house(-1196, 56, Math.PI, 9.5, 8, 0xc8c2d8, 0x2e2440);
+    this.house(-1164, 56, Math.PI, 9.5, 8, wallC, 0x3a2a5a);
+    stallRow(-1180, 40, [0x2e2440, 0x3a2a5a, 0x5a4a7a, 0x2a3a4a, 0x4a3a5a]);
+    // Werkbänke/Schmiede der Dörfer sichtbar machen
+    stationTables(["Kristalldorf", "Silberhain", "Silberdorf", "Sternenau", "Mondhafen"]);
+
+    // ── Westmeer-Grenze: Bojenlinie + Warnschilder bei x = -470 ──────
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      for (let z = -780; z <= 320; z += 55) {
+        const x = -470; // roh (Laufzeit SEA_BARRIER_X = -470 × WORLD_SCALE)
+        const buoy = new THREE.Group();
+        buoy.position.set(x, 0.35, z);
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.6, 10), mat(0xb84a32, 0.8));
+        body.position.y = 0.4;
+        const top = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xff9d3c, emissiveIntensity: 1.8 }),
+        );
+        top.position.y = 1.65;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.3, 6), mat(0x3a2e2a, 0.9));
+        pole.position.y = 1.05;
+        buoy.add(body, top, pole);
+        buoy.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
+        this.scene.add(buoy);
+      }
+      for (const z of [-520, -160, 140]) {
+        const sign = wallSign("🌊 Westmeer – keine Überfahrt! Nur Zug durch die Tiefenstadt", "#ef9a9a", 15, 1.2);
+        sign.position.set(-470, 4.2, z);
+        sign.rotation.y = Math.PI / 2;
+        this.scene.add(sign);
+        const back = wallSign("🌊 Westmeer – keine Überfahrt! Nur Zug durch die Tiefenstadt", "#d8c8ff", 15, 1.2);
+        back.position.set(-470, 4.2, z);
+        back.rotation.y = -Math.PI / 2;
+        this.scene.add(back);
+      }
+      void parts;
     }
   }
 
@@ -18479,6 +18887,10 @@ export class Engine {
       weinkeller: { floor: 0x4a3d33, wall: 0x5c4a3a, trim: 0x8a9a4a, glow: 0xffca7a, prop: 0x6b4a2a },
       glutkammer: { floor: 0x33261f, wall: 0x4a3428, trim: 0xff5722, glow: 0xff8f3c, prop: 0x1a1420 },
       sonnentempel: { floor: 0x5a6a4e, wall: 0x7a8a6a, trim: 0xffd54f, glow: 0x66bb6a, prop: 0x2e5a34 },
+      // Stufe 61: Mondlande-Dungeons im silber-violetten Nachtwacht-Stil
+      schattenkatakomben: { floor: 0x3a3644, wall: 0x4e4862, trim: 0x9575cd, glow: 0xb8a8e8, prop: 0x2e2a3e },
+      kristallminen: { floor: 0x443e56, wall: 0x5d5870, trim: 0xb39ddb, glow: 0xd8c8ff, prop: 0x3a3450 },
+      "archiv-der-leere": { floor: 0x2e2a3e, wall: 0x453e5c, trim: 0x7e57c2, glow: 0xc8b8ff, prop: 0x241f33 },
     };
     for (const def of DUNGEONS) {
       const t = themes[def.id];
@@ -18649,6 +19061,31 @@ export class Engine {
           bush.position.set(cx + px - 2.2, 0.6, cz + pz + 2.0);
           bush.scale.y = 0.75;
           this.scene.add(bush);
+        } else if (def.id === "schattenkatakomben" || def.id === "kristallminen" || def.id === "archiv-der-leere") {
+          // Stufe 61: violette Kristalle + Mondlaternen (Nachtwacht-Stil)
+          const crystal = new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.25),
+            new THREE.MeshStandardMaterial({ color: 0xb8a8e8, emissive: 0x6a5a9a, emissiveIntensity: 1.0, roughness: 0.2, transparent: true, opacity: 0.95 }),
+          );
+          crystal.position.set(cx + px, 1.6, cz + pz);
+          crystal.scale.y = 2.0;
+          this.scene.add(crystal);
+          this.addCircleCollider(cx + px, cz + pz, 1.05);
+          const lanternOrb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.34, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xd8c8ff, emissive: 0x8a7ac8, emissiveIntensity: 2.0 }),
+          );
+          lanternOrb.position.set(cx + px + 2.4, 2.6, cz + pz + 1.4);
+          this.scene.add(lanternOrb);
+          this.addBox(this.scene, 0.14, 2.6, 0.14, cx + px + 2.4, 1.3, cz + pz + 1.4, 0x2e2440);
+          if (def.id === "archiv-der-leere") {
+            // Bücherregale des verbotenen Archivs
+            this.addBox(this.scene, 3.4, 3.2, 0.6, cx + px - 2.6, 1.6, cz + pz, 0x3a2e4a);
+            this.addBoxCollider(cx + px - 2.6, cz + pz, 3.4, 0.7);
+            for (let b = 0; b < 6; b++) {
+              this.addBox(this.scene, 0.42, 0.9, 0.34, cx + px - 3.9 + b * 0.52, 1.15 + (b % 2) * 1.05, cz + pz + 0.42, [0x5a2e4a, 0x2a4a6a, 0x4a3a6a, 0x6a5a9a][b % 4]!);
+            }
+          }
         } else {
           this.addBoxCollider(cx + px, cz + pz, 2.2, 4.2);
           this.addBox(this.scene, 2.2, 1.2, 4.2, cx + px, 0.6, cz + pz, t.prop);
@@ -18672,7 +19109,7 @@ export class Engine {
         this.addBox(this.scene, 0.14, 3.2, 0.14, cx + fx, 1.6, cz + fz, 0x3a2817);
       }
       // Fallen im Runenraum + Bossraum-Vorraum (Warnkreise am Boden)
-      const trapKind = def.id === "frosthoehle" ? "Eisfalle" : def.id === "moorruine" ? "Giftfalle" : def.id === "glutkammer" ? "Lavafalle" : def.id === "weinkeller" ? "Rebenfalle" : def.id === "sonnentempel" ? "Tempelfalle" : "Stachelfalle";
+      const trapKind = def.id === "frosthoehle" ? "Eisfalle" : def.id === "moorruine" ? "Giftfalle" : def.id === "glutkammer" ? "Lavafalle" : def.id === "weinkeller" ? "Rebenfalle" : def.id === "sonnentempel" ? "Tempelfalle" : def.id === "schattenkatakomben" ? "Schattenfalle" : def.id === "kristallminen" ? "Kristallfalle" : def.id === "archiv-der-leere" ? "Leerenfalle" : "Stachelfalle";
       for (const [tx, tz] of [[-8, -16], [8, -20], [0, -30]] as [number, number][]) {
         const disc = new THREE.Mesh(
           new THREE.CircleGeometry(2.6, 22),
@@ -19466,6 +19903,10 @@ export class Engine {
       { def: DUNGEONS.find((d) => d.id === "weinkeller")!, x: -248, z: 30, color: 0xaed581 },
       { def: DUNGEONS.find((d) => d.id === "glutkammer")!, x: 226, z: -206, color: 0xff5722 },
       { def: DUNGEONS.find((d) => d.id === "sonnentempel")!, x: 196, z: 252, color: 0x66bb6a },
+      // Stufe 61: Eingänge der Mondlande-Dungeons (Map 2)
+      { def: DUNGEONS.find((d) => d.id === "schattenkatakomben")!, x: -1120, z: 70, color: 0x9575cd },
+      { def: DUNGEONS.find((d) => d.id === "kristallminen")!, x: -1310, z: -250, color: 0xb39ddb },
+      { def: DUNGEONS.find((d) => d.id === "archiv-der-leere")!, x: -1260, z: -520, color: 0x7e57c2 },
     ];
     for (const { def, x, z, color } of entrances) {
       const y = terrainHeight(x, z);
@@ -20687,7 +21128,19 @@ export class Engine {
       radius: 8,
       action: () => this.exitUndergroundCity(),
     });
-    signAt("🚂 Abfahrt: Grauwacht · kostenlos", CX, 6.4, CZ + 201.5, Math.PI, 14, 1.25, "#7fe7d2");
+    signAt("🚂 Abfahrt: Grauwacht · kostenlos", CX - 18, 6.4, CZ + 201.5, Math.PI, 14, 1.25, "#7fe7d2");
+    // Stufe 61 (Rainer): Zweite Abfahrt am Hauptbahnhof – der Mondzug
+    // in die Mondlande (Map 2 der Nachtwacht). Einziger Weg zwischen
+    // den Fraktions-Maps, durch die neutrale Tiefenstadt.
+    crystal(CX + 26, 5.2, CZ + 201.5, 0.9, 0xb8a8e8);
+    box(1.1, 4.6, 1.1, CX + 26, 2.3, CZ + 201.5, 0x3a2a5a);
+    signAt("🌙 Abfahrt: Mondlande · Noctara · 60 Gold", CX + 18, 6.4, CZ + 201.5, Math.PI, 15, 1.25, "#d8c8ff");
+    this.interactables.push({
+      pos: new THREE.Vector3(CX + 26, 0, CZ + 205),
+      label: "🌙🚂 Mondzug in die Mondlande – Mondbahnhof Noctara (60 Gold)",
+      radius: 6.5,
+      action: () => this.rideTrainToMondlande(),
+    });
 
     // ── Innerstädtische Tiefenbahn-Stationen ────────────────────────────
     const stops: { name: string; dx: number; dz: number }[] = [
@@ -20828,9 +21281,9 @@ export class Engine {
       signAt(text, x, y + 3.6, z, ry, 13, 1.25, "#ffb74d");
       this.addCircleCollider(x, z, 0.35);
     };
-    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – alle Städte feindfrei!", Math.PI); // Stufe 57
-    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – alle Städte feindfrei!", Math.PI / 2); // Stufe 57
-    capSign(-58, -66, "🌙 Ruinen von Karath · Nachtwacht – alle Städte feindfrei!", -Math.PI / 4); // Stufe 57
+    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – Map 1, Wachen gegen die Nachtwacht!", Math.PI); // Stufe 61
+    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – Map 1, Wachen gegen die Nachtwacht!", Math.PI / 2); // Stufe 61
+    capSign(-58, -66, "🌙 Mondlande · Nachtwacht – nur per Zug durch die Tiefenstadt!", -Math.PI / 4); // Stufe 61
   }
 
 
@@ -22499,6 +22952,18 @@ export class Engine {
       this.spawnOld("skelett", x, z, { name: "Leerenwächter", level: 30, hpMult: 3.6, dmgMult: 1.7, xpMult: 3.6, questTag: "leerenwaechter" });
     this.spawnOld("elite", -760, -500, { name: "Wächter der Mondspitze", level: 24, hpMult: 2.2, dmgMult: 1.5, xpMult: 2.8 });
     this.spawnOld("boss", -1330, -610, { name: "Selunara, Herrin der Mondlande", level: 35, hpMult: 2.1, dmgMult: 1.75, xpMult: 3.0, worldBossId: "selunara", questTag: "selunara" });
+    // ── Stufe 61: Neue Kreaturen der Mondlande (eigener Stil), alle
+    // DRAUSSEN vor den Siedlungen – Städte/Dörfer bleiben feindfrei.
+    for (const [x, z] of [[-790, 195], [-830, 205], [-760, 200], [-820, 178], [-770, 185]] as [number, number][])
+      this.spawnOld("hirsch", x, z, { name: "Silberhirsch", level: 8, hpMult: 1.35, dmgMult: 1.0, xpMult: 1.45, questTag: "silberhirsch" });
+    for (const [x, z] of [[-700, -145], [-660, -135], [-740, -140], [-680, -158], [-725, -162]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Silberkrabbe", level: 10, hpMult: 1.6, dmgMult: 1.1, xpMult: 1.6, questTag: "kuestenkrabbe-mond" });
+    for (const [x, z] of [[-880, 80], [-905, 110], [-860, 55], [-925, 55]] as [number, number][])
+      this.spawnOld("baer", x, z, { name: "Mondbär", level: 13, hpMult: 2.0, dmgMult: 1.3, xpMult: 2.0, questTag: "mondbaer" });
+    for (const [x, z] of [[-1140, -292], [-1098, -288], [-1182, -298], [-1118, -266]] as [number, number][])
+      this.spawnOld("eber", x, z, { name: "Schatteneber", level: 16, hpMult: 2.2, dmgMult: 1.35, xpMult: 2.2, questTag: "schatteneber" });
+    for (const [x, z] of [[-1150, -200], [-1128, -232], [-1162, -158], [-1140, -252]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Kristallspinne", level: 22, hpMult: 2.9, dmgMult: 1.5, xpMult: 3.0, questTag: "kristallspinne" });
     this.buildInns();
     this.spawnNpcs();
   }
@@ -23264,10 +23729,10 @@ export class Engine {
       // Schaffnerin am Tiefenbahnhof Grauwacht (Questgeberin der Kette)
       mk("Schaffnerin Mila", "🚂 Tiefenbahn · Zug in die Tiefenstadt", -24, 111.5, 0x2a4a4a, 0x7fe7d2, [
         "Einsteigen, bitte! Die Tiefenbahn fährt kostenlos in die neutrale Tiefenstadt – 480 × 480 Meter, über viermal so groß wie Grauwacht. Dort ist kein Kampf: Alle Fraktionen sind friedlich, alle Berufe an einem Ort.",
-        "Seit Stufe 57 sind alle Städte und Dörfer feindfrei – auch fremde Fraktions-Hauptstädte beschießen dich nicht mehr. Gekämpft wird nur draußen in der Wildnis.",
+        "Merk dir: Zwischen den Fraktions-Maps gibt es kein Schwimmen und kein Schiff. In die Mondlande der Nachtwacht geht es nur durch die Tiefenstadt: Am Hauptbahnhof fährt der Mondzug zum Mondbahnhof Noctara (60 Gold). Normale Feinde bleiben aus Städten draußen – aber fremde Fraktionen greifen die Wachen dort an!",
       ], "quests", false, true, "schaffnerin", ["Einsteigen, bitte!", "Tiefenstadt, Endstation Frieden!", "Kostenlos für alle Fraktionen!"]);
       mk("Schaffner Bram", "🚂 Hauptbahnhof Tiefenstadt", CX + 8, CZ + 200, 0x2a4a4a, 0x7fe7d2, [
-        "Willkommen am Hauptbahnhof der Tiefenstadt! Rückfahrt nach Grauwacht: E am Zug. Innerstädtische Tiefenbahn-Stationen stehen an allen Vierteln – die Leuchtpfosten zeigen die Ziele.",
+        "Willkommen am Hauptbahnhof der Tiefenstadt! Zwei Abfahrten: Tiefenbahn nach Grauwacht auf Map 1 (kostenlos) und Mondzug in die Mondlande der Nachtwacht, Mondbahnhof Noctara (60 Gold, violetter Kristall). E am jeweiligen Abfahrtsposten. Innerstädtische Tiefenbahn-Stationen stehen an allen Vierteln.",
       ], undefined, false, false, "schaffner", ["Willkommen in der Tiefe!", "Rückfahrt nach Grauwacht gefällig?"], undefined, cityY, Math.PI);
       mk("Friedenshüterin Alba", "🕊️ Hüterin des Stadtfriedens", CX + 12, CZ + 14, 0x2a6b5e, 0x7fe7d2, [
         "Ich hüte den Frieden der Tiefenstadt: Hier kämpft niemand – keine Waffen, keine Duelle, kein PvP. Alle Fraktionen handeln, craften und wohnen hier gemeinsam.",
@@ -23529,7 +23994,7 @@ export class Engine {
     // ── Stufe 60: Mondlande (Fraktion 2) – Questgeber, Dienste, Wachen ──
     mk("Archivarin Selene", "Questgeberin · Archiv von Noctara", -1020, -100, 0x3a2a5a, 0xd8c8ff, [
       "Willkommen in Noctara, Stadt der tausend Laternen – Hauptstadt der Nachtwacht in den Mondlanden. Hier bist du sicher: Feinde stehen nur draußen vor den Toren, und unsere Wachen verteidigen die Stadt gegen fremde Fraktionen.",
-      "Arbeit gibt es bei mir, Hauptmannin Vespera, Laternenmeisterin Fia und Händlerin Liora Mond. Questlog ist J, annehmen und abgeben geht hier bei uns mit E. Das Schiff nach Salzhafen legt in Mondhafen ab – eine weite Reise über das Westmeer.",
+      "Arbeit gibt es bei mir, Hauptmannin Vespera, Laternenmeisterin Fia und Händlerin Liora Mond – und in unseren Dörfern Silberdorf, Silberhain, Sternenau und Kristalldorf. Questlog ist J, annehmen und abgeben geht hier bei uns mit E. Nach Map 1 geht es nur per Zug: Mondbahnhof südlich vor dem Südtor → neutrale Tiefenstadt → Grauwacht. Übers Westmeer fährt kein Schiff und niemand schwimmt hinüber.",
     ], "quests", false, true, "selene", ["Willkommen in Noctara!", "Die Laternen brennen für die Nachtwacht!", "Sicher hinter unseren Mauern!"]);
     mk("Hauptmannin Vespera", "Questgeberin · Stadtwache Noctara", -948, -48, 0x2e2440, 0x8a9ac8, [
       "Hauptmannin Vespera. Die Mauer hält jeden Feind draußen – Mondwölfe und Schattenläufer stehen nur vor den Toren. Und merk dir: Wer nicht zur Nachtwacht gehört, wird in Noctara erst gewarnt und dann von unseren Wachen beschossen.",
@@ -23553,7 +24018,7 @@ export class Engine {
       "Setz dich vor den Spiegel – neuer Look für die Stadt der Laternen gefällig?",
     ], "barbier", false, true, "barbierin", ["Neuer Look gefällig?", "Der Spiegel lügt nie!"]);
     mk("Maklerin Nyra", "🏠 Maklerhaus Noctara · Häuser kaufen", -966, -18, 0x2a4a6a, 0xd8c8ff, [
-      "Freie Häuser und Grundstücke in ganz Auralis – mit Besichtigung und Rücktransport hierher nach Noctara!",
+      "Freie Häuser und Grundstücke auf dieser Map – Besichtigung nur auf derselben Map, Rücktransport hierher nach Noctara. Für Häuser auf Map 1 musst du erst per Zug durch die Tiefenstadt fahren!",
     ], "makler", false, true, "maklerin", ["Ein Haus in Noctara gefällig?", "Die besten Lagen der Mondlande!"]);
     mk("Lagerverwalterin Ondra", "🧰 Lagerhaus Noctara · Markt & Lager", -948, -18, 0x3a3a5a, 0xffe0b2, [
       "Markt und Lager hier bei mir im Lagerhaus Noctara – jedes Lager ist getrennt, ein- und auslagern nur vor Ort.",
@@ -23587,9 +24052,9 @@ export class Engine {
     }
     // Mondhafen + Schiff
     mk("Hafenmeisterin Ondine Mond", "Questgeberin · Hafen Mondhafen", -648, 182, 0x2a4a6a, 0xd8c8ff, [
-      "Willkommen in Mondhafen, dem Hafen der Nachtwacht! Das Schiff nach Salzhafen legt am großen Steg ab – 120 Gold für die weite Überfahrt über das Westmeer. Im Hafen bist du sicher, Strandpiraten stehen nur draußen an der Küste.",
-      "Arbeit gibt es bei mir und in Silberdorf bei Dorfälteste Mira Silber. Questlog ist J.",
-    ], "quests", false, true, "ondinemond", ["Willkommen in Mondhafen!", "Das Schiff wartet am Steg!"]);
+      "Willkommen in Mondhafen, dem Hafen der Nachtwacht! Hier fährt KEIN Schiff nach Salzhafen – das Westmeer ist unüberquerbar, niemand schwimmt zwischen den Fraktions-Maps. Nach Map 1 geht es nur per Zug: Mondbahnhof Noctara → neutrale Tiefenstadt → Grauwacht. Im Hafen bist du sicher, Strandpiraten stehen nur draußen an der Küste.",
+      "Arbeit gibt es bei mir, in Silberdorf bei Dorfälteste Mira Silber und in Silberhain bei Fischerin Alba Silber. Questlog ist J.",
+    ], "quests", false, true, "ondinemond", ["Willkommen in Mondhafen!", "Kein Schiff übers Westmeer – nur der Zug!"]);
     mk("Lagerverwalter Bram Mond", "🧰 Lagerhaus Mondhafen · Markt & Lager", -624, 190, 0x3a3a5a, 0xffe0b2, [
       "Markt und Lager hier bei mir im Lagerhaus Mondhafen – ein- und auslagern nur vor Ort.",
     ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
@@ -23597,12 +24062,12 @@ export class Engine {
       "Ich halte den Hafen. Strandpiraten bleiben draußen an der Küste – hier am Kai bist du sicher.",
     ], undefined, false, false, "sten", ["Hafen ist sicher!", "Für die Nachtwacht!"],
       [{ x: -640, z: 206 }, { x: -664, z: 190 }, { x: -640, z: 174 }, { x: -616, z: 190 }]);
-    mk("Kapitän Corvin Mond", "⛵ Schiff nach Salzhafen · 120 Gold", -637.5, 246, 0x2e2440, 0xd8c8ff, [
-      "Ahoi! Die weite Überfahrt nach Salzhafen kostet 120 Gold. Sprich mich an und bestätige mit E – dann segeln wir über das Westmeer.",
-    ], undefined, false, false, "sim", ["Ahoi! Nach Salzhafen? 120 Gold!"], undefined, 0.8, Math.PI);
-    mk("Kapitänin Vespera Mond", "⛵ Schiff nach Mondhafen · 120 Gold", -219.5, 134, 0x2e2440, 0xd8c8ff, [
-      "Ahoi! Ich fahre die weite Strecke über das Westmeer nach Mondhafen in den Mondlanden – 120 Gold. Aber Vorsicht: Die Mondlande gehören der Nachtwacht. Wer nicht dazugehört, wird in Noctara erst gewarnt und dann von den Wachen beschossen.",
-    ], undefined, false, true, "sim", ["Ahoi! In die Mondlande? 120 Gold!"], undefined, 0.8, Math.PI);
+    mk("Kapitän Corvin Mond", "⚓ Hafenwache Mondhafen · kein Schiff übers Westmeer", -637.5, 246, 0x2e2440, 0xd8c8ff, [
+      "Ahoi! Früher bin ich hier gesegelt – vorbei. Über das Westmeer fährt kein Schiff mehr und niemand schwimmt hinüber, die Strömung ist unüberwindbar. Nach Salzhafen auf Map 1 geht es nur per Zug: Mondbahnhof Noctara → neutrale Tiefenstadt → Grauwacht. Der Steg hier ist nur noch zum Angeln und Schauen da.",
+    ], undefined, false, false, "sim", ["Kein Schiff übers Westmeer!"], undefined, 0.8, Math.PI);
+    mk("Kapitänin Vespera Mond", "⚓ Hafenwache Salzhafen · kein Schiff in die Mondlande", -219.5, 134, 0x2e2440, 0xd8c8ff, [
+      "Ahoi! In die Mondlande fährt hier kein Schiff – das Westmeer ist unüberquerbar, niemand schwimmt zwischen den Fraktions-Maps. Der einzige Weg: Tiefenbahn ab Grauwacht in die neutrale Tiefenstadt, dort Mondzug zum Mondbahnhof Noctara (60 Gold). Aber Vorsicht: Die Mondlande gehören der Nachtwacht. Wer nicht dazugehört, wird in ihren Siedlungen erst gewarnt und dann von den Wachen angegriffen.",
+    ], undefined, false, true, "sim", ["Kein Schiff in die Mondlande!"], undefined, 0.8, Math.PI);
     // Silberdorf, Sternenau, Schattenlager, Kristallberge
     mk("Dorfälteste Mira Silber", "Questgeberin · Dorf Silberdorf", -800, 112, 0x5a4a7a, 0xd8c8ff, [
       "Willkommen in Silberdorf! Mondspinnen machen unsere Felder unsicher – aber im Dorf bist du sicher, die stehen nur draußen. Hilfst du uns? Questlog ist J.",
@@ -23623,7 +24088,73 @@ export class Engine {
     ], "quests", false, true, "rhea", ["Das Moor ruft …", "Im Lager bist du sicher!"]);
     mk("Kristallwächterin Aya", "Questgeberin · Kristallberge", -1288, -252, 0x4a3a6a, 0xd8c8ff, [
       "Kristallgolems bewachen die Berge, Leerenwächter die Ruinen im Norden. Und über allem thront Selunara, Herrin der Mondlande. Starke Klingen gesucht – Questlog ist J.",
-    ], "quests", false, true, "aya", ["Die Kristalle singen!", "Selunara wartet in den Ruinen!"]);  }
+    ], "quests", false, true, "aya", ["Die Kristalle singen!", "Selunara wartet in den Ruinen!"]);
+    // ── Stufe 61: Mondbahnhof, Kristalldorf, Silberhain, mehr Leben ──
+    mk("Schaffnerin Nyra Mond", "🌙🚂 Mondzug · Mondbahnhof Noctara", -1012, 60, 0x3a2a5a, 0xd8c8ff, [
+      "Einsteigen, bitte! Der Mondzug fährt vom Mondbahnhof Noctara in die neutrale Tiefenstadt – 60 Gold, E am Abfahrtsposten. Von dort geht die Tiefenbahn kostenlos weiter nach Grauwacht auf Map 1.",
+      "Übers Westmeer kommt dagegen niemand: kein Schiff, kein Schwimmen. Und Vorsicht, Fremde: Die Wachen von Noctara warnen dich und greifen nach kurzer Gnadenfrist an!",
+    ], "quests", false, true, "schaffnerin", ["Einsteigen in den Mondzug!", "Nur durch die Tiefenstadt geht es rüber!"]);
+    mk("Wache Luna Mondbahnhof", "Wache · Mondbahnhof Noctara", -1028, 58, 0x2e2440, 0x8a9ac8, [
+      "Ich halte den Mondbahnhof. Fremde Fraktionen werden hier gewarnt – wer bleibt, wird von uns Wachen angegriffen. Der Zug zurück in die Tiefenstadt ist der sichere Weg.",
+    ], undefined, false, true, "sten", ["Bahnhof ist sicher – für die Nachtwacht!"],
+      [{ x: -1028, z: 58 }, { x: -1020, z: 44 }, { x: -1012, z: 58 }, { x: -1020, z: 72 }]);
+    mk("Bergmeisterin Ilya Kristall", "Questgeberin · Kristalldorf", -1228, -172, 0x4a3a6a, 0xd8c8ff, [
+      "Willkommen im Kristalldorf, dem Bergdorf der Nachtwacht! Violette Kristalle, unsere Kristallschmiede und die Kristallminen westlich des Dorfs. Im Dorf bist du sicher – Kristallspinnen und Golems stehen nur draußen. Arbeit gibt es bei mir, Questlog ist J.",
+    ], "quests", false, true, "aya", ["Willkommen im Kristalldorf!", "Die Kristalle singen hier oben!"]);
+    mk("Lagerverwalterin Juna Kristall", "🧰 Lagerhaus Kristalldorf · Markt & Lager", -1216, -176, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Kristalldorf – ein- und auslagern nur vor Ort, jedes Lager ist getrennt.",
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    mk("Wirtin Violetta Kristall", "Gasthaus Zum Violetten Kristall · Respawn", -1232, -160, 0x5a2e4a, 0xffe0b2, [
+      "Willkommen im Violetten Kristall! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier im Kristalldorf.",
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett im Kristalldorf?"]);
+    mk("Wache Kristall Kristalldorf", "Wache · Kristalldorf", -1220, -164, 0x2e2440, 0x8a9ac8, [
+      "Ich halte das Kristalldorf. Fremde Fraktionen werden gewarnt und dann angegriffen – Kristallspinnen bleiben draußen in den Stollen.",
+    ], undefined, false, false, "sten", ["Kristalldorf ist sicher!"],
+      [{ x: -1220, z: -164 }, { x: -1236, z: -180 }, { x: -1220, z: -196 }, { x: -1204, z: -180 }]);
+    mk("Fischerin Alba Silber", "Questgeberin · Fischerdorf Silberhain", -700, -68, 0x2a4a6a, 0xd8c8ff, [
+      "Willkommen in Silberhain, unserem Fischerdorf an der Silberküste! Silberbirken, Netze und das unüberquerbare Westmeer. Im Dorf bist du sicher – Silberkrabben und Mondbären stehen nur draußen. Arbeit gibt es bei mir, Questlog ist J. Mein Gasthaus Zum Silbernen Netz steht gleich hier – Respawn mit E an der Tür.",
+    ], "quests", false, true, "mirasilber", ["Willkommen in Silberhain!", "Die Netze brauchen Hilfe!"]);
+    mk("Lagerverwalter Fenn Silber", "🧰 Lagerhaus Silberhain · Markt & Lager", -696, -84, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Silberhain – ein- und auslagern nur vor Ort.",
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Frischer Fisch am Markt!"]);
+    mk("Wache Silber Silberhain", "Wache · Silberhain", -700, -64, 0x2e2440, 0x8a9ac8, [
+      "Ich halte Silberhain. Fremde Fraktionen werden gewarnt und dann angegriffen – Krabben und Bären bleiben draußen.",
+    ], undefined, false, false, "sten", ["Silberhain ist sicher!"],
+      [{ x: -700, z: -64 }, { x: -716, z: -80 }, { x: -700, z: -96 }, { x: -684, z: -80 }]);
+    mk("Wirtin Stella Stern", "Gasthaus Zur Sternenlaterne · Respawn", -1152, -340, 0x5a4a7a, 0xffe0b2, [
+      "Willkommen in der Sternenlaterne von Sternenau! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier am Mondsee.",
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Sternenau?"]);
+    mk("Lagerverwalter Orin Stern", "🧰 Lagerhaus Sternenau · Markt & Lager", -1148, -368, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Sternenau – ein- und auslagern nur vor Ort.",
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    mk("Lagerverwalterin Lina Silber", "🧰 Lagerhaus Silberdorf · Markt & Lager", -808, 128, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Silberdorf – ein- und auslagern nur vor Ort. Mein Gasthaus Zur Silberlinde steht am Westrand des Dorfs.",
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    // Bewohner der neuen/gewachsenen Orte: Die Mondlande leben.
+    {
+      const folk61: [string, string, number, number, number, string][] = [
+        ["Bergarbeiterin Sanna Kristall", "⛏️ Kristallminen", -1212, -188, 0x6a5a9a, "In den Kristallminen westlich des Dorfs glitzert es violett – aber der Kristallwächter ist erwacht!"],
+        ["Kind Ilmo Kristall", "🧒 Kind von Kristalldorf", -1226, -186, 0x4a7a8a, "Die Kristalle leuchten nachts! Ich darf bis zum Dorfplatz, weiter nicht."],
+        ["Schmiedin Runa Kristall", "🔨 Kristallschmiede", -1236, -188, 0x4a3a5a, "Silber und Kristall – daraus schmieden wir die Klingen der Nachtwacht."],
+        ["Fischer Tam Silber", "🎣 Fischer von Silberhain", -708, -92, 0x2471a3, "Die Silberkrabben knacken unsere Netze! Draußen in den Wiesen nördlich des Dorfs treiben sie ihr Unwesen."],
+        ["Kind Mila Silber", "🧒 Kind von Silberhain", -692, -92, 0xe85d9e, "Die Silberbirken rascheln wie Wasser! Und übers Meer darf niemand, sagt Alba."],
+        ["Netzflickerin Oda Silber", "🧵 Netzflickerin Silberhain", -716, -72, 0x5a4a8a, "Jedes Netz wird geflickt, jeder Fisch gezählt. Silberhain lebt vom Meer – hinüber fährt aber kein Schiff."],
+        ["Hafenarbeiterin Piet Mond", "⚓ Hafenarbeiterin Mondhafen", -632, 198, 0x2a4a6a, "Marktstände, neue Häuser – Mondhafen wächst! Nur Schiffe übers Westmeer gibt es keine mehr, der Zug macht das jetzt."],
+        ["Kind Sana Mondhafen", "🧒 Kind von Mondhafen", -648, 198, 0xe85d9e, "Ich schaue den Bojen im Westmeer zu. Dahinter ist Map 1, sagt die Hafenmeisterin – rüber geht es nur mit dem Zug!"],
+        ["Bäckerin Alba Silberdorf", "🥖 Bäckerei Silberdorf", -792, 128, 0xc9a24b, "Silberbrot für ganz Silberdorf – und jetzt haben wir sogar ein Gasthaus und ein Lagerhaus!"],
+        ["Kind Nilo Silberdorf", "🧒 Kind von Silberdorf", -808, 112, 0x4a7a8a, "Silberhirsche stehen südlich in den Wiesen. Im Dorf kommen sie nicht rein!"],
+        ["Sternenguckerin Yuna Stern", "🔭 Sternenguckerin Sternenau", -1132, -368, 0x3a2a5a, "Von Sternenau sieht man die Sterne am besten. Schatteneber wühlen südlich die Wiesen um – draußen, nicht im Dorf."],
+        ["Kind Astra Stern", "🧒 Kind von Sternenau", -1148, -352, 0xe85d9e, "Die Sternenlaterne leuchtet die ganze Nacht! Stella kocht den besten Mondblumen-Tee."],
+        ["Lagerarbeiterin Runa Schatten", "🏕️ Schattenlager", -1172, 48, 0x2e2440, "Das Schattenlager wächst: neue Häuser, Marktstände. Unter dem Moor liegen die alten Katakomben – Vorsicht da unten!"],
+      ];
+      for (const [name, role, x, z, cloth, line] of folk61) {
+        mk(name, role, x, z, cloth, 0xd8c8ff, [
+          line,
+          "Hier in der Siedlung sind wir sicher – Feinde stehen nur draußen, und fremde Fraktionen halten unsere Wachen fern.",
+        ], undefined, true, /in\b/.test(name), "bewohner", [line]);
+      }
+    }
+  }
 
   // ── Eingabe ───────────────────────────────────────────────────────────────
   private onKeyDown = (e: KeyboardEvent) => {
@@ -31227,7 +31758,20 @@ export class Engine {
   }
 
   /** Finale der Hauptgeschichte: Malachar, der Leerenkönig, in Karath. */
+  /**
+   * Stufe 61 (Rainer): PvP-/Story-Teleports nach Grauwacht/Festung
+   * (Map 1) sind keine Abkürzung über die getrennten Fraktions-Maps.
+   * Wer in den Mondlanden oder der Tiefenstadt steht, fährt erst per
+   * Zug nach Map 1.
+   */
+  private requireMap1(what: string): boolean {
+    if (mapIdAt(this.player.position.x, this.player.position.z) === "auralis") return true;
+    this.hooks.toast(`🗺️ ${what} findet auf Map 1 (Auralis) statt. Von hier aus gibt es keinen Sprung dorthin – fahre per Zug durch die neutrale Tiefenstadt nach Grauwacht.`, "#ef9a9a");
+    return false;
+  }
+
   startStoryFinale() {
+    if (!this.requireMap1("Das Story-Finale in Karath")) return;
     if (this.inDungeon) {
       this.hooks.toast("Verlasse zuerst die Expedition für das Story-Finale.", "#ef9a9a");
       return;
@@ -32173,7 +32717,12 @@ export class Engine {
       // Stufe 43/46: Gasthaus-Respawn (bei der Wirtin gesetzt) hat Vorrang –
       // man erwacht im Gasthaus wie in New World. Ohne gesetztes Gasthaus
       // bleibt es beim nächsten entdeckten Schrein (Stufe 8).
-      const inn = INNS.find((i) => i.id === s.innRespawn);
+      // Stufe 61: Respawn nur auf derselben Map – Sterben ist kein
+      // Teleport zwischen den Fraktions-Maps. Gasthaus auf anderer
+      // Map zählt hier nicht, dann gilt der nächste Schrein dieser Map.
+      const deathMapX = this.player.position.x;
+      const deathMapZ = this.player.position.z;
+      const inn = INNS.find((i) => i.id === s.innRespawn && sameMap(deathMapX, deathMapZ, i.x, i.z));
       if (inn) {
         if (s.pvp || this.outpost || this.warActive) {
           s.pvpDeaths++;
@@ -32204,9 +32753,12 @@ export class Engine {
       const deathX = this.player.position.x;
       const deathZ = this.player.position.z;
       const shrine = SHRINE_POINTS
-        .filter((sp) => s.shrines.includes(sp.id))
+        .filter((sp) => s.shrines.includes(sp.id) && sameMap(deathX, deathZ, sp.x, sp.z))
         .sort((a, b) => Math.hypot(a.x - deathX, a.z - deathZ) - Math.hypot(b.x - deathX, b.z - deathZ))[0]
-        ?? SHRINE_POINTS[0]!;
+        ?? SHRINE_POINTS
+          .filter((sp) => sameMap(deathX, deathZ, sp.x, sp.z))
+          .sort((a, b) => Math.hypot(a.x - deathX, a.z - deathZ) - Math.hypot(b.x - deathX, b.z - deathZ))[0]
+        ?? { id: "tiefenstadt", name: "Hauptbahnhof Tiefenstadt", x: UNDERGROUND_CITY.x, z: UNDERGROUND_CITY.z + 175 };
       if (s.pvp || this.outpost || this.warActive) {
         s.pvpDeaths++;
         this.addGuildWarScore(0, 6);
@@ -33774,6 +34326,15 @@ export class Engine {
       return;
     }
     const def = DUNGEONS.find((d) => d.id === id) ?? DUNGEONS[0]!;
+    // Stufe 61 (Rainer): Getrennte Fraktions-Maps – ein Dungeon lässt
+    // sich nur von der Map betreten, auf der sein Eingang liegt. Kein
+    // Dungeonfinder-Sprung aus den Mondlanden nach Map 1 oder umgekehrt;
+    // der Weg geht per Zug durch die neutrale Tiefenstadt.
+    if (!sameMap(this.player.position.x, this.player.position.z, def.entrance.x, def.entrance.z)) {
+      const entranceMap = MAP_DEFS[mapIdAt(def.entrance.x, def.entrance.z) as MapId];
+      this.hooks.toast(`🗺️ „${def.name}“ liegt auf der Map ${entranceMap.name} (${entranceMap.owner}), Eingang: ${def.entrance.label}. Von hier aus gibt es keinen Sprung dorthin – fahre per Zug durch die neutrale Tiefenstadt auf diese Map.`, "#ef9a9a");
+      return;
+    }
     const minLevel = dungeonMinLevel(def, difficulty);
     if (!this.adminGod && this.state.level < minLevel) {
       this.hooks.toast(
@@ -33833,6 +34394,22 @@ export class Engine {
       spawn("bandit", 8, 24, { name: "Tempelwächter", level: 24, questTag: "tempelwaechter", role: "trash" });
       spawn("wolf", 0, 20, { name: "Tempeljaguar", level: 25, questTag: "jaguar", role: "trash" });
       spawn("spinne", -4, 28, { name: "Dschungelspinne", level: 24, role: "trash" });
+    } else if (def.id === "schattenkatakomben") {
+      // Stufe 61: Mondlande-Dungeon im Nachtwacht-Stil
+      spawn("verdorben", -8, 24, { name: "Moorschatten", level: 13, questTag: "moorschatten", role: "trash" });
+      spawn("verdorben", 8, 24, { name: "Moorschatten", level: 13, questTag: "moorschatten", role: "trash" });
+      spawn("skelett", 0, 20, { name: "Grabwächter der Nachtwacht", level: 14, role: "trash" });
+      spawn("spinne", -4, 28, { name: "Mondspinne", level: 13, questTag: "mondspinne", role: "trash" });
+    } else if (def.id === "kristallminen") {
+      spawn("spinne", -8, 24, { name: "Kristallspinne", level: 19, questTag: "kristallspinne", role: "trash" });
+      spawn("spinne", 8, 24, { name: "Kristallspinne", level: 19, questTag: "kristallspinne", role: "trash" });
+      spawn("elite", 0, 20, { name: "Kristallgolem", level: 20, questTag: "kristallgolem-mond", role: "trash" });
+      spawn("verdorben", -4, 28, { name: "Minengeist", level: 19, role: "trash" });
+    } else if (def.id === "archiv-der-leere") {
+      spawn("verdorben", -8, 24, { name: "Leerenwächter", level: 27, questTag: "leerenwaechter", role: "trash" });
+      spawn("verdorben", 8, 24, { name: "Leerenwächter", level: 27, questTag: "leerenwaechter", role: "trash" });
+      spawn("schamane", 0, 20, { name: "Leerenpriesterin", level: 28, role: "trash" });
+      spawn("skelett", -4, 28, { name: "Archivwächter", level: 27, role: "trash" });
     } else {
       spawn("wolf", -8, 24, { name: "Glutwolf", level: 18, hpMult: hpScale * 2.4, dmgMult: dmgScale * 1.25, role: "trash" });
       spawn("wolf", 8, 24, { name: "Glutwolf", level: 18, hpMult: hpScale * 2.4, dmgMult: dmgScale * 1.25, role: "trash" });
@@ -33840,15 +34417,15 @@ export class Engine {
       spawn("skelett", -4, 28, { name: "Aschenskelett", level: 18, hpMult: hpScale * 1.6, role: "trash" });
     }
     // Raum 2: Zwischenboss + Wachen
-    const midType: EnemyType = def.id === "frosthoehle" || def.id === "weinkeller" || def.id === "glutkammer" || def.id === "sonnentempel" ? "schamane" : "elite";
+    const midType: EnemyType = def.id === "frosthoehle" || def.id === "weinkeller" || def.id === "glutkammer" || def.id === "sonnentempel" || def.id === "schattenkatakomben" || def.id === "archiv-der-leere" ? "schamane" : "elite";
     spawn(midType, 0, 2, { name: def.midBoss, level: def.recommendedLevel + 2, hpMult: hpScale * 1.5, role: "midboss", scale: 1.45 });
-    const guardType: EnemyType = def.id === "moorruine" || def.id === "weinkeller" ? "spinne" : def.id === "glutkammer" || def.id === "sonnentempel" ? "wolf" : "skelett";
-    const guardName = def.id === "glutkammer" ? "Glutwolf" : def.id === "weinkeller" ? "Kellerspinne" : def.id === "sonnentempel" ? "Tempeljaguar" : undefined;
+    const guardType: EnemyType = def.id === "moorruine" || def.id === "weinkeller" || def.id === "schattenkatakomben" || def.id === "kristallminen" ? "spinne" : def.id === "glutkammer" || def.id === "sonnentempel" ? "wolf" : "skelett";
+    const guardName = def.id === "glutkammer" ? "Glutwolf" : def.id === "weinkeller" ? "Kellerspinne" : def.id === "sonnentempel" ? "Tempeljaguar" : def.id === "schattenkatakomben" ? "Mondspinne" : def.id === "kristallminen" ? "Kristallspinne" : def.id === "archiv-der-leere" ? "Archivwächter" : undefined;
     spawn(guardType, -9, 6, { name: guardName, level: def.recommendedLevel, role: "trash" });
     spawn(guardType, 9, 6, { name: guardName, level: def.recommendedLevel, role: "trash" });
     // Raum 3: Runenwachen
-    spawn("schamane", -6, -18, { name: def.id === "glutkammer" ? "Glutpriester" : def.id === "weinkeller" ? "Kellerpriesterin" : def.id === "sonnentempel" ? "Sonnenpriesterin" : "Runenwächter", level: def.recommendedLevel + 1, role: "trash" });
-    spawn(def.id === "weinkeller" || def.id === "sonnentempel" ? "bandit" : "verdorben", 6, -14, { name: def.id === "glutkammer" ? "Glutkultist" : def.id === "weinkeller" ? "Kellerdiener" : def.id === "sonnentempel" ? "Tempelwache" : undefined, level: def.recommendedLevel, questTag: def.id === "sonnentempel" ? "tempelwaechter" : undefined, role: "trash" });
+    spawn("schamane", -6, -18, { name: def.id === "glutkammer" ? "Glutpriester" : def.id === "weinkeller" ? "Kellerpriesterin" : def.id === "sonnentempel" ? "Sonnenpriesterin" : def.id === "schattenkatakomben" ? "Schattenpriesterin" : def.id === "kristallminen" ? "Kristallpriesterin" : def.id === "archiv-der-leere" ? "Leerenpriesterin" : "Runenwächter", level: def.recommendedLevel + 1, role: "trash" });
+    spawn(def.id === "weinkeller" || def.id === "sonnentempel" ? "bandit" : "verdorben", 6, -14, { name: def.id === "glutkammer" ? "Glutkultist" : def.id === "weinkeller" ? "Kellerdiener" : def.id === "sonnentempel" ? "Tempelwache" : def.id === "schattenkatakomben" ? "Moorschatten" : def.id === "kristallminen" ? "Minengeist" : def.id === "archiv-der-leere" ? "Leerenwächter" : undefined, level: def.recommendedLevel, questTag: def.id === "sonnentempel" ? "tempelwaechter" : undefined, role: "trash" });
     // Seitenhallen: optionale Wächter + Geheimraum (größerer Dungeon)
     spawn(guardType, -44, 4, { name: guardName, level: def.recommendedLevel + 1, role: "add" });
     spawn(guardType, -40, 14, { name: guardName, level: def.recommendedLevel + 1, role: "add" });
@@ -34165,7 +34742,14 @@ export class Engine {
     const run = this.dungeonRun;
     if (!run) {
       this.inDungeon = false;
-      this.teleportTo(W(-84), W(-72), "Ruinen von Karath");
+      // Stufe 61: Fallback bleibt auf der aktuellen Map (kein Karath-Sprung)
+      if (mapIdAt(this.player.position.x, this.player.position.z) === "mondlande") {
+        this.teleportTo(W(-1020), W(58), "Mondbahnhof Noctara");
+      } else if (this.inUndergroundCity) {
+        this.teleportTo(UNDERGROUND_CITY.x, UNDERGROUND_CITY.z + 175, "Hauptbahnhof Tiefenstadt");
+      } else {
+        this.teleportTo(W(-84), W(-72), "Ruinen von Karath");
+      }
       return;
     }
     const def = run.def;
@@ -34262,6 +34846,15 @@ export class Engine {
       return;
     }
     const def = RAIDS.find((r) => r.id === id) ?? RAID;
+    // Stufe 61 (Rainer): Raid nur von der Map seines Eingangs betreten
+    // (Tiefenherz gehört zur neutralen Tiefenstadt). Kein Menü-Sprung
+    // über die getrennten Fraktions-Maps.
+    if (!sameMap(this.player.position.x, this.player.position.z, def.entrance.x, def.entrance.z)) {
+      const entranceMapId = mapIdAt(def.entrance.x, def.entrance.z);
+      const entranceMap = entranceMapId === "instanz" ? null : MAP_DEFS[entranceMapId];
+      this.hooks.toast(`🗺️ Der Raid „${def.name}“ startet ${entranceMap ? `auf der Map ${entranceMap.name} (${entranceMap.owner})` : "an seinem Eingang"}, Eingang: ${def.entrance.label}. Fahre per Zug durch die neutrale Tiefenstadt dorthin – kein Sprung über die Maps.`, "#ef9a9a");
+      return;
+    }
     const minLevel = raidMinLevel(def);
     if (!this.adminGod && this.state.level < minLevel) {
       this.hooks.toast(
@@ -34664,6 +35257,7 @@ export class Engine {
 
   /** Duell: Herausforderung senden, Rivale nimmt an, Countdown, Arena. */
   startDuel() {
+    if (!this.requireMap1("Das Duell in der Arena von Grauwacht")) return;
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
       this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keine Duelle." : "Verlasse zuerst die Instanz, um dich zu duellieren.", "#ef9a9a");
       return;
@@ -34814,6 +35408,7 @@ export class Engine {
    * Niederlage = du fällst unter 20 % Leben.
    */
   startArena(modeId: string, tournament = false) {
+    if (!this.requireMap1("Die Arena von Grauwacht")) return;
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
       this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für die Arena.", "#ef9a9a");
       return;
@@ -34949,6 +35544,11 @@ export class Engine {
       return;
     }
     const region = REGIONS.find((r) => r.id === s.bounty!.regionId) ?? REGIONS[0]!;
+    // Stufe 61: Kopfgeld-Teleport nicht über die Fraktions-Maps
+    if (!sameMap(this.player.position.x, this.player.position.z, region.x, region.z)) {
+      this.hooks.toast(`🗺️ Dein Kopfgeld-Ziel ist in ${region.name} auf einer anderen Map. Fahre per Zug durch die neutrale Tiefenstadt dorthin – kein Sprung über die Maps.`, "#ef9a9a");
+      return;
+    }
     const e = this.makeEnemy("rivale", region.x + 8, region.z + 6, {
       name: `${s.bounty.target} [${s.bounty.faction}] 💰`,
       level: Math.max(8, s.level + 2),
@@ -35084,6 +35684,7 @@ export class Engine {
 
   /** Außenposten-Rush: Punkte einnehmen und halten, Punkte sammeln. */
   startOutpostRush() {
+    if (!this.requireMap1("Der Außenposten-Rush an der Festung Sturmwacht")) return;
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) { this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für den Außenposten-Rush.", "#ef9a9a"); return; }
     if (this.outpost) {
       this.hooks.toast("Der Außenposten-Rush läuft bereits!");
@@ -35216,6 +35817,7 @@ export class Engine {
   }
 
   startWar() {
+    if (!this.requireMap1("Der Gebietskrieg an der Festung Sturmwacht")) return;
     if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.inUndergroundCity) {
       this.hooks.toast(this.inUndergroundCity ? "🕊️ In der neutralen Tiefenstadt gibt es keinen Kampf." : "Verlasse zuerst die Instanz für den Gebietskrieg.", "#ef9a9a");
       return;
@@ -36399,6 +37001,15 @@ export class Engine {
     const near = (x: number, z: number) =>
       radius === undefined || (x - px) ** 2 + (z - pz) ** 2 <= radius * radius;
     return {
+      // Stufe 61: aktuelle Map für getrennte Kartenanzeige
+      mapId: this.inUndergroundCity ? "tiefenstadt" as const : mapIdAt(this.player.position.x, this.player.position.z),
+      inUndergroundCity: this.inUndergroundCity,
+      // Stufe 61: Eingang der aktuellen Instanz (Karte zeigt dessen Map)
+      instanceEntrance: this.dungeonRun ? { x: this.dungeonRun.def.entrance.x, z: this.dungeonRun.def.entrance.z }
+        : this.raidRun ? { x: this.raidRun.def.entrance.x, z: this.raidRun.def.entrance.z }
+        : this.inHouseInstance ? { x: PLAYER_HOUSE.x, z: PLAYER_HOUSE.z }
+        : this.inGuildHall ? { x: GUILD_HALL.entranceX, z: GUILD_HALL.entranceZ }
+        : null,
       x: this.player.position.x,
       z: this.player.position.z,
       yaw: this.yaw,
@@ -36723,12 +37334,19 @@ export class Engine {
   }
 
   /**
-   * Stufe 57 (Rainer): „Alle Feinde weg aus Dörfern, Städten und
-   * Quest-Gebieten.“ Alle alten Städte bleiben feindfrei und dürfen
-   * friedlich betreten werden. Stufe 60 (Rainer): Fraktion 2 ist
-   * feindlich – ihre Hauptstadt Noctara in den Mondlanden verteidigt
-   * sich: Fremde Fraktionen werden gewarnt und nach Gnadenfrist von
-   * den Stadtwachen beschossen. Das ist die einzige Ausnahme.
+   * Stufe 61 (Rainer): Wachen greifen fremde Fraktionen an.
+   * Normale Feinde bleiben aus Städten/Dörfern/Quest-Gebieten draußen
+   * (Stufe 57). ABER: Wer als fremde Fraktion in einer Siedlung der
+   * anderen Fraktions-Map steht, wird von den Wachen gewarnt und nach
+   * kurzer Gnadenfrist beschossen (GUARD_ZONES in state.ts):
+   *  - Mondlande-Siedlungen (Noctara, Mondhafen, Silberdorf, Sternenau,
+   *    Schattenlager, Kristalldorf, Silberhain, Mondbahnhof): Wachen
+   *    der Nachtwacht gegen Sonnenbund + Sturmklinge.
+   *  - Map 1 (Grauwacht, Auralia, Salzhafen): Wachen gegen die
+   *    Nachtwacht als fremde Map-Fraktion. Sonnenbund + Sturmklinge
+   *    teilen sich noch Map 1 und sind dort füreinander nicht feindlich,
+   *    bis die Sturmklinge ihre eigene Map bekommt.
+   * Die neutrale Tiefenstadt hat keine Wachen-Zone.
    */
   private updateFactionTerritory() {
     const p = this.player.position;
@@ -36743,65 +37361,56 @@ export class Engine {
       this.inRaid || this.inHouseInstance || this.inGuildHall || this.state.hp <= 0 || p.x > INSTANCE_X
     ) {
       this.territoryCity = "";
+      this.territoryWarnUntil = 0;
       return;
     }
-    const territory = factionTerritoryAt(p.x, p.z);
-    const foreign = territory && territory.faction !== this.state.faction ? territory : null;
-    if (!foreign) {
+    const zone = guardZoneAt(p.x, p.z, this.state.faction);
+    if (!zone) {
       this.territoryCity = "";
       this.territoryWarnUntil = 0;
       return;
     }
-    // Stufe 60 (Rainer): Fraktion 2 ist feindlich. Noctara verteidigt
-    // sich: erst Warnung mit Gnadenfrist, dann schießen die Wachen.
-    if (foreign.city === "Noctara") {
-      if (this.territoryCity !== foreign.city) {
-        this.territoryCity = foreign.city;
-        this.territoryWarnUntil = this.now + 8;
-        this.territoryShotAt = this.now + 8;
-        this.hooks.toast(
-          "🌙⚠️ HALT! Noctara gehört der Nachtwacht. Du bist hier fremd – verlasse die Stadt, sonst schießen die Wachen in 8 Sekunden!",
-          "#ef9a9a",
-        );
-        this.sound("block");
-        return;
-      }
-      if (this.now >= this.territoryWarnUntil && this.now >= this.territoryShotAt) {
-        this.territoryShotAt = this.now + 1.6;
-        // Schuss vom nächsten Mauerturm / Tor in Richtung Spieler (roh → Laufzeit)
-        const towers: [number, number][] = [
-          [-932, -40], [-1108, -40], [-1020, 48], [-1020, -128],
-          [-958, 22], [-1082, 22], [-958, -102], [-1082, -102],
-        ];
-        let best = towers[0]!;
-        let bestD = Infinity;
-        for (const t of towers) {
-          const d = Math.hypot(p.x - W(t[0]), p.z - W(t[1]));
-          if (d < bestD) { bestD = d; best = t; }
-        }
-        const origin = new THREE.Vector3(W(best[0]), terrainHeight(W(best[0]), W(best[1])) + 9, W(best[1]));
-        const dest = p.clone().add(new THREE.Vector3(0, 1.2, 0));
-        const dir = dest.sub(origin).normalize();
-        const mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.26, 10, 8),
-          new THREE.MeshStandardMaterial({ color: 0xb8a8e8, emissive: 0x8a7ac8, emissiveIntensity: 2.2 }),
-        );
-        mesh.position.copy(origin);
-        this.scene.add(mesh);
-        this.projectiles.push({
-          mesh, vel: dir.multiplyScalar(38), dmg: 46, fromPlayer: false,
-          factionGuard: true, aoe: 0, color: "#b8a8e8", life: 3.2,
-        });
-        this.sound("gunshot");
-      }
+    if (this.territoryCity !== zone.place) {
+      this.territoryCity = zone.place;
+      this.territoryWarnUntil = this.now + 8;
+      this.territoryShotAt = this.now + 8;
+      this.hooks.toast(
+        `⚠️ HALT! ${zone.place} gehört der Fraktion ${FACTIONS[zone.owner].name}. Du bist hier als ${FACTIONS[this.state.faction].name} fremd – verlasse die Siedlung, sonst greifen die Wachen in 8 Sekunden an!`,
+        "#ef9a9a",
+      );
+      this.sound("block");
       return;
     }
-    if (this.territoryCity !== foreign.city) {
-      this.territoryCity = foreign.city;
-      this.hooks.toast(
-        `🕊️ ${foreign.city} gehört ${FACTIONS[foreign.faction].name}. Seit Stufe 57 sind alle Städte feindfrei – du kannst dich hier friedlich umsehen, niemand schießt auf dich.`,
-        "#a5d6a7",
+    if (this.now >= this.territoryWarnUntil && this.now >= this.territoryShotAt) {
+      this.territoryShotAt = this.now + 1.6;
+      // Schuss vom nächsten Wachposten am Siedlungsrand in Richtung Spieler
+      let best: [number, number] = [zone.x, zone.z];
+      let bestD = Infinity;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const tp: [number, number] = [zone.x + Math.sin(a) * zone.r * 0.85, zone.z + Math.cos(a) * zone.r * 0.85];
+        const d = Math.hypot(p.x - tp[0], p.z - tp[1]);
+        if (d < bestD) { bestD = d; best = tp; }
+      }
+      const origin = new THREE.Vector3(best[0], terrainHeight(best[0], best[1]) + 9, best[1]);
+      const dest = p.clone().add(new THREE.Vector3(0, 1.2, 0));
+      const dir = dest.sub(origin).normalize();
+      const moon = zone.owner === "nachtwacht";
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 10, 8),
+        new THREE.MeshStandardMaterial({
+          color: moon ? 0xb8a8e8 : 0xffd54f,
+          emissive: moon ? 0x8a7ac8 : 0xc9a24b,
+          emissiveIntensity: 2.2,
+        }),
       );
+      mesh.position.copy(origin);
+      this.scene.add(mesh);
+      this.projectiles.push({
+        mesh, vel: dir.multiplyScalar(38), dmg: 46, fromPlayer: false,
+        factionGuard: true, aoe: 0, color: moon ? "#b8a8e8" : "#ffd54f", life: 3.2,
+      });
+      this.sound("gunshot");
     }
   }
 
@@ -36856,6 +37465,10 @@ export class Engine {
       if (Math.hypot(p.x - W(-1020), p.z - W(-40)) < W(104)) this.questEvent("visit", "noctara");
       if (Math.hypot(p.x - W(-640), p.z - W(190)) < W(64)) this.questEvent("visit", "mondhafen");
       if (Math.hypot(p.x - W(-800), p.z - W(120)) < W(56)) this.questEvent("visit", "silberdorf");
+      // Stufe 61: neue Dörfer + Mondbahnhof
+      if (Math.hypot(p.x - W(-1220), p.z - W(-180)) < W(56)) this.questEvent("visit", "kristalldorf");
+      if (Math.hypot(p.x - W(-700), p.z - W(-80)) < W(56)) this.questEvent("visit", "silberhain");
+      if (Math.hypot(p.x - W(-1020), p.z - W(66)) < W(44)) this.questEvent("visit", "mondbahnhof");
       if (Math.hypot(p.x - W(-900), p.z - W(-300)) < W(64)) this.questEvent("visit", "mondsee");
       if (Math.hypot(p.x - W(-1140), p.z - W(-360)) < W(56)) this.questEvent("visit", "sternenau");
     }
@@ -37150,7 +37763,10 @@ export class Engine {
         const fogColor = this.dungeonRun.def.id === "frosthoehle" ? 0x39566b
           : this.dungeonRun.def.id === "moorruine" ? 0x2e4230
           : this.dungeonRun.def.id === "glutkammer" ? 0x3a2018
-          : this.dungeonRun.def.id === "weinkeller" ? 0x33291e : 0x2c2733;
+          : this.dungeonRun.def.id === "weinkeller" ? 0x33291e
+          : this.dungeonRun.def.id === "schattenkatakomben" ? 0x2a2438
+          : this.dungeonRun.def.id === "kristallminen" ? 0x322a44
+          : this.dungeonRun.def.id === "archiv-der-leere" ? 0x221c30 : 0x2c2733;
         (this.scene.fog as THREE.Fog).color.set(fogColor);
         (this.scene.fog as THREE.Fog).near = 14;
         (this.scene.fog as THREE.Fog).far = 78;
@@ -37564,6 +38180,7 @@ export class Engine {
     speed *= this.adminSpeed; // Admin-Tempo
     if (dodging) speed = this.dodgeSpeed;
     const dir = dodging ? this.dodgeDir : move;
+    const prevX61 = this.player.position.x; // Stufe 61: Westmeer-Sperre
     this.vel.x = dir.x * speed;
     this.vel.z = dir.z * speed;
     this.player.position.x += this.vel.x * dt;
@@ -37634,6 +38251,24 @@ export class Engine {
       // x −1430…975, z −800…330) – Mondlande im Westen inklusive.
       this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -1430 * WORLD_SCALE, 975 * WORLD_SCALE);
       this.player.position.z = THREE.MathUtils.clamp(this.player.position.z, -800 * WORLD_SCALE, 330 * WORLD_SCALE);
+      // Stufe 61 (Rainer): KEIN Schwimmen/Überqueren zwischen den
+      // Fraktions-Maps. Das Westmeer bei roh x = -470 ist über die ganze
+      // Kartenhöhe eine harte Grenze (Strömung + Bojenlinie) – auch
+      // nicht nördlich/südlich herum, nicht reitend, nicht springend.
+      // Einziger Weg: Zug durch die neutrale Tiefenstadt. Admin-Fliegen
+      // bleibt die bewusste Admin-Ausnahme, kein Spielerweg.
+      if (!this.adminFly && !this.adminNoClip) {
+        const blockedEast = prevX61 >= SEA_BARRIER_X && this.player.position.x < SEA_BARRIER_X + 1.5;
+        const blockedWest = prevX61 < SEA_BARRIER_X && this.player.position.x > SEA_BARRIER_X - 1.5;
+        if (blockedEast || blockedWest) {
+          this.player.position.x = prevX61 >= SEA_BARRIER_X ? SEA_BARRIER_X + 1.5 : SEA_BARRIER_X - 1.5;
+          if (this.now >= this.seaBarrierToastAt) {
+            this.seaBarrierToastAt = this.now + 12;
+            this.hooks.toast("🌊 Die Strömung des Westmeers ist unüberwindbar – niemand schwimmt zwischen den Fraktions-Maps! Einziger Weg: Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt ↔ Mondbahnhof Noctara).", "#a8e6ff");
+            this.sound("block");
+          }
+        }
+      }
     }
     // Widerstand: Häuser, Mauern, Bäume & Felsen sind fest (Admin-NoClip ausgenommen)
     if (!this.adminNoClip && !this.adminFly) {

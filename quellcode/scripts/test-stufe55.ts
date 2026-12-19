@@ -20,8 +20,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.1.1 Stufe 61 (Stufe-55-Länder erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.1.1 – Stufe 61"') && pkg.version === "6.1.1");
+check("Version v6.2 Stufe 62 (Stufe-55-Länder erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.2 – Stufe 62"') && pkg.version === "6.2.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
@@ -82,7 +82,7 @@ check("Bau-Funktionen vor Vegetation/Skalierung, Tore mit Level",
 check("Gegner + NPCs Nord/Ost (spawnOld roh, Wachen-Fraktion)",
   engine.includes('questTag: "varghul"') && engine.includes('questTag: "sylvaris"')
   && engine.includes("Grenzwächterin Alva") && engine.includes("Waldhüterin Liora")
-  && engine.includes('key.includes("königsblick")') && engine.includes('key.includes("smaragdwacht")'));
+  && engine.includes("GUARD_ZONES.find((z) => key.includes(z.place.toLowerCase()))")); // Stufe 62: Wachen-Level je Siedlung
 check("Karte/Minimap/Fog neue Ausdehnung, negative Zellen ok",
   app.includes("2430 * WORLD_SCALE") && app.includes("1140 * WORLD_SCALE")
   && MAP_BOUND_MIN_X === -1450 * 1.7 && MAP_BOUND_MIN_Z === -800 * 1.7 && MAP_MAX_X === 980 * 1.7

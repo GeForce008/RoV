@@ -1,167 +1,21 @@
-import { GEFORCE008_LOGO_DATA_URI } from "./geforce008Logo";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Zentrale Sponsoren-Konfiguration von Auralis.
-//
-// So kommen später echte Sponsoren ins Spiel:
-// 1. Logo-Datei nach client/src/assets/ legen und hier importieren,
-//    z. B.  import firmenLogo from "../assets/firmen-logo.png";
-// 2. Beim gewünschten Platz `logoUrl: firmenLogo` und `linkUrl: "https://…"`
-//    eintragen und headline/subline durch den echten Werbetext ersetzen.
-// 3. Für den Kontakt-Button unten SPONSOR_CONTACT_EMAIL eintragen.
-//
-// Alle Plätze erscheinen automatisch auf dem Partner-Bildschirm nach dem
-// Start, rotierend im Sponsorenfenster des Hauptmenüs und im Menübereich
-// unter „Hilfe & Einstellungen“. Solange logoUrl null ist, wird ein
-// Platzhalter („Hier könnte Ihr Logo stehen“) gezeigt – es werden keine
-// Firmen erfunden.
-// ─────────────────────────────────────────────────────────────────────────────
-
-export interface SponsorSlot {
-  id: string;
-  /** Kategorie des Platzes, z. B. Hauptsponsor, Partner, Unterstützer. */
-  tier: string;
-  /** Werbe-Überschrift bzw. Firmenname, sobald ein Sponsor feststeht. */
-  headline: string;
-  /** Kurzer Werbetext unter der Überschrift. */
-  subline: string;
-  /** Logo-Bild (importierte Datei aus client/src/assets) oder null = Platzhalter. */
-  logoUrl: string | null;
-  /** Ziel-Link der Werbung oder null = kein Link. */
-  linkUrl: string | null;
-  /** Zweiter Link (z. B. GitHub) mit Beschriftung, optional. */
-  secondLinkUrl?: string | null;
-  secondLinkLabel?: string;
-  /** Akzentfarbe des Platzes (Hex). */
-  accent: string;
-}
+// Auralis – Version, Entwickler und Ladebildschirm-Tipps.
+// Stufe 62 (Rainer): Sponsoren komplett entfernt – keine Sponsoren-Tafel,
+// kein Sponsorenfenster, keine Partner-Seite mehr im Spiel. Der Dateiname
+// sponsors.ts bleibt, damit beide KIs GAME_VERSION hier finden
+// (KI-ANLEITUNG.md); Start-Intro zeigt die Entwickler (v6.1.1).
 
 export const DEVELOPERS_LABEL = "boses & GeForce008";
 export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
-// editorBoot.ts, aktuell Editor v1.1 – der Editor aktualisiert sich
-// unabhängig über die live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.1.1 – Stufe 61";
-
-/** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
-export const SPONSOR_CONTACT_EMAIL: string | null = null;
-
-export const SPONSOR_SLOTS = [
-  {
-    // Erster echter Sponsor von Auralis (Gold-Paket): GeForce008 (Ronny).
-    // Logo vom Nutzer bereitgestellt, Slogan austauschbar.
-    id: "hauptsponsor",
-    tier: "Hauptsponsor · Gold-Paket",
-    headline: "GeForce008",
-    subline: "GeForce008 unterstützt Auralis – Ronny auf YouTube: @G3Force008",
-    logoUrl: GEFORCE008_LOGO_DATA_URI, // fest eingebettet, lädt überall
-    linkUrl: "https://www.youtube.com/@G3Force008",
-    secondLinkUrl: "https://github.com/GeForce008/RoV/",
-    secondLinkLabel: "Auralis auf GitHub",
-    accent: "#c9a24b",
-  },
-  {
-    id: "partner-1",
-    tier: "Offizieller Partner",
-    headline: "Ihre Marke in Auralis",
-    subline: "Sichtbar für jeden Spieler – direkt nach dem Start und im Hauptmenü.",
-    logoUrl: null,
-    linkUrl: null,
-    accent: "#81c784",
-  },
-  {
-    id: "partner-2",
-    tier: "Offizieller Partner",
-    headline: "Partner der nächsten Stufe",
-    subline: "Begleiten Sie den Ausbau von Auralis zur nächsten Ausbaustufe.",
-    logoUrl: null,
-    linkUrl: null,
-    accent: "#64b5f6",
-  },
-  {
-    id: "unterstuetzer-1",
-    tier: "Unterstützer",
-    headline: "Freier Sponsorenplatz",
-    subline: "Ihr Logo auf der Partner-Seite und rotierend im Sponsorenfenster.",
-    logoUrl: null,
-    linkUrl: null,
-    accent: "#ba68c8",
-  },
-  {
-    id: "unterstuetzer-2",
-    tier: "Unterstützer",
-    headline: "Freier Sponsorenplatz",
-    subline: "Werden Sie Teil der Welt von Auralis – Produktion von boses & GeForce008.",
-    logoUrl: null,
-    linkUrl: null,
-    accent: "#ffb74d",
-  },
-  {
-    id: "unterstuetzer-3",
-    tier: "Unterstützer",
-    headline: "Freier Sponsorenplatz",
-    subline: "Platz für Ihr Logo, Ihren Slogan und Ihren Link.",
-    logoUrl: null,
-    linkUrl: null,
-    accent: "#4db6ac",
-  },
-] as const satisfies readonly SponsorSlot[];
-
-/**
- * Stufe 7: Sponsoren-Mappe – Pakete für Firmen. Preise sind bewusst
- * Platzhalter („auf Anfrage“), bis echte Konditionen feststehen.
- */
-export interface SponsorPackage {
-  id: string;
-  name: string;
-  accent: string;
-  priceNote: string;
-  perks: string[];
-}
-export const SPONSOR_PACKAGES: SponsorPackage[] = [
-  {
-    id: "bronze",
-    name: "Bronze – Unterstützer",
-    accent: "#cd7f32",
-    priceNote: "Preis auf Anfrage",
-    perks: [
-      "Logo auf der Partner-Seite nach dem Startbildschirm",
-      "Rotierender Platz im Sponsorenfenster des Hauptmenüs",
-      "Nennung in den Credits als Unterstützer",
-    ],
-  },
-  {
-    id: "silber",
-    name: "Silber – Offizieller Partner",
-    accent: "#c0c8d0",
-    priceNote: "Preis auf Anfrage",
-    perks: [
-      "Alles aus Bronze",
-      "Größerer Logo-Platz mit Werbetext und Link zur eigenen Seite",
-      "Nennung im Hilfe- & Einstellungsmenü",
-      "Logo auf der Sponsoren-Mappe und in Update-Ankündigungen",
-    ],
-  },
-  {
-    id: "gold",
-    name: "Gold – Hauptsponsor",
-    accent: "#c9a24b",
-    priceNote: "Preis auf Anfrage · nur 1 Platz",
-    perks: [
-      "Alles aus Silber",
-      "Der große Hauptsponsor-Platz: Startbildschirm, Partner-Seite und Hauptmenü",
-      "„Präsentiert von …“ auf dem Ladebildschirm",
-      "Eigenes Banner im Spiel (z. B. am Markt von Grauwacht) – dezent, nie im Kampf",
-      "Erste Wahl bei neuen Werbeflächen jeder Ausbaustufe",
-    ],
-  },
-];
+// editorBoot.ts – der Editor aktualisiert sich unabhängig über die
+// live geladene editor.html).
+export const GAME_VERSION = "Auralis v6.2 – Stufe 62";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
-  "Tipp Stufe 61: Getrennte Fraktions-Maps! Kein Schwimmen, kein Schiff zwischen den Fraktionen – nur Zug durch die neutrale Tiefenstadt (Mondzug 60 Gold zum Mondbahnhof Noctara).",
-  "Tipp Stufe 61: Fremde Fraktion in einer Siedlung? Die Wachen warnen dich und greifen nach 8 Sekunden an – in den Mondlanden wie in Grauwacht, Auralia und Salzhafen.",
-  "Tipp Stufe 61: Fraktion 2 hat jetzt Kristalldorf, Silberhain und 3 eigene Dungeons: Schattenkatakomben, Kristallminen und Archiv der Leere.",
+  "Tipp Stufe 62: Getrennte Fraktions-Maps! Kein Schwimmen, kein Schiff zwischen den Fraktionen – nur Zug durch die neutrale Tiefenstadt (Mondzug 60 Gold zum Mondbahnhof Noctara).",
+  "Tipp Stufe 62: Stadtwächter haben jetzt ein Level über dem Kopf – im Anfangsgebiet Level 10, in Noctara 35, in Auralia 40. Fremde Fraktionen warnen sie erst, dann greifen sie sichtbar an. Kein Schaden mehr aus der Luft!",
+  "Tipp Stufe 62: Die Mondlande der Nachtwacht sind viel voller – mehr Deko, mehr Gegner und neue Questreihen in Silberküste, Noctara, Mondsee und Schattenlanden.",
   "Tipp: Gegner blinken vor ihrem Angriff kurz auf – weiche mit der Leertaste aus oder blocke mit F.",
   "Tipp: Mit X wechselst du blitzschnell zwischen deinen zwei Waffen, z. B. Muskete auf Distanz und Donnerbüchse im Nahkampf.",
   "Tipp: In der Frostmark im Norden schneit es – dort warten Frostwölfe und Frostkristalle auf dich.",

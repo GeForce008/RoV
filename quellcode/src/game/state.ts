@@ -2096,8 +2096,8 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
  * Schwimmen und KEIN Schiff zwischen den Fraktions-Maps, nur der Zug
  * durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt ↔
  * Mondbahnhof Noctara). Wer als fremde Fraktion in einer Siedlung der
- * anderen Map steht, wird von den Wachen gewarnt und nach kurzer
- * Gnadenfrist beschossen (GUARD_ZONES unten). Normale Feinde bleiben
+ * anderen Map steht, wird von den Stadtwächtern (mit Level, Stufe 62) gewarnt und nach
+ * 8 Sekunden Gnadenfrist von ihnen selbst angegriffen (GUARD_ZONES). Normale Feinde bleiben
  * weiterhin aus Städten/Dörfern/Quest-Gebieten draußen (Stufe 57).
  * Fraktion 3/4 bekommen ihre eigenen Maps später; die Sturmklinge
  * teilt sich bis dahin Map 1 mit dem Sonnenbund.
@@ -2120,32 +2120,59 @@ export function factionSpawn(faction: FactionId): { x: number; z: number; city: 
 }
 
 /**
- * Stufe 61 (Rainer): Wachen-Zonen. Steht ein Spieler in einer Siedlung
- * der FREMDEN Fraktions-Map, warnen die Wachen und greifen nach kurzer
- * Gnadenfrist an. `hostileTo` listet die Fraktionen, die dort fremd
- * sind. Sonnenbund + Sturmklinge teilen sich noch Map 1 und sind
- * füreinander dort nicht feindlich; die Nachtwacht ist auf Map 1 fremd,
- * alle anderen sind in den Mondlanden fremd. Die Tiefenstadt ist
- * neutral (keine Wachen-Zone). Laufzeit-Koordinaten (roh × WORLD_SCALE).
+ * Stufe 62 (Rainer): Stadtwächter mit Level – KEIN Schaden mehr aus
+ * der Luft. In jeder Siedlung stehen echte, sichtbare Wächter-NPCs.
+ * Alle Wächter einer Siedlung haben dasselbe Level; je weiter man
+ * vom Anfangsgebiet wegkommt, desto höher ist es:
+ *  - Anfangsgebiet (Grauwacht/Grünau, Silberhain): Level 10
+ *  - Dörfer/Häfen weiter draußen: Level 15–25
+ *  - Hauptstädte/Endgame-Orte: Noctara 35, Auralia 40
+ * Steht ein Spieler als fremde Fraktion in einer Siedlung, kommen die
+ * Wächter sichtbar auf ihn zu, warnen ihn und greifen nach 8 Sekunden
+ * Gnadenfrist selbst an (Nahkampf + sichtbare Schüsse aus ihrer Hand,
+ * engine.ts updateFactionTerritory/updateNpcs). `guards` = zusätzliche
+ * Wächter, die spawnNpcs dort platziert (zu den benannten Wachen dazu).
+ * Sonnenbund + Sturmklinge teilen sich noch Map 1 und sind füreinander
+ * dort nicht feindlich; die Nachtwacht ist auf Map 1 fremd, alle
+ * anderen sind in den Mondlanden fremd. Tiefenstadt bleibt neutral.
+ * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE).
  */
 export interface GuardZone {
   place: string; owner: FactionId; hostileTo: FactionId[];
   x: number; z: number; r: number;
+  /** Level aller Wächter dieser Siedlung (identisch, Rainer Stufe 62). */
+  level: number;
+  /** Zusätzliche Stadtwächter, die hier platziert werden. */
+  guards: number;
 }
 export const GUARD_ZONES: GuardZone[] = [
-  // Mondlande (Fraktion 2 · Nachtwacht) – alle Fremden werden angegriffen
-  { place: "Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 112 * WORLD_SCALE },
-  { place: "Mondhafen", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -640 * WORLD_SCALE, z: 190 * WORLD_SCALE, r: 56 * WORLD_SCALE },
-  { place: "Silberdorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -800 * WORLD_SCALE, z: 120 * WORLD_SCALE, r: 50 * WORLD_SCALE },
-  { place: "Sternenau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1140 * WORLD_SCALE, z: -360 * WORLD_SCALE, r: 50 * WORLD_SCALE },
-  { place: "Schattenlager", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1180 * WORLD_SCALE, z: 40 * WORLD_SCALE, r: 40 * WORLD_SCALE },
-  { place: "Kristalldorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1220 * WORLD_SCALE, z: -180 * WORLD_SCALE, r: 50 * WORLD_SCALE },
-  { place: "Silberhain", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -700 * WORLD_SCALE, z: -80 * WORLD_SCALE, r: 50 * WORLD_SCALE },
-  { place: "Mondbahnhof Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 34 * WORLD_SCALE },
-  // Map 1 (Fraktion 1) – die Nachtwacht ist hier die fremde Fraktion
-  { place: "Grauwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 0, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE },
-  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE },
-  { place: "Salzhafen", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 54 * WORLD_SCALE },
+  // Mondlande (Fraktion 2 · Nachtwacht) – alle Fremden werden angegriffen.
+  // Level steigt mit der Entfernung vom Anfangsgebiet Silberküste.
+  { place: "Silberhain", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -700 * WORLD_SCALE, z: -80 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Silberdorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -800 * WORLD_SCALE, z: 120 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Mondhafen", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -640 * WORLD_SCALE, z: 190 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Mondbahnhof Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 34 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Schattenlager", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1180 * WORLD_SCALE, z: 40 * WORLD_SCALE, r: 40 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sternenau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1140 * WORLD_SCALE, z: -360 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
+  { place: "Kristalldorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1220 * WORLD_SCALE, z: -180 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 35, guards: 3 },
+  // Map 1 (Fraktion 1) – die Nachtwacht ist hier die fremde Fraktion.
+  // Anfangsgebiet Grauwacht/Grünau Level 10, weiter draußen höher.
+  { place: "Grauwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 0 * WORLD_SCALE, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE, level: 10, guards: 4 },
+  { place: "Grünau", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: -98 * WORLD_SCALE, z: 48 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Rebenhain", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Festung Sturmwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 88 * WORLD_SCALE, z: 14 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Windhöhe-Lager", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -198 * WORLD_SCALE, z: -32 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Salzhafen", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Frostmark-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: -150 * WORLD_SCALE, z: -185 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Nebelmoor-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 172 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Oasen-Camp", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: 228 * WORLD_SCALE, z: -50 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Aschenwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, r: 42 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sturmhafen", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -285 * WORLD_SCALE, z: 228 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Yumara", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 235 * WORLD_SCALE, z: 222 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Feste Königsblick", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 30 * WORLD_SCALE, z: -430 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 35, guards: 3 },
+  { place: "Smaragdwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 560 * WORLD_SCALE, z: -120 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 38, guards: 3 },
+  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE, level: 40, guards: 6 },
 ];
 export function guardZoneAt(x: number, z: number, faction: FactionId): GuardZone | null {
   return GUARD_ZONES.find(
@@ -4692,6 +4719,30 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
 export const SIDE_QUESTS: SideQuestDef[] = [
   ...scaleXZ(SIDE_QUESTS_RAW),
   // Stufe 61: Zug-Quest (Ziel Tiefenstadt = Instanz-Koordinaten)
+  // ── Stufe 62 (Rainer): Fraktion 2 viel voller – vier neue
+  // Questreihen in den Mondlanden, wie bei Fraktion 1, eigener Stil.
+  // Silberküste leben (Silberhain/Silberdorf/Mondhafen, Lv. 5–12)
+  { id: "sq62_silber1", chain: "silberkueste-leben", chainName: "Silberküste · Dorfleben", giver: "Kräuterfrau Sanna Silber", title: "Silberhirsche vor den Gärten", desc: "Silberhirsche fressen unsere Gartenbeete südlich von Silberdorf leer. Vertreibe 7 von ihnen – im Dorf selbst bist du sicher, sie stehen nur draußen in den Wiesen.", kind: "kill", target: "silberhirsch", count: 7, xp: 260, gold: 190, x: -800, z: 195, recommendedLevel: 5 },
+  { id: "sq62_silber2", chain: "silberkueste-leben", chainName: "Silberküste · Dorfleben", giver: "Kräuterfrau Sanna Silber", title: "Mondblumen für den Heiltrank", desc: "Für meine Heiltränke brauche ich Mondblumen: Ernte 8× Kraut an den leuchtenden Kräutern der Silberküste (Taste E).", kind: "gather", target: "kraut", count: 8, xp: 380, gold: 280, x: -740, z: 40, recommendedLevel: 7 },
+  { id: "sq62_silber3", chain: "silberkueste-leben", chainName: "Silberküste · Dorfleben", giver: "Hafenwächterin Livia Mond", title: "Strandräuber am Westkai", desc: "Strandräuber lauern westlich von Mondhafen auf unsere Fischerboote. Vertreibe 8 von ihnen – im Hafen halten unsere Stadtwächter (Level 20) alles feindfrei.", kind: "kill", target: "strandpirat-mond", count: 8, xp: 540, gold: 430, x: -720, z: 210, recommendedLevel: 9 },
+  { id: "sq62_silber4", chain: "silberkueste-leben", chainName: "Silberküste · Dorfleben", giver: "Hafenwächterin Livia Mond", title: "Netze, Boote, Mondmarkt", desc: "Stelle 6 Gegenstände an einer Station in Mondhafen oder Noctara her – der Mondmarkt kauft Handgemachtes aus der ganzen Silberküste.", kind: "craft", target: "any", count: 6, xp: 720, gold: 650, x: -640, z: 190, recommendedLevel: 11 },
+  { id: "sq62_silber5", chain: "silberkueste-leben", chainName: "Silberküste · Dorfleben", giver: "Kräuterfrau Sanna Silber", title: "Mondspinnen in den Silberwiesen", desc: "Mondspinnen haben sich in den Wiesen zwischen Silberdorf und Silberhain eingenistet. Erlege 8 von ihnen, dann ist die Küstenstraße wieder sicher.", kind: "kill", target: "mondspinne", count: 8, xp: 880, gold: 760, gearQuality: 0.55, rewardTitle: "Freund der Silberküste", x: -760, z: 20, recommendedLevel: 12 },
+  // Noctara Archiv & Stadt (Lv. 8–18)
+  { id: "sq62_noctara1", chain: "noctara-archiv", chainName: "Noctara · Archiv & Stadt", giver: "Bibliothekarin Noa Mond", title: "Holz für die Archivregale", desc: "Das Archiv von Noctara braucht neue Regale: Sammle 10× Holz an den markierten Bäumen im Mondwald vor den Toren (Taste E). In der Stadt bist du sicher.", kind: "gather", target: "holz", count: 10, xp: 420, gold: 340, x: -900, z: -110, recommendedLevel: 8 },
+  { id: "sq62_noctara2", chain: "noctara-archiv", chainName: "Noctara · Archiv & Stadt", giver: "Bibliothekarin Noa Mond", title: "Schatten auf der Oststraße", desc: "Schattenläufer überfallen Händler auf der Oststraße nach Silberdorf. Vertreibe 8 von ihnen und halte die Straße offen.", kind: "kill", target: "schattenlaeufer", count: 8, xp: 680, gold: 560, x: -880, z: 30, recommendedLevel: 11 },
+  { id: "sq62_noctara3", chain: "noctara-archiv", chainName: "Noctara · Archiv & Stadt", giver: "Bibliothekarin Noa Mond", title: "Silber für die Mondschmiede", desc: "Baue 8× Silbererz an den Silberadern rund um Mondsee und Sternenau ab (Taste E) – die Mondschmiede macht daraus die Klingen unserer Stadtwächter.", kind: "gather", target: "silbererz", count: 8, xp: 950, gold: 800, x: -960, z: -330, recommendedLevel: 14 },
+  { id: "sq62_noctara4", chain: "noctara-archiv", chainName: "Noctara · Archiv & Stadt", giver: "Bibliothekarin Noa Mond", title: "Mondbären vor dem Westtor", desc: "Mondbären plündern die Vorräte westlich von Noctara. Erlege 6 von ihnen draußen vor der Mauer – drinnen halten die Stadtwächter (Level 35) Wache.", kind: "kill", target: "mondbaer", count: 6, xp: 1250, gold: 1050, gearQuality: 0.65, rewardTitle: "Freund des Archivs", x: -1140, z: -10, recommendedLevel: 17 },
+  // Mondsee & Sternenau (Lv. 14–23)
+  { id: "sq62_mondsee1", chain: "mondsee-leben", chainName: "Mondsee & Sternenau", giver: "Mondsee-Fischerin Runa Stern", title: "Sternenwölfe am Seeufer", desc: "Sternenwölfe jagen unsere Fischer am Mondsee-Ufer. Erlege 8 von ihnen – in Sternenau bist du sicher, sie stehen nur draußen.", kind: "kill", target: "sternenwolf", count: 8, xp: 900, gold: 720, x: -860, z: -260, recommendedLevel: 14 },
+  { id: "sq62_mondsee2", chain: "mondsee-leben", chainName: "Mondsee & Sternenau", giver: "Mondsee-Fischerin Runa Stern", title: "Mondblumen rund um den See", desc: "Ernte 10× Kraut an den leuchtenden Mondblumen rund um den Mondsee (Taste E) – Sternenau zahlt gut dafür.", kind: "gather", target: "kraut", count: 10, xp: 1050, gold: 880, x: -980, z: -320, recommendedLevel: 16 },
+  { id: "sq62_mondsee3", chain: "mondsee-leben", chainName: "Mondsee & Sternenau", giver: "Mondsee-Fischerin Runa Stern", title: "Schatteneber in den Sternenwiesen", desc: "Schatteneber wühlen die Sternenwiesen südlich von Sternenau um. Erlege 8 von ihnen, bevor sie unsere Felder ruinieren.", kind: "kill", target: "schatteneber", count: 8, xp: 1300, gold: 1100, x: -1140, z: -295, recommendedLevel: 19 },
+  { id: "sq62_mondsee4", chain: "mondsee-leben", chainName: "Mondsee & Sternenau", giver: "Mondsee-Fischerin Runa Stern", title: "Leerengestalten in der Nacht", desc: "Leerengestalten spuken nördlich von Sternenau in den Sternenwiesen. Banne 8 von ihnen und bringe Ruhe über den Mondsee.", kind: "kill", target: "leerengestalt", count: 8, xp: 1650, gold: 1400, gearQuality: 0.72, rewardTitle: "Hüter des Mondsees", x: -1080, z: -420, recommendedLevel: 22 },
+  // Schattenlande & Kristallberge (Lv. 20–32)
+  { id: "sq62_schatten1", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Moorläuferin Fenja Schatten", title: "Moorschatten im Nebel", desc: "Moorschatten lauern im Nebel des Schattenmoors westlich des Schattenlagers. Vernichte 9 von ihnen – im Lager bist du sicher.", kind: "kill", target: "moorschatten", count: 9, xp: 1500, gold: 1250, x: -1240, z: 90, recommendedLevel: 20 },
+  { id: "sq62_schatten2", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Kristallschleiferin Mira Kristall", title: "Kristallspinnen vor dem Dorf", desc: "Kristallspinnen kriechen aus den Außenstollen östlich von Kristalldorf. Erlege 9 von ihnen – im Dorf halten die Stadtwächter (Level 35) alles feindfrei.", kind: "kill", target: "kristallspinne", count: 9, xp: 1850, gold: 1550, x: -1150, z: -210, recommendedLevel: 23 },
+  { id: "sq62_schatten3", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Kristallschleiferin Mira Kristall", title: "Silberadern der Kristallberge", desc: "Baue 12× Silbererz an den Silberadern der Kristallberge ab (Taste E) – ich schleife daraus die Kristalle für Noctaras Laternen.", kind: "gather", target: "silbererz", count: 12, xp: 2100, gold: 1800, x: -1280, z: -230, recommendedLevel: 26 },
+  { id: "sq62_schatten4", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Moorläuferin Fenja Schatten", title: "Hexen des Schattenmoors", desc: "Schattenhexen führen die Moorschatten an. Erlege 6 von ihnen im tiefen Schattenmoor und brich ihren Bann.", kind: "kill", target: "schattenhexe", count: 6, xp: 2500, gold: 2150, x: -1280, z: 130, recommendedLevel: 28 },
+  { id: "sq62_schatten5", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Kristallschleiferin Mira Kristall", title: "Golems und Leerenwächter", desc: "Kristallgolems bewachen die alten Adern, Leerenwächter die Ruinen im Nordwesten. Zerschlage 7 Kristallgolems – dann ist der Weg in die Leerenruinen offen.", kind: "kill", target: "kristallgolem-mond", count: 7, xp: 3100, gold: 2700, tokens: 60, gearQuality: 0.85, rewardTitle: "Kristallbrecher der Nachtwacht", x: -1290, z: -260, recommendedLevel: 31 },
   // Zug & Unterstadt
   { id: "sq_zug1", chain: "zug-unterstadt", chainName: "Zug & Unterstadt", giver: "Schaffnerin Nyra Mond", title: "Der Zug durch die Tiefenstadt", desc: "Ich fahre den Mondzug: Mondbahnhof Noctara ↔ Tiefenstadt (60 Gold). Von der Tiefenstadt geht es weiter nach Grauwacht auf Map 1. Übers Meer kommt dagegen niemand. Fahre einmal in die neutrale Tiefenstadt und sieh dir den Hauptbahnhof an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
@@ -4700,7 +4751,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 4150, z: 2215, recommendedLevel: 7 },
-  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – draußen bleiben normale Feinde aus Städten/Dörfern draußen, aber Fraktionswachen greifen fremde Fraktionen an (Stufe 61).", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
+  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – draußen bleiben normale Feinde aus Städten/Dörfern draußen, aber fremde Stadtwächter mit Level greifen dich an (Stufe 62).", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
   { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 4000, z: 2150, recommendedLevel: 30 },
   { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 4180, z: 1980, recommendedLevel: 34 },
   { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 4150, z: 2215, recommendedLevel: 36 },

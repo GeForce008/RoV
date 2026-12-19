@@ -28,8 +28,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.1.1 Stufe 61 + Package 6.1.1",
-  sponsors.includes('GAME_VERSION = "Auralis v6.1.1 – Stufe 61"') && pkg.version === "6.1.1");
+check("Version v6.2 Stufe 62 + Package 6.2.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.2 – Stufe 62"') && pkg.version === "6.2.0");
 check("Editor v1.9.14 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
@@ -77,7 +77,7 @@ check("Guard-Zonen Map 1 gegen Nachtwacht, eigene Fraktionen sicher",
   && guardZoneAt(0, W(72), "nachtwacht")?.place === "Grauwacht"
   && guardZoneAt(0, W(72), "sonnenbund") === null
   && guardZoneAt(0, W(72), "sturmklinge") === null);
-check("Tiefenstadt neutral (keine Guard-Zone), Warnung 8 s + Schuss",
+check("Tiefenstadt neutral (keine Guard-Zone), Warnung 8 s + Wächter-Schuss",
   guardZoneAt(4000, 2150, "sonnenbund") === null
   && guardZoneAt(4000, 2150, "nachtwacht") === null
   && engine.includes("guardZoneAt(p.x, p.z, this.state.faction)")
@@ -153,7 +153,7 @@ check("Neue Kreaturen gespawnt (Silberhirsch/-krabbe, Mondbär, Schatteneber, Kr
 // Getrennte Kartenanzeige + keine Teleport-Abkürzungen
 check("Weltkarte/Minimap nur aktuelle Map (bounds/crop/onMap/Tiefenstadt-Plan)",
   app.includes("MAP_DEFS[currentMap]") && app.includes("cropStyle")
-  && app.includes("onMap(poi.x, poi.z)") && app.includes("Getrennte Maps (Stufe 61)")
+  && app.includes("onMap(poi.x, poi.z)") && app.includes("Getrennte Maps (Stufe 6")
   && app.includes("Tiefenstadt · neutral") && app.includes("Westmeer-Linie"));
 check("Keine Map-Sprünge: Makler/Haus/Gasthaus/Respawn/PvP/Story/Kopfgeld",
   app.includes("Besichtigung nur auf derselben Map")
@@ -161,8 +161,9 @@ check("Keine Map-Sprünge: Makler/Haus/Gasthaus/Respawn/PvP/Story/Kopfgeld",
   && engine.includes("requireMap1") && engine.includes("Respawn nur auf derselben Map")
   && engine.includes("Kopfgeld-Teleport nicht über die Fraktions-Maps")
   && engine.includes("Die Gildenhalle steht in Grauwacht"));
-check("Changelog Stufe 61 oben, ehrlich (Fraktion 3/4, simuliert, Stimme)",
-  app.indexOf("Stufe 61 / v6.1") >= 0
+check("Changelog Stufe 61 erhalten, ehrlich (Fraktion 3/4, simuliert, Stimme)",
+  app.indexOf("Stufe 62 / v6.2") >= 0
+  && app.indexOf("Stufe 62 / v6.2") < app.indexOf("Stufe 61 / v6.1")
   && app.indexOf("Stufe 61 / v6.1") < app.indexOf("Stufe 60 / v6.0")
   && app.includes("Fraktion 3/4 noch nicht gebaut")
   && app.includes("neue NPCs noch nicht eigens vertont"));

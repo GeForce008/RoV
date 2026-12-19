@@ -4,21 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 Award,
 Backpack,
-ChevronLeft,
-ChevronRight,
 Coins,
 Crown,
 Eye,
 EyeOff,
 Flag, Hammer,
 HelpCircle,
-Handshake,
 Home,
 Info,
 Lock,
 Map as MapIcon,
 Maximize,
-Megaphone,
 Menu,
 Minimize,
 MessageSquare,
@@ -79,10 +75,6 @@ import { DEVELOPERS_LABEL,
 GAME_VERSION,
 LOADING_TIPS,
 PRODUCTION_LABEL,
-SPONSOR_CONTACT_EMAIL,
-SPONSOR_PACKAGES,
-SPONSOR_SLOTS,
-type SponsorSlot,
 } from "./game/sponsors";
 import {
 ACHIEVEMENTS,
@@ -953,9 +945,10 @@ export function App() {
   const engineRef = useRef<Engine | null>(null);
   const queryClient = useQueryClient();
 
-  // Start-Intro (v6.1.1, Ronny): Entwickler boses & GeForce008 → Hauptmenü.
-  // Partner bleiben über das Hauptmenü erreichbar, keine Auto-Sequenz mehr.
-  const [screen, setScreen] = useState<"intro" | "partners" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "intro");
+  // Start-Intro (v6.1.1): Entwickler boses & GeForce008 → Hauptmenü.
+  // Stufe 62 (Rainer): Sponsoren-Tafel/Partner-Seite komplett entfernt,
+  // nach dem Intro geht es direkt ins Hauptmenü.
+  const [screen, setScreen] = useState<"intro" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "intro");
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [worldLoad, setWorldLoad] = useState<{ percent: number; label: string }>({ percent: 0, label: "Welt wird geladen …" });
   const worldLoadRef = useRef(worldLoad);
@@ -1219,8 +1212,8 @@ export function App() {
   // überspringbar). Kein Weltbau während des Intros – die Map lädt erst
   // nach Charakter + Server (Ladebildschirm-Regel bleibt).
   useEffect(() => {
-    if (screen !== "intro" && screen !== "partners") return;
-    const ms = screen === "intro" ? 3400 : 5600;
+    if (screen !== "intro") return;
+    const ms = 3400;
     const t = setTimeout(() => setScreen("menu"), ms);
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -3513,8 +3506,6 @@ export function App() {
 
       {screen === "intro" && <IntroScreen onNext={() => setScreen("menu")} />}
 
-      {screen === "partners" && <PartnersScreen onNext={() => setScreen("menu")} />}
-
       {screen === "loading" && loading && <LoadingScreen loading={loading} />}
 
       {screen === "menu" && (
@@ -3525,7 +3516,6 @@ export function App() {
           isFullscreen={isFullscreen}
           account={currentAccount}
           onToggleFullscreen={() => void toggleFullscreen()}
-          onShowPartners={() => setScreen("partners")}
           onAuth={(account, remember) => {
             writeSession(account, remember);
             pendingAccountRef.current = account.username;
@@ -4959,221 +4949,8 @@ export function App() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Start-Sequenz, Sponsoren & Hauptmenü
+// Start-Intro & Hauptmenü (Stufe 62: ohne Sponsoren)
 // ─────────────────────────────────────────────────────────────────────────────
-
-/** Ein Sponsorenplatz: echtes Logo, sobald in sponsors.ts eingetragen, sonst Platzhalter. */
-function SponsorCard({ slot, large = false }: { slot: SponsorSlot; large?: boolean }) {
-  const inner = (
-    <>
-      <div
-        className={`flex w-full items-center justify-center rounded-lg border border-dashed bg-black/35 px-3 text-center ${
-          large ? "min-h-28" : "min-h-16 sm:min-h-20"
-        }`}
-        style={{ borderColor: `${slot.accent}88` }}
-      >
-        {slot.logoUrl ? (
-          <span className="flex flex-col items-center gap-1.5 py-1">
-            <img
-              src={slot.logoUrl}
-              alt={`Logo: ${slot.headline}`}
-              className={`${large ? "h-24 w-24" : "h-16 w-16 sm:h-20 sm:w-20"} rounded-full border-2 object-cover`}
-              style={{ borderColor: slot.accent }}
-            />
-            <span className={`game-font font-bold text-[#e8dcc0] ${large ? "text-2xl" : "text-base sm:text-lg"}`}>
-              {slot.headline}
-            </span>
-          </span>
-        ) : (
-          <span className="flex flex-col items-center gap-1.5 py-2">
-            <Megaphone size={large ? 30 : 24} style={{ color: slot.accent }} aria-hidden="true" />
-            <span className={`game-font font-bold text-[#e8dcc0] ${large ? "text-xl" : "text-sm sm:text-base"}`}>{slot.headline}</span>
-          </span>
-        )}
-      </div>
-      <div className="mt-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: slot.accent }}>
-        {slot.tier}
-      </div>
-      <p className="mt-0.5 text-sm leading-snug text-[#cfe0d4]">{slot.subline}</p>
-    </>
-  );
-  const cls = "plate-soft block w-full rounded-xl p-3 text-left";
-  if (!slot.linkUrl) return <div className={cls}>{inner}</div>;
-  return (
-    <div className={cls}>
-      <a
-        href={slot.linkUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="block"
-        aria-label={`Sponsor: ${slot.headline} – YouTube-Kanal öffnen`}
-      >
-        {inner}
-      </a>
-      <a
-        href={slot.linkUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="btn-gold mt-2 flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-bold"
-        aria-label={`${slot.headline} auf YouTube öffnen`}
-      >
-        ▶ {slot.headline} auf YouTube
-      </a>
-      {slot.secondLinkUrl && (
-        <a
-          href={slot.secondLinkUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1.5 flex min-h-8 items-center justify-center rounded-md px-3 text-xs text-[#9db3a8] underline"
-          aria-label={`${slot.secondLinkLabel ?? "Weiterer Link"}: ${slot.headline}`}
-        >
-          {slot.secondLinkLabel ?? "Weiterer Link"}
-        </a>
-      )}
-    </div>
-  );
-}
-
-/** Stufe 7: Sponsoren-Mappe – was Sponsoren bekommen, Logo-Plätze und Pakete. */
-function SponsorInfoModal({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-2 pb-safe sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Sponsoren-Mappe von Auralis">
-      <div className="plate toast-in max-h-[92dvh] w-[min(96vw,680px)] overflow-y-auto rounded-xl p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="game-font flex items-center gap-2 text-2xl font-bold text-[#ffe082]">
-              <Handshake size={24} className="text-[#c9a24b]" /> Sponsoren-Mappe
-            </div>
-            <div className="mt-0.5 text-sm text-[#9db3a8]">Auralis · {PRODUCTION_LABEL} · {GAME_VERSION}</div>
-          </div>
-          <button type="button" aria-label="Sponsoren-Mappe schließen" className="btn-dark flex h-10 w-10 shrink-0 items-center justify-center rounded-md" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </div>
-        <p className="mt-3 text-[15px] leading-relaxed text-[#e8dcc0]">
-          Auralis ist ein wachsendes Open-World-MMORPG mit eigener Welt, Hauptgeschichte, Gilden,
-          Expeditionen und Raid – gebaut in Ausbaustufen, jede Stufe ein sichtbares Update.
-          Ihre Marke begleitet jeden Spieler von Anfang an: sichtbar, aber nie störend.
-          Werbung erscheint nur beim Start und in den Menüs, niemals mitten im Kampf.
-        </p>
-        <div className="game-font mt-4 font-bold text-[#c9a24b]">Was Sponsoren bekommen</div>
-        <ul className="mt-1.5 flex flex-col gap-1.5 text-sm leading-relaxed text-[#cfe0d4]">
-          <li className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2"><span className="font-bold text-[#ffe082]">Logo-Plätze:</span> Ihr Logo auf der Partner-Seite nach dem Startbildschirm „{PRODUCTION_LABEL}“ – bei jedem Spielstart, für jeden Spieler.</li>
-          <li className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2"><span className="font-bold text-[#ffe082]">Werbefenster:</span> rotierendes Sponsorenfenster im Hauptmenü neben Login und Charakterauswahl, mit Werbetext und Link zu Ihrer Seite.</li>
-          <li className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2"><span className="font-bold text-[#ffe082]">Nennung:</span> als Partner in den Credits, im Hilfe-Menü und in dieser Sponsoren-Mappe.</li>
-          <li className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2"><span className="font-bold text-[#ffe082]">Wachstum inklusive:</span> Jede neue Ausbaustufe (Multiplayer-Backend, UE5-Version) vergrößert die Reichweite Ihrer Plätze – Bestandssponsoren behalten ihre Position.</li>
-        </ul>
-        <div className="game-font mt-4 font-bold text-[#c9a24b]">Pakete (Preise auf Anfrage)</div>
-        <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
-          {SPONSOR_PACKAGES.map((pkg) => (
-            <div
-              key={pkg.id}
-              className="rounded-lg border bg-black/30 p-3"
-              style={{ borderColor: `${pkg.accent}99` }}
-            >
-              <div className="game-font font-bold" style={{ color: pkg.accent }}>{pkg.name}</div>
-              <div className="mt-0.5 text-xs font-bold text-[#9db3a8]">{pkg.priceNote}</div>
-              <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-snug text-[#cfe0d4]">
-                {pkg.perks.map((perk) => (
-                  <li key={perk} className="flex gap-1.5">
-                    <span style={{ color: pkg.accent }}>◆</span>
-                    <span>{perk}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <div className="game-font mt-4 font-bold text-[#c9a24b]">Freie Plätze im Spiel</div>
-        <div className="mt-1.5 grid grid-cols-2 gap-2">
-          {SPONSOR_SLOTS.map((slot) => (
-            <div key={slot.id} className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
-              <span className="font-bold" style={{ color: slot.accent }}>{slot.tier}</span>
-              <span className="block text-xs text-[#9db3a8]">{slot.logoUrl ? slot.headline : "Frei – hier könnte Ihr Logo stehen"}</span>
-            </div>
-          ))}
-        </div>
-        <div className="game-font mt-4 font-bold text-[#c9a24b]">So geht es</div>
-        <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-[#cfe0d4]">
-          <li>Kontakt aufnehmen und Wunschplatz nennen (Hauptsponsor, Partner oder Unterstützer).</li>
-          <li>Logo und Werbetext liefern – wir setzen sie in die Sponsorenplätze ein.</li>
-          <li>Ab dem nächsten Start sehen alle Spieler Ihre Marke in Auralis.</li>
-        </ol>
-        <div className="mt-4 rounded-lg border border-[#c9a24b]/50 bg-black/40 px-3 py-2.5 text-sm">
-          <span className="font-bold text-[#ffe082]">Kontakt für Sponsoring: </span>
-          {SPONSOR_CONTACT_EMAIL ? (
-            <a href={`mailto:${SPONSOR_CONTACT_EMAIL}`} className="font-bold text-[#a8e6ff] underline">{SPONSOR_CONTACT_EMAIL}</a>
-          ) : (
-            <span className="text-[#cfe0d4]">[E-Mail-Adresse wird hier eingetragen]</span>
-          )}
-        </div>
-        <button type="button" className="btn-gold game-font mt-4 min-h-11 w-full rounded-lg text-base" onClick={onClose}>
-          Verstanden
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Festes Werbe-/Sponsorenfenster mit rotierenden Plätzen.
- * Steht im Hauptmenü und im Hilfe-Menü – nie als Popup im Gameplay.
- */
-function SponsorWindow({ compact = false }: { compact?: boolean }) {
-  const [index, setIndex] = useState(0);
-  const [showInfo, setShowInfo] = useState(false);
-  useEffect(() => {
-    const iv = window.setInterval(() => setIndex((i) => (i + 1) % SPONSOR_SLOTS.length), 4200);
-    return () => window.clearInterval(iv);
-  }, []);
-  const slot = SPONSOR_SLOTS[index % SPONSOR_SLOTS.length] ?? SPONSOR_SLOTS[0];
-  return (
-    <aside aria-label="Sponsorenfenster" className="plate rounded-xl p-3.5">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div className="game-font flex items-center gap-2 text-base font-bold text-[#c9a24b]">
-          <Megaphone size={18} /> Sponsorenfenster
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Vorherige Sponsoren-Anzeige"
-            className="btn-dark flex h-9 w-9 items-center justify-center rounded-md"
-            onClick={() => setIndex((i) => (i - 1 + SPONSOR_SLOTS.length) % SPONSOR_SLOTS.length)}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <button
-            type="button"
-            aria-label="Nächste Sponsoren-Anzeige"
-            className="btn-dark flex h-9 w-9 items-center justify-center rounded-md"
-            onClick={() => setIndex((i) => (i + 1) % SPONSOR_SLOTS.length)}
-          >
-            <ChevronRight size={17} />
-          </button>
-        </div>
-      </div>
-      <div key={slot.id} className="toast-in">
-        <SponsorCard slot={slot} large={!compact} />
-      </div>
-      <div className="mt-2.5 flex items-center justify-center gap-1.5" aria-hidden="true">
-        {SPONSOR_SLOTS.map((s, i) => (
-          <span key={s.id} className="h-1.5 rounded-full transition-all" style={{ width: i === index ? 18 : 7, background: i === index ? "#c9a24b" : "#3a4a42" }} />
-        ))}
-      </div>
-      <button
-        type="button"
-        className="btn-gold game-font mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg text-base"
-        onClick={() => setShowInfo(true)}
-      >
-        <Handshake size={19} /> Sponsoren-Mappe ansehen
-      </button>
-      <div className="mt-2 text-center text-[11px] leading-relaxed text-[#7d9489]">
-        Werbung nur im Menü – nie mitten im Spiel.
-      </div>
-      {showInfo && <SponsorInfoModal onClose={() => setShowInfo(false)} />}
-    </aside>
-  );
-}
 
 /** Anleitung: Auralis als Anwendung installieren / Desktop-Verknüpfung (Windows + Chrome). */
 function InstallModal({ onClose }: { onClose: () => void }) {
@@ -5269,20 +5046,20 @@ function CreditsModal({ onClose }: { onClose: () => void }) {
           </div>
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
             <div className="text-[11px] text-[#9db3a8]">Welt</div>
-            <div className="font-bold">Grauwacht &amp; die fünf Regionen</div>
+            <div className="font-bold">Grauwacht, Mondlande &amp; Tiefenstadt</div>
           </div>
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
             <div className="text-[11px] text-[#9db3a8]">Waffen</div>
             <div className="font-bold">14 Waffen mit Skilltrees</div>
           </div>
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
-            <div className="text-[11px] text-[#9db3a8]">Partner</div>
-            <div className="font-bold">Plätze frei – siehe Sponsorenfenster</div>
+            <div className="text-[11px] text-[#9db3a8]">Fraktionen</div>
+            <div className="font-bold">Sonnenbund · Nachtwacht · Sturmklinge</div>
           </div>
         </div>
         <p className="mt-4 text-sm leading-relaxed text-[#cfe0d4]">
           {PRODUCTION_LABEL}. Alle Namen, Karten und Inhalte von Auralis sind eigenständig.
-          Danke an alle Spieler – und an die Partner, die diese Welt mit möglich machen.
+          Danke an alle Spieler, die diese Welt mit Leben füllen.
         </p>
         <button type="button" className="btn-gold game-font mt-4 min-h-11 w-full rounded-lg text-base" onClick={onClose}>
           Zurück ins Hauptmenü
@@ -5361,33 +5138,6 @@ function IntroScreen({ onNext }: { onNext: () => void }) {
       </div>
       <div className="absolute bottom-24 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/60 px-3 py-1 text-xs text-[#e8dcc0] sm:bottom-4">
         Klicken oder Taste drücken zum Überspringen
-      </div>
-    </div>
-  );
-}
-
-/** Partner-Bildschirm (Sponsoren-Plätze), über das Hauptmenü erreichbar. */
-function PartnersScreen({ onNext }: { onNext: () => void }) {
-  return (
-    <div className="absolute inset-0 z-40 overflow-y-auto bg-[radial-gradient(ellipse_at_top,rgba(26,36,32,0.55)_0%,rgba(0,0,0,0.9)_80%)] pb-safe pt-safe">
-      <div className="mx-auto flex min-h-full w-[min(96vw,980px)] flex-col items-center justify-center px-3 py-8 text-center">
-        <div className="game-font flex items-center gap-2.5 text-4xl font-bold tracking-wide text-[#e8dcc0] sm:text-5xl" style={{ textShadow: "0 4px 24px rgba(0,0,0,0.9)" }}>
-          <Award size={38} className="text-[#c9a24b]" aria-hidden="true" /> Unsere Partner
-        </div>
-        <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#cfe0d4]">
-          {PRODUCTION_LABEL} dankt allen Partnern, die Auralis möglich machen.
-          Vielen Dank an unsere Partner – weitere Plätze sind noch frei.
-        </p>
-        <div className="mt-6 grid w-full grid-cols-2 gap-3 lg:grid-cols-3">
-          {SPONSOR_SLOTS.map((slot) => (
-            <SponsorCard key={slot.id} slot={slot} />
-          ))}
-        </div>
-        <button type="button" className="btn-gold game-font mt-7 min-h-12 shrink-0 rounded-lg px-8 text-lg shadow-[0_8px_28px_rgba(0,0,0,0.65)]" onClick={onNext}>
-          Zum Hauptmenü
-        </button>
-        <div className="mt-3 text-xs text-[#9db3a8]">Taste drücken zum Überspringen · Sponsor werden: im Hauptmenü</div>
-        <div className="mt-5 text-xs font-bold text-[#7d9489]">{GAME_VERSION} · {PRODUCTION_LABEL}</div>
       </div>
     </div>
   );
@@ -5503,9 +5253,18 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 62 / v6.2 – Fraktion 2 voller, Stadtwächter mit Level, keine Sponsoren",
+    punkte: [
+      "🌙 Wie du gesagt hast, Rainer: Fraktion 2 ist jetzt viel voller wie Fraktion 1, aber eigener silber-violetter Stil, keine Kopie – mehr Dekoration in den ganzen Mondlanden (Silberbirken, Mondblumen-Wiesen, Büsche, Kristalle, Felsen, Mondlaternen an allen Straßen, Banner/Fackeln/Blumenkübel/Kisten in jeder Siedlung, Feldzäune, Gebiets-Schilder mit Level), rund 70 neue Gegner draußen vor den Siedlungen (Level 3–30 steigend je Gebiet, Städte/Dörfer bleiben feindfrei) und 18 neue Quests in vier Reihen (Silberküste, Noctara-Archiv, Mondsee & Sternenau, Schattenlande & Kristallberge) mit sechs neuen Questgebern.",
+      "⚔️ Kein Schaden mehr aus der Luft: Echte Stadtwächter stehen sichtbar in jeder Siedlung, alle mit demselben Level je Siedlung – Anfangsgebiet Grauwacht/Grünau und Silberhain Level 10, weiter draußen immer höher, Noctara und Kristalldorf Level 35, Auralia Level 40. Das Level steht über dem Kopf. Fremde Fraktion? Die Wächter kommen sichtbar auf dich zu, warnen dich 8 Sekunden und greifen dann selbst an (Nahkampf + sichtbare Schüsse aus ihrer Hand). 63 zusätzliche Wächter patrouillieren in allen Siedlungen.",
+      "🚫 Sponsoren-Tafel komplett weg: keine Partner-Seite, kein Sponsorenfenster, keine Sponsoren-Mappe mehr. Start-Intro mit den Entwicklern boses & GeForce008 bleibt, danach direkt Hauptmenü – Account → Charakter → Server, Charakter- und Serverauswahl als Karten. Getrennte Fraktions-Maps, Zug durch die neutrale Tiefenstadt und feindfreie Siedlungen bleiben wie in Stufe 61.",
+      "Ehrlich: Fraktion 3/4 noch nicht gebaut, Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont (499 Sprachzeilen bleiben) – deine Sichtprüfung im Spiel ersetzt kein Test hier. Backup von Stufe 61 liegt bereit.",
+    ],
+  },
+  {
     titel: "v6.1.1 – Start-Intro mit den Entwicklern",
     punkte: [
-      "🎬 Neues Intro beim Spielstart: AURALIS groß im Bild, darunter die Entwickler boses & GeForce008 – wie von Ronny gewünscht. Nach wenigen Sekunden geht es direkt ins Hauptmenü (Account → Charakter → Server), jederzeit per Klick, Taste oder Weiter-Knopf überspringbar. Die Partner-Seite bleibt über das Hauptmenü erreichbar, die Welt lädt wie bisher erst nach Charakter und Server.",
+      "🎬 Neues Intro beim Spielstart: AURALIS groß im Bild, darunter die Entwickler boses & GeForce008 – wie von Ronny gewünscht. Nach wenigen Sekunden geht es direkt ins Hauptmenü (Account → Charakter → Server), jederzeit per Klick, Taste oder Weiter-Knopf überspringbar. Die Welt lädt wie bisher erst nach Charakter und Server. (Partner-Seite seit Stufe 62 komplett entfernt.)",
     ],
   },
   {
@@ -5787,7 +5546,6 @@ function MenuScreen(props: {
   isFullscreen: boolean;
   account: LocalAccount | null;
   onToggleFullscreen: () => void;
-  onShowPartners: () => void;
   onAuth: (account: LocalAccount, remember: boolean) => void;
   onLogout: () => void;
   onDeleteAccount: (account: LocalAccount) => Promise<void>;
@@ -5900,7 +5658,7 @@ function MenuScreen(props: {
           </nav>
         </div>
 
-        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog v5.2.1">
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 62">
           <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
           <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
           <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
@@ -5969,20 +5727,20 @@ function MenuScreen(props: {
               <div className="game-font mb-1 text-lg font-bold text-[#c9a24b]">Charakter auswählen ({props.characters.length}/{CHARACTER_SLOTS})</div>
               <p className="mb-3 text-sm text-[#9db3a8]">Erst Charakter, danach Server – so wie es sich gehört, {account.username}.</p>
               {props.loading && <div className="py-3 text-sm text-[#9db3a8]">Spielstände werden geladen …</div>}
-              <div className="flex flex-col gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {Array.from({ length: CHARACTER_SLOTS }, (_, slot) => {
                   const c = props.characters[slot];
                   if (!c) return (
                     <button key={`empty-${slot}`} type="button" aria-pressed={pendingCreate}
                       aria-label={`Freier Charakterplatz ${slot + 1}: neuen Charakter erstellen`}
-                      className={`${pendingCreate ? "btn-gold" : "btn-dark"} flex min-h-14 items-center gap-2 rounded-lg border-dashed px-3 text-left`}
+                      className={`${pendingCreate ? "btn-gold" : "btn-dark"} flex min-h-20 items-center gap-3 rounded-xl border-dashed px-4 text-left`}
                       onClick={() => { setPendingCreate(true); setSelectedChar(null); }}>
                       <UserPlus size={20} /><span><b>Freier Platz {slot + 1} – neuer Charakter</b><span className="block text-xs opacity-80">Erstellen, danach Server wählen</span></span>
                     </button>
                   );
                   const active = selectedChar === c.id;
                   return (
-                    <div key={c.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${active ? "border-[#c9a24b] bg-[#c9a24b]/15" : "border-[#3a4a42] bg-black/30"}`}>
+                    <div key={c.id} className={`flex min-h-20 items-center gap-2 rounded-xl border px-3.5 py-3 ${active ? "border-[#e0bc63] bg-[#c9a24b]/15 shadow-[0_0_0_1px_rgba(224,188,99,0.55)]" : "border-[#3a4a42] bg-black/30"}`}>
                       <button type="button" aria-pressed={active} aria-label={`Charakter ${c.name} auswählen`} className="min-w-0 flex-1 text-left"
                         onClick={() => { setSelectedChar(c.id); setPendingCreate(false); }}>
                         <span className="block truncate font-bold text-[#e8dcc0]"><span className="mr-1.5 rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Platz {slot + 1}</span>{c.name} {active ? "◆ ausgewählt" : ""}</span>
@@ -6010,14 +5768,14 @@ function MenuScreen(props: {
             <div>
               <div className="game-font mb-1 flex items-center gap-2 text-lg font-bold text-[#c9a24b]"><Server size={20} /> Serverauswahl</div>
               <p className="mb-3 text-sm text-[#9db3a8]">{char ? `Charakter: ${char.name} (Level ${char.level})` : "Neuer Charakter wird erstellt"} · Auslastung & Warteschlange simuliert.</p>
-              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Server wählen">
+              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Server wählen">
                 {GAME_SERVERS.map((srv) => {
                   const st = serverLoad(srv);
                   const active = srv.id === serverId;
                   return (
                     <button key={srv.id} type="button" role="radio" aria-checked={active}
                       aria-label={`Server ${srv.name}, ${srv.kind}, Auslastung ${st.label} ${st.load} Prozent${st.queue > 0 ? `, Warteschlange ${st.queue}` : ""}`}
-                      className={`rounded-lg border px-3 py-2 text-left ${active ? "border-[#c9a24b] bg-[#c9a24b]/10" : "border-[#3a4a42] bg-black/30"}`}
+                      className={`rounded-xl border px-3.5 py-3 text-left transition ${active ? "border-[#e0bc63] bg-[#c9a24b]/15 shadow-[0_0_0_1px_rgba(224,188,99,0.55)]" : "border-[#3a4a42] bg-black/30 hover:border-[#c9a24b]/60"}`}
                       onClick={() => setServerId(srv.id)}>
                       <span className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="font-bold text-[#e8dcc0]">{srv.name} <span className="rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] font-bold text-[#a8e6ff]">{srv.kind}</span></span>
@@ -6108,11 +5866,9 @@ function MenuScreen(props: {
       )}
       {fenster === "ueber" && (
         <MenuModal titel="Über uns" onClose={() => setFenster(null)} wide>
-          <p className="text-sm leading-relaxed text-[#cfe0d4]"><b className="text-[#ffe082]">{PRODUCTION_LABEL}</b> · {GAME_VERSION}. Alle Namen, Karten und Inhalte von Auralis sind eigenständig. Danke an alle Spieler und Partner.</p>
-          <div className="mt-4"><SponsorWindow /></div>
+          <p className="text-sm leading-relaxed text-[#cfe0d4]"><b className="text-[#ffe082]">{PRODUCTION_LABEL}</b> · {GAME_VERSION}. Alle Namen, Karten und Inhalte von Auralis sind eigenständig. Danke an alle Spieler.</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button type="button" className="btn-gold col-span-2 min-h-12 rounded-lg font-bold" onClick={() => setShowInstall(true)}>⬇ Als Anwendung installieren</button>
-            <button type="button" className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={() => { setFenster(null); props.onShowPartners(); }}><Handshake size={17} /> Unsere Partner</button>
             <button type="button" aria-pressed={props.isFullscreen} className="btn-dark flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={props.onToggleFullscreen}>{props.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {props.isFullscreen ? "Fenster" : "Vollbild"}</button>
             <button type="button" className="btn-dark col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-lg font-bold" onClick={() => setShowCredits(true)}><Award size={17} /> Credits</button>
           </div>
@@ -17640,7 +17396,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
-        <span className="w-full">🗺️ Getrennte Maps (Stufe 61): Du siehst nur deine aktuelle Map – <b>{bounds.name}</b> ({bounds.owner}). Die andere Fraktions-Map wird nicht gezeigt und ist nicht zu erschwimmen: Einziger Weg ist der Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt kostenlos, Tiefenstadt ↔ Mondbahnhof Noctara 60 Gold). Schnellreise nur innerhalb dieser Map.</span>
+        <span className="w-full">🗺️ Getrennte Maps (Stufe 62): Du siehst nur deine aktuelle Map – <b>{bounds.name}</b> ({bounds.owner}). Die andere Fraktions-Map wird nicht gezeigt und ist nicht zu erschwimmen: Einziger Weg ist der Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt kostenlos, Tiefenstadt ↔ Mondbahnhof Noctara 60 Gold). Schnellreise nur innerhalb dieser Map.</span>
         {((story && !onMap(story.x, story.z)) || (tracked && !onMap(tracked.x, tracked.z))) && (
           <span className="w-full font-bold text-[#ffcc80]">🚂 Dein Questziel liegt auf einer anderen Map – fahre per Zug durch die neutrale Tiefenstadt dorthin.</span>
         )}
@@ -18738,7 +18494,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             und Stumm-Schalter in den Einstellungen.
           </span>
           <span className="mt-1 block">
-            <span className="font-bold text-[#ba68c8]">Stufe 7 – Charaktere, Multiplayer-Vorbereitung, Raid &amp; Sponsoren (jetzt spielbar):</span>{" "}
+            <span className="font-bold text-[#ba68c8]">Stufe 7 – Charaktere, Multiplayer-Vorbereitung, Raid (jetzt spielbar):</span>{" "}
             deutlich menschlichere Figuren (Gesichter mit Augen/Iris, Brauen, Nase, Lippen, Ohren,
             Haare mit Volumen und Strähnen, Hals/Schultern, Arme mit Ellenbogen, Händen und Fingern,
             Beine mit Knien und Stiefeln, detaillierte Rüstung mit Brustplatten, Schulterplatten,
@@ -18751,8 +18507,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
             (Client, Dedicated Server, Datenbank, Chatserver, Anti-Cheat) – alles ehrlich als
             Vorbereitung/Simulation gekennzeichnet. Erster Raid „Thron der Leere“ für 10 Spieler
             (9 simulierte Mitspieler) mit drei Bossen, Runenschild-Mechanik und wöchentlicher
-            Raid-Belohnung. Sponsorenfenster um die Sponsoren-Mappe erweitert
-            (Logo-Plätze, Werbefenster, Nennung; Pakete Bronze/Silber/Gold).
+            Raid-Belohnung.
             Wasser richtig gemacht: Wellen, Himmels-Reflexion, Sonnenglanz, Uferschaum,
             Fluss mit Strömung, Wasserfall am Stillsee und Regen-Ringe. Schwimmen & Tauchen
             (V tauchen, Leertaste auftauchen, Luft-Anzeige) in See, Meer und Oase.
@@ -18953,10 +18708,6 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
         </div>
       </div>
 
-      <div className="game-font mt-5 font-bold text-[#c9a24b]">Partner &amp; Sponsoren</div>
-      <div className="mt-2">
-        <SponsorWindow compact />
-      </div>
       <div className="mt-3 rounded-lg border border-[#3a4a42] bg-black/30 p-3 text-center text-sm leading-relaxed text-[#cfe0d4]">
         <span className="game-font font-bold text-[#ffe082]">{PRODUCTION_LABEL}</span>
         <br />

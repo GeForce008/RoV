@@ -3,6 +3,17 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-19 – Spiel v6.2 / Stufe 62 (Muse, Rainers Auftrag: Repo-Build + Tests, dann live)
+- Basis: main c41e06e (Spiel v6.1.1 Start-Intro Entwickler boses & GeForce008, Editor v1.9.14, Rust). Spiel-Stufe, KEINE Editor-Version. editor.html, EDITOR_VERSION, welt-overrides.json, rust/**, Launcher unverändert. Backup-Branch backup/stufe-61.
+- Rainers Feedback: Fraktion 2 voller wie Fraktion 1 (eigener Stil, keine Kopie), kein Schaden aus der Luft, mehr Stadtwächter mit Level, Sponsoren-Tafel komplett weg, Startbild/Intro bleibt, Menü danach überarbeiten.
+- Mondlande viel voller: Silberbirken, Mondblumen-Wiesen, Büsche, Kristalle, Felsen, Mondlaternen an allen Straßen, Banner/Fackeln/Blumenkübel/Kisten in jeder Siedlung, Feldzäune, Gebiets-Schilder mit Wächter-Level (buildMondlande62, instanziiert + Radius-Laden).
+- Rund 70 neue Gegner draußen vor den Siedlungen (72 Spawn-Punkte, Level 3–30 steigend je Gebiet; Städte/Dörfer feindfrei), 18 neue Quests in 4 Reihen, 6 neue Questgeber, 8 neue Bewohner.
+- KEIN Schaden aus der Luft: Stadtwächter sind echte sichtbare NPCs, Level über dem Kopf, alle Wächter einer Siedlung identisch (23 Siedlungen: Anfangsgebiet Grauwacht/Silberhain Level 10, weiter draußen höher, Noctara/Kristalldorf 35, Auralia 40); 63 zusätzliche Wächter patrouillieren, kommen bei fremder Fraktion sichtbar her, warnen 8 Sekunden und greifen dann selbst an (Nahkampf + sichtbarer Schuss aus der Hand).
+- Sponsoren komplett entfernt (Partner-Seite, Sponsor-Fenster, Hilfe-/Credits-Abschnitte; sponsors.ts enthält nur noch Version/Entwickler/Ladetipps, geforce008Logo.ts ungenutzt liegen gelassen). Start-Intro Entwickler boses & GeForce008 bleibt, danach direkt Hauptmenü. Menü: Account → Charakter → Server als Karten, keine Textwand.
+- Getrennte Fraktions-Maps, Westmeer-Sperre, Zug durch Tiefenstadt, Tiefenstadt neutral bleiben. Audio 499 extern ?v=62, Cloud-Overlay genau einmal, keine Auto-Qualität, kein WebGPU.
+- Ehrlich: Fraktion 3/4 noch nicht gebaut, Mitspieler simuliert, neue NPCs nicht eigens vertont, Rainers Sichtprüfung (Deko/Wächter/FPS) offen, Download-Link noch alt.
+- Tests: Typecheck grün, test:stufe62 neu (21 Checks), Intro/Stufe 41/47–61 + Hauptmenü/Menü/Lazyload/Ladescreen/Koord-Perf/Stadt-Perf/Perf60/Bauplan/Schiffe/Merge/Editor-Boot/Löschungen/Engine60 grün, Schutz-Check 17/17.
+
 ## 2026-12-19 – Spiel v6.1.1 Start-Intro Entwickler (Ronny + Muse, nur Spiel)
 
 - Ronny-Auftrag: Live-Version ohne Rust, Intro beim Start vom Spiel, Entwickler stehen dort: boses und GeForce008. Basis-Head `90d6e21` (Rust v0.8.0, Spiel Stufe 61/v6.1, Editor v1.9.14).

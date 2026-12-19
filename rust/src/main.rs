@@ -1421,7 +1421,7 @@ fn build_world() -> World {
 struct DynInstances {
     npc: Vec<Instance>, enemies: [Vec<Instance>; 4], proj: Vec<Instance>,
     loot: Vec<Instance>, herb: Vec<Instance>, editor_tree: Vec<Instance>,
-    editor_rock: Vec<Instance>, editor_house: Vec<Instance>,
+    editor_rock: Vec<Instance>, editor_house: Vec<Instance>, editor_by_kind: [Vec<Instance>; 17], editor_highlight: Vec<Instance>,
     limbs: Vec<Instance>, clouds: Vec<Instance>, sword: Vec<Instance>, shield: Vec<Instance>,
 }
 
@@ -1642,6 +1642,7 @@ struct Gfx {
     loot_mesh: ModelMesh,
     herb_mesh: ModelMesh,
     house_mesh: ModelMesh,
+    editor_meshes: Vec<ModelMesh>,
     limb_mesh: ModelMesh,
     cloud_mesh: ModelMesh,
     sword_mesh: ModelMesh,
@@ -1833,7 +1834,7 @@ impl Gfx {
         }
         let identity_inst = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None,
             contents: bytemuck::bytes_of(&Instance::identity()), usage: wgpu::BufferUsages::VERTEX });
-        let dyn_caps: Vec<usize> = vec![256, 160, 160, 160, 160, 96, 192, 192, 512, 512, 256, 2400, 80, 8, 8];
+        let mut dyn_caps: Vec<usize> = vec![256, 160, 160, 160, 160, 96, 192, 192, 512, 512, 256, 2400, 80, 8, 8]; dyn_caps.extend([1024; 18]);
         let dyn_bufs: Vec<wgpu::Buffer> = dyn_caps.iter().map(|cap| device.create_buffer(&wgpu::BufferDescriptor {
             label: None, size: (cap * std::mem::size_of::<Instance>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })).collect();
@@ -1854,6 +1855,15 @@ impl Gfx {
         let loot_mesh = upload_model(models::chest_geometry());
         let herb_mesh = upload_model(models::herb_geometry());
         let house_mesh = upload_model(models::editor_house_geometry());
+        let editor_meshes = vec![upload_model(models::pine_geometry()), upload_model(models::rock_geometry()),
+            upload_model(models::editor_house_geometry()), upload_model(models::editor_wall_geometry()),
+            upload_model(models::editor_tower_geometry()), upload_model(models::editor_gate_geometry()),
+            upload_model(models::editor_lantern_geometry()), upload_model(models::editor_stall_geometry()),
+            upload_model(models::editor_fence_geometry()), upload_model(models::editor_well_geometry()),
+            upload_model(models::editor_statue_geometry()), upload_model(models::editor_shrine_geometry()),
+            upload_model(models::editor_ship_geometry()), upload_model(models::horse_geometry()),
+            upload_model(models::humanoid_geometry()), upload_model(models::editor_path_geometry()),
+            upload_model(models::editor_collider_geometry())];
         let limb_mesh = upload_model(models::limb_geometry());
         let cloud_mesh = upload_model(models::cloud_geometry());
         let sword_mesh = upload_model(models::sword_geometry());
@@ -1864,7 +1874,7 @@ impl Gfx {
             shadow_pipeline, shadow_bg, shadow_view, format, msaa_color: None,
             hud_pipeline, hud_pipeline_msaa, uniform_buf, uniform_bg, tex_bgs,
             identity_inst, chunks, tree_mesh, tree_lod_mesh, oak_mesh, palm_mesh, rock_mesh, horse_mesh,
-            npc_mesh, enemy_meshes, proj_mesh, loot_mesh, herb_mesh, house_mesh, limb_mesh, cloud_mesh,
+            npc_mesh, enemy_meshes, proj_mesh, loot_mesh, herb_mesh, house_mesh, editor_meshes, limb_mesh, cloud_mesh,
             sword_mesh, shield_mesh,
             dyn_bufs, dyn_caps, glyphs, hud_bg, depth: None, world })
     }
@@ -1894,6 +1904,16 @@ impl Gfx {
         let (aw, ah) = (1024usize, 512usize);
         let mut atlas = vec![0u8; aw * ah];
         for y in 0..4 { for x in 0..4 { atlas[y * aw + x] = 255; } } // Weiss-Pixel fuer Panels
+        // UI-Texturen im Atlas: Pergament (700,300), Holz (850,300), Stein (700,430), Leder (850,430), je 128x72
+        for ty in 0..72 { for tx in 0..128 {
+            let n = ((tx * 37 + ty * 91 + ((tx ^ ty) * 13)) % 53) as u8;
+            atlas[(300+ty)*aw + 700+tx] = 225 + n/3; // Pergament
+            let plank = if ty % 18 < 2 { 150 } else { 205 + ((tx*7+ty*3)%45) as u8 };
+            atlas[(300+ty)*aw + 850+tx] = plank; // Holz
+            let stone = if (tx + (ty/18)*32) % 64 < 3 || ty % 18 < 2 { 140 } else { 210 + n/3 };
+            atlas[(430+ty)*aw + 700+tx] = stone; // Stein
+            atlas[(430+ty)*aw + 850+tx] = 195 + ((tx*11+ty*17)%55) as u8; // Leder
+        }}
         let mut glyphs = HashMap::new();
         let (mut pen_x, mut pen_y, mut row_h) = (8usize, 4usize, 0usize);
         for code in 32u8..127 {
@@ -1921,6 +1941,7 @@ impl Gfx {
             wgpu::Extent3d { width: aw as u32, height: ah as u32, depth_or_array_layers: 1 });
         let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[
             wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT,
@@ -1955,87 +1976,156 @@ impl Gfx {
         let px = |x: f32| x / w * 2.0 - 1.0;
         let py = |y: f32| 1.0 - y / h * 2.0;
         let white = [2.0 / 1024.0, 2.0 / 512.0];
+        // Textur-Kacheln im Atlas (x,y in Pixeln, 128x72)
+        let tile = |name: &str| -> [f32;4] { let (x,y)=match name {"holz"=>(850.0,300.0),"stein"=>(700.0,430.0),"leder"=>(850.0,430.0),_=>(700.0,300.0)};
+            [x/1024.0,y/512.0,(x+128.0)/1024.0,(y+72.0)/512.0] };
         let quad = |verts: &mut Vec<[f32;8]>, x0: f32, y0: f32, x1: f32, y1: f32, uv: [f32;4], col: [f32;4]| {
             let v = |x: f32, y: f32, u: f32, vv: f32| [px(x), py(y), u, vv, col[0], col[1], col[2], col[3]];
             verts.extend_from_slice(&[v(x0,y0,uv[0],uv[1]), v(x0,y1,uv[0],uv[3]), v(x1,y1,uv[2],uv[3]),
                                       v(x0,y0,uv[0],uv[1]), v(x1,y1,uv[2],uv[3]), v(x1,y0,uv[2],uv[1])]);
         };
+        let solid = |verts: &mut Vec<[f32;8]>, x0:f32,y0:f32,x1:f32,y1:f32,col:[f32;4]| {
+            quad(verts,x0,y0,x1,y1,[white[0],white[1],white[0],white[1]],col); };
+        let textured = |verts: &mut Vec<[f32;8]>, x0:f32,y0:f32,x1:f32,y1:f32,name:&str,col:[f32;4]| {
+            let t=tile(name);
+            let mut y=y0; while y<y1 { let yh=(y+72.0).min(y1); let fv=(yh-y)/72.0;
+                let mut x=x0; while x<x1 { let xw=(x+128.0).min(x1); let fu=(xw-x)/128.0;
+                    quad(verts,x,y,xw,yh,[t[0],t[1],t[0]+(t[2]-t[0])*fu,t[1]+(t[3]-t[1])*fv],col);
+                    x=xw; }
+                y=yh; } };
         let text_w = |text: &str, scale: f32, glyphs: &HashMap<char, GlyphInfo>| -> f32 {
-            text.chars().map(|ch| glyphs.get(&ch).map_or(18.0, |g| g.advance) * scale).sum()
+            text.chars().map(|ch| glyphs.get(&ch).map_or(18.0, |g| g.advance) * scale).sum() };
+        let draw_text = |verts:&mut Vec<[f32;8]>, text:&str, mut x:f32, baseline:f32, scale:f32, col:[f32;4], glyphs:&HashMap<char,GlyphInfo>| {
+            // Schatten + Text
+            for pass in 0..2 {
+                let mut xx=x; let off=if pass==0 {2.0} else {0.0}; let c=if pass==0 {[0.0,0.0,0.0,0.75]} else {col};
+                for ch in text.chars() {
+                    if let Some(g)=glyphs.get(&ch) {
+                        if g.w>0.0 { let x0=xx+g.xoff*scale+off; let y1=baseline-g.yoff*scale+off; let y0=y1-g.h*scale;
+                            quad(verts,x0,y0,x0+g.w*scale,y1,g.uv,c); }
+                        xx+=g.advance*scale;
+                    } else { xx+=18.0*scale; }
+                }
+            }
         };
-        let bars: Vec<(String, f32)> = lines.iter().filter_map(|l| {
-            let mut it = l.split_whitespace();
-            match (it.next(), it.next()) {
-                (Some(k), Some(v)) if k.starts_with("BAR_") => Some((k.to_string(), v.parse().unwrap_or(0.0))),
-                _ => None,
+        let panel = |verts:&mut Vec<[f32;8]>, x:f32,y:f32,pw:f32,ph:f32,scale:f32,tex:&str,tint:[f32;4]| {
+            solid(verts,x+7.0,y+9.0,x+pw+7.0,y+ph+9.0,[0.0,0.0,0.0,0.45]);
+            textured(verts,x,y,x+pw,y+ph,tex,tint);
+            // Doppel-Goldrahmen + Ecken-Diamanten
+            for inset in [0.0,7.0*scale] {
+                let a=if inset==0.0 {1.0} else {0.55}; let th=if inset==0.0 {3.0*scale} else {1.5*scale};
+                solid(verts,x+inset,y+inset,x+pw-inset,y+inset+th,[0.88,0.66,0.26,a]);
+                solid(verts,x+inset,y+ph-inset-th,x+pw-inset,y+ph-inset,[0.88,0.66,0.26,a]);
+                solid(verts,x+inset,y+inset,x+inset+th,y+ph-inset,[0.88,0.66,0.26,a]);
+                solid(verts,x+pw-inset-th,y+inset,x+pw-inset,y+ph-inset,[0.88,0.66,0.26,a]);
             }
-        }).collect();
-        let text_lines: Vec<&String> = lines.iter().filter(|l| !l.starts_with("BAR_")).collect();
-        let scale = (height as f32 / 900.0).clamp(0.7, 1.35);
-        let line_h = 34.0 * scale;
-        let max_text = text_lines.iter().map(|l| text_w(l, scale, &self.glyphs)).fold(0.0f32, f32::max);
-        let panel_w = (max_text + 44.0 * scale).clamp(420.0 * scale, w - 24.0);
-        let panel_h = text_lines.len() as f32 * line_h + 22.0 * scale;
-        let (panel_x, panel_y) = if centered {
-            ((w - panel_w) / 2.0, (h - panel_h) / 2.0)
-        } else { (12.0, 12.0) };
-        // Glas-Panel mit Goldrand + Schatten
-        quad(&mut verts, panel_x + 5.0, panel_y + 6.0, panel_x + panel_w + 5.0, panel_y + panel_h + 6.0,
-             [white[0], white[1], white[0], white[1]], [0.0, 0.0, 0.0, 0.35]);
-        quad(&mut verts, panel_x, panel_y, panel_x + panel_w, panel_y + panel_h,
-             [white[0], white[1], white[0], white[1]], [0.035, 0.05, 0.085, if centered { 0.88 } else { 0.72 }]);
-        quad(&mut verts, panel_x, panel_y, panel_x + panel_w, panel_y + 3.0 * scale,
-             [white[0], white[1], white[0], white[1]], [0.88, 0.66, 0.26, 1.0]);
-        quad(&mut verts, panel_x, panel_y + panel_h - 2.0 * scale, panel_x + panel_w, panel_y + panel_h,
-             [white[0], white[1], white[0], white[1]], [0.88, 0.66, 0.26, 0.55]);
-        for (li, line) in text_lines.iter().enumerate() {
-            let selected = line.starts_with("> ");
-            let y_top = panel_y + 10.0 * scale + li as f32 * line_h;
-            if selected {
-                quad(&mut verts, panel_x + 8.0, y_top, panel_x + panel_w - 8.0, y_top + line_h - 3.0,
-                     [white[0], white[1], white[0], white[1]], [0.85, 0.62, 0.22, 0.30]);
+            for (cx,cy) in [(x,y),(x+pw,y),(x,y+ph),(x+pw,y+ph)] {
+                let d=9.0*scale; solid(verts,cx-d/2.0,cy-d/2.0,cx+d/2.0,cy+d/2.0,[1.0,0.8,0.35,1.0]);
             }
-            let tw = text_w(line, scale, &self.glyphs);
-            let mut x = if centered { panel_x + (panel_w - tw) / 2.0 } else { panel_x + 20.0 * scale };
-            let baseline = y_top + line_h - 9.0 * scale;
-            let col = if li == 0 { [1.0, 0.84, 0.42, 1.0] }
-                else if selected { [1.0, 0.92, 0.65, 1.0] }
-                else if line.contains("TREFFER") || line.contains("GEFALLEN") { [1.0, 0.45, 0.4, 1.0] }
-                else { [0.93, 0.95, 0.98, 1.0] };
-            for ch in line.chars() {
-                if let Some(g) = self.glyphs.get(&ch) {
-                    if g.w > 0.0 {
-                        let x0 = x + g.xoff * scale;
-                        let y1 = baseline - g.yoff * scale;
-                        let y0 = y1 - g.h * scale;
-                        quad(&mut verts, x0, y0, x0 + g.w * scale, y1, g.uv, col);
-                    }
-                    x += g.advance * scale;
-                } else { x += 18.0 * scale; }
+        };
+        let scale = (height as f32 / 900.0).clamp(0.65, 1.25);
+        let bars: Vec<(String,f32)> = lines.iter().filter_map(|l| { let mut it=l.split_whitespace();
+            match (it.next(),it.next()) { (Some(k),Some(v)) if k.starts_with("BAR_") => Some((k.into(),v.parse().unwrap_or(0.0))), _=>None } }).collect();
+        // ---------- EDITOR-UI: Topbar, Werkzeuge links, Inspektor rechts, Status unten ----------
+        if lines.iter().any(|l| l.starts_with("EDITOR|")) {
+            let get=|pre:&str| lines.iter().filter_map(|l| l.strip_prefix(pre)).map(|x|x.to_string()).collect::<Vec<_>>();
+            let (top,left,right,bottom)=(get("T:"),get("L:"),get("R:"),get("B:"));
+            let lh=27.0*scale;
+            // Topbar Holz
+            panel(&mut verts,10.0,8.0,w-20.0,52.0*scale,scale,"holz",[0.55,0.38,0.24,0.96]);
+            if let Some(t)=top.first() { draw_text(&mut verts,t,28.0,42.0*scale,scale*1.05,[1.0,0.86,0.45,1.0],&self.glyphs); }
+            if let Some(t)=top.get(1) { let tw=text_w(t,scale,&self.glyphs); draw_text(&mut verts,t,w-tw-28.0,42.0*scale,scale,[0.95,0.92,0.85,1.0],&self.glyphs); }
+            // Links Werkzeuge/Bauplaene (Stein), Rechts Inspektor (Leder)
+            let draw_side=|verts:&mut Vec<[f32;8]>, items:&[String], x:f32, pw:f32, tex:&str, tint:[f32;4]| {
+                let ph=items.len() as f32*lh+24.0*scale; let y=70.0*scale;
+                panel(verts,x,y,pw,ph,scale,tex,tint);
+                for (i,line) in items.iter().enumerate() {
+                    let y0=y+12.0*scale+i as f32*lh; let sel=line.starts_with("> ");
+                    let head=line.starts_with("## ");
+                    let txt=line.trim_start_matches("> ").trim_start_matches("## ");
+                    if sel { textured(verts,x+10.0,y0,x+pw-10.0,y0+lh-3.0,"holz",[1.15,0.78,0.38,0.95]);
+                        solid(verts,x+10.0,y0,x+pw-10.0,y0+2.0,[1.0,0.82,0.35,1.0]); }
+                    if head { solid(verts,x+14.0,y0+lh-5.0,x+pw-14.0,y0+lh-3.0,[0.88,0.66,0.26,0.8]); }
+                    let col=if head {[1.0,0.84,0.42,1.0]} else if sel {[0.25,0.16,0.08,1.0]} else {[0.94,0.93,0.9,1.0]};
+                    draw_text(verts,txt,x+20.0*scale,y0+lh-8.0*scale,scale*0.92,col,&self.glyphs);
+                }
+            };
+            draw_side(&mut verts,&left,10.0,330.0*scale,"stein",[0.32,0.34,0.42,0.94]);
+            draw_side(&mut verts,&right,w-340.0*scale-10.0,340.0*scale,"leder",[0.48,0.32,0.24,0.94]);
+            // Bottom Status + Tasten-Hilfe
+            let bh=bottom.len() as f32*lh+20.0*scale;
+            panel(&mut verts,10.0,h-bh-8.0,w-20.0,bh,scale,"holz",[0.42,0.3,0.2,0.94]);
+            for (i,line) in bottom.iter().enumerate() {
+                draw_text(&mut verts,line,28.0,h-bh+22.0*scale+i as f32*lh,scale*0.92,[0.97,0.94,0.86,1.0],&self.glyphs);
             }
+            // Fadenkreuz / Ghost-Mitte
+            let (cx,cy)=(w/2.0,h/2.0);
+            solid(&mut verts,cx-14.0,cy-1.5,cx+14.0,cy+1.5,[1.0,0.85,0.4,0.95]);
+            solid(&mut verts,cx-1.5,cy-14.0,cx+1.5,cy+14.0,[1.0,0.85,0.4,0.95]);
+            return verts;
         }
-        // HP/Mana/XP-Balken unten links
+        let text_lines: Vec<&String> = lines.iter().filter(|l| !l.starts_with("BAR_")).collect();
+        let line_h = 34.0 * scale;
+        let max_text = text_lines.iter().map(|l| text_w(l.trim_start_matches("## "), scale, &self.glyphs)).fold(0.0f32, f32::max);
+        let panel_w = if centered { (max_text + 90.0*scale).clamp(640.0*scale, w-32.0) }
+                      else { (max_text + 44.0*scale).clamp(420.0*scale, w-24.0) };
+        let panel_h = text_lines.len() as f32 * line_h + 34.0*scale;
+        let (panel_x,panel_y)=if centered { ((w-panel_w)/2.0,(h-panel_h)/2.0) } else { (12.0,12.0) };
+        if centered {
+            // Medieval-Hintergrund: Steinwand, Holzsaeulen, dunkle Vignette, Banner oben
+            textured(&mut verts,0.0,0.0,w,h,"stein",[0.20,0.22,0.30,0.72]);
+            solid(&mut verts,0.0,0.0,w,h*0.16,[0.02,0.03,0.06,0.55]);
+            solid(&mut verts,0.0,h*0.84,w,h,[0.02,0.03,0.06,0.65]);
+            for x in [0.0,w-64.0*scale] {
+                textured(&mut verts,x,0.0,x+64.0*scale,h,"holz",[0.62,0.44,0.28,0.98]);
+                solid(&mut verts,x+ (if x==0.0 {60.0*scale} else {0.0}),0.0,x+(if x==0.0 {64.0*scale} else {4.0*scale}),h,[0.88,0.66,0.26,0.9]);
+            }
+            // Rotes Banner mit Goldsaum hinter Titelbereich
+            textured(&mut verts,w/2.0-230.0*scale,18.0*scale,w/2.0+230.0*scale,92.0*scale,"leder",[0.72,0.22,0.24,0.96]);
+            solid(&mut verts,w/2.0-230.0*scale,88.0*scale,w/2.0+230.0*scale,92.0*scale,[0.95,0.72,0.3,1.0]);
+            draw_text(&mut verts,"A U R A L I S",w/2.0-text_w("A U R A L I S",scale*1.55,&self.glyphs)/2.0,68.0*scale,scale*1.55,[1.0,0.86,0.45,1.0],&self.glyphs);
+            panel(&mut verts,panel_x,panel_y,panel_w,panel_h,scale,"stein",[0.30,0.32,0.40,0.96]);
+            // Pergament-Innenflaeche
+            textured(&mut verts,panel_x+14.0*scale,panel_y+14.0*scale,panel_x+panel_w-14.0*scale,panel_y+panel_h-14.0*scale,"pergament",[0.30,0.25,0.19,0.94]);
+        } else {
+            panel(&mut verts,panel_x,panel_y,panel_w,panel_h,scale,"leder",[0.34,0.25,0.2,0.82]);
+        }
+        for (li,line) in text_lines.iter().enumerate() {
+            let selected=line.starts_with("> ");
+            let head=line.starts_with("## ");
+            let txt=line.trim_start_matches("## ");
+            let y_top=panel_y+16.0*scale+li as f32*line_h;
+            if selected {
+                textured(&mut verts,panel_x+18.0*scale,y_top,panel_x+panel_w-18.0*scale,y_top+line_h-4.0,"holz",[1.18,0.8,0.4,0.97]);
+                solid(&mut verts,panel_x+18.0*scale,y_top,panel_x+panel_w-18.0*scale,y_top+2.5*scale,[1.0,0.84,0.36,1.0]);
+                solid(&mut verts,panel_x+18.0*scale,y_top+line_h-6.0,panel_x+panel_w-18.0*scale,y_top+line_h-4.0,[1.0,0.84,0.36,0.8]);
+            }
+            if head { solid(&mut verts,panel_x+30.0*scale,y_top+line_h-5.0,panel_x+panel_w-30.0*scale,y_top+line_h-3.0,[0.88,0.66,0.26,0.75]); }
+            let is_title=li==0 && centered;
+            let tscale=if is_title {scale*1.35} else {scale};
+            let tw=text_w(txt,tscale,&self.glyphs);
+            let x=if centered {panel_x+(panel_w-tw)/2.0} else {panel_x+22.0*scale};
+            let col=if is_title||head {[1.0,0.84,0.42,1.0]}
+                else if selected {[0.25,0.16,0.08,1.0]}
+                else if line.contains("TREFFER")||line.contains("GEFALLEN") {[1.0,0.48,0.42,1.0]}
+                else {[0.96,0.94,0.89,1.0]};
+            draw_text(&mut verts,txt,x,y_top+line_h-9.0*scale,tscale,col,&self.glyphs);
+        }
         if !bars.is_empty() && !centered {
-            let bw = 360.0 * scale; let bh = 17.0 * scale;
-            let mut by = h - 24.0 - bars.len() as f32 * (bh + 7.0 * scale);
-            for (kind, frac) in &bars {
-                let col = match kind.as_str() {
-                    "BAR_HP" => [0.82, 0.22, 0.2, 0.95],
-                    "BAR_MANA" => [0.25, 0.45, 0.95, 0.95],
-                    _ => [0.9, 0.72, 0.25, 0.95],
-                };
-                quad(&mut verts, 14.0, by, 14.0 + bw, by + bh,
-                     [white[0], white[1], white[0], white[1]], [0.02, 0.03, 0.05, 0.78]);
-                quad(&mut verts, 16.0, by + 2.0, 16.0 + (bw - 4.0) * frac.clamp(0.0, 1.0), by + bh - 2.0,
-                     [white[0], white[1], white[0], white[1]], col);
-                by += bh + 7.0 * scale;
+            let bw=380.0*scale; let bh=19.0*scale;
+            let mut by=h-24.0-bars.len() as f32*(bh+8.0*scale);
+            for (kind,frac) in &bars {
+                let col=match kind.as_str() {"BAR_HP"=>[0.85,0.24,0.22,0.97],"BAR_MANA"=>[0.28,0.48,0.98,0.97],_=>[0.92,0.74,0.26,0.97]};
+                panel(&mut verts,14.0,by,bw,bh,scale*0.5,"holz",[0.3,0.22,0.16,0.9]);
+                solid(&mut verts,18.0,by+3.0,18.0+(bw-8.0)*frac.clamp(0.0,1.0),by+bh-3.0,col);
+                by+=bh+8.0*scale;
             }
         }
         if !centered {
-            let (cx, cy) = (w / 2.0, h / 2.0);
-            quad(&mut verts, cx - 8.0, cy - 1.0, cx + 8.0, cy + 1.0, [white[0],white[1],white[0],white[1]], [1.0,1.0,1.0,0.9]);
-            quad(&mut verts, cx - 1.0, cy - 8.0, cx + 1.0, cy + 8.0, [white[0],white[1],white[0],white[1]], [1.0,1.0,1.0,0.9]);
-            quad(&mut verts, cx - 1.5, cy - 1.5, cx + 1.5, cy + 1.5, [white[0],white[1],white[0],white[1]], [0.9,0.7,0.3,1.0]);
+            let (cx,cy)=(w/2.0,h/2.0);
+            solid(&mut verts,cx-9.0,cy-1.0,cx+9.0,cy+1.0,[1.0,1.0,1.0,0.9]);
+            solid(&mut verts,cx-1.0,cy-9.0,cx+1.0,cy+9.0,[1.0,1.0,1.0,0.9]);
+            solid(&mut verts,cx-2.0,cy-2.0,cx+2.0,cy+2.0,[0.95,0.75,0.32,1.0]);
         }
         verts
     }
@@ -2106,6 +2196,11 @@ impl Gfx {
             (&self.sword_mesh, &dyn_inst.sword, 13),
             (&self.shield_mesh, &dyn_inst.shield, 14),
         ];
+        let mut sets = sets;
+        for (kind, inst) in dyn_inst.editor_by_kind.iter().enumerate() {
+            sets.push((&self.editor_meshes[kind], inst, 15 + kind));
+        }
+        sets.push((&self.editor_meshes[16], &dyn_inst.editor_highlight, 32));
         for (_, inst, bi) in &sets {
             if !inst.is_empty() {
                 let n = inst.len().min(self.dyn_caps[*bi]);
@@ -2152,7 +2247,7 @@ impl Gfx {
                     }
                 }
             }
-            for (model, inst, bi) in &sets[..12] {
+            for (model, inst, bi) in sets.iter().filter(|(_,_,bi)| *bi < 12 || *bi >= 15) {
                 if inst.is_empty() { continue; }
                 let n = inst.len().min(self.dyn_caps[*bi]) as u32;
                 for (_, mesh) in &model.parts {
@@ -2343,6 +2438,7 @@ fn esc_flat() -> Vec<(&'static str,&'static str,&'static str,&'static str)> {
     ESC_GROUPS.iter().flat_map(|(g,items)| items.iter().map(move |(l,d,k)| (*g,*l,*d,*k))).collect()
 }
 const CHANGELOG: &[(&str,&str)] = &[
+    ("Rust v0.7.0 - Welt-Editor + Medieval-Menue","F4 Editor: Panels, 17 Bauplaene, Terrain, Wege, Kollision, Undo."),
     ("Stufe 57 / v5.7 - Grosse Stadt, viele Quests, Feinde raus",
      "Kronenstadt Auralia, 31 neue Quests, Feinde raus aus Staedten."),
     ("Stufe 56 / v5.6 - Graue Flaechen weg","Schneeberge als Horizont-Ring, Wolken ueber der ganzen Welt."),
@@ -2366,11 +2462,14 @@ impl Enemy {
 struct Projectile { pos: Vec3, vel: Vec3, life: f32 }
 struct Loot { pos: Vec3, gold: i64, potion: bool }
 #[derive(Clone)]
-struct EditorObj { kind: u8, pos: Vec3, yaw: f32, scale: f32 } // 0 Baum 1 Fels 2 Haus
+struct EditorObj { kind: u8, pos: Vec3, yaw: f32, scale: f32, collider: bool }
+const EDITOR_KINDS: &[&str] = &["Baum","Fels","Haus","Mauer","Turm","Tor","Laterne","Marktstand","Zaun","Brunnen","Statue","Schrein","Schiff","Pferd","NPC","Wegstueck","Kollision"];
+const EDITOR_TOOLS: &[&str] = &["Auswahl","Bauen","Terrain","Weg","Kollision","Loeschen"];
+fn editor_radius(kind:u8,scale:f32)->f32 { [1.2,2.0,4.2,4.4,3.0,4.4,0.7,2.6,4.2,2.2,1.4,3.2,7.0,1.6,0.8,3.0,1.8][kind.min(16) as usize]*scale }
 struct Game {
     pos: Vec3, vel_y: f32, yaw: f32, pitch: f32, time: f32, rng: Rng,
     npcs: Vec<Npc>, enemies: Vec<Enemy>, projectiles: Vec<Projectile>, loots: Vec<Loot>,
-    herbs: Vec<(Vec3, bool)>, editor_objs: Vec<EditorObj>, editor_kind: u8,
+    herbs: Vec<(Vec3, bool)>, editor_objs: Vec<EditorObj>, editor_kind: u8, editor_tool: u8, editor_selected: Option<usize>, editor_undo: Vec<String>, editor_redo: Vec<String>, editor_paths: Vec<Vec<Vec3>>, editor_path_current: Vec<Vec3>, editor_terrain: Vec<(Vec3,f32)>, editor_brush: f32, editor_snap: bool, editor_show_colliders: bool, editor_dirty: bool,
     hp: f32, max_hp: f32, mana: f32, max_mana: f32, level: u32, xp: u32, gold: i64, potions: u32,
     atk_cd: f32, swing: f32, hurt_flash: f32, dead_timer: f32,
     quest_stage: u8, kills: u32, herbs_collected: u32, talked: bool,
@@ -2398,7 +2497,7 @@ impl Game {
         Self { pos: Vec3::new(0.0, terrain_height(0.0, 122.4) + 1.7, 122.4), vel_y: 0.0, yaw: 0.0, pitch: -0.04,
             time: 0.0, rng, npcs, enemies, projectiles: Vec::new(), loots: Vec::new(),
             herbs: world.herbs.iter().map(|p| (*p, true)).collect(),
-            editor_objs: Vec::new(), editor_kind: 0,
+            editor_objs: Vec::new(), editor_kind: 2, editor_tool: 1, editor_selected: None, editor_undo: Vec::new(), editor_redo: Vec::new(), editor_paths: Vec::new(), editor_path_current: Vec::new(), editor_terrain: Vec::new(), editor_brush: 8.0, editor_snap: true, editor_show_colliders: true, editor_dirty: false,
             hp: 140.0, max_hp: 140.0, mana: 80.0, max_mana: 80.0, level: 1, xp: 0, gold: 25, potions: 3,
             atk_cd: 0.0, swing: 0.0, hurt_flash: 0.0, dead_timer: 0.0,
             quest_stage: 0, kills: 0, herbs_collected: 0, talked: false,
@@ -2730,10 +2829,48 @@ impl Game {
                 d.herb.push(Instance::new(Mat4::from_translation(*pos) * Mat4::from_rotation_z(sway), [1.0,1.0,1.0]));
             }
         }
-        for o in &self.editor_objs {
+        for (i,o) in self.editor_objs.iter().enumerate() {
+            let sel=self.editor && self.editor_selected==Some(i);
+            let pulse=if sel {1.0+(self.time*5.0).sin()*0.05} else {1.0};
+            let col=if sel {[1.35,1.15,0.55]} else {[1.0,1.0,1.0]};
             let inst = Instance::new(Mat4::from_translation(o.pos) * Mat4::from_rotation_y(o.yaw)
-                * Mat4::from_scale(Vec3::splat(o.scale)), [1.0,1.0,1.0]);
-            match o.kind { 0 => d.editor_tree.push(inst), 1 => d.editor_rock.push(inst), _ => d.editor_house.push(inst) };
+                * Mat4::from_scale(Vec3::splat(o.scale*pulse)), col);
+            d.editor_by_kind[o.kind.min(16) as usize].push(inst);
+            match o.kind { 0 => d.editor_tree.push(inst), 1 => d.editor_rock.push(inst), 2 => d.editor_house.push(inst), _=>{} };
+            if self.editor && self.editor_show_colliders && (o.collider || o.kind==16) {
+                let r=editor_radius(o.kind,o.scale);
+                d.editor_highlight.push(Instance::new(Mat4::from_translation(o.pos+Vec3::new(0.0,0.15,0.0))
+                    * Mat4::from_rotation_y(o.yaw) * Mat4::from_scale(Vec3::new(r/1.5,0.12,r/1.5)), [1.25,0.32,0.28]));
+            }
+            if sel {
+                let r=editor_radius(o.kind,o.scale)+0.7;
+                d.editor_highlight.push(Instance::new(Mat4::from_translation(o.pos+Vec3::new(0.0,0.08,0.0))
+                    * Mat4::from_scale(Vec3::new(r/1.5,0.08,r/1.5)), [1.45,1.05,0.3]));
+            }
+        }
+        // Wege: Wegstuecke entlang Polylinien + aktueller Weg
+        for path in self.editor_paths.iter().chain(std::iter::once(&self.editor_path_current)) {
+            for seg in path.windows(2) {
+                let (a,b)=(seg[0],seg[1]); let len=(b-a).length(); let n=(len/4.5).ceil().max(1.0) as usize;
+                let yaw=(b.x-a.x).atan2(-(b.z-a.z));
+                for i in 0..n { let q=a+(b-a)*((i as f32+0.5)/n as f32);
+                    d.editor_by_kind[15].push(Instance::new(Mat4::from_translation(Vec3::new(q.x,terrain_height(q.x,q.z)+0.08,q.z))
+                        * Mat4::from_rotation_y(yaw), [1.05,1.0,0.92])); }
+            }
+            for q in path { d.editor_highlight.push(Instance::new(Mat4::from_translation(*q+Vec3::new(0.0,0.4,0.0))
+                * Mat4::from_scale(Vec3::splat(0.35)), [0.4,1.2,1.3])); }
+        }
+        // Terrain-Pinsel: sichtbare Erd-/Felsplatten (Hoehe +/-)
+        for (q,delta) in &self.editor_terrain {
+            let col=if *delta>=0.0 {[0.75,0.95,0.55]} else {[0.95,0.65,0.45]};
+            d.editor_by_kind[1].push(Instance::new(Mat4::from_translation(*q)
+                * Mat4::from_scale(Vec3::new(2.6,0.25+delta.abs()*0.35,2.6)), col));
+        }
+        // Ghost-Vorschau am Zielpunkt
+        if self.editor && self.editor_tool==1 {
+            let q=self.editor_aim();
+            d.editor_by_kind[self.editor_kind.min(16) as usize].push(Instance::new(
+                Mat4::from_translation(q)*Mat4::from_rotation_y(self.yaw)*Mat4::from_scale(Vec3::splat(1.0)), [0.65,1.25,0.75]));
         }
         // Wolken + Sonne/Mond (flache instanzierte Kugeln, ziehen langsam)
         let (_, _, sky, _, _, _) = day_light(self.day_hours);
@@ -2791,6 +2928,114 @@ impl Game {
             * Mat4::from_rotation_x(if self.third_person { 0.12 } else { -0.25 }), [1.0, 1.0, 1.0]));
         d
     }
+    fn editor_aim(&self) -> Vec3 {
+        let fwd=Vec3::new(self.yaw.sin()*self.pitch.cos(),self.pitch.sin(),-self.yaw.cos()*self.pitch.cos());
+        let mut p=self.pos+fwd*22.0;
+        if self.editor_snap { p.x=(p.x/2.0).round()*2.0; p.z=(p.z/2.0).round()*2.0; }
+        p.y=terrain_height(p.x,p.z); p
+    }
+    fn editor_snapshot(&self) -> String {
+        let mut t=String::new();
+        for o in &self.editor_objs { t+=&format!("o {} {:.2} {:.2} {:.2} {:.3} {:.3} {}\n",o.kind,o.pos.x,o.pos.y,o.pos.z,o.yaw,o.scale,o.collider as u8); }
+        for path in &self.editor_paths { t+="p"; for q in path { t+=&format!(" {:.2},{:.2},{:.2}",q.x,q.y,q.z); } t+="\n"; }
+        for (q,d) in &self.editor_terrain { t+=&format!("t {:.2} {:.2} {:.2} {:.2}\n",q.x,q.y,q.z,d); }
+        t
+    }
+    fn editor_restore(&mut self, txt:&str) {
+        self.editor_objs.clear(); self.editor_paths.clear(); self.editor_terrain.clear(); self.editor_selected=None;
+        for line in txt.lines() { let v:Vec<&str>=line.split_whitespace().collect();
+            match v.first().copied() {
+                Some("o") if v.len()>=8 => self.editor_objs.push(EditorObj{kind:v[1].parse().unwrap_or(0),
+                    pos:Vec3::new(v[2].parse().unwrap_or(0.0),v[3].parse().unwrap_or(0.0),v[4].parse().unwrap_or(0.0)),
+                    yaw:v[5].parse().unwrap_or(0.0),scale:v[6].parse().unwrap_or(1.0),collider:v[7]=="1"}),
+                Some("p") => { let pts=v[1..].iter().filter_map(|x|{let a:Vec<f32>=x.split(',').filter_map(|y|y.parse().ok()).collect();
+                    if a.len()>=3 {Some(Vec3::new(a[0],a[1],a[2]))} else {None}}).collect::<Vec<_>>();
+                    if pts.len()>=2 {self.editor_paths.push(pts);} }
+                Some("t") if v.len()>=5 => self.editor_terrain.push((Vec3::new(v[1].parse().unwrap_or(0.0),v[2].parse().unwrap_or(0.0),v[3].parse().unwrap_or(0.0)),v[4].parse().unwrap_or(0.0))),
+                _=>{}
+            }
+        }
+    }
+    fn editor_begin(&mut self) {
+        self.editor_undo.push(self.editor_snapshot());
+        if self.editor_undo.len()>80 { self.editor_undo.remove(0); }
+        self.editor_redo.clear(); self.editor_dirty=true;
+    }
+    fn editor_draft(&mut self) {
+        // Entwurf nach jeder Aktion sichern (Crash/Lag-Regel), Publish-Datei getrennt
+        let path=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("auralis-editor-entwurf.txt")))
+            .unwrap_or_else(||"auralis-editor-entwurf.txt".into());
+        let _=std::fs::write(path,self.editor_snapshot());
+    }
+    fn editor_after(&mut self,msg:impl Into<String>) { self.editor_draft(); self.say(msg); }
+    fn editor_undo(&mut self) {
+        if let Some(prev)=self.editor_undo.pop() { self.editor_redo.push(self.editor_snapshot()); self.editor_restore(&prev); self.editor_after("Undo."); }
+        else { self.say("Nichts rueckgaengig zu machen."); }
+    }
+    fn editor_redo(&mut self) {
+        if let Some(next)=self.editor_redo.pop() { self.editor_undo.push(self.editor_snapshot()); self.editor_restore(&next); self.editor_after("Redo."); }
+        else { self.say("Nichts wiederherzustellen."); }
+    }
+    fn editor_pick(&mut self) -> Option<usize> {
+        let aim=self.editor_aim();
+        self.editor_objs.iter().enumerate().min_by(|a,b| {
+            let da=(a.1.pos-aim).length()-editor_radius(a.1.kind,a.1.scale);
+            let db=(b.1.pos-aim).length()-editor_radius(b.1.kind,b.1.scale);
+            da.partial_cmp(&db).unwrap() }).and_then(|(i,o)| if (o.pos-aim).length() < editor_radius(o.kind,o.scale)+10.0 {Some(i)} else {None})
+    }
+    fn editor_click(&mut self) {
+        let aim=self.editor_aim();
+        match self.editor_tool {
+            0 => { self.editor_selected=self.editor_pick();
+                if let Some(i)=self.editor_selected { let o=&self.editor_objs[i];
+                    self.say(format!("Auswahl: {} #{} X {:.0} Z {:.0} Groesse {:.2}",EDITOR_KINDS[o.kind.min(16) as usize],i+1,o.pos.x,o.pos.z,o.scale)); }
+                else { self.say("Kein Objekt am Zielpunkt. Naeher ran oder Bauen-Werkzeug."); } }
+            1 => { self.editor_begin();
+                self.editor_objs.push(EditorObj{kind:self.editor_kind,pos:aim,yaw:self.yaw,scale:1.0,collider:self.editor_kind!=15});
+                self.editor_selected=Some(self.editor_objs.len()-1);
+                self.editor_after(format!("{} gesetzt ({} Objekte). Entwurf gesichert.",EDITOR_KINDS[self.editor_kind as usize],self.editor_objs.len())); }
+            2 => { self.editor_begin();
+                // Terrain-Pinsel: mehrere Punkte im Radius, Shift senkt (hier: abwechselnd per Vorzeichen-Taste gesteuert, Standard heben)
+                let delta=if self.editor_brush<0.0 {-0.8} else {0.8};
+                for dx in [-1.0,0.0,1.0] { for dz in [-1.0,0.0,1.0] {
+                    let q=Vec3::new(aim.x+dx*self.editor_brush.abs()*0.55,0.0,aim.z+dz*self.editor_brush.abs()*0.55);
+                    self.editor_terrain.push((Vec3::new(q.x,terrain_height(q.x,q.z)+delta*0.4,q.z),delta));
+                }}
+                self.editor_after(format!("Terrain {} (Pinsel {:.0} m, {} Punkte).",if delta>0.0{"angehoben"}else{"abgesenkt"},self.editor_brush.abs(),self.editor_terrain.len())); }
+            3 => { self.editor_path_current.push(aim);
+                self.editor_after(format!("Wegpunkt {} gesetzt. Enter = Weg fertig, Esc = abbrechen.",self.editor_path_current.len())); }
+            4 => { self.editor_begin();
+                if let Some(i)=self.editor_pick() { self.editor_selected=Some(i); self.editor_objs[i].collider=!self.editor_objs[i].collider;
+                    let on=self.editor_objs[i].collider; self.editor_after(format!("Kollision {} fuer Objekt #{}.",if on{"AN"}else{"AUS"},i+1)); }
+                else { self.editor_objs.push(EditorObj{kind:16,pos:aim,yaw:self.yaw,scale:1.0,collider:true});
+                    self.editor_selected=Some(self.editor_objs.len()-1); self.editor_after("Kollisions-Box gesetzt."); } }
+            _ => { if let Some(i)=self.editor_pick() { self.editor_begin(); let o=self.editor_objs.remove(i); self.editor_selected=None;
+                    self.editor_after(format!("{} geloescht.",EDITOR_KINDS[o.kind.min(16) as usize])); }
+                else { self.say("Kein Objekt zum Loeschen am Zielpunkt."); } }
+        }
+    }
+    fn editor_publish(&mut self) {
+        // Veroeffentlichen: JSON fuer welt-overrides + Entwurf loeschen
+        let mut j=String::from("{\n  \"quelle\": \"rust-editor\",\n  \"objekte\": [\n");
+        for (i,o) in self.editor_objs.iter().enumerate() {
+            j+=&format!("    {{\"id\": {}, \"typ\": \"{}\", \"x\": {:.2}, \"y\": {:.2}, \"z\": {:.2}, \"yaw\": {:.3}, \"scale\": {:.3}, \"kollision\": {}}}{}\n",
+                i+1,EDITOR_KINDS[o.kind.min(16) as usize],o.pos.x,o.pos.y,o.pos.z,o.yaw,o.scale,o.collider,if i+1<self.editor_objs.len(){","}else{""});
+        }
+        j+="  ],\n  \"wege\": [";
+        for (i,path) in self.editor_paths.iter().enumerate() { if i>0 {j+=",";} j+="["; 
+            for (k,q) in path.iter().enumerate() { if k>0 {j+=",";} j+=&format!("[{:.1},{:.1},{:.1}]",q.x,q.y,q.z); } j+="]"; }
+        j+="],\n  \"terrain\": [";
+        for (i,(q,d)) in self.editor_terrain.iter().enumerate() { if i>0 {j+=",";} j+=&format!("[{:.1},{:.1},{:.1},{:.2}]",q.x,q.y,q.z,d); }
+        j+="]\n}\n";
+        let path=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("auralis-welt-publish.json")))
+            .unwrap_or_else(||"auralis-welt-publish.json".into());
+        match std::fs::write(&path,j) { Ok(())=>{self.editor_dirty=false; self.say(format!("Veroeffentlicht: {} Objekte, {} Wege -> auralis-welt-publish.json",self.editor_objs.len(),self.editor_paths.len()));}
+            Err(e)=>self.say(format!("Publish fehlgeschlagen: {e}")) }
+    }
+    fn editor_colliders(&self) -> Vec<(Vec3,Vec3)> {
+        self.editor_objs.iter().filter(|o|o.collider).map(|o|{let r=editor_radius(o.kind,o.scale);
+            (Vec3::new(o.pos.x-r,o.pos.y,o.pos.z-r),Vec3::new(o.pos.x+r,o.pos.y+6.0*o.scale,o.pos.z+r))}).collect()
+    }
     fn save_path() -> std::path::PathBuf {
         std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("auralis-rust-save.txt")))
             .unwrap_or_else(|| "auralis-rust-save.txt".into())
@@ -2804,7 +3049,9 @@ impl Game {
             self.settings.shadows as u8, self.settings.aa as u8, self.settings.fog as u8, self.settings.vsync as u8,
             self.settings.view_distance, self.settings.quality, self.settings.volume,
             self.settings.mouse_sens, self.settings.fov, self.settings.day_speed);
-        for o in &self.editor_objs { txt += &format!("editor {} {:.1} {:.1} {:.1} {:.2} {:.2}\n", o.kind, o.pos.x, o.pos.y, o.pos.z, o.yaw, o.scale); }
+        for o in &self.editor_objs { txt += &format!("editor {} {:.1} {:.1} {:.1} {:.2} {:.2} {}\n", o.kind, o.pos.x, o.pos.y, o.pos.z, o.yaw, o.scale, o.collider as u8); }
+        for path in &self.editor_paths { txt += "path"; for q in path { txt += &format!(" {:.1},{:.1},{:.1}",q.x,q.y,q.z); } txt += "\n"; }
+        for (q,d) in &self.editor_terrain { txt += &format!("terrain {:.1} {:.1} {:.1} {:.2}\n",q.x,q.y,q.z,d); }
         match std::fs::write(Self::save_path(), txt) {
             Ok(()) => self.say("Gespeichert (auralis-rust-save.txt). F9 laedt."),
             Err(e) => self.say(format!("Speichern fehlgeschlagen: {e}")),
@@ -2812,7 +3059,7 @@ impl Game {
     }
     fn load(&mut self) {
         let Ok(txt) = std::fs::read_to_string(Self::save_path()) else { self.say("Kein Spielstand gefunden (F6 speichert)."); return };
-        self.editor_objs.clear();
+        self.editor_objs.clear(); self.editor_paths.clear(); self.editor_terrain.clear(); self.editor_selected=None;
         for line in txt.lines() {
             let v: Vec<&str> = line.split_whitespace().collect();
             match v.first().copied() {
@@ -2847,7 +3094,12 @@ impl Game {
                 Some("editor") if v.len() >= 7 => self.editor_objs.push(EditorObj {
                     kind: v[1].parse().unwrap_or(0),
                     pos: Vec3::new(v[2].parse().unwrap_or(0.0), v[3].parse().unwrap_or(0.0), v[4].parse().unwrap_or(0.0)),
-                    yaw: v[5].parse().unwrap_or(0.0), scale: v[6].parse().unwrap_or(1.0) }),
+                    yaw: v[5].parse().unwrap_or(0.0), scale: v[6].parse().unwrap_or(1.0),
+                    collider: v.get(7).map_or(true,|x| *x=="1") }),
+                Some("path") => { let pts=v[1..].iter().filter_map(|t| { let a:Vec<f32>=t.split(',').filter_map(|x|x.parse().ok()).collect();
+                    if a.len()>=3 {Some(Vec3::new(a[0],a[1],a[2]))} else {None} }).collect::<Vec<_>>();
+                    if pts.len()>=2 { self.editor_paths.push(pts); } }
+                Some("terrain") if v.len()>=5 => self.editor_terrain.push((Vec3::new(v[1].parse().unwrap_or(0.0),v[2].parse().unwrap_or(0.0),v[3].parse().unwrap_or(0.0)),v[4].parse().unwrap_or(0.0))),
                 _ => {}
             }
         }
@@ -2910,14 +3162,14 @@ impl Game {
                 // Hauptmenue 1:1: Titel, Hilfe/Einstellungen/Ueber uns, Changelog-Banner,
                 // Schritt-Anzeige 1 Account -> 2 Charakter -> 3 Server (App.tsx MenuScreen)
                 let mut v = vec![
-                    "AURALIS".into(),
+                    "## AURALIS".into(),
                     "Eine neue Welt wartet auf deine Klinge".into(),
                     format!("Auralis Rust v{} - Produktion von Boses   [Hilfe] [Einstellungen] [Ueber uns]", env!("CARGO_PKG_VERSION")),
                     format!("NEU: {}", CHANGELOG[0].0),
                     CHANGELOG[0].1.into(),
                     format!("{} 1 - Account    {} 2 - Charakter    {} 3 - Server",
-                        if self.menu_step==0 {">"} else {" "}, if self.menu_step==1 {">"} else {" "},
-                        if self.menu_step==2 {">"} else {" "}),
+                        if self.menu_step==0 {"["} else {" "}, if self.menu_step==1 {"["} else {" "},
+                        if self.menu_step==2 {"["} else {" "}),
                 ];
                 match self.menu_step {
                     0 => {
@@ -2962,7 +3214,7 @@ impl Game {
                 return v;
             }
             Mode::Character => return vec![
-                "CHARAKTER ERSTELLEN".into(),
+                "## CHARAKTER ERSTELLEN".into(),
                 "Links/Rechts aendern, ENTER startet".into(),
                 "".into(),
                 sel(0, self.character_index, format!("Name:   < {} >", self.char_name_text())),
@@ -2980,7 +3232,7 @@ impl Game {
             Mode::Settings => {
                 let tabs = ["Allgemein","Steuerung","Account"];
                 let mut v = vec![
-                    "EINSTELLUNGEN".into(),
+                    "## EINSTELLUNGEN".into(),
                     format!("Tabs (Tab-Taste): {}", tabs.iter().enumerate()
                         .map(|(i,t)| if i as u8==self.settings_tab { format!("[> {t}]") } else { format!("[ {t} ]") })
                         .collect::<Vec<_>>().join("  ")),
@@ -3033,7 +3285,7 @@ impl Game {
                 return v;
             }
             Mode::Graphics => return vec![
-                "GRAFIK (F1)".into(),
+                "## GRAFIK (F1)".into(),
                 "Links/Rechts aendern, Esc zurueck".into(),
                 "".into(),
                 sel(0, self.graphics_index, format!("Qualitaet: {}", self.settings.quality_name())),
@@ -3066,7 +3318,7 @@ impl Game {
             }
             Mode::About => {
                 let mut v = vec![
-                    "UEBER UNS".into(),
+                    "## UEBER UNS".into(),
                     format!("Produktion von Boses - Auralis Rust v{}. Alle Namen, Karten und Inhalte eigenstaendig. Danke an alle Spieler und Partner.", env!("CARGO_PKG_VERSION")),
                     "".into(),
                 ];
@@ -3081,7 +3333,7 @@ impl Game {
                 let flat = esc_flat();
                 let cur_group = flat.get(self.esc_index).map(|f| f.0).unwrap_or("System");
                 let mut v = vec![
-                    "MENUE".into(),
+                    "## MENUE".into(),
                     format!("{} der {} - Level {} - {} - {} Uhr", self.char_name_text(), self.class_name(),
                         self.level, zone_name(self.pos.x, self.pos.z), clock_text(self.day_hours)),
                     ESC_GROUPS.iter().map(|(n,_)| if *n==cur_group { format!("[> {n}]") } else { format!("[ {n} ]") })
@@ -3110,6 +3362,52 @@ impl Game {
                 return v;
             }
             Mode::Playing => {}
+        }
+        if self.editor {
+            let aim=self.editor_aim();
+            let mut v=vec!["EDITOR|".into(),
+                format!("T:WELT-EDITOR  {}  X {:.0} Y {:.0} Z {:.0}",zone_name(self.pos.x,self.pos.z),self.pos.x,self.pos.y,self.pos.z),
+                format!("T:{} Objekte  {} Wege  {} Terrain{}",self.editor_objs.len(),self.editor_paths.len(),self.editor_terrain.len(),if self.editor_dirty{"  * Entwurf"}else{""}),
+                "L:## WERKZEUGE (1-6)".into()];
+            for (i,t) in EDITOR_TOOLS.iter().enumerate() {
+                v.push(format!("L:{}{} {}",if i as u8==self.editor_tool{"> "}else{"  "},i+1,t));
+            }
+            v.push("L:## BAUPLAENE (Tab)".into());
+            // 8 Bauplaene Fenster um aktuelle Auswahl
+            let start=(self.editor_kind as usize).saturating_sub(3).min(EDITOR_KINDS.len()-8);
+            for i in start..start+8 {
+                v.push(format!("L:{}{}",if i as u8==self.editor_kind{"> "}else{"  "},EDITOR_KINDS[i]));
+            }
+            v.push(format!("L:  Pinsel {:.0} m  Snap {}",self.editor_brush.abs(),if self.editor_snap{"AN"}else{"AUS"}));
+            v.push(format!("L:  Kollisionen {}",if self.editor_show_colliders{"sichtbar"}else{"versteckt"}));
+            // Inspektor rechts
+            v.push("R:## INSPEKTOR".into());
+            if let Some(i)=self.editor_selected.and_then(|i|self.editor_objs.get(i).map(|o|(i,o))) {
+                let (i,o)=i;
+                v.push(format!("R:{} #{}",EDITOR_KINDS[o.kind.min(16) as usize],i+1));
+                v.push(format!("R:X {:.0} Y {:.0} Z {:.0}",o.pos.x,o.pos.y,o.pos.z));
+                v.push(format!("R:Drehung {:.0} Grad",o.yaw.to_degrees().rem_euclid(360.0)));
+                v.push(format!("R:Groesse {:.2} R {:.1} m",o.scale,editor_radius(o.kind,o.scale)));
+                v.push(format!("R:Kollision {}",if o.collider{"AN"}else{"AUS"}));
+            } else {
+                v.push("R:Keine Auswahl".into());
+                v.push("R:Auswahl-Werkzeug + Klick".into());
+                v.push(format!("R:Ziel X {:.0} Z {:.0}",aim.x,aim.z));
+            }
+            v.push("R:## OBJEKTE".into());
+            let total=self.editor_objs.len();
+            for i in total.saturating_sub(7)..total {
+                let o=&self.editor_objs[i];
+                v.push(format!("R:{}{} #{} {:.0}/{:.0}",if self.editor_selected==Some(i){"> "}else{"  "},EDITOR_KINDS[o.kind.min(16) as usize],i+1,o.pos.x,o.pos.z));
+            }
+            if total==0 { v.push("R:Noch leer - Bauen + Klick".into()); }
+            v.push(format!("B:{}  |  Ziel X {:.0} Y {:.0} Z {:.0}  Blick {:.0}  FPS {:.0}",
+                if self.message_timer>0.0 && self.message.len()<70 {self.message.clone()} else {format!("Werkzeug: {}",EDITOR_TOOLS[self.editor_tool as usize])},
+                aim.x,aim.y,aim.z,self.yaw.to_degrees().rem_euclid(360.0),fps));
+            v.push("B:WASD fliegen  Space/Strg Hoehe  Rechte Maus Blick  Klick anwenden  Tab Bauplan".into());
+            v.push("B:Pfeile verschieben  Bild Hoehe  R drehen  +/- Groesse  Strg+D kopieren  Entf".into());
+            v.push("B:Strg+Z Undo  Strg+Y Redo  F6 Speichern  F7 Publish  G Snap  C Kollision  F4 aus".into());
+            return v;
         }
         if self.show_map {
             // ASCII-Karte: Orte + Spieler
@@ -3153,8 +3451,8 @@ impl Game {
                 "WASD+Maus, Shift rennen, Space springen, Schwimmen geht langsam".into(),
                 "Linksklick Schwert, 1 Feuerball, 2 Heilung, 3 Wirbelwind, Q Trank".into(),
                 "E reden/kaufen/heilen, I Inventar, M Karte".into(),
-                "F4 Editor: fliegen (Space/Strg), Tab Bauplan, Klick setzen,".into(),
-                "   R drehen, +/- Groesse, Entf letztes loeschen, F6 speichert auch Editor".into(),
+                "F4 Editor: Panels Werkzeuge/Bauplaene/Inspektor, Maus+Klick,".into(),
+                "   Auswahl/Bauen/Terrain/Weg/Kollision/Loeschen, Undo, F7 Publish".into(),
                 "F1 Grafik, V Kamera 1st/3rd Person, T Uhrzeit +1h, Esc Pause".into(),
                 "F2 Benchmark-Tour durch die Welt, F6 speichern, F9 laden".into(),
                 "Esc = Maus frei / Menue. Orte: Grauwacht, Salzhafen, Auralia,".into(),
@@ -3169,10 +3467,6 @@ impl Game {
                 self.yaw.to_degrees().rem_euclid(360.0)),
             self.quest_text(),
         ];
-        if self.editor {
-            lines.push(format!("EDITOR AN: Bauplan {} (Tab) Klick setzen, R drehen, +/- Groesse, Entf loeschen, F4 aus",
-                ["Baum","Fels","Haus"][self.editor_kind as usize]));
-        }
         if self.dead_timer > 0.0 { lines.push(format!("GEFALLEN - Respawn in {:.0} s...", self.dead_timer.ceil())); }
         if self.hurt_flash > 0.0 { lines.push("!! TREFFER !!".into()); }
         if let Some(d) = &self.dialog { lines.push(d.clone()); }
@@ -3268,7 +3562,7 @@ struct App {
     auto_benchmark: bool,
     first_frame: bool,
     surface_errors: u32,
-    cursor: (f32, f32),
+    cursor: (f32, f32), right_down: bool,
     return_mode: Mode,
 }
 impl App {
@@ -3281,7 +3575,7 @@ impl App {
             keys: Default::default(), grabbed: false, last: Instant::now(),
             frame_times: Vec::new(), stat_timer: 0.0, fps: 0.0, frame_ms: 0.0,
             draws: 0, tris: 0, vis_chunks: 0, benchmark: None, bench_frames: Vec::new(),
-            log, auto_benchmark, first_frame: false, surface_errors: 0, cursor: (0.0, 0.0), return_mode: Mode::Menu }
+            log, auto_benchmark, first_frame: false, surface_errors: 0, cursor: (0.0, 0.0), right_down: false, return_mode: Mode::Menu }
     }
     fn log_line(&mut self, s: &str) {
         log_global(s);
@@ -3615,6 +3909,8 @@ impl App {
             return;
         }
         if code == KeyCode::Escape {
+            if let Some(g)=&mut self.game { if g.editor && !g.editor_path_current.is_empty() {
+                g.editor_path_current.clear(); g.say("Weg abgebrochen."); return; } }
             self.set_grab(false);
             if let Some(g) = &mut self.game { g.esc_index = 0; }
             self.mode = Mode::Esc;
@@ -3624,9 +3920,9 @@ impl App {
             match code {
                 KeyCode::KeyE => g.interact(),
                 KeyCode::KeyQ => g.drink_potion(),
-                KeyCode::Digit1 => g.cast(1),
-                KeyCode::Digit2 => g.cast(2),
-                KeyCode::Digit3 => g.cast(3),
+                KeyCode::Digit1 if !g.editor => g.cast(1),
+                KeyCode::Digit2 if !g.editor => g.cast(2),
+                KeyCode::Digit3 if !g.editor => g.cast(3),
                 KeyCode::KeyI => { g.show_inventory = !g.show_inventory; g.show_map = false; g.show_help = false; }
                 KeyCode::KeyM => { g.show_map = !g.show_map; g.show_inventory = false; g.show_help = false; }
                 KeyCode::KeyH => { g.show_help = !g.show_help; g.show_inventory = false; g.show_map = false; }
@@ -3636,18 +3932,59 @@ impl App {
                     g.say(format!("Uhrzeit: {}", clock_text(g.day_hours))); }
                 KeyCode::F4 => {
                     g.editor = !g.editor; g.fly = g.editor;
-                    g.say(if g.editor { "Editor AN: fliegen, Tab Bauplan, Klick setzen, F4 aus." } else { "Editor AUS." });
+                    if g.editor {
+                        // Entwurf wiederherstellen, falls vorhanden und noch leer
+                        if g.editor_objs.is_empty() {
+                            if let Ok(txt)=std::fs::read_to_string(std::env::current_exe().ok()
+                                .and_then(|p|p.parent().map(|d|d.join("auralis-editor-entwurf.txt")))
+                                .unwrap_or_else(||"auralis-editor-entwurf.txt".into())) {
+                                if !txt.trim().is_empty() { g.editor_restore(&txt); }
+                            }
+                        }
+                        g.say("Welt-Editor: Panels links/rechts, Klick anwenden, rechte Maus = Blick, F4 aus.");
+                    } else { g.editor_draft(); g.say("Editor AUS. Entwurf gesichert."); }
                 }
-                KeyCode::Tab if g.editor => { g.editor_kind = (g.editor_kind + 1) % 3;
-                    g.say(format!("Bauplan: {}", ["Baum","Fels","Haus"][g.editor_kind as usize])); }
-                KeyCode::KeyR if g.editor => { if let Some(o) = g.editor_objs.last_mut() { o.yaw += 0.4; } }
-                KeyCode::Equal | KeyCode::NumpadAdd if g.editor => { if let Some(o) = g.editor_objs.last_mut() { o.scale = (o.scale * 1.15).min(4.0); } }
-                KeyCode::Minus | KeyCode::NumpadSubtract if g.editor => { if let Some(o) = g.editor_objs.last_mut() { o.scale = (o.scale / 1.15).max(0.3); } }
-                KeyCode::Delete if g.editor => { g.editor_objs.pop(); g.say("Letztes Editor-Objekt geloescht."); }
+                KeyCode::Tab if g.editor => { g.editor_kind = (g.editor_kind + 1) % EDITOR_KINDS.len() as u8; g.editor_tool=1;
+                    g.say(format!("Bauplan: {}", EDITOR_KINDS[g.editor_kind as usize])); }
+                KeyCode::Digit1 if g.editor => { g.editor_tool=0; g.say("Werkzeug: Auswahl"); }
+                KeyCode::Digit2 if g.editor => { g.editor_tool=1; g.say("Werkzeug: Bauen"); }
+                KeyCode::Digit3 if g.editor => { g.editor_tool=2; g.say("Werkzeug: Terrain (B = heben/senken)"); }
+                KeyCode::Digit4 if g.editor => { g.editor_tool=3; g.say("Werkzeug: Weg (Klick Punkte, Enter fertig)"); }
+                KeyCode::Digit5 if g.editor => { g.editor_tool=4; g.say("Werkzeug: Kollision"); }
+                KeyCode::Digit6 if g.editor => { g.editor_tool=5; g.say("Werkzeug: Loeschen"); }
+                KeyCode::KeyB if g.editor => { g.editor_brush=-g.editor_brush;
+                    g.say(format!("Terrain-Pinsel: {}",if g.editor_brush>0.0{"heben"}else{"senken"})); }
+                KeyCode::KeyG if g.editor => { g.editor_snap=!g.editor_snap; g.say(format!("Snap {}",if g.editor_snap{"AN (2 m)"}else{"AUS"})); }
+                KeyCode::KeyC if g.editor => { g.editor_show_colliders=!g.editor_show_colliders;
+                    g.say(format!("Kollisionen {}",if g.editor_show_colliders{"sichtbar"}else{"versteckt"})); }
+                KeyCode::Enter if g.editor && g.editor_tool==3 => {
+                    if g.editor_path_current.len()>=2 { g.editor_begin(); let path=std::mem::take(&mut g.editor_path_current);
+                        let n=path.len(); g.editor_paths.push(path); g.editor_after(format!("Weg fertig ({n} Punkte, {} Wege).",g.editor_paths.len())); }
+                    else { g.say("Weg braucht mindestens 2 Punkte."); } }
+                KeyCode::KeyZ if g.editor && (self.keys.contains(&KeyCode::ControlLeft)||self.keys.contains(&KeyCode::ControlRight)) => g.editor_undo(),
+                KeyCode::KeyY if g.editor && (self.keys.contains(&KeyCode::ControlLeft)||self.keys.contains(&KeyCode::ControlRight)) => g.editor_redo(),
+                KeyCode::KeyD if g.editor && (self.keys.contains(&KeyCode::ControlLeft)||self.keys.contains(&KeyCode::ControlRight)) => {
+                    if let Some(i)=g.editor_selected { if i<g.editor_objs.len() { g.editor_begin(); let mut o=g.editor_objs[i].clone();
+                        o.pos+=Vec3::new(6.0,0.0,6.0); o.pos.y=terrain_height(o.pos.x,o.pos.z); g.editor_objs.push(o);
+                        g.editor_selected=Some(g.editor_objs.len()-1); g.editor_after("Objekt kopiert."); } } }
+                KeyCode::ArrowLeft if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].pos.x-=2.0; g.editor_after("Verschoben."); } }
+                KeyCode::ArrowRight if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].pos.x+=2.0; g.editor_after("Verschoben."); } }
+                KeyCode::ArrowUp if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].pos.z-=2.0; g.editor_after("Verschoben."); } }
+                KeyCode::ArrowDown if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].pos.z+=2.0; g.editor_after("Verschoben."); } }
+                KeyCode::PageUp if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].pos.y+=1.0; g.editor_after("Hoehe +1 m."); } }
+                KeyCode::PageDown if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].pos.y-=1.0; g.editor_after("Hoehe -1 m."); } }
+                KeyCode::KeyR if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].yaw+=std::f32::consts::PI/8.0; g.editor_after("Gedreht."); } }
+                KeyCode::Equal | KeyCode::NumpadAdd if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].scale=(g.editor_objs[i].scale*1.15).min(5.0); g.editor_after("Groesse +."); }
+                    else { g.editor_brush=(g.editor_brush.abs()*1.3).min(40.0)*g.editor_brush.signum(); } }
+                KeyCode::Minus | KeyCode::NumpadSubtract if g.editor => { if let Some(i)=g.editor_selected { g.editor_begin(); g.editor_objs[i].scale=(g.editor_objs[i].scale/1.15).max(0.2); g.editor_after("Groesse -."); }
+                    else { g.editor_brush=(g.editor_brush.abs()/1.3).max(2.0)*g.editor_brush.signum(); } }
+                KeyCode::Delete if g.editor => { if let Some(i)=g.editor_selected { if i<g.editor_objs.len() { g.editor_begin(); g.editor_objs.remove(i); g.editor_selected=None; g.editor_after("Auswahl geloescht."); } } }
+                KeyCode::F7 if g.editor => g.editor_publish(),
                 KeyCode::F6 => g.save(),
                 KeyCode::F9 => g.load(),
                 _ => {}
             }
+            if code == KeyCode::F4 { let ed=g.editor; self.set_grab(!ed); }
         }
     }
     fn on_click(&mut self, event_loop: &ActiveEventLoop) {
@@ -3694,19 +4031,40 @@ impl App {
             }
             return;
         }
-        if !self.grabbed { self.set_grab(true); return; }
-        if let Some(g) = &mut self.game {
-            if g.editor {
-                let fwd = Vec3::new(g.yaw.sin(), 0.0, -g.yaw.cos());
-                let p = g.pos + fwd * 14.0;
-                let y = terrain_height(p.x, p.z);
-                g.editor_objs.push(EditorObj { kind: g.editor_kind, pos: Vec3::new(p.x, y, p.z), yaw: g.yaw, scale: 1.0 });
-                g.say(format!("{} gesetzt ({} Objekte). F6 speichert.", ["Baum","Fels","Haus"][g.editor_kind as usize], g.editor_objs.len()));
-            } else {
-                g.dialog = None;
-                g.attack();
+        let editor_on=self.game.as_ref().map_or(false,|g|g.editor);
+        if editor_on {
+            // Maus-UI: linkes Panel Werkzeuge/Bauplaene, rechtes Objektliste, sonst Welt-Klick
+            let size=self.window.as_ref().map(|w|w.inner_size());
+            if let (Some(size),Some(g))=(size,&mut self.game) {
+                let (w,h)=(size.width as f32,size.height as f32);
+                let scale=(h/900.0).clamp(0.65,1.25); let lh=27.0*scale; let top=70.0*scale+12.0*scale;
+                let row=((self.cursor.1-top)/lh).floor() as i32;
+                if self.cursor.0 < 340.0*scale && self.cursor.1>70.0*scale {
+                    // Zeilen: 0 Kopf,1-6 Werkzeuge,7 Kopf,8-15 Bauplaene
+                    if (1..=6).contains(&row) { g.editor_tool=(row-1) as u8; g.say(format!("Werkzeug: {}",EDITOR_TOOLS[g.editor_tool as usize])); }
+                    else if (8..=15).contains(&row) {
+                        let start=(g.editor_kind as usize).saturating_sub(3).min(EDITOR_KINDS.len()-8);
+                        g.editor_kind=(start+(row-8) as usize) as u8; g.editor_tool=1;
+                        g.say(format!("Bauplan: {}",EDITOR_KINDS[g.editor_kind as usize]));
+                    }
+                    return;
+                }
+                if self.cursor.0 > w-350.0*scale && self.cursor.1>70.0*scale {
+                    // Objektliste beginnt nach Inspektor (variabel) - Klick waehlt naechstes Objekt zyklisch
+                    if !g.editor_objs.is_empty() {
+                        let next=g.editor_selected.map_or(0,|i|(i+1)%g.editor_objs.len());
+                        g.editor_selected=Some(next); g.editor_tool=0;
+                        let o=&g.editor_objs[next]; g.say(format!("Auswahl: {} #{}",EDITOR_KINDS[o.kind.min(16) as usize],next+1));
+                    }
+                    return;
+                }
+                if self.cursor.1 > h-110.0*scale { return; } // Statusleiste
+                g.editor_click();
             }
+            return;
         }
+        if !self.grabbed { self.set_grab(true); return; }
+        if let Some(g) = &mut self.game { g.dialog=None; g.attack(); }
     }
 }
 impl ApplicationHandler for App {
@@ -3783,7 +4141,7 @@ impl ApplicationHandler for App {
     }
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: winit::event::DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta } = event {
-            if self.grabbed && self.benchmark.is_none() && self.mode == Mode::Playing {
+            if (self.grabbed || self.right_down) && self.benchmark.is_none() && self.mode == Mode::Playing {
                 if let Some(g) = &mut self.game {
                     let sens = 0.0022 * g.settings.mouse_sens;
                     g.yaw += delta.0 as f32 * sens;
@@ -3802,6 +4160,15 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => { self.cursor = (position.x as f32, position.y as f32); }
+            WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => { self.right_down = state==ElementState::Pressed; }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let d=match delta { winit::event::MouseScrollDelta::LineDelta(_,y)=>y, winit::event::MouseScrollDelta::PixelDelta(p)=>p.y as f32/40.0 };
+                if let Some(g)=&mut self.game { if g.editor {
+                    if d>0.0 { g.editor_kind=(g.editor_kind+1)%EDITOR_KINDS.len() as u8; }
+                    else if d<0.0 { g.editor_kind=(g.editor_kind+EDITOR_KINDS.len() as u8-1)%EDITOR_KINDS.len() as u8; }
+                    g.say(format!("Bauplan: {}",EDITOR_KINDS[g.editor_kind as usize]));
+                } }
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: winit::event::MouseButton::Left, .. } => self.on_click(event_loop),
             WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, repeat, text, .. }, .. } => {
                 match state {
@@ -3862,7 +4229,7 @@ impl ApplicationHandler for App {
                         if !g.editor {
                             if let Some(gfx) = &self.gfx {
                                 let mut p = g.pos;
-                                collide(&mut p, 0.55, &gfx.world.colliders);
+                                collide(&mut p, 0.55, &gfx.world.colliders); let ec=g.editor_colliders(); collide(&mut p,0.55,&ec);
                                 g.pos.x = p.x; g.pos.z = p.z;
                             }
                         }
@@ -3971,11 +4338,20 @@ fn screenshot(path: &str) {
     game.third_person = true;
     game.day_hours = std::env::var("AURALIS_HOUR").ok().and_then(|v| v.parse().ok()).unwrap_or(10.5);
     let ui_mode = match std::env::var("AURALIS_UI").unwrap_or_default().as_str() {
-        "menu" => Mode::Menu, "character" => Mode::Character, "esc" => Mode::Esc,
+        "menu" => Mode::Menu, "editor" => Mode::Playing, "character" => Mode::Character, "esc" => Mode::Esc,
         "help" => Mode::Help, "about" => Mode::About, "panel" => Mode::Panel,
         "graphics" => Mode::Graphics, "settings" => Mode::Settings, _ => Mode::Playing };
     if let Ok(step) = std::env::var("AURALIS_STEP") { game.menu_step = step.parse().unwrap_or(0); game.logged_in = game.menu_step > 0; }
     if let Ok(tab) = std::env::var("AURALIS_TAB") { game.settings_tab = tab.parse().unwrap_or(0); }
+    if std::env::var("AURALIS_UI").unwrap_or_default()=="editor" {
+        game.editor=true; game.fly=true; game.message="Werkzeug: Bauen".into(); game.editor_tool=1; game.editor_kind=2;
+        for (kind,x,z,yaw) in [(2,0.0,140.0,0.2),(3,-14.0,150.0,0.0),(4,16.0,152.0,0.0),(7,-8.0,132.0,0.4),(9,10.0,134.0,0.0),(0,-20.0,138.0,0.0),(6,6.0,146.0,0.0)] {
+            game.editor_objs.push(EditorObj{kind,pos:Vec3::new(x,terrain_height(x,z),z),yaw,scale:1.0,collider:true});
+        }
+        game.editor_selected=Some(0);
+        game.editor_paths.push(vec![Vec3::new(-18.0,terrain_height(-18.0,158.0),158.0),Vec3::new(0.0,terrain_height(0.0,146.0),146.0),Vec3::new(18.0,terrain_height(18.0,136.0),136.0)]);
+        game.pos=Vec3::new(0.0,terrain_height(0.0,168.0)+16.0,168.0); game.yaw=0.0; game.pitch=-0.28;
+    }
     let hud = game.hud_lines(0.0, 0.0, 0, 0, 0, gfx.chunks.len(), ui_mode);
     let dyn_inst = game.dyn_instances();
     let back = Vec3::new(-game.yaw.sin(), 0.0, game.yaw.cos());
@@ -4243,7 +4619,7 @@ mod tests {
     fn editor_und_save() {
         let w = build_world();
         let mut g = Game::new(&w);
-        g.editor_objs.push(EditorObj { kind: 2, pos: Vec3::new(10.0, 5.0, 10.0), yaw: 0.5, scale: 1.2 });
+        g.editor_objs.push(EditorObj { kind: 2, pos: Vec3::new(10.0, 5.0, 10.0), yaw: 0.5, scale: 1.2, collider: true });
         let d = g.dyn_instances();
         assert_eq!(d.editor_house.len(), 1);
         assert!(d.npc.len() > 0 && d.enemies.iter().map(|v| v.len()).sum::<usize>() > 0);
@@ -4318,7 +4694,7 @@ mod tests {
         // Hauptmenue Schritt 1 Account
         let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Menu);
         assert!(l.iter().any(|x| x.contains("1 - Account") && x.contains("2 - Charakter") && x.contains("3 - Server")));
-        assert!(l.iter().any(|x| x.contains("NEU: Stufe 57")));
+        assert!(l.iter().any(|x| x.contains("NEU: Rust v0.7.0")));
         assert!(l.iter().any(|x| x.contains("Einloggen & Charakter waehlen")));
         // Schritt 2 Charakter 5 Plaetze
         g.menu_step = 1;
@@ -4352,6 +4728,38 @@ mod tests {
         assert!(g.hud_lines(60.0,16.0,1,1,1,400,Mode::Settings).iter().any(|x| x.contains("Abmelden")));
     }
 
+    #[test]
+    fn welt_editor_panels_werkzeuge_undo_publish() {
+        let w=build_world(); let mut g=Game::new(&w);
+        g.editor=true; g.pos=Vec3::new(0.0,terrain_height(0.0,168.0)+16.0,168.0); g.pitch=-0.3;
+        // Bauen alle 17 Bauplaene
+        for kind in 0..17u8 { g.editor_tool=1; g.editor_kind=kind; g.editor_click(); }
+        assert_eq!(g.editor_objs.len(),17);
+        let d=g.dyn_instances();
+        for kind in 0..17 { assert!(!d.editor_by_kind[kind].is_empty(),"Bauplan {kind} fehlt"); }
+        // Auswahl, Terrain, Weg, Kollision, Loeschen, Undo/Redo
+        g.editor_tool=0; g.editor_click(); assert!(g.editor_selected.is_some());
+        g.editor_tool=2; g.editor_click(); assert_eq!(g.editor_terrain.len(),9);
+        g.editor_tool=3; g.editor_click(); g.editor_click();
+        assert_eq!(g.editor_path_current.len(),2);
+        g.editor_begin(); let path=std::mem::take(&mut g.editor_path_current); g.editor_paths.push(path);
+        g.editor_tool=4; g.editor_click();
+        let before=g.editor_objs.len();
+        g.editor_tool=5; g.editor_click(); assert!(g.editor_objs.len()<before);
+        g.editor_undo(); assert_eq!(g.editor_objs.len(),before);
+        g.editor_redo(); assert!(g.editor_objs.len()<before);
+        // Panels links/rechts/unten + Inspektor
+        let l=g.hud_lines(60.0,16.0,1,1,1,400,Mode::Playing);
+        for need in ["EDITOR|","L:## WERKZEUGE","L:## BAUPLAENE","R:## INSPEKTOR","R:## OBJEKTE","B:Strg+Z Undo"] {
+            assert!(l.iter().any(|x|x.contains(need)),"Editor-Panel {need}");
+        }
+        assert!(!g.editor_colliders().is_empty());
+        g.editor_publish();
+        let pub_path=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("auralis-welt-publish.json"))).unwrap();
+        let txt=std::fs::read_to_string(&pub_path).unwrap();
+        assert!(txt.contains("\"objekte\"") && txt.contains("\"wege\""));
+        let _=std::fs::remove_file(pub_path);
+    }
     #[test]
     fn pbr_texturen_und_modelle() {
         // 20 PBR-Materialien, je Diffuse+Normal+ORM eingebettet und dekodierbar

@@ -587,3 +587,50 @@ pub fn fireball_geometry() -> Parts {
     b.sphere(Vec3::new(0.1, 0.08, -0.12), 0.20, [1.45, 1.15, 0.55]);
     parts
 }
+// ---------- Editor-Bauplaene v0.7 ----------
+fn wrap(f: impl FnOnce(&mut HashMap<usize, Builder>)) -> Parts {
+    let mut m = HashMap::new(); f(&mut m); m.into_iter().collect()
+}
+pub fn editor_wall_geometry() -> Parts { wrap(|m| {
+    let s=m.entry(MAT_STONE).or_default();
+    s.bx(Vec3::new(0.0,2.2,0.0),Vec3::new(8.0,4.4,1.2),[0.95,0.95,0.97]);
+    s.bx(Vec3::new(0.0,4.65,0.0),Vec3::new(8.3,0.5,1.7),[0.9,0.9,0.93]);
+    for x in [-3.4,-1.7,0.0,1.7,3.4] { s.bx(Vec3::new(x,5.25,0.55),Vec3::new(0.9,0.75,0.45),[0.92,0.92,0.95]); }
+    m.entry(MAT_CLOTH).or_default().bx(Vec3::new(0.0,2.8,0.68),Vec3::new(1.4,2.4,0.08),[0.75,0.25,0.3]);
+})}
+pub fn editor_tower_geometry() -> Parts { wrap(|m| {
+    m.entry(MAT_STONE).or_default().frustum(Vec3::ZERO,2.5,2.0,9.0,14,[0.95,0.95,0.97]);
+    m.entry(MAT_STONE).or_default().cylinder(Vec3::new(0.0,9.2,0.0),2.65,0.55,14,[0.9,0.9,0.93]);
+    m.entry(MAT_ROOF).or_default().cone(Vec3::new(0.0,9.45,0.0),2.9,3.2,14,[0.72,0.42,0.36]);
+    m.entry(MAT_PLASTER).or_default().bx(Vec3::new(0.0,6.8,2.18),Vec3::new(0.8,1.2,0.12),GLOW);
+    m.entry(MAT_PLANKS).or_default().bx(Vec3::new(0.0,1.25,2.42),Vec3::new(1.2,2.5,0.14),WOOD_DARK);
+})}
+pub fn editor_gate_geometry() -> Parts { wrap(|m| {
+    for x in [-3.2,3.2] {
+        m.entry(MAT_STONE).or_default().bx(Vec3::new(x,3.0,0.0),Vec3::new(1.7,6.0,1.7),[0.95,0.95,0.97]);
+        m.entry(MAT_ROOF).or_default().cone(Vec3::new(x,6.0,0.0),1.45,1.7,4,[0.75,0.45,0.38]);
+    }
+    m.entry(MAT_STONE).or_default().bx(Vec3::new(0.0,5.65,0.0),Vec3::new(8.2,1.1,1.5),[0.92,0.92,0.95]);
+    m.entry(MAT_METAL).or_default().bx(Vec3::new(0.0,4.9,0.0),Vec3::new(4.8,0.18,0.18),IRON);
+    for x in [-2.0,-1.0,0.0,1.0,2.0] { m.entry(MAT_METAL).or_default().bx(Vec3::new(x,4.35,0.0),Vec3::new(0.12,1.0,0.12),IRON); }
+})}
+pub fn editor_shrine_geometry() -> Parts { wrap(|m| {
+    m.entry(MAT_MARBLE).or_default().cylinder(Vec3::new(0.0,0.25,0.0),2.6,0.5,18,[0.97,0.97,0.99]);
+    for i in 0..6 { let a=i as f32/6.0*std::f32::consts::TAU;
+        m.entry(MAT_MARBLE).or_default().frustum(Vec3::new(a.sin()*2.0,0.5,a.cos()*2.0),0.28,0.22,3.4,10,[0.95,0.95,0.98]); }
+    m.entry(MAT_MARBLE).or_default().cylinder(Vec3::new(0.0,4.05,0.0),2.75,0.45,18,[0.96,0.96,0.98]);
+    m.entry(MAT_ROOF).or_default().cone(Vec3::new(0.0,4.28,0.0),2.95,1.8,18,[0.55,0.65,0.9]);
+    crystal(m,Vec3::new(0.0,0.5,0.0),[0.55,0.95,1.35],0.9);
+})}
+pub fn editor_lantern_geometry() -> Parts { wrap(|m| lantern(m,Vec3::ZERO,0.0)) }
+pub fn editor_stall_geometry() -> Parts { wrap(|m| stall(m,Vec3::ZERO,0.0,[0.85,0.35,0.3],3)) }
+pub fn editor_fence_geometry() -> Parts { wrap(|m| fence(m,Vec3::new(-4.0,0.0,0.0),Vec3::new(4.0,0.0,0.0))) }
+pub fn editor_well_geometry() -> Parts { wrap(|m| well(m,Vec3::ZERO,0.0)) }
+pub fn editor_statue_geometry() -> Parts { wrap(|m| statue(m,Vec3::ZERO,0.0)) }
+pub fn editor_ship_geometry() -> Parts { wrap(|m| ship(m,Vec3::ZERO,0.0,0.65)) }
+pub fn editor_path_geometry() -> Parts { wrap(|m| {
+    m.entry(MAT_COBBLE).or_default().bx(Vec3::new(0.0,0.06,0.0),Vec3::new(4.2,0.12,6.0),[1.0,1.0,1.0]);
+})}
+pub fn editor_collider_geometry() -> Parts { wrap(|m| {
+    m.entry(MAT_PLASTER).or_default().bx(Vec3::new(0.0,1.5,0.0),Vec3::new(3.0,3.0,3.0),[1.35,0.35,0.3]);
+})}

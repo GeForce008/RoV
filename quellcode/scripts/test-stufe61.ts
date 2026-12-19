@@ -6,7 +6,7 @@
 // einem Zug ... wenn ich Fraktion 1 bin und in Fraktion 2 drinne,
 // dann müssen mich die Wachen angreifen ... Fraktion 2 genauso wie
 // Fraktion 1 aufgebaut, aber anderer Stil, keine Kopie."
-// Basis: main 8ace8c4 (Spiel v6.0 Stufe 60, Editor v1.9.13, Rust).
+// Basis: main 8ace8c4 (Spiel v6.0 Stufe 60, Editor v1.9.14, Rust).
 // Nur Spiel, Editor + welt-overrides.json + rust/** unverändert.
 import { readFileSync } from "node:fs";
 import {
@@ -30,7 +30,7 @@ const W = (v: number) => v * WORLD_SCALE;
 
 check("Version v6.1 Stufe 61 + Package 6.1.0",
   sponsors.includes('GAME_VERSION = "Auralis v6.1 – Stufe 61"') && pkg.version === "6.1.0");
-check("Editor v1.9.13 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.13"'));
+check("Editor v1.9.14 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
 check("Map-Defs Auralis/Mondlande/Tiefenstadt, Grenze roh x=-470",

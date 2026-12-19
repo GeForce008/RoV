@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.1.1 Stufe 61: Start-Intro mit Entwicklern boses & GeForce008 (ueberspringbar, danach Hauptmenue), getrennte Fraktions-Maps Stufe 61, Audio 499 extern ?v=611",
+  "description": "Auralis v6.2 Stufe 62: Fraktion 2 viel voller (Mondlande-Deko, rund 70 neue Gegner draussen, 18 neue Quests), Stadtwaechter mit Level je Siedlung (Anfangsgebiet 10, Noctara 35, Auralia 40, kein Schaden aus der Luft), Sponsoren komplett entfernt, Start-Intro Entwickler boses & GeForce008 bleibt, Menue Account-Charakter-Server als Karten, getrennte Fraktions-Maps/Zug/Tiefenstadt wie Stufe 61, Audio 499 extern ?v=62",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -60,8 +60,9 @@
     "test:stufe59": "bun ./scripts/test-stufe59.ts",
     "test:stufe60": "bun ./scripts/test-stufe60.ts",
     "test:stufe61": "bun ./scripts/test-stufe61.ts",
-    "test:intro": "bun ./scripts/test-intro.ts"
+    "test:intro": "bun ./scripts/test-intro.ts",
+    "test:stufe62": "bun ./scripts/test-stufe62.ts"
   },
   "type": "module",
-  "version": "6.1.1"
+  "version": "6.2.0"
 }

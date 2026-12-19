@@ -124,8 +124,8 @@ BAZAAR_STALLS,
 npcShopForNpcName,
 UNDERGROUND_CITY,
 UNDERGROUND_STATIONS,
-MAP_DEFS, MOND_TRAIN_PRICE, SEA_BARRIER_X, guardZoneAt, mapIdAt, sameMap,
-type MapId
+MAP_DEFS, MOND_TRAIN_PRICE, SEA_BARRIER_X, GUARD_ZONES, guardZoneAt, mapIdAt, sameMap,
+type MapId, type FactionId
 } from "./state";
 
 /** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
@@ -1634,13 +1634,18 @@ interface Npc {
   /** Stufe 10: Stadtwache mit Wachsamkeit, Kampf und Verstärkung. */
   guard?: {
     faction: string;
+    /** Stufe 62: Fraktion + Siedlung dieser Stadtwache (GUARD_ZONES). */
+    owner: FactionId;
+    place: string;
     post: { x: number; z: number };
+    /** Level der Siedlung – alle Wächter dort identisch (Rainer). */
     level: number;
     dmg: number;
     hp: number;
     maxHp: number;
     target: Enemy | null;
     attackCd: number;
+    shootCd: number;
     swingUntil: number;
     alertCdUntil: number;
     retreatUntil: number;
@@ -1850,9 +1855,12 @@ interface Projectile {
   status?: StatusId;
   statusChance?: number;
   crit?: boolean;
-  /** Stufe 60: Schuss der Noctara-Stadtwache auf fremde Fraktionen –
-   *  trifft auch in der sicheren Zone (Stadtverteidigung). */
+  /** Stufe 62: Sichtbarer Schuss eines Stadtwächters auf fremde
+   *  Fraktionen – trifft auch in der sicheren Zone (Stadtverteidigung),
+   *  kommt aber immer von einem echten Wächter, nie aus der Luft. */
   factionGuard?: boolean;
+  /** Level des Schützen (Schadens-Skalierung wie bei Gegnern). */
+  level?: number;
 }
 
 interface ParticleBurst {
@@ -3719,9 +3727,9 @@ export class Engine {
   inGuildHall = false;
   /** Stufe 51: Spieler ist in der neutralen Tiefenstadt (kein Kampf). */
   inUndergroundCity = false;
-  private territoryCity = ""; // Stufe 57: Hinweis; Stufe 60: Noctara verteidigt sich
-  private territoryWarnUntil = 0; // Stufe 60: Gnadenfrist in Noctara (fremde Fraktion)
-  private territoryShotAt = 0; // Stufe 60: nächster Wach-Schuss in Noctara
+  private territoryCity = ""; // Stufe 62: Siedlung, in der Wächter fremde Fraktion warnen
+  private territoryWarnUntil = 0; // Stufe 62: Ende der 8-s-Gnadenfrist
+  private guardAttackAnnounced = false; // Stufe 62: Angriffs-Ruf der Wächter schon erfolgt
   private seaBarrierToastAt = 0; // Stufe 61: Westmeer-Sperre Hinweis (gedrosselt)
   menuMode = true;
   worldReady = false;
@@ -6752,7 +6760,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Mondlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); }], // Stufe 54/55/57/58/60/61: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
+      ["Mondlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande62(); }], // Stufe 54/55/57/58/60/61/62: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
@@ -16108,6 +16116,318 @@ export class Engine {
     }
   }
 
+  /**
+   * Stufe 62 (Rainer): Fraktion 2 viel voller – „es muss so voll sein
+   * wie bei Fraktion 1“. Mehr Dekoration in den ganzen Mondlanden im
+   * silber-violetten Nachtwacht-Stil (keine Kopie von Grauwacht):
+   * Silberbirken-Wälder, dichte Mondblumen-Wiesen, Büsche, Kristall-
+   * cluster und Felsen überall, Mondlaternen entlang aller Straßen,
+   * Banner/Fackeln/Blumenkübel/Kisten in jeder Siedlung, Zäune an den
+   * Feldern und Gebiets-Schilder mit Level-Angabe. Alles instanziiert
+   * + Radius-Laden (FPS), Straßen/Türen/Plätze/Wasser bleiben frei,
+   * keine Wildvegetation in den Siedlungen.
+   */
+  private buildMondlande62() {
+    let seed = 62062;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const distRoad = (x: number, z: number) => {
+      let best = Infinity;
+      for (const [x1, z1, x2, z2] of ROAD_SEGMENTS) {
+        if (x1 > -400) continue;
+        const dx = x2 - x1; const dz = z2 - z1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
+        best = Math.min(best, Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)));
+      }
+      return best;
+    };
+    const clearSpot = (x: number, z: number, r: number) =>
+      terrainHeight(x, z) > 0.55 &&
+      !safeZoneAt(x * WORLD_SCALE, z * WORLD_SCALE) && // Repo: Safe-Zonen Laufzeit
+      Math.hypot(x + 900, z + 300) > 50 &&
+      distRoad(x, z) > r + 2.5 &&
+      !this.pointBlocked(x, z, 1.2);
+    const scatter = (count: number, sMin: number, sMax: number, area?: [number, number, number, number]) => {
+      const pts: { x: number; z: number; y: number; s: number; rot: number }[] = [];
+      let guard = 0;
+      while (pts.length < count && guard++ < count * 30) {
+        const x = area ? area[0] + rnd() * (area[1] - area[0]) : -1390 + rnd() * 820;
+        const z = area ? area[2] + rnd() * (area[3] - area[2]) : -690 + rnd() * 940;
+        if (!clearSpot(x, z, 1.6)) continue;
+        pts.push({ x, z, y: terrainHeight(x, z), s: sMin + rnd() * (sMax - sMin), rot: rnd() * Math.PI * 2 });
+      }
+      return pts;
+    };
+    const byChunk = <T extends { x: number; z: number }>(pts: T[]) => {
+      const map = new Map<string, T[]>();
+      for (const pt of pts) {
+        const k = `${Math.floor(pt.x / 160)},${Math.floor(pt.z / 160)}`;
+        const arr = map.get(k) ?? [];
+        arr.push(pt);
+        map.set(k, arr);
+      }
+      return [...map.values()];
+    };
+    const dummy = new THREE.Object3D();
+    const low = this.lowPower;
+
+    // ── Silberbirken: weiße Stämme, silber-violette Kronen ──
+    {
+      const pts = [
+        ...scatter(low ? 160 : 520, 0.9, 1.6, [-1120, -620, -260, 240]),
+        ...scatter(low ? 90 : 320, 0.9, 1.6),
+      ];
+      for (const pt of pts) this.addCircleCollider(pt.x, pt.z, 0.6);
+      for (const chunk of byChunk(pts)) {
+        const trunks = new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.16, 0.26, 3.6, 7),
+          new THREE.MeshStandardMaterial({ color: 0xd8dee8, roughness: 0.9 }),
+          chunk.length,
+        );
+        const crowns = new THREE.InstancedMesh(
+          new THREE.IcosahedronGeometry(1.9, 1),
+          new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
+          chunk.length,
+        );
+        const cols = [0x4a5a7a, 0x5a4a7a, 0x3d5a4a, 0x6a5a9a, 0x2e4a3d].map((c) => new THREE.Color(c));
+        chunk.forEach((pt, i) => {
+          dummy.position.set(pt.x, pt.y + 1.8 * pt.s, pt.z);
+          dummy.rotation.set(0, pt.rot, 0);
+          dummy.scale.set(pt.s, pt.s, pt.s);
+          dummy.updateMatrix();
+          trunks.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(pt.x, pt.y + 4.6 * pt.s, pt.z);
+          dummy.scale.set(pt.s, pt.s * 1.25, pt.s);
+          dummy.updateMatrix();
+          crowns.setMatrixAt(i, dummy.matrix);
+          crowns.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        trunks.castShadow = true;
+        crowns.castShadow = true;
+        trunks.userData.radiusChunk = true;
+        crowns.userData.radiusChunk = true;
+        this.scene.add(trunks, crowns);
+      }
+    }
+
+    // ── Büsche + dichte Mondblumen-Wiesen ──
+    {
+      const bushes = scatter(low ? 220 : 760, 0.7, 1.5);
+      for (const chunk of byChunk(bushes)) {
+        const mesh = new THREE.InstancedMesh(
+          new THREE.IcosahedronGeometry(0.85, 1),
+          new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
+          chunk.length,
+        );
+        const cols = [0x2e4538, 0x3a2a5a, 0x35452e, 0x4a3a6a].map((c) => new THREE.Color(c));
+        chunk.forEach((pt, i) => {
+          dummy.position.set(pt.x, pt.y + 0.55 * pt.s, pt.z);
+          dummy.rotation.set(0, pt.rot, 0);
+          dummy.scale.set(pt.s * 1.3, pt.s * 0.85, pt.s * 1.3);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        mesh.userData.radiusChunk = true;
+        this.scene.add(mesh);
+      }
+      const flowers = scatter(low ? 700 : 2800, 0.7, 1.3);
+      for (const chunk of byChunk(flowers)) {
+        const mesh = new THREE.InstancedMesh(
+          new THREE.SphereGeometry(0.24, 7, 6),
+          new THREE.MeshStandardMaterial({ roughness: 0.8, emissive: 0x4a3a7a, emissiveIntensity: 0.45 }),
+          chunk.length,
+        );
+        const cols = [0xb8a8e8, 0xd8c8ff, 0xe8e2f2, 0x8a9ac8, 0xffc8e8].map((c) => new THREE.Color(c));
+        chunk.forEach((pt, i) => {
+          dummy.position.set(pt.x, pt.y + 0.5 * pt.s, pt.z);
+          dummy.rotation.set(0, pt.rot, 0);
+          dummy.scale.set(pt.s, pt.s, pt.s);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        mesh.userData.radiusChunk = true;
+        this.scene.add(mesh);
+      }
+    }
+
+    // ── Kristallcluster + Moosfelsen in der ganzen Map ──
+    {
+      const crys = scatter(low ? 90 : 340, 0.6, 1.9);
+      for (const chunk of byChunk(crys)) {
+        const mesh = new THREE.InstancedMesh(
+          new THREE.OctahedronGeometry(0.55),
+          new THREE.MeshStandardMaterial({ color: 0xb8a8e8, emissive: 0x6a5a9a, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.3 }),
+          chunk.length,
+        );
+        chunk.forEach((pt, i) => {
+          dummy.position.set(pt.x, pt.y + 0.7 * pt.s, pt.z);
+          dummy.rotation.set((rnd() - 0.5) * 0.4, pt.rot, (rnd() - 0.5) * 0.4);
+          dummy.scale.set(pt.s, pt.s * 2.1, pt.s);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        });
+        mesh.userData.radiusChunk = true;
+        this.scene.add(mesh);
+      }
+      const rocks = scatter(low ? 90 : 320, 0.7, 2.2);
+      for (const pt of rocks) if (pt.s > 1.3) this.addCircleCollider(pt.x, pt.z, 0.9 * pt.s);
+      for (const chunk of byChunk(rocks)) {
+        const mesh = new THREE.InstancedMesh(
+          new THREE.DodecahedronGeometry(0.9, 0),
+          new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }),
+          chunk.length,
+        );
+        const cols = [0x7a7488, 0x6a6480, 0x5a6b52, 0x8a84a0].map((c) => new THREE.Color(c));
+        chunk.forEach((pt, i) => {
+          dummy.position.set(pt.x, pt.y + 0.3 * pt.s, pt.z);
+          dummy.rotation.set(rnd() * 0.6, pt.rot, rnd() * 0.6);
+          dummy.scale.set(pt.s * 1.2, pt.s * 0.85, pt.s * 1.2);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, cols[Math.floor(rnd() * cols.length)]!);
+        });
+        mesh.castShadow = true;
+        mesh.userData.radiusChunk = true;
+        this.scene.add(mesh);
+      }
+    }
+
+    // ── Mondlaternen entlang aller Straßen der Mondlande ──
+    {
+      const pts: { x: number; z: number; y: number }[] = [];
+      for (const [x1, z1, x2, z2] of ROAD_SEGMENTS) {
+        if (x1 > -400) continue;
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const steps = Math.floor(len / 52);
+        for (let i = 1; i <= steps; i++) {
+          const t = i / (steps + 1);
+          const side = i % 2 === 0 ? 1 : -1;
+          const dx = (x2 - x1) / len;
+          const dz = (z2 - z1) / len;
+          const x = x1 + (x2 - x1) * t + -dz * 4.4 * side;
+          const z = z1 + (z2 - z1) * t + dx * 4.4 * side;
+          if (terrainHeight(x, z) <= 0.55 || this.pointBlocked(x, z, 1.0)) continue;
+          pts.push({ x, z, y: terrainHeight(x, z) });
+        }
+      }
+      for (const chunk of byChunk(pts)) {
+        const poles = new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.08, 0.11, 3.1, 6),
+          new THREE.MeshStandardMaterial({ color: 0x2e2440, roughness: 0.9 }),
+          chunk.length,
+        );
+        const glows = new THREE.InstancedMesh(
+          new THREE.SphereGeometry(0.34, 9, 8),
+          new THREE.MeshStandardMaterial({ color: 0xd8c8ff, emissive: 0x8a7ac8, emissiveIntensity: 1.9, roughness: 0.4 }),
+          chunk.length,
+        );
+        chunk.forEach((pt, i) => {
+          dummy.position.set(pt.x, pt.y + 1.55, pt.z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          poles.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(pt.x, pt.y + 3.25, pt.z);
+          dummy.updateMatrix();
+          glows.setMatrixAt(i, dummy.matrix);
+        });
+        poles.userData.radiusChunk = true;
+        glows.userData.radiusChunk = true;
+        this.scene.add(poles, glows);
+      }
+      for (const pt of pts) this.addCircleCollider(pt.x, pt.z, 0.35);
+    }
+
+    // ── Siedlungs-Deko: Banner, Fackeln, Blumenkübel, Kisten/Fässer ──
+    {
+      const settlements: [number, number, number][] = [
+        [-1020, -40, 30], [-640, 190, 20], [-800, 120, 18], [-1140, -360, 18],
+        [-1180, 40, 15], [-1220, -180, 18], [-700, -80, 18], [-1020, 66, 14],
+      ];
+      const parts: THREE.BufferGeometry[] = [];
+      for (const [cx, cz, rr] of settlements) {
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + 0.4;
+          const x = cx + Math.sin(a) * rr;
+          const z = cz + Math.cos(a) * rr;
+          if (terrainHeight(x, z) <= 0.55 || this.pointBlocked(x, z, 1.4)) continue;
+          if (i % 2 === 0) this.banner(x, z, i % 4 === 0 ? "#3a2a5a" : "#8a9ac8", a);
+          else this.torch(x, z, false);
+          // Blumenkübel daneben
+          const px = x + Math.cos(a) * 2.2;
+          const pz = z - Math.sin(a) * 2.2;
+          if (terrainHeight(px, pz) > 0.55 && !this.pointBlocked(px, pz, 1.0)) {
+            const py = terrainHeight(px, pz);
+            parts.push(colored(new THREE.BoxGeometry(1.5, 0.6, 0.7), 0x4a3a5a, px, py + 0.3, pz, 0, a, 0));
+            for (let k = 0; k < 4; k++) {
+              parts.push(colored(
+                new THREE.SphereGeometry(0.24, 7, 6),
+                [0xb8a8e8, 0xd8c8ff, 0xe8e2f2, 0x8a9ac8][k]!,
+                px + Math.cos(a) * (k - 1.5) * 0.36, py + 0.78, pz - Math.sin(a) * (k - 1.5) * 0.36,
+              ));
+            }
+            this.addCircleCollider(px, pz, 0.8);
+          }
+          // Kisten + Fass
+          const kx = x - Math.cos(a) * 2.4;
+          const kz = z + Math.sin(a) * 2.4;
+          if (terrainHeight(kx, kz) > 0.55 && !this.pointBlocked(kx, kz, 1.0)) {
+            const ky = terrainHeight(kx, kz);
+            parts.push(colored(new THREE.BoxGeometry(0.95, 0.95, 0.95), 0x6a4a2a, kx, ky + 0.48, kz, 0, a + 0.4, 0));
+            parts.push(colored(new THREE.BoxGeometry(0.75, 0.75, 0.75), 0x7a5a34, kx + 0.2, ky + 1.3, kz, 0, a, 0));
+            parts.push(colored(new THREE.CylinderGeometry(0.42, 0.42, 0.95, 9), 0x5a3a2a, kx + 1.1, ky + 0.48, kz + 0.4));
+            this.addCircleCollider(kx, kz, 0.9);
+          }
+        }
+      }
+      if (parts.length > 0) this.scene.add(mergedMesh(parts, 0.92, 0));
+    }
+
+    // ── Feldzäune bei Silberdorf, Silberhain, Sternenau ──
+    {
+      const parts: THREE.BufferGeometry[] = [];
+      const fenceLine = (x1: number, z1: number, x2: number, z2: number) => {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const steps = Math.max(2, Math.floor(len / 3.2));
+        for (let i = 0; i <= steps; i++) {
+          const x = x1 + ((x2 - x1) * i) / steps;
+          const z = z1 + ((z2 - z1) * i) / steps;
+          if (terrainHeight(x, z) <= 0.55 || this.pointBlocked(x, z, 0.8)) continue;
+          parts.push(colored(new THREE.BoxGeometry(0.16, 1.15, 0.16), 0x5a4632, x, terrainHeight(x, z) + 0.57, z));
+          if (i < steps) {
+            const mx = x1 + ((x2 - x1) * (i + 0.5)) / steps;
+            const mz = z1 + ((z2 - z1) * (i + 0.5)) / steps;
+            const ang = Math.atan2(x2 - x1, z2 - z1);
+            parts.push(colored(new THREE.BoxGeometry(0.09, 0.14, len / steps), 0x6a543a, mx, terrainHeight(mx, mz) + 0.85, mz, 0, ang, 0));
+            parts.push(colored(new THREE.BoxGeometry(0.09, 0.14, len / steps), 0x6a543a, mx, terrainHeight(mx, mz) + 0.45, mz, 0, ang, 0));
+          }
+        }
+      };
+      fenceLine(-848, 150, -848, 196);
+      fenceLine(-752, 150, -752, 196);
+      fenceLine(-848, 196, -752, 196);
+      fenceLine(-736, -116, -736, -44);
+      fenceLine(-664, -116, -664, -44);
+      fenceLine(-1188, -316, -1188, -404);
+      fenceLine(-1092, -316, -1092, -404);
+      if (parts.length > 0) this.scene.add(mergedMesh(parts, 0.95, 0));
+    }
+
+    // ── Gebiets-Schilder mit Level (wie Gebiets-Tore auf Map 1) ──
+    this.districtSign(-893, -33, "🌙 Mondwald · Level 1–8");
+    this.districtSign(-793, 113, "🏡 Silberdorf · Wächter Lv. 15");
+    this.districtSign(-633, 183, "⚓ Mondhafen · Wächter Lv. 20");
+    this.districtSign(-693, -73, "🎣 Silberhain · Wächter Lv. 10");
+    this.districtSign(-1133, -353, "✨ Sternenau · Wächter Lv. 30");
+    this.districtSign(-1173, 33, "🏕️ Schattenlager · Wächter Lv. 25");
+    this.districtSign(-1213, -173, "💎 Kristalldorf · Wächter Lv. 35");
+    this.districtSign(-1013, 59, "🌙🚂 Mondbahnhof · Wächter Lv. 25");
+  }
+
   private buildCityExpansion58() {
     let parts: THREE.BufferGeometry[] = [];
     const flush = () => {
@@ -21281,9 +21601,9 @@ export class Engine {
       signAt(text, x, y + 3.6, z, ry, 13, 1.25, "#ffb74d");
       this.addCircleCollider(x, z, 0.35);
     };
-    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – Map 1, Wachen gegen die Nachtwacht!", Math.PI); // Stufe 61
-    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – Map 1, Wachen gegen die Nachtwacht!", Math.PI / 2); // Stufe 61
-    capSign(-58, -66, "🌙 Mondlande · Nachtwacht – nur per Zug durch die Tiefenstadt!", -Math.PI / 4); // Stufe 61
+    capSign(0, 13, "☀️ Grauwacht · Sonnenbund – Stadtwächter Lv. 10 greifen Fremde an!", Math.PI); // Stufe 62
+    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – Stadtwächter Lv. 20 greifen Fremde an!", Math.PI / 2); // Stufe 62
+    capSign(-58, -66, "🌙 Mondlande · Nachtwacht – nur per Zug durch die Tiefenstadt, Stadtwächter greifen Fremde an!", -Math.PI / 4); // Stufe 62
   }
 
 
@@ -22964,6 +23284,41 @@ export class Engine {
       this.spawnOld("eber", x, z, { name: "Schatteneber", level: 16, hpMult: 2.2, dmgMult: 1.35, xpMult: 2.2, questTag: "schatteneber" });
     for (const [x, z] of [[-1150, -200], [-1128, -232], [-1162, -158], [-1140, -252]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Kristallspinne", level: 22, hpMult: 2.9, dmgMult: 1.5, xpMult: 3.0, questTag: "kristallspinne" });
+    // ── Stufe 62 (Rainer): Fraktion 2 viel voller – rund 70 weitere
+    // Gegner DRAUSSEN vor den Siedlungen (Städte/Dörfer/Quest-Orte
+    // bleiben feindfrei), Level steigt je Gebiet wie auf Map 1:
+    // Mondwald 3–6, Silberküste 7–11, Mondsee 14–19, Moor 21–24,
+    // Kristallberge 22–27, Leerenruinen 28–30.
+    for (const [x, z] of [[-920, -120], [-960, -150], [-900, -90], [-1080, -140], [-1116, -99], [-880, -160]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Mondwolf", level: 4, hpMult: 1.1, dmgMult: 0.95, xpMult: 1.2, questTag: "mondwolf" });
+    for (const [x, z] of [[-880, 30], [-860, 70], [-840, -10], [-906, -21], [-830, 40]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Schattenläufer", level: 6, hpMult: 1.25, dmgMult: 1.0, xpMult: 1.35, questTag: "schattenlaeufer" });
+    for (const [x, z] of [[-760, 20], [-730, -20], [-780, -30], [-710, 50], [-750, 80], [-700, 0]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Mondspinne", level: 7, hpMult: 1.3, dmgMult: 1.0, xpMult: 1.4, questTag: "mondspinne" });
+    for (const [x, z] of [[-829, 169], [-712, 191], [-840, 160], [-720, 150], [-800, 215]] as [number, number][])
+      this.spawnOld("hirsch", x, z, { name: "Silberhirsch", level: 8, hpMult: 1.35, dmgMult: 1.0, xpMult: 1.45, questTag: "silberhirsch" });
+    for (const [x, z] of [[-711, 214], [-690, 220], [-704, 216], [-695, 215], [-700, 220], [-710, 215]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Strandräuber der Mondlande", level: 10, hpMult: 1.55, dmgMult: 1.1, xpMult: 1.6, questTag: "strandpirat-mond" });
+    for (const [x, z] of [[-640, -150], [-610, -120], [-670, -175], [-620, -60], [-590, -20]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Silberkrabbe", level: 10, hpMult: 1.6, dmgMult: 1.1, xpMult: 1.6, questTag: "kuestenkrabbe-mond" });
+    for (const [x, z] of [[-1140, -10], [-1160, -70], [-1110, 30], [-1180, -30]] as [number, number][])
+      this.spawnOld("baer", x, z, { name: "Mondbär", level: 13, hpMult: 2.0, dmgMult: 1.3, xpMult: 2.0, questTag: "mondbaer" });
+    for (const [x, z] of [[-860, -260], [-820, -300], [-1000, -380], [-1040, -300], [-840, -360], [-1010, -230]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Sternenwolf", level: 15, hpMult: 1.9, dmgMult: 1.25, xpMult: 1.9, questTag: "sternenwolf" });
+    for (const [x, z] of [[-1080, -420], [-1120, -450], [-1061, -481], [-1160, -410]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Leerengestalt", level: 18, hpMult: 2.2, dmgMult: 1.35, xpMult: 2.2, questTag: "leerengestalt" });
+    for (const [x, z] of [[-1240, -30], [-1270, 10], [-1220, -60], [-1300, -20], [-1250, 180], [-1210, 200]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Moorschatten", level: 21, hpMult: 2.6, dmgMult: 1.45, xpMult: 2.6, questTag: "moorschatten" });
+    for (const [x, z] of [[-1310, 160], [-1330, 40], [-1290, -90]] as [number, number][])
+      this.spawnOld("schamane", x, z, { name: "Schattenhexe", level: 24, hpMult: 2.9, dmgMult: 1.55, xpMult: 3.0, questTag: "schattenhexe" });
+    for (const [x, z] of [[-1180, -240], [-1200, -280], [-1160, -300], [-1120, -270], [-1100, -190]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Kristallspinne", level: 22, hpMult: 2.9, dmgMult: 1.5, xpMult: 3.0, questTag: "kristallspinne" });
+    for (const [x, z] of [[-1290, -300], [-1330, -260], [-1270, -340], [-1350, -180]] as [number, number][])
+      this.spawnOld("golem", x, z, { name: "Kristallgolem der Mondlande", level: 27, hpMult: 3.2, dmgMult: 1.6, xpMult: 3.3, questTag: "kristallgolem-mond" });
+    for (const [x, z] of [[-1200, -480], [-1170, -520], [-1340, -500], [-1150, -450]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Leerengestalt", level: 28, hpMult: 3.4, dmgMult: 1.6, xpMult: 3.4, questTag: "leerengestalt" });
+    for (const [x, z] of [[-1240, -580], [-1310, -590], [-1190, -600]] as [number, number][])
+      this.spawnOld("skelett", x, z, { name: "Leerenwächter", level: 30, hpMult: 3.6, dmgMult: 1.7, xpMult: 3.6, questTag: "leerenwaechter" });
     this.buildInns();
     this.spawnNpcs();
   }
@@ -23308,10 +23663,37 @@ export class Engine {
       const y = fixedY ?? terrainHeight(x, z);
       parts.group.position.set(x, y, z);
       parts.group.rotation.y = fixedRot ?? Math.random() * Math.PI * 2;
+      // Stufe 62 (Rainer): Stadtwächter mit Level – alle Wächter einer
+      // Siedlung haben dasselbe Level (GUARD_ZONES in state.ts):
+      // Anfangsgebiet Level 10, weiter draußen immer höher
+      // (Noctara 35, Auralia 40). Schaden steigt mit dem Level.
+      const guardInfo = ((): { faction: string; owner: FactionId; place: string; level: number; dmg: number } | null => {
+        if (fixedY !== undefined) return null; // Fährkapitäne/Tiefenwachen sind keine Stadtwächter
+        const key = `${name} ${role}`.toLowerCase();
+        if (!/wache|hauptmann|außenposten|aschenwächter|eiswächter|kapitänin/.test(key)) return null;
+        const byPlace = (place: string) => GUARD_ZONES.find((z) => z.place === place);
+        const zone =
+          GUARD_ZONES.find((z) => key.includes(z.place.toLowerCase()))
+          ?? (key.includes("tempelwache") || key.includes("yumara") ? byPlace("Yumara") : undefined)
+          ?? (key.includes("hafenwache") ? byPlace("Salzhafen") : undefined)
+          ?? (key.includes("weinwache") ? byPlace("Rebenhain") : undefined)
+          ?? (key.includes("eiswächter") || key.includes("frostmark") ? byPlace("Frostmark-Lager") : undefined)
+          ?? (key.includes("außenposten") || key.includes("sturmblick") ? byPlace("Festung Sturmwacht") : undefined)
+          ?? (key.includes("sturmhafen") ? byPlace("Sturmhafen") : undefined)
+          ?? byPlace("Grauwacht")!;
+        return {
+          faction: `${zone.place} · ${FACTIONS[zone.owner].name}`,
+          owner: zone.owner,
+          place: zone.place,
+          level: zone.level,
+          dmg: Math.round(8 + zone.level * 2.2),
+        };
+      })();
       const label = nameSprite(name, panel ? "#ffe9b0" : "#d8e6dd", 0.98);
       label.position.y = 2.92;
       parts.group.add(label);
-      const roleLabel = nameSprite(role, "#b8d0c2", 0.74);
+      // Stufe 62: Level steht sichtbar über jedem Stadtwächter.
+      const roleLabel = nameSprite(guardInfo ? `${role} · Lv. ${guardInfo.level}` : role, guardInfo ? "#ffcdd2" : "#b8d0c2", 0.74);
       roleLabel.position.y = 2.52;
       parts.group.add(roleLabel);
       // Stufe 47: Leuchtring am Boden – Dienst-NPCs gold, andere türkis.
@@ -23327,25 +23709,6 @@ export class Engine {
       ring.position.y = 0.07;
       ring.name = "npcring";
       parts.group.add(ring);
-      // Stufe 10: Wachen je Stadt/Fraktion mit eigenen Werten
-      const guardInfo = ((): { faction: string; level: number; dmg: number } | null => {
-        if (fixedY !== undefined) return null; // Fährkapitäne sind keine Wachen
-        const key = `${name} ${role}`.toLowerCase();
-        if (!/wache|hauptmann|außenposten|aschenwächter|eiswächter|kapitänin/.test(key)) return null;
-        if (key.includes("yumara") || key.includes("tempelwache")) return { faction: "Yumara · Sonnenbund", level: 24, dmg: 72 };
-        if (key.includes("sturmhafen") || key.includes("kapitänin")) return { faction: "Sturmhafen", level: 20, dmg: 58 };
-        if (key.includes("hafenwache")) return { faction: "Salzhafen · Sturmklinge", level: 14, dmg: 38 };
-        if (key.includes("außenposten") || key.includes("sturmblick")) return { faction: "Sturmblick", level: 15, dmg: 42 };
-        if (key.includes("aschenwacht")) return { faction: "Aschenwacht", level: 24, dmg: 74 };
-        if (key.includes("eiswächter") || key.includes("frostmark")) return { faction: "Frostmark", level: 18, dmg: 52 };
-        if (key.includes("königsblick")) return { faction: "Feste Königsblick", level: 27, dmg: 84 }; // Stufe 54
-        if (key.includes("smaragdwacht")) return { faction: "Smaragdwacht", level: 30, dmg: 92 }; // Stufe 55
-        if (key.includes("auralia")) return { faction: "Kronenstadt Auralia", level: 34, dmg: 104 }; // Stufe 57
-        if (key.includes("noctara") || key.includes("mondhafen") || key.includes("silberdorf") || key.includes("sternenau")) return { faction: "Nachtwacht · Mondlande", level: 32, dmg: 98 }; // Stufe 60
-        if (key.includes("grünau")) return { faction: "Grünau", level: 10, dmg: 30 };
-        if (key.includes("rebenhain") || key.includes("weinwache")) return { faction: "Rebenhain", level: 13, dmg: 36 };
-        return { faction: "Grauwacht · Sonnenbund", level: 12, dmg: 32 };
-      })();
       this.addNpc({
         name, role, group: parts.group,
         home: new THREE.Vector3(x, y, z),
@@ -23362,13 +23725,16 @@ export class Engine {
         guard: guardInfo
           ? {
               faction: guardInfo.faction,
+              owner: guardInfo.owner,
+              place: guardInfo.place,
               post: { x, z },
               level: guardInfo.level,
               dmg: guardInfo.dmg,
               hp: 420 + guardInfo.level * 46,
               maxHp: 420 + guardInfo.level * 46,
               target: null,
-              attackCd: 0,
+              attackCd: (hash % 10) / 10,
+              shootCd: 1 + (hash % 20) / 10,
               swingUntil: 0,
               alertCdUntil: 0,
               retreatUntil: 0,
@@ -23997,7 +24363,7 @@ export class Engine {
       "Arbeit gibt es bei mir, Hauptmannin Vespera, Laternenmeisterin Fia und Händlerin Liora Mond – und in unseren Dörfern Silberdorf, Silberhain, Sternenau und Kristalldorf. Questlog ist J, annehmen und abgeben geht hier bei uns mit E. Nach Map 1 geht es nur per Zug: Mondbahnhof südlich vor dem Südtor → neutrale Tiefenstadt → Grauwacht. Übers Westmeer fährt kein Schiff und niemand schwimmt hinüber.",
     ], "quests", false, true, "selene", ["Willkommen in Noctara!", "Die Laternen brennen für die Nachtwacht!", "Sicher hinter unseren Mauern!"]);
     mk("Hauptmannin Vespera", "Questgeberin · Stadtwache Noctara", -948, -48, 0x2e2440, 0x8a9ac8, [
-      "Hauptmannin Vespera. Die Mauer hält jeden Feind draußen – Mondwölfe und Schattenläufer stehen nur vor den Toren. Und merk dir: Wer nicht zur Nachtwacht gehört, wird in Noctara erst gewarnt und dann von unseren Wachen beschossen.",
+      "Hauptmannin Vespera. Die Mauer hält jeden Feind draußen – Mondwölfe und Schattenläufer stehen nur vor den Toren. Und merk dir: Wer nicht zur Nachtwacht gehört, wird in Noctara erst von unseren Stadtwächtern (Level 35) gewarnt und dann von ihnen angegriffen.",
     ], "quests", false, true, "vespera", ["Für die Nachtwacht!", "Die Tore sind sicher!", "Fremde bleiben draußen!"]);
     mk("Laternenmeisterin Fia", "Questgeberin · Tausend Laternen Noctara", -1036, -28, 0x8a7ac8, 0xffe0b2, [
       "Tausend Laternen brennen in Noctara, und jede braucht Holz und Pflege. Hilfst du mir, leuchtet die Stadt noch heller. In der Stadt bist du sicher – Wölfe nur draußen vor den Toren.",
@@ -24024,7 +24390,7 @@ export class Engine {
       "Markt und Lager hier bei mir im Lagerhaus Noctara – jedes Lager ist getrennt, ein- und auslagern nur vor Ort.",
     ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
     mk("Wache Nox Noctara", "Wache · Noctara Osttor", -940, -40, 0x2e2440, 0x8a9ac8, [
-      "Ich halte das Osttor. Dahinter beginnt die Straße nach Silberdorf und Mondhafen. Feinde kommen hier nicht rein – und fremde Fraktionen warnen wir erst, dann schießen wir.",
+      "Ich halte das Osttor. Dahinter beginnt die Straße nach Silberdorf und Mondhafen. Feinde kommen hier nicht rein – und fremde Fraktionen warnen wir erst, dann greifen wir an.",
     ], undefined, false, false, "sten", ["Tor ist sicher!", "Für die Nachtwacht!"],
       [{ x: -940, z: -40 }, { x: -1020, z: -16 }, { x: -1100, z: -40 }, { x: -1020, z: -64 }]);
     mk("Wache Luna Noctara", "Wache · Noctara Südtor", -1020, 40, 0x2e2440, 0x8a9ac8, [
@@ -24151,6 +24517,85 @@ export class Engine {
         mk(name, role, x, z, cloth, 0xd8c8ff, [
           line,
           "Hier in der Siedlung sind wir sicher – Feinde stehen nur draußen, und fremde Fraktionen halten unsere Wachen fern.",
+        ], undefined, true, /in\b/.test(name), "bewohner", [line]);
+      }
+    }
+    // ── Stufe 62 (Rainer): Mehr Stadtwächter in JEDER Siedlung, alle
+    // mit dem Level ihrer Siedlung (GUARD_ZONES): Anfangsgebiet
+    // Level 10, weiter draußen höher, Noctara 35, Auralia 40.
+    // Sie patrouillieren sichtbar und greifen fremde Fraktionen nach
+    // Warnung selbst an – kein Schaden mehr aus der Luft.
+    {
+      const guardNames = [
+        "Bram", "Fenna", "Odo", "Lina", "Sten", "Mira", "Corin", "Astra",
+        "Silas", "Luna", "Nox", "Rurik", "Ilse", "Dario", "Henning", "Joris",
+        "Kito", "Suri", "Piet", "Sanna", "Vesper", "Orin", "Alba", "Fenn",
+        "Runa", "Tam", "Oda", "Yuna", "Ilya", "Nyra", "Selene", "Aya",
+      ];
+      let gi = 0;
+      for (const zone of GUARD_ZONES) {
+        const cloth = zone.owner === "nachtwacht" ? 0x2e2440 : zone.owner === "sturmklinge" ? 0x35424a : 0x2a4a6a;
+        const trim = zone.owner === "nachtwacht" ? 0x8a9ac8 : 0xc9a24b;
+        const rr = Math.min((zone.r / WORLD_SCALE) * 0.55, 40); // roh, mk() skaliert
+        for (let i = 0; i < zone.guards; i++) {
+          const a = (i / Math.max(1, zone.guards)) * Math.PI * 2 + zone.level * 0.37;
+          const gx = zone.x / WORLD_SCALE + Math.sin(a) * rr;
+          const gz = zone.z / WORLD_SCALE + Math.cos(a) * rr;
+          const first = guardNames[gi % guardNames.length]!;
+          gi++;
+          const patrol = [0, 1.25, 2.5, 3.75].map((off) => ({
+            x: zone.x / WORLD_SCALE + Math.sin(a + off) * rr,
+            z: zone.z / WORLD_SCALE + Math.cos(a + off) * rr,
+          }));
+          mk(
+            `Wache ${first} ${zone.place.split(" ").pop()}`,
+            `Stadtwache · ${zone.place}`,
+            gx, gz, cloth, trim,
+            [
+              `Stadtwache von ${zone.place}, Level ${zone.level}. Hier ist alles sicher – Feinde stehen nur draußen vor den Toren. Fremde Fraktionen warnen wir erst, dann greifen wir an.`,
+            ],
+            undefined, false, gi % 2 === 0, "sten",
+            [`${zone.place} ist sicher!`, "Für unsere Fraktion!", `Wache Level ${zone.level} – alles ruhig.`],
+            patrol,
+          );
+        }
+      }
+    }
+    // ── Stufe 62: Neue Questgeber + Bewohner der Mondlande (voller
+    // wie Fraktion 1, eigener silber-violetter Stil) ──
+    mk("Kräuterfrau Sanna Silber", "Questgeberin · Silberdorf", -792, 104, 0x4a6b52, 0xd8c8ff, [
+      "Willkommen in Silberdorf! Ich brauche Hilfe bei Silberhirschen, Mondblumen und Mondspinnen – Arbeit gibt es bei mir, Questlog ist J. Im Dorf bist du sicher, unsere Stadtwächter sind Level 15.",
+    ], "quests", false, true, "mirasilber", ["Mondblumen gefällig?", "Die Gärten brauchen Hilfe!"]);
+    mk("Hafenwächterin Livia Mond", "Questgeberin · Mondhafen", -628, 202, 0x2a4a6a, 0xd8c8ff, [
+      "Hafenwächterin Livia. Strandräuber machen uns zu schaffen – hilfst du? Im Hafen halten unsere Stadtwächter (Level 20) alles feindfrei. Übers Westmeer fährt kein Schiff, nur der Zug durch die Tiefenstadt.",
+    ], "quests", false, true, "ondinemond", ["Hafen ist sicher!", "Strandräuber draußen, wir drinnen!"]);
+    mk("Bibliothekarin Noa Mond", "Questgeberin · Archiv von Noctara", -1004, -92, 0x3a2a5a, 0xd8c8ff, [
+      "Das Archiv von Noctara braucht Holz, Silber und eine sichere Oststraße. Arbeit gibt es bei mir – Questlog ist J. In der Stadt bist du sicher, unsere Stadtwächter sind Level 35.",
+    ], "quests", false, true, "selene", ["Die Regale warten!", "Wissen ist Macht, Reisender."]);
+    mk("Mondsee-Fischerin Runa Stern", "Questgeberin · Sternenau", -1132, -344, 0x2471a3, 0xd8c8ff, [
+      "Am Mondsee beißen sie am besten – wenn die Sternenwölfe uns lassen! Hilfst du mir und Sternenau? Questlog ist J, im Dorf bist du sicher.",
+    ], "quests", false, true, "luma", ["Petri Heil am Mondsee!", "Die Sterne wachen über uns!"]);
+    mk("Moorläuferin Fenja Schatten", "Questgeberin · Schattenlager", -1172, 32, 0x2e2440, 0x8a9ac8, [
+      "Ich kenne jeden Pfad im Schattenmoor. Moorschatten und Schattenhexen warten draußen – traust du dich? Im Lager bist du sicher, Questlog ist J.",
+    ], "quests", false, true, "rhea", ["Das Moor ruft …", "Bleib auf dem Pfad!"]);
+    mk("Kristallschleiferin Mira Kristall", "Questgeberin · Kristalldorf", -1228, -188, 0x6a5a9a, 0xd8c8ff, [
+      "Ich schleife die Kristalle für Noctaras Laternen. Kristallspinnen und Golems stören die Arbeit – hilfst du? Im Dorf bist du sicher, unsere Stadtwächter sind Level 35.",
+    ], "quests", false, true, "aya", ["Die Kristalle singen!", "Silber und Violett!"]);
+    {
+      const folk62: [string, string, number, number, number, string][] = [
+        ["Laternenputzerin Fia Mond", "🏮 Laternen von Noctara", -1036, -52, 0x8a7ac8, "Tausend Laternen, jede wird geputzt! Noctara leuchtet wie nie."],
+        ["Marktfrau Alba Mondhafen", "🧺 Markt Mondhafen", -656, 198, 0xc9a24b, "Frischer Fisch, Mondbrot und Silberwaren – Mondhafen lebt!"],
+        ["Schmied Tam Silberdorf", "🔨 Schmiede Silberdorf", -816, 112, 0x4a3a5a, "Silberklingen für unsere Wächter – Level 15 und stolz drauf!"],
+        ["Fischerin Mila Silberhain", "🎣 Fischerin Silberhain", -708, -72, 0x2471a3, "Die Silberbirken rascheln, die Netze sind voll. Silberhain ist klein, aber fein!"],
+        ["Sternenwartin Yuna Sternenau", "🔭 Sternenwarte Sternenau", -1124, -368, 0x3a2a5a, "Von hier sieht man jeden Stern der Mondlande. Und die Wächter unten, Level 30."],
+        ["Bergfrau Runa Kristalldorf", "⛏️ Kristalldorf", -1212, -196, 0x6a5a9a, "Violette Kristalle, silberne Dächer – unser Dorf ist das schönste der Berge!"],
+        ["Lagerfrau Oda Schattenlager", "🏕️ Schattenlager", -1188, 48, 0x2e2440, "Vorräte für Moorläufer, Betten für Reisende. Das Schattenlager hält stand!"],
+        ["Kind Nilo Mondhafen", "🧒 Kind von Mondhafen", -648, 182, 0x4a7a8a, "Ich werde mal Stadtwächter! Level 20, wie die am Hafen!"],
+      ];
+      for (const [name, role, x, z, cloth, line] of folk62) {
+        mk(name, role, x, z, cloth, 0xd8c8ff, [
+          line,
+          "Hier in der Siedlung sind wir sicher – Feinde stehen nur draußen, und fremde Fraktionen halten unsere Stadtwächter fern.",
         ], undefined, true, /in\b/.test(name), "bewohner", [line]);
       }
     }
@@ -37334,19 +37779,16 @@ export class Engine {
   }
 
   /**
-   * Stufe 61 (Rainer): Wachen greifen fremde Fraktionen an.
-   * Normale Feinde bleiben aus Städten/Dörfern/Quest-Gebieten draußen
-   * (Stufe 57). ABER: Wer als fremde Fraktion in einer Siedlung der
-   * anderen Fraktions-Map steht, wird von den Wachen gewarnt und nach
-   * kurzer Gnadenfrist beschossen (GUARD_ZONES in state.ts):
-   *  - Mondlande-Siedlungen (Noctara, Mondhafen, Silberdorf, Sternenau,
-   *    Schattenlager, Kristalldorf, Silberhain, Mondbahnhof): Wachen
-   *    der Nachtwacht gegen Sonnenbund + Sturmklinge.
-   *  - Map 1 (Grauwacht, Auralia, Salzhafen): Wachen gegen die
-   *    Nachtwacht als fremde Map-Fraktion. Sonnenbund + Sturmklinge
-   *    teilen sich noch Map 1 und sind dort füreinander nicht feindlich,
-   *    bis die Sturmklinge ihre eigene Map bekommt.
-   * Die neutrale Tiefenstadt hat keine Wachen-Zone.
+   * Stufe 62 (Rainer): Stadtwächter greifen fremde Fraktionen an –
+   * KEIN Schaden mehr aus der Luft. In jeder Siedlung stehen echte,
+   * sichtbare Wächter-NPCs mit dem Level ihrer Siedlung (GUARD_ZONES:
+   * Anfangsgebiet Level 10, weiter draußen höher, Noctara 35,
+   * Auralia 40, alle Wächter einer Siedlung identisch).
+   * Ablauf: Fremde Fraktion betritt die Siedlung → die Wächter kommen
+   * sichtbar auf den Spieler zu und warnen ihn (8 Sekunden
+   * Gnadenfrist) → bleibt er, greifen die Wächter selbst an
+   * (Nahkampf + sichtbare Schüsse aus ihrer Hand, updateNpcs).
+   * Normale Feinde bleiben aus Siedlungen draußen, Tiefenstadt neutral.
    */
   private updateFactionTerritory() {
     const p = this.player.position;
@@ -37358,58 +37800,48 @@ export class Engine {
     }
     if (
       this.previewMode || this.menuMode || this.inUndergroundCity || this.inDungeon ||
-      this.inRaid || this.inHouseInstance || this.inGuildHall || this.state.hp <= 0 || p.x > INSTANCE_X
+      this.inRaid || this.inHouseInstance || this.inGuildHall || this.state.hp <= 0 || p.x > 1100
     ) {
       this.territoryCity = "";
       this.territoryWarnUntil = 0;
+      this.guardAttackAnnounced = false;
       return;
     }
     const zone = guardZoneAt(p.x, p.z, this.state.faction);
     if (!zone) {
+      if (this.territoryCity) {
+        this.hooks.toast(`Du hast ${this.territoryCity} verlassen – die Stadtwächter lassen dich ziehen.`, "#a5d6a7");
+      }
       this.territoryCity = "";
       this.territoryWarnUntil = 0;
+      this.guardAttackAnnounced = false;
       return;
     }
     if (this.territoryCity !== zone.place) {
       this.territoryCity = zone.place;
       this.territoryWarnUntil = this.now + 8;
-      this.territoryShotAt = this.now + 8;
+      this.guardAttackAnnounced = false;
       this.hooks.toast(
-        `⚠️ HALT! ${zone.place} gehört der Fraktion ${FACTIONS[zone.owner].name}. Du bist hier als ${FACTIONS[this.state.faction].name} fremd – verlasse die Siedlung, sonst greifen die Wachen in 8 Sekunden an!`,
+        `⚠️ HALT! ${zone.place} gehört der Fraktion ${FACTIONS[zone.owner].name}. Die Stadtwächter (Level ${zone.level}) kommen auf dich zu – verlasse die Siedlung, sonst greifen sie in 8 Sekunden an!`,
         "#ef9a9a",
       );
       this.sound("block");
+      // Nächster Wächter ruft die Warnung sichtbar/hörbar in den Chat.
+      let nearest: Npc | null = null;
+      let bestD = Infinity;
+      for (const npc of this.npcs) {
+        if (!npc.guard || npc.guard.place !== zone.place) continue;
+        const d = npc.group.position.distanceTo(p);
+        if (d < bestD) { bestD = d; nearest = npc; }
+      }
+      if (nearest) {
+        this.hooks.chat(nearest.name, `HALT! ${zone.place} gehört der ${FACTIONS[zone.owner].name}. Fremde Fraktion – raus hier, oder wir Stadtwächter (Level ${zone.level}) greifen an!`, "Stadt");
+      }
       return;
     }
-    if (this.now >= this.territoryWarnUntil && this.now >= this.territoryShotAt) {
-      this.territoryShotAt = this.now + 1.6;
-      // Schuss vom nächsten Wachposten am Siedlungsrand in Richtung Spieler
-      let best: [number, number] = [zone.x, zone.z];
-      let bestD = Infinity;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const tp: [number, number] = [zone.x + Math.sin(a) * zone.r * 0.85, zone.z + Math.cos(a) * zone.r * 0.85];
-        const d = Math.hypot(p.x - tp[0], p.z - tp[1]);
-        if (d < bestD) { bestD = d; best = tp; }
-      }
-      const origin = new THREE.Vector3(best[0], terrainHeight(best[0], best[1]) + 9, best[1]);
-      const dest = p.clone().add(new THREE.Vector3(0, 1.2, 0));
-      const dir = dest.sub(origin).normalize();
-      const moon = zone.owner === "nachtwacht";
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.26, 10, 8),
-        new THREE.MeshStandardMaterial({
-          color: moon ? 0xb8a8e8 : 0xffd54f,
-          emissive: moon ? 0x8a7ac8 : 0xc9a24b,
-          emissiveIntensity: 2.2,
-        }),
-      );
-      mesh.position.copy(origin);
-      this.scene.add(mesh);
-      this.projectiles.push({
-        mesh, vel: dir.multiplyScalar(38), dmg: 46, fromPlayer: false,
-        factionGuard: true, aoe: 0, color: moon ? "#b8a8e8" : "#ffd54f", life: 3.2,
-      });
+    if (this.now >= this.territoryWarnUntil && !this.guardAttackAnnounced) {
+      this.guardAttackAnnounced = true;
+      this.hooks.toast(`⚔️ Die Stadtwächter von ${zone.place} (Level ${zone.level}) greifen dich an! Fliehe aus der Siedlung!`, "#ef5350");
       this.sound("gunshot");
     }
   }
@@ -39183,16 +39615,74 @@ export class Engine {
       if (!npc.guard?.target && (pos.x - this.player.position.x) ** 2 + (pos.z - this.player.position.z) ** 2 > 110 * 110) continue;
       let moving = false;
       let speed = npc.simulatedPlayer ? 3.6 : 1.9;
-      // ── Stufe 10: Stadtwachen – Wachsamkeit, Kampf, Verstärkung ──
+      // ── Stufe 10/62: Stadtwächter – Wachsamkeit, Kampf, Verstärkung.
+      // Stufe 62 (Rainer): Fremde Fraktion in ihrer Siedlung? Die
+      // Wächter kommen sichtbar her, warnen 8 Sekunden und greifen
+      // dann selbst an (Nahkampf + sichtbarer Schuss aus ihrer Hand).
+      // Kein Schaden mehr aus der Luft.
       if (npc.guard && !this.menuMode) {
         const guard = npc.guard;
+        const hostilePlayer =
+          this.territoryCity === guard.place &&
+          this.state.hp > 0 && !this.inUndergroundCity && !this.inDungeon && !this.inRaid;
+        if (hostilePlayer) {
+          guard.target = null;
+          const pp = this.player.position;
+          const distP = Math.hypot(pp.x - pos.x, pp.z - pos.z);
+          const attacking = this.now >= this.territoryWarnUntil;
+          if (distP > 2.3) {
+            moving = true;
+            speed = attacking ? 5.4 : 3.6;
+            npc.target = pp.clone();
+          } else {
+            npc.group.rotation.y = Math.atan2(pp.x - pos.x, pp.z - pos.z);
+            if (attacking) {
+              guard.attackCd -= dt;
+              if (guard.attackCd <= 0) {
+                guard.attackCd = 1.4;
+                guard.swingUntil = this.now + 0.42;
+                this.hurtPlayer(guard.dmg * (0.85 + Math.random() * 0.3), pos.clone(), guard.level);
+              }
+            }
+          }
+          // Sichtbarer Schuss aus der Hand des Wächters (nur im Angriff,
+          // nur auf mittlere Distanz, mit Abklingzeit je Wächter).
+          if (attacking && distP >= 7 && distP <= 42) { // Repo-Welt 1,7x: Schussweite größer
+            guard.shootCd -= dt;
+            if (guard.shootCd <= 0) {
+              guard.shootCd = 2.6;
+              guard.swingUntil = this.now + 0.42;
+              npc.group.rotation.y = Math.atan2(pp.x - pos.x, pp.z - pos.z);
+              const origin = pos.clone().add(new THREE.Vector3(0, 1.55, 0));
+              const dest = pp.clone().add(new THREE.Vector3(0, 1.2, 0));
+              const dir = dest.sub(origin).normalize();
+              const moon = guard.owner === "nachtwacht";
+              const mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 10, 8),
+                new THREE.MeshStandardMaterial({
+                  color: moon ? 0xb8a8e8 : 0xffd54f,
+                  emissive: moon ? 0x8a7ac8 : 0xc9a24b,
+                  emissiveIntensity: 2.2,
+                }),
+              );
+              mesh.position.copy(origin);
+              this.scene.add(mesh);
+              this.projectiles.push({
+                mesh, vel: dir.multiplyScalar(34), dmg: Math.round(guard.dmg * 0.55),
+                fromPlayer: false, factionGuard: true, level: guard.level,
+                aoe: 0, color: moon ? "#b8a8e8" : "#ffd54f", life: 2.6,
+              });
+              this.sound("gunshot");
+            }
+          }
+        }
         const validTarget = (e: Enemy | null): e is Enemy =>
           !!e && e.state !== "dead" && !e.duel && !e.war && !e.pvpMode &&
           !e.dungeonId && !e.raidBoss && !e.raidTrash && !e.worldBossId && !e.storyBoss;
         if (!validTarget(guard.target)) guard.target = null;
         // Alarm: Gegner/Monster innerhalb von ca. 10 m um die Wache
         // (oder nahe am Wachposten) werden angegriffen.
-        if (!guard.target && this.now >= guard.retreatUntil && this.frame % 6 === 0) { // FPS-Hotfix
+        if (!hostilePlayer && !guard.target && this.now >= guard.retreatUntil && this.frame % 6 === 0) { // FPS-Hotfix
           let best: Enemy | null = null;
           let bestDist = 10;
           for (const e of this.enemies) {
@@ -39492,7 +39982,7 @@ export class Engine {
           && !this.duelState && !this.arenaState && !this.warActive && !this.outpost) {
           dead = true;
         } else {
-          this.hurtPlayer(pr.dmg, pos.clone().sub(pr.vel));
+          this.hurtPlayer(pr.dmg, pos.clone().sub(pr.vel), pr.level);
         }
         if (!dead && pr.status && Math.random() < (pr.statusChance ?? 0)) this.applyPlayerStatus(pr.status, 4.5);
         dead = true;

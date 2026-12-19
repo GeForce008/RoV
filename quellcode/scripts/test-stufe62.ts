@@ -20,8 +20,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.2 Stufe 62 + Package 6.2.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2 – Stufe 62"') && pkg.version === "6.2.0");
+check("Version v6.2.1 Stufe 62 + Package 6.2.1",
+  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
 check("Editor v1.9.14 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
 check("Entwickler/Produktion boses & GeForce008 erhalten",
   sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"')
@@ -36,12 +36,15 @@ check("Start-Intro bleibt, danach direkt Hauptmenü",
   app.includes('IS_EDITOR_APP ? "playing" : "intro"')
   && app.includes('{screen === "intro" && <IntroScreen onNext={() => setScreen("menu")} />}')
   && app.includes("Entwickler") && app.includes("{DEVELOPERS_LABEL}"));
-check("Menü Account→Charakter→Server, Karten-Raster",
+check("Menü wie vorher (Account→Charakter→Server, Liste statt Karten)",
   app.includes('"1 · Account"') && app.includes('"2 · Charakter"') && app.includes('"3 · Server"')
-  && app.includes('grid gap-2 sm:grid-cols-2'));
+  && !app.includes('grid gap-2 sm:grid-cols-2'));
+check("Menü-Hintergrund neu (Wiese/Häuser/Berge, Held größer)",
+  engine.includes("Menü-Hintergrund (Rainer, Stufe 62 Fix)")
+  && engine.includes("Fachwerkhäuser") && engine.includes("previewDist = wide ? 9.5"));
 check("Changelog Stufe 62 oben, ehrlich",
-  app.indexOf("Stufe 62 / v6.2") >= 0
-  && app.indexOf("Stufe 62 / v6.2") < app.indexOf("v6.1.1 – Start-Intro")
+  app.indexOf("Stufe 62 / v6.2.1") >= 0
+  && app.indexOf("Stufe 62 / v6.2.1") < app.indexOf("v6.1.1 – Start-Intro")
   && app.includes("Fraktion 3/4 noch nicht gebaut")
   && app.includes("neue NPCs noch nicht eigens vertont"));
 
@@ -77,6 +80,10 @@ check("Level sichtbar über dem Kopf, alle Wächter einer Siedlung identisch",
   engine.includes("`${role} · Lv. ${guardInfo.level}`")
   && engine.includes("GUARD_ZONES.find((z) => key.includes(z.place.toLowerCase()))")
   && engine.includes("Stadtwache · ${zone.place}"));
+check("Wachen tötbar (Nahkampf/Schuss/AoE, Tod+Respawn 90 s, Kollegen wehren sich)",
+  engine.includes("guardMeleeHits") && engine.includes("damageGuard")
+  && engine.includes("killGuard") && engine.includes("deadUntil = this.now + 90")
+  && engine.includes("aggroUntil"));
 check("63 Zusatz-Wächter + 6 Questgeber + 8 Bewohner Mondlande",
   engine.includes("for (const zone of GUARD_ZONES)")
   && ["Kräuterfrau Sanna Silber", "Hafenwächterin Livia Mond", "Bibliothekarin Noa Mond",

@@ -9,7 +9,7 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.2 – Stufe 62";
+export const GAME_VERSION = "Auralis v6.2.1 – Stufe 62";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [

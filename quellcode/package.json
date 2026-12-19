@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.2 Stufe 62: Fraktion 2 viel voller (Mondlande-Deko, rund 70 neue Gegner draussen, 18 neue Quests), Stadtwaechter mit Level je Siedlung (Anfangsgebiet 10, Noctara 35, Auralia 40, kein Schaden aus der Luft), Sponsoren komplett entfernt, Start-Intro Entwickler boses & GeForce008 bleibt, Menue Account-Charakter-Server als Karten, getrennte Fraktions-Maps/Zug/Tiefenstadt wie Stufe 61, Audio 499 extern ?v=62",
+  "description": "Auralis v6.2.1 Stufe 62: Fraktion 2 viel voller (Mondlande-Deko, rund 70 neue Gegner draussen, 18 neue Quests), Stadtwaechter mit Level je Siedlung (Anfangsgebiet 10, Noctara 35, Auralia 40, kein Schaden aus der Luft), Sponsoren komplett entfernt, Start-Intro Entwickler boses & GeForce008 bleibt, Menue Account-Charakter-Server als Karten, getrennte Fraktions-Maps/Zug/Tiefenstadt wie Stufe 61, Audio 499 extern ?v=621, Menue-Hintergrund neu (Wiese/Haeuser/Berge), Menue wie vorher",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -64,5 +64,5 @@
     "test:stufe62": "bun ./scripts/test-stufe62.ts"
   },
   "type": "module",
-  "version": "6.2.0"
+  "version": "6.2.1"
 }

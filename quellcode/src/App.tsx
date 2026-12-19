@@ -5253,7 +5253,7 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
-    titel: "Stufe 62 / v6.2 – Fraktion 2 voller, Stadtwächter mit Level, keine Sponsoren",
+    titel: "Stufe 62 / v6.2.1 – Hintergrund neu, Menü wie vorher, Wachen sind tötbar, Fraktion 2 voller, Stadtwächter mit Level, keine Sponsoren",
     punkte: [
       "🌙 Wie du gesagt hast, Rainer: Fraktion 2 ist jetzt viel voller wie Fraktion 1, aber eigener silber-violetter Stil, keine Kopie – mehr Dekoration in den ganzen Mondlanden (Silberbirken, Mondblumen-Wiesen, Büsche, Kristalle, Felsen, Mondlaternen an allen Straßen, Banner/Fackeln/Blumenkübel/Kisten in jeder Siedlung, Feldzäune, Gebiets-Schilder mit Level), rund 70 neue Gegner draußen vor den Siedlungen (Level 3–30 steigend je Gebiet, Städte/Dörfer bleiben feindfrei) und 18 neue Quests in vier Reihen (Silberküste, Noctara-Archiv, Mondsee & Sternenau, Schattenlande & Kristallberge) mit sechs neuen Questgebern.",
       "⚔️ Kein Schaden mehr aus der Luft: Echte Stadtwächter stehen sichtbar in jeder Siedlung, alle mit demselben Level je Siedlung – Anfangsgebiet Grauwacht/Grünau und Silberhain Level 10, weiter draußen immer höher, Noctara und Kristalldorf Level 35, Auralia Level 40. Das Level steht über dem Kopf. Fremde Fraktion? Die Wächter kommen sichtbar auf dich zu, warnen dich 8 Sekunden und greifen dann selbst an (Nahkampf + sichtbare Schüsse aus ihrer Hand). 63 zusätzliche Wächter patrouillieren in allen Siedlungen.",
@@ -5727,20 +5727,20 @@ function MenuScreen(props: {
               <div className="game-font mb-1 text-lg font-bold text-[#c9a24b]">Charakter auswählen ({props.characters.length}/{CHARACTER_SLOTS})</div>
               <p className="mb-3 text-sm text-[#9db3a8]">Erst Charakter, danach Server – so wie es sich gehört, {account.username}.</p>
               {props.loading && <div className="py-3 text-sm text-[#9db3a8]">Spielstände werden geladen …</div>}
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
                 {Array.from({ length: CHARACTER_SLOTS }, (_, slot) => {
                   const c = props.characters[slot];
                   if (!c) return (
                     <button key={`empty-${slot}`} type="button" aria-pressed={pendingCreate}
                       aria-label={`Freier Charakterplatz ${slot + 1}: neuen Charakter erstellen`}
-                      className={`${pendingCreate ? "btn-gold" : "btn-dark"} flex min-h-20 items-center gap-3 rounded-xl border-dashed px-4 text-left`}
+                      className={`${pendingCreate ? "btn-gold" : "btn-dark"} flex min-h-12 items-center gap-3 rounded-xl border-dashed px-4 text-left`}
                       onClick={() => { setPendingCreate(true); setSelectedChar(null); }}>
                       <UserPlus size={20} /><span><b>Freier Platz {slot + 1} – neuer Charakter</b><span className="block text-xs opacity-80">Erstellen, danach Server wählen</span></span>
                     </button>
                   );
                   const active = selectedChar === c.id;
                   return (
-                    <div key={c.id} className={`flex min-h-20 items-center gap-2 rounded-xl border px-3.5 py-3 ${active ? "border-[#e0bc63] bg-[#c9a24b]/15 shadow-[0_0_0_1px_rgba(224,188,99,0.55)]" : "border-[#3a4a42] bg-black/30"}`}>
+                    <div key={c.id} className={`flex min-h-12 items-center gap-2 rounded-xl border px-3.5 py-3 ${active ? "border-[#e0bc63] bg-[#c9a24b]/15 shadow-[0_0_0_1px_rgba(224,188,99,0.55)]" : "border-[#3a4a42] bg-black/30"}`}>
                       <button type="button" aria-pressed={active} aria-label={`Charakter ${c.name} auswählen`} className="min-w-0 flex-1 text-left"
                         onClick={() => { setSelectedChar(c.id); setPendingCreate(false); }}>
                         <span className="block truncate font-bold text-[#e8dcc0]"><span className="mr-1.5 rounded bg-[#2a3a33] px-1.5 py-0.5 text-[11px] text-[#9db3a8]">Platz {slot + 1}</span>{c.name} {active ? "◆ ausgewählt" : ""}</span>
@@ -5768,7 +5768,7 @@ function MenuScreen(props: {
             <div>
               <div className="game-font mb-1 flex items-center gap-2 text-lg font-bold text-[#c9a24b]"><Server size={20} /> Serverauswahl</div>
               <p className="mb-3 text-sm text-[#9db3a8]">{char ? `Charakter: ${char.name} (Level ${char.level})` : "Neuer Charakter wird erstellt"} · Auslastung & Warteschlange simuliert.</p>
-              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Server wählen">
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Server wählen">
                 {GAME_SERVERS.map((srv) => {
                   const st = serverLoad(srv);
                   const active = srv.id === serverId;

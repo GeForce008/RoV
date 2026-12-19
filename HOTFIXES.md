@@ -3,6 +3,15 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-19 – Spiel v6.2.1 / Stufe 62 Fix (Muse, Rainer)
+- Basis: main 05ed02b (Stufe 62 live, Editor v1.9.14). Spiel-Fix, KEINE Editor-Version. editor.html/welt-overrides.json/rust unverändert. Backup backup/stufe-62.
+- Rainer: „du hast da nichts geändert wollte den hintergrund nicht das menü ändern“ + „Hintergrund besser machen, Menü wieder wie vorher“ + „Wachen in Gebieten tötbar machen“.
+- Menü-Hintergrund neu: grüne Wiese, Steinplatz, Fachwerkhäuser, Turm, Tannen/Laub-/Blütenbäume, Berge mit Schnee, Wolken, Laternen/Banner/Zaun/Blumen; Held größer rechts (Kamera 9,5 m statt 14, weniger Versatz). Kein grauer Hügel mehr.
+- Menü wieder wie vorher: Server-/Charakterliste statt Karten-Raster.
+- Stadtwächter in allen Gebieten tötbar: Nahkampf, Schuss und Flächenzauber treffen Wachen (HP je Level), angegriffene Wache + Kollegen der Siedlung wehren sich 45 s, Tod gibt XP/Gold, Respawn nach 90 s am Posten; auch Gegner können Wachen töten. Tiefenstadt bleibt neutral (kein Kampf dort).
+- Audio 499 extern ?v=621, Cloud einmal, Schutz-Check 17/17, alle quellcode-Tests grün, test-stufe62 mit Hintergrund-/Wachen-Checks.
+- Ehrlich: Fraktion 3/4 offen, Mitspieler simuliert, neue NPCs unvertont, Sichtprüfung/FPS Rainer offen, Download-Link alt.
+
 ## 2026-12-19 – Spiel v6.2 / Stufe 62 (Muse, Rainers Auftrag: Repo-Build + Tests, dann live)
 - Basis: main c41e06e (Spiel v6.1.1 Start-Intro Entwickler boses & GeForce008, Editor v1.9.14, Rust). Spiel-Stufe, KEINE Editor-Version. editor.html, EDITOR_VERSION, welt-overrides.json, rust/**, Launcher unverändert. Backup-Branch backup/stufe-61.
 - Rainers Feedback: Fraktion 2 voller wie Fraktion 1 (eigener Stil, keine Kopie), kein Schaden aus der Luft, mehr Stadtwächter mit Level, Sponsoren-Tafel komplett weg, Startbild/Intro bleibt, Menü danach überarbeiten.

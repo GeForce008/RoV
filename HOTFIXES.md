@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-19 – Editor v1.9.13 Sync auf Spiel v6.0 / Stufe 60 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `b994b49` (Stufe 60 / v6.0 Mondlande/Noctara von deinemama677, Editor v1.9.12). Ronny ausdrücklich: „Ja, mach beides“ (Editor-Sync + Rust-Texturen nachladen). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.
+- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Mondlande/Noctara (Stufe 60), größere Städte/Deko (Stufe 58) und alle Inhalte bis v6.0 sind jetzt auch im Editor sichtbar statt altem v1.9.12-Stand ohne Mondlande. Keine neuen Bauplan-Katalog-Einträge in Stufe 58–60 (`bauplanKatalog.ts` unverändert), deshalb keine neuen Palette-Objekte; Kollisionen/stabile IDs/`editorDeleted` kommen aus dem aktuellen Quellcode mit. `EDITOR_VERSION` v1.9.13 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48/49/50/51/52/53/55/56/57/58/59/60- und Koord-Perf-Tests auf v1.9.13 gehoben, neuer Test `scripts/test-editor-v1913.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v6.0, `quellcode/package.json` und `welt-overrides.json` nicht angefasst. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel, keine Auto-Qualität.
+- Prüfung: Schutz-Check `index.html` auf Basis-Head 17/17 (1326 m, PBR, Audio 499 extern ?v=60, Cloud einmal, Save v1+v2, Editor-Overrides/Löschungen 1144, Batching/Shader, kein Artifact/WebGPU/Auto-Qualität), kein Rückschritt. Tests: Typecheck, Editor-Boot, Löschungen, Stufe 60/59/58, Koord-Perf, Bauplan-Fenster, Editor v1.9.13 grün. Sichtprüfung Ronny offen (Editor öffnen, Noctara/Mondlande ansehen).
+
 ## 2026-12-18 – Stufe 60 / v6.0 Fraktion 2: Mondlande der Nachtwacht (Rainer + Muse, nur Spiel, LIVE)
 
 - Basis frischer main-Head `388f4d5` (Spiel v5.9 Stufe 59, Editor v1.9.12; `KI-ANLEITUNG.md` + `HOTFIXES.md` frisch gelesen, Head vor Upload erneut geprüft), Backup-Branch `backup/stufe-59` auf `388f4d5`, Staging-Branch `stufe-60`. Rainer: „Ja, Fraktion 2 starten, langsam und richtig, erst testen dann live“, danach ausdrücklich „Repo-Build und Tests ausführen und Stufe 60 live bringen“. Editor (`editor.html`, Blob `55e4cd1`) und `welt-overrides.json` (Blob `00189b46`) unverändert, Editor-Version bleibt v1.9.12 (Editor-Sync auf Mondlande ist Ronnys Bereich). Gemeinsame Dateien `engine.ts`/`App.tsx`/`state.ts`/`karte.ts` nur im Spiel-Teil geändert, Root-Spiegel `src/` synchron.

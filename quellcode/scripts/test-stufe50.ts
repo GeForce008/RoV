@@ -11,7 +11,7 @@ const startbild = read("../src/game/startbild.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 check("Version v6.0 Stufe 60 (ältere Fixes erhalten)", sponsors.includes("Auralis v6.0 – Stufe 60"));
-check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.12"'));
+check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.13"'));
 check("Startbild eingebettet (WebP-Data-URI)", startbild.includes("STARTBILD_DATA_URI") && startbild.includes("data:image/webp;base64,"));
 const splash = app.slice(app.indexOf("function SplashScreen"), app.indexOf("function PartnersScreen"));
 check("Splash zeigt Startbild statt leerem Standard",

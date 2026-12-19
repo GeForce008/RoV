@@ -86,7 +86,10 @@ fn install_panic_hook() {
 // ---------- Basis-Typen ----------
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Vertex { pos: [f32; 3], normal: [f32; 3], uv: [f32; 2], color: [f32; 3] }
+struct Vertex { pos: [f32; 3], normal: [f32; 3], uv: [f32; 2], color: [f32; 3],
+    // Terrain-Splat [Gras, Weg/Erde, Sand, Fels]; Marker: x=-1 Grasbueschel,
+    // x=-2 Partikel, w=-1 Himmel. Alle anderen Meshes: 0.
+    splat: [f32; 4] }
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -158,7 +161,7 @@ const TEX_SETS: [(&[u8], &[u8], &[u8]); MAT_COUNT] = [
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 { self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); self.0 >> 11 }
-    fn f32(&mut self) -> f32 { (self.next() % 100_000) as f32 / 100_000.0 }
+    fn f32(&mut self) -> f32 { ((self.next() >> 29) & 0xFFFFFF) as f32 / 16777216.0 }
     fn range(&mut self, a: f32, b: f32) -> f32 { a + self.f32() * (b - a) }
     fn pick<'a, T>(&mut self, v: &'a [T]) -> &'a T { &v[(self.next() as usize) % v.len()] }
 }
@@ -170,18 +173,18 @@ impl Builder {
     fn quad(&mut self, p: [Vec3; 4], n: Vec3, uv_scale: f32, color: [f32; 3]) {
         let base = self.verts.len() as u32;
         let uvs = [[0.0, 0.0], [uv_scale, 0.0], [uv_scale, uv_scale], [0.0, uv_scale]];
-        for i in 0..4 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color }); }
+        for i in 0..4 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color, splat: [0.0; 4] }); }
         self.idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
     fn quad_uv(&mut self, p: [Vec3; 4], n: Vec3, uvs: [[f32; 2]; 4], color: [f32; 3]) {
         let base = self.verts.len() as u32;
-        for i in 0..4 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color }); }
+        for i in 0..4 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color, splat: [0.0; 4] }); }
         self.idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
     fn tri(&mut self, p: [Vec3; 3], n: Vec3, color: [f32; 3]) {
         let base = self.verts.len() as u32;
         let uvs = [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]];
-        for i in 0..3 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color }); }
+        for i in 0..3 { self.verts.push(Vertex { pos: p[i].into(), normal: n.into(), uv: uvs[i], color, splat: [0.0; 4] }); }
         self.idx.extend_from_slice(&[base, base + 1, base + 2]);
     }
     // Achsenparallele Box, Mittelpunkt c, Groesse s. uv je Meter/4.
@@ -292,7 +295,7 @@ impl Builder {
                 let n = Vec3::new((mid.x-c.x)/(r.x*r.x), (mid.y-c.y)/(r.y*r.y), (mid.z-c.z)/(r.z*r.z)).normalize_or_zero();
                 let base = self.verts.len() as u32;
                 for (pp, uv) in [(pt(t1,a0),[a0/3.0,t1/2.0]),(pt(t1,a1),[a1/3.0,t1/2.0]),(pt(t0,a1),[a1/3.0,t0/2.0]),(pt(t0,a0),[a0/3.0,t0/2.0])] {
-                    self.verts.push(Vertex { pos: pp.into(), normal: n.into(), uv, color });
+                    self.verts.push(Vertex { pos: pp.into(), normal: n.into(), uv, color, splat: [0.0; 4] });
                 }
                 self.idx.extend_from_slice(&[base, base+1, base+2, base, base+2, base+3]);
             }
@@ -388,6 +391,73 @@ impl Builder {
         self.quad([pt(-b.x,h,b.z), pt(b.x,h,b.z), pt(b.x,h,-b.z), pt(-b.x,h,-b.z)],
                   Vec3::Y, 0.7, color);
     }
+    // Grasbueschel: 7 gebogene, verjuengte Halme (2 Dreiecke je Halm, beidseitig
+    // ueber zwei gekreuzte Faecher) - instanziert tausendfach, Wind im Shader.
+    fn grass_tuft(&mut self) {
+        for i in 0..11 {
+            let a = i as f32 / 11.0 * std::f32::consts::TAU + 0.35;
+            let (dx, dz) = (a.cos(), a.sin());
+            let (px, pz) = (-dz, dx); // quer zum Halm
+            let lean = 0.20 + (i % 3) as f32 * 0.08;
+            let hgt = 0.38 + (i % 4) as f32 * 0.07;
+            let wid = 0.024;
+            let base_c = Vec3::new(dx * 0.22, 0.0, dz * 0.22);
+            let mid_c = Vec3::new(dx * (0.22 + lean * 0.6), hgt * 0.55, dz * (0.22 + lean * 0.6));
+            let tip = Vec3::new(dx * (0.22 + lean * 1.25), hgt, dz * (0.22 + lean * 1.25));
+            let shade = 0.82 + (i % 3) as f32 * 0.14;
+            let rows: [(Vec3, f32, [f32;3]); 3] = [
+                (base_c, wid, [0.15*shade, 0.28*shade, 0.13*shade]),
+                (mid_c, wid * 0.72, [0.21*shade, 0.40*shade, 0.17*shade]),
+                (tip, wid * 0.30, [0.30*shade, 0.50*shade, 0.22*shade]),
+            ];
+            for flip in [1.0f32, -1.0] {
+                let base = self.verts.len() as u32;
+                for (r, (c, hw, col)) in rows.iter().enumerate() {
+                    for side in [-1.0f32, 1.0] {
+                        let pos = *c + Vec3::new(px * hw * side, 0.0, pz * hw * side);
+                        self.verts.push(Vertex { pos: pos.into(), normal: [0.0, 1.0, 0.0],
+                            uv: [(side * 0.5 + 0.5), r as f32 * 0.5], color: *col,
+                            splat: [-1.0, 0.0, 0.0, 0.0] });
+                    }
+                }
+                let idx: [u32; 12] = if flip > 0.0 { [0,1,3, 0,3,2, 2,3,5, 2,5,4] }
+                                     else { [1,0,2, 1,2,3, 3,2,4, 3,4,5] };
+                self.idx.extend(idx.iter().map(|i| base + i));
+            }
+        }
+    }
+    // Himmelskuppel: Kugel mit umgekehrter Wicklung (von innen sichtbar).
+    fn sky_dome(&mut self, r: f32) {
+        let (rings, seg) = (14usize, 28usize);
+        for ri in 0..rings {
+            let t0 = ri as f32 / rings as f32 * std::f32::consts::PI;
+            let t1 = (ri + 1) as f32 / rings as f32 * std::f32::consts::PI;
+            for si in 0..seg {
+                let a0 = si as f32 / seg as f32 * std::f32::consts::TAU;
+                let a1 = (si + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+                let pt = |t: f32, a: f32| Vec3::new(r*t.sin()*a.sin(), r*t.cos(), r*t.sin()*a.cos());
+                let base = self.verts.len() as u32;
+                for pp in [pt(t1,a0), pt(t0,a0), pt(t0,a1), pt(t1,a1)] {
+                    self.verts.push(Vertex { pos: pp.into(), normal: [0.0,1.0,0.0],
+                        uv: [0.0,0.0], color: [1.0,1.0,1.0], splat: [0.0,0.0,0.0,-1.0] });
+                }
+                self.idx.extend_from_slice(&[base, base+1, base+2, base, base+2, base+3]);
+            }
+        }
+    }
+    // Partikel: kleines Oktaeder, emissiv im Shader (Marker splat.x=-2).
+    fn particle(&mut self) {
+        let pts = [Vec3::Y*0.5, -Vec3::Y*0.5, Vec3::X*0.5, -Vec3::X*0.5, Vec3::Z*0.5, -Vec3::Z*0.5];
+        let faces = [(0,2,4),(0,4,3),(0,3,5),(0,5,2),(1,4,2),(1,3,4),(1,5,3),(1,2,5)];
+        for f in faces {
+            let base = self.verts.len() as u32;
+            for i in [f.0, f.1, f.2] {
+                self.verts.push(Vertex { pos: pts[i].into(), normal: [0.0,1.0,0.0],
+                    uv: [0.0,0.0], color: [1.0,1.0,1.0], splat: [-2.0,0.0,0.0,0.0] });
+            }
+            self.idx.extend_from_slice(&[base, base+1, base+2]);
+        }
+    }
     // Beidseitiges Quad (Segel, Fahne, Fluegel)
     fn quad2(&mut self, p: [Vec3; 4], n: Vec3, uv_scale: f32, color: [f32; 3]) {
         self.quad(p, n, uv_scale, color);
@@ -416,6 +486,18 @@ fn noise2(x: f32, z: f32) -> f32 {
     let h = |a: f32, b: f32| { let v = (a * 127.1 + b * 311.7).sin() * 43758.5453; v - v.floor() };
     let (u, v) = (xf * xf * (3.0 - 2.0 * xf), zf * zf * (3.0 - 2.0 * zf));
     h(xi, zi) * (1.0-u) * (1.0-v) + h(xi+1.0, zi) * u * (1.0-v) + h(xi, zi+1.0) * (1.0-u) * v + h(xi+1.0, zi+1.0) * u * v
+}
+fn fast_noise(x: f32, z: f32) -> f32 {
+    let (xi, zi) = (x.floor() as i32, z.floor() as i32);
+    let (xf, zf) = (x - xi as f32, z - zi as f32);
+    let h = |a: i32, b: i32| {
+        let mut v = (a as u32).wrapping_mul(374761393).wrapping_add((b as u32).wrapping_mul(668265263));
+        v = (v ^ (v >> 13)).wrapping_mul(1274126177);
+        ((v ^ (v >> 16)) & 0xFFFFFF) as f32 / 16777216.0
+    };
+    let (u, v) = (xf * xf * (3.0 - 2.0 * xf), zf * zf * (3.0 - 2.0 * zf));
+    h(xi, zi) * (1.0-u) * (1.0-v) + h(xi+1, zi) * u * (1.0-v)
+        + h(xi, zi+1) * (1.0-u) * v + h(xi+1, zi+1) * u * v
 }
 fn dist_seg(x: f32, z: f32, x1: f32, z1: f32, x2: f32, z2: f32) -> f32 {
     let (dx, dz) = (x2 - x1, z2 - z1);
@@ -721,8 +803,78 @@ fn biome_color(x: f32, z: f32, h: f32) -> [f32; 3] {
     if ((rx - 235.0).powi(2) + (rz - 238.0).powi(2)).sqrt() < 85.0 { return [0.72, 1.18, 0.78]; }
     if rz < -300.0 && rx < 350.0 { return [1.12, 1.05, 0.72]; }
     if rx > 330.0 { return [0.78, 1.12, 0.82]; }
-    let n = noise2(rx * 0.05, rz * 0.05);
-    [0.88 + n * 0.24, 0.96 + n * 0.20, 0.82 + n * 0.16]
+    let n = fast_noise(rx * 0.05, rz * 0.05);
+    [0.76 + n * 0.20, 1.02 + n * 0.18, 0.70 + n * 0.14]
+}
+/// Alle Wege als Welt-Segmente (Halbbreite, Pflaster?) - fuer Splat statt Overlay-Quads.
+fn road_segments() -> &'static Vec<(f32,f32,f32,f32,f32,bool)> {
+    static R: std::sync::OnceLock<Vec<(f32,f32,f32,f32,f32,bool)>> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        let mut v: Vec<(f32,f32,f32,f32,f32,bool)> = original_map::ROADS.iter()
+            .map(|(a,b,c,d)| (w(*a), w(*b), w(*c), w(*d), 3.1, false)).collect();
+        for (name, breite, pts) in original_map::OVERRIDE_ROADS {
+            for i in 0..pts.len().saturating_sub(1) {
+                v.push((pts[i].0, pts[i].1, pts[i+1].0, pts[i+1].1,
+                        breite * 0.5, name.contains("Pflaster")));
+            }
+        }
+        v
+    })
+}
+/// Weiche Weg-Maske 0..1 an einem Punkt (organischer Rand per Noise-Wobble).
+/// Nur Segmente der Umgebung uebergeben (Chunk-Vorfilter), sonst zu langsam.
+fn road_mask(x: f32, z: f32, segs: &[(f32,f32,f32,f32,f32,bool)]) -> f32 {
+    let mut m = 0.0f32;
+    for (a,b,c,d,half,_cob) in segs {
+        let dist = dist_seg(x, z, *a, *b, *c, *d);
+        if dist < half + 4.5 {
+            let wobble = (fast_noise(x * 0.11 + 31.0, z * 0.11) - 0.5) * 2.6
+                       + (fast_noise(x * 0.028, z * 0.028 + 7.0) - 0.5) * 3.2;
+            m = m.max(1.0 - smoothstep(half - 1.2, half + 3.4, dist + wobble));
+        }
+    }
+    m
+}
+/// Terrain-Splat [Gras, Weg/Erde, Sand, Fels] - ueberall weich geblendet,
+/// keine harten Biom-Grenzen, keine Kacheln. Schnee macht der Shader (Hoehe/Hang).
+fn terrain_splat(x: f32, z: f32, h: f32, slope: f32, road: f32) -> [f32; 4] {
+    let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
+    let n_big = fast_noise(rx * 0.016 + 3.0, rz * 0.016);
+    let n_mid = fast_noise(rx * 0.07, rz * 0.07 + 11.0);
+    let mut grass: f32;
+    let mut dirt = 0.0f32;
+    let mut sand = 0.0f32;
+    let mut rock = 0.0f32;
+    // Ufer/Strand: Sand blendet ueber ~2.5 m Hoehe aus
+    sand = sand.max(1.0 - smoothstep(WATER_Y + 0.25, WATER_Y + 2.6, h + (n_mid - 0.5) * 0.8));
+    // Sandmeer (Wueste) + Aschenlande (dunkle Erde/Fels) + Nebelmoor (Erde)
+    let d_desert = ((rx - 235.0).powi(2) + (rz + 58.0).powi(2)).sqrt();
+    sand = sand.max(1.0 - smoothstep(58.0, 92.0, d_desert + (n_big - 0.5) * 26.0));
+    let d_ash = ((rx - 208.0).powi(2) + (rz + 188.0).powi(2)).sqrt();
+    let ash = 1.0 - smoothstep(48.0, 82.0, d_ash + (n_big - 0.5) * 22.0);
+    dirt = dirt.max(ash * 0.85); rock = rock.max(ash * 0.45);
+    let d_moor = ((rx - 175.0).powi(2) + (rz - 70.0).powi(2)).sqrt();
+    dirt = dirt.max((1.0 - smoothstep(34.0, 64.0, d_moor + (n_big - 0.5) * 20.0)) * 0.8);
+    // Trockene Flecken / Erdstellen in der Wiese (Noise, keine Rechtecke)
+    dirt = dirt.max(smoothstep(0.62, 0.86, n_mid) * 0.55);
+    dirt = dirt.max(smoothstep(0.70, 0.92, fast_noise(rx * 0.03 + 40.0, rz * 0.03)) * 0.6);
+    // Fels an Haengen + Hochlagen, weich nach Hangneigung
+    rock = rock.max(smoothstep(0.16, 0.42, slope + (n_mid - 0.5) * 0.10));
+    rock = rock.max(smoothstep(10.5, 16.0, h + (n_big - 0.5) * 5.0) * 0.9);
+    // Stadt-/Dorfplaetze: festgetretener Boden um Siedlungszentren
+    for poi in original_map::POIS {
+        if poi.radius < 40.0 { continue; }
+        if (rx - poi.x).abs() > poi.radius || (rz - poi.z).abs() > poi.radius { continue; }
+        let d = ((rx - poi.x).powi(2) + (rz - poi.z).powi(2)).sqrt();
+        let plaza = (1.0 - smoothstep(poi.radius * 0.16, poi.radius * 0.40,
+                                       d + (n_mid - 0.5) * 14.0)) * 0.55;
+        if plaza > 0.01 { dirt = dirt.max(plaza); }
+    }
+    // Wege gewinnen gegen alles ausser Wasser/Sandstrand
+    dirt = dirt.max(road * (1.0 - sand * 0.55));
+    grass = (1.0 - dirt.max(sand).max(rock)).max(0.0) + 0.04;
+    let sum = grass + dirt + sand + rock;
+    [grass / sum, dirt / sum, sand / sum, rock / sum]
 }
 fn zone_name(x: f32, z: f32) -> &'static str {
     let (rx, rz) = (x / WORLD_SCALE, z / WORLD_SCALE);
@@ -744,6 +896,7 @@ struct ChunkData {
     trees_palm: Vec<Instance>,
     rocks: Vec<Instance>,
     horses: Vec<Instance>,
+    grass: Vec<Instance>,
 }
 #[derive(Clone)]
 struct NpcDef { name: &'static str, role: &'static str, pos: Vec3, color: [f32;3], home: Vec3 }
@@ -781,27 +934,86 @@ fn build_world() -> World {
                                       WORLD_MIN_Z + cz * CHUNK + CHUNK / 2.0), ..Default::default() }
     }).collect();
     let mut colliders = Vec::new();
-    // Terrain je Chunk (Original-Formel), Wasser bei -0.55
-    let seg = 24usize;
+    // Terrain je Chunk: geteilte Vertices (keine Viereck-Facetten), Smooth-
+    // Normalen aus dem Hoehengitter, Splat-Gewichte je Vertex (Biom/Weg weich).
+    // 48x48 Zellen je 165-m-Chunk = 3,4 m - Boden ist eine Flaeche, kein Raster.
+    let seg = 48usize;
+    let roads = road_segments();
     for ch in chunks.iter_mut() {
         let c = ch.center; let (x0, z0) = (c.x - CHUNK/2.0, c.z - CHUNK/2.0);
         let step = CHUNK / seg as f32;
-        for iz in 0..seg { for ix in 0..seg {
-            let (xa, za) = (x0 + ix as f32 * step, z0 + iz as f32 * step);
-            let pt = |x: f32, z: f32| Vec3::new(x, terrain_height(x, z), z);
-            let (p00, p10, p11, p01) = (pt(xa,za), pt(xa+step,za), pt(xa+step,za+step), pt(xa,za+step));
-            let n = (p10-p00).cross(p01-p00).normalize_or_zero();
-            let n = if n.y < 0.0 { -n } else { n };
-            let col = biome_color(xa+step/2.0, za+step/2.0, (p00.y+p11.y)/2.0);
-            let mat = biome_material(xa+step/2.0, za+step/2.0, (p00.y+p11.y)/2.0, 1.0 - n.y);
-            let b = ch.meshes.entry(mat).or_default();
-            let base = b.verts.len() as u32;
-            for (p, uv) in [(p01,[xa/3.2,(za+step)/3.2]), (p11,[(xa+step)/3.2,(za+step)/3.2]),
-                            (p10,[(xa+step)/3.2,za/3.2]), (p00,[xa/3.2,za/3.2])] {
-                b.verts.push(Vertex { pos: p.into(), normal: n.into(), uv, color: col });
-            }
-            b.idx.extend_from_slice(&[base, base+1, base+2, base, base+2, base+3]);
+        // Wegsegmente dieses Chunks (mit Rand) einmal vorfiltern
+        let local_roads: Vec<(f32,f32,f32,f32,f32,bool)> = roads.iter().copied()
+            .filter(|(a,b,cc,d,_,_)| a.max(*cc) > x0 - 14.0 && a.min(*cc) < x0 + CHUNK + 14.0
+                                  && b.max(*d) > z0 - 14.0 && b.min(*d) < z0 + CHUNK + 14.0)
+            .collect();
+        // Hoehengitter inkl. 1-Zellen-Rand fuer Normalen (auch ueber Chunk-Naht glatt)
+        let gn = seg + 3;
+        let mut heights = vec![0.0f32; gn * gn];
+        for iz in 0..gn { for ix in 0..gn {
+            heights[iz * gn + ix] = terrain_height(x0 + (ix as f32 - 1.0) * step,
+                                                   z0 + (iz as f32 - 1.0) * step);
         }}
+        let mut grid_splat: Vec<[f32;4]> = Vec::with_capacity((seg + 1) * (seg + 1));
+        let b = ch.meshes.entry(MAT_GRASS).or_default();
+        let base = b.verts.len() as u32;
+        for iz in 0..=seg { for ix in 0..=seg {
+            let (x, z) = (x0 + ix as f32 * step, z0 + iz as f32 * step);
+            let h = heights[(iz + 1) * gn + ix + 1];
+            let dhx = (heights[(iz + 1) * gn + ix + 2] - heights[(iz + 1) * gn + ix]) / (2.0 * step);
+            let dhz = (heights[(iz + 2) * gn + ix + 1] - heights[iz * gn + ix + 1]) / (2.0 * step);
+            let n = Vec3::new(-dhx, 1.0, -dhz).normalize();
+            let road = if local_roads.is_empty() { 0.0 } else { road_mask(x, z, &local_roads) };
+            let splat = terrain_splat(x, z, h, 1.0 - n.y, road);
+            // Makro-Tintierung glatt je Vertex (Biomfarbe), Detail macht der Shader
+            let mut col = biome_color(x, z, h);
+            let macro_n = fast_noise(x * 0.006 + 9.0, z * 0.006);
+            for k in 0..3 { col[k] *= 0.90 + macro_n * 0.20; }
+            grid_splat.push(splat);
+            b.verts.push(Vertex { pos: [x, h, z], normal: n.into(),
+                uv: [x / 3.4, z / 3.4], color: col, splat });
+        }}
+        for iz in 0..seg { for ix in 0..seg {
+            let a = base + (iz * (seg + 1) + ix) as u32;
+            let bb = a + 1; let cc = a + (seg + 1) as u32; let d = cc + 1;
+            // Diagonale abwechselnd, damit kein sichtbares Dreieck-Muster entsteht
+            if (ix + iz) % 2 == 0 { b.idx.extend_from_slice(&[a, cc, bb, bb, cc, d]); }
+            else { b.idx.extend_from_slice(&[a, cc, d, a, d, bb]); }
+        }}
+        // Grasbueschel dicht streuen: Jitter-Gitter, nur wo Splat-Gras dominiert,
+        // nicht auf Wegen/Plaetzen/Wasser/steil. Instanziert je Chunk.
+        {
+            let mut grng = Rng(0x6A55_0000u64.wrapping_add((c.x as i64 as u64).wrapping_mul(131))
+                               ^ (c.z as i64 as u64).wrapping_mul(17));
+            let cell = 1.35f32;
+            let n = (CHUNK / cell) as usize;
+            for gz in 0..n { for gx in 0..n {
+                // 1 Bueschel je Zelle, zufaellig versetzt = dichter, unregelmaessiger Teppich
+                for _ in 0..1 {
+                    let x = x0 + (gx as f32 + grng.f32()) * cell;
+                    let z = z0 + (gz as f32 + grng.f32()) * cell;
+                    // Hoehe bilinear + Splat vom naechsten Gitterpunkt (billig, kein Recompute)
+                    let fx = ((x - x0) / step).clamp(0.0, seg as f32 - 0.001);
+                    let fz = ((z - z0) / step).clamp(0.0, seg as f32 - 0.001);
+                    let (ix, iz) = (fx as usize, fz as usize);
+                    let (tx, tz) = (fx - ix as f32, fz - iz as f32);
+                    let h = heights[(iz+1)*gn+ix+1] * (1.0-tx) * (1.0-tz)
+                          + heights[(iz+1)*gn+ix+2] * tx * (1.0-tz)
+                          + heights[(iz+2)*gn+ix+1] * (1.0-tx) * tz
+                          + heights[(iz+2)*gn+ix+2] * tx * tz;
+                    if h < WATER_Y + 0.35 || h > 13.5 { continue; }
+                    let splat = grid_splat[iz * (seg + 1) + ix];
+                    if splat[0] < 0.36 || splat[1] > 0.52 { continue; }
+                    if grng.f32() > splat[0] { continue; } // Dichte folgt Gras-Anteil
+                    let sc = grng.range(0.62, 1.05);
+                    let tint_g = grng.range(0.82, 1.18);
+                    let m = Mat4::from_translation(Vec3::new(x, h - 0.03, z))
+                        * Mat4::from_rotation_y(grng.range(0.0, std::f32::consts::TAU))
+                        * Mat4::from_scale(Vec3::new(sc, sc * grng.range(0.55, 0.85), sc));
+                    ch.grass.push(Instance::new(m, [tint_g * 0.94, tint_g, tint_g * 0.88]));
+                }
+            }}
+        }
         ch.meshes.entry(MAT_WATER).or_default().quad(
             [Vec3::new(c.x-CHUNK/2.0,WATER_Y,c.z+CHUNK/2.0), Vec3::new(c.x+CHUNK/2.0,WATER_Y,c.z+CHUNK/2.0),
              Vec3::new(c.x+CHUNK/2.0,WATER_Y,c.z-CHUNK/2.0), Vec3::new(c.x-CHUNK/2.0,WATER_Y,c.z-CHUNK/2.0)],
@@ -824,16 +1036,7 @@ fn build_world() -> World {
                 [[0.0, 0.0], [0.0, vv], [uu, vv], [uu, 0.0]], col);
         }
     };
-    for (x1, z1, x2, z2) in original_map::ROADS {
-        road_strip(&mut chunks, Vec3::new(w(*x1), 0.0, w(*z1)), Vec3::new(w(*x2), 0.0, w(*z2)),
-                   3.2, MAT_GRAVEL, [1.02, 0.94, 0.80]);
-    }
-    for (_, breite, pts) in original_map::OVERRIDE_ROADS {
-        for i in 0..pts.len().saturating_sub(1) {
-            road_strip(&mut chunks, Vec3::new(pts[i].0, 0.0, pts[i].1),
-                       Vec3::new(pts[i+1].0, 0.0, pts[i+1].1), breite / 2.0, MAT_COBBLE, [1.05,1.03,1.0]);
-        }
-    }
+    // Wege/Pflasterstrassen stecken im Terrain-Splat (weiche Raender, kein Overlay).
     // Silberfluss als Wasserband auf dem Original-Flusslauf
     {
         let p = river_path().clone();
@@ -1423,6 +1626,7 @@ struct DynInstances {
     loot: Vec<Instance>, herb: Vec<Instance>, editor_tree: Vec<Instance>,
     editor_rock: Vec<Instance>, editor_house: Vec<Instance>, editor_by_kind: [Vec<Instance>; 17], editor_highlight: Vec<Instance>,
     limbs: Vec<Instance>, clouds: Vec<Instance>, sword: Vec<Instance>, shield: Vec<Instance>,
+    particles: Vec<Instance>, sky: Vec<Instance>,
 }
 
 fn collide(pos: &mut Vec3, radius: f32, colliders: &[(Vec3, Vec3)]) {
@@ -1440,8 +1644,7 @@ fn collide(pos: &mut Vec3, radius: f32, colliders: &[(Vec3, Vec3)]) {
 }
 
 // ---------- Grafik (wgpu) ----------
-const SHADER: &str = r#"
-struct Uniforms { view_proj: mat4x4<f32>, light_view_proj: mat4x4<f32>,
+const SHADER: &str = r#"struct Uniforms { view_proj: mat4x4<f32>, light_view_proj: mat4x4<f32>,
     cam_pos: vec3<f32>, time: f32, sun_dir: vec3<f32>, fog_far: f32,
     fog_color: vec3<f32>, fog_near: f32, sun_color: vec3<f32>, ambient: f32,
     sky_color: vec3<f32>, shadow_strength: f32, resolution: vec2<f32>,
@@ -1453,19 +1656,40 @@ struct Uniforms { view_proj: mat4x4<f32>, light_view_proj: mat4x4<f32>,
 @group(1) @binding(3) var tex_orm: texture_2d<f32>;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_samp: sampler_comparison;
+// Terrain-Splat-Texturen: Gras/Erde/Sand/Fels/Schnee/Kies + Normalen
+@group(3) @binding(0) var t_grass: texture_2d<f32>;
+@group(3) @binding(1) var t_dirt: texture_2d<f32>;
+@group(3) @binding(2) var t_sand: texture_2d<f32>;
+@group(3) @binding(3) var t_rock: texture_2d<f32>;
+@group(3) @binding(4) var t_snow: texture_2d<f32>;
+@group(3) @binding(5) var t_gravel: texture_2d<f32>;
+@group(3) @binding(6) var n_grass: texture_2d<f32>;
+@group(3) @binding(7) var n_dirt: texture_2d<f32>;
+@group(3) @binding(8) var n_sand: texture_2d<f32>;
+@group(3) @binding(9) var n_rock: texture_2d<f32>;
+@group(3) @binding(10) var t_samp: sampler;
 struct VsIn { @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>, @location(3) color: vec3<f32>,
     @location(4) m0: vec4<f32>, @location(5) m1: vec4<f32>,
     @location(6) m2: vec4<f32>, @location(7) m3: vec4<f32>,
-    @location(8) icolor: vec3<f32> };
+    @location(8) icolor: vec3<f32>, @location(9) splat: vec4<f32> };
 struct VsOut { @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32>,
-    @location(1) normal: vec3<f32>, @location(2) uv: vec2<f32>, @location(3) color: vec3<f32> };
+    @location(1) normal: vec3<f32>, @location(2) uv: vec2<f32>, @location(3) color: vec3<f32>,
+    @location(4) splat: vec4<f32>, @location(5) local: vec3<f32> };
 @vertex fn vs_main(in: VsIn) -> VsOut {
     let model = mat4x4<f32>(in.m0, in.m1, in.m2, in.m3);
     var pos = in.pos;
-    // Wind in Baumkronen / Grasfarben: Hoehe ueber 2 m schwingt leicht
-    if (in.color.g > in.color.r * 1.35 && pos.y > 2.0) {
-        pos.x += sin(u.time * 1.7 + in.m3.x * 0.13 + in.m3.z * 0.17) * 0.045 * (pos.y - 2.0);
+    let gust = 0.65 + 0.35 * sin(u.time * 0.7 + in.m3.x * 0.021 + in.m3.z * 0.017);
+    if (in.splat.x < -0.5 && in.splat.x > -1.5) {
+        // Grasbueschel: Spitze schwingt, Basis fest, Boeen wandern ueber die Wiese
+        let bend = pos.y * pos.y * 1.9;
+        let ph = u.time * 2.1 + in.m3.x * 0.55 + in.m3.z * 0.43;
+        pos.x += (sin(ph) * 0.055 + sin(ph * 0.37 + 1.7) * 0.04) * bend * gust;
+        pos.z += cos(ph * 0.83) * 0.038 * bend * gust;
+    } else if (in.color.g > in.color.r * 1.35 && pos.y > 2.0) {
+        // Baumkronen im Wind
+        pos.x += sin(u.time * 1.6 + in.m3.x * 0.13 + in.m3.z * 0.17) * 0.05 * (pos.y - 2.0) * gust;
+        pos.z += cos(u.time * 1.25 + in.m3.z * 0.11) * 0.032 * (pos.y - 2.0) * gust;
     }
     let world = (model * vec4<f32>(pos, 1.0)).xyz;
     var out: VsOut;
@@ -1474,6 +1698,8 @@ struct VsOut { @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32>
     out.normal = normalize((model * vec4<f32>(in.normal, 0.0)).xyz);
     out.uv = in.uv;
     out.color = in.color * in.icolor;
+    out.splat = in.splat;
+    out.local = in.pos;
     return out;
 }
 @vertex fn vs_shadow(in: VsIn) -> @builtin(position) vec4<f32> {
@@ -1482,13 +1708,15 @@ struct VsOut { @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32>
 }
 fn shadow_factor(world: vec3<f32>, normal: vec3<f32>) -> f32 {
     if (u.shadow_strength <= 0.001) { return 1.0; }
-    let clip = u.light_view_proj * vec4<f32>(world, 1.0);
+    // Normal-Bias gegen Akne, PCF mit weitem Radius = weiche Kanten
+    let biased = world + normal * 0.14;
+    let clip = u.light_view_proj * vec4<f32>(biased, 1.0);
     if (clip.w <= 0.0) { return 1.0; }
     let ndc = clip.xyz / clip.w;
     let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z < 0.0 || ndc.z > 1.0) { return 1.0; }
-    let bias = max(0.0018 * (1.0 - max(dot(normal, normalize(u.sun_dir)), 0.0)), 0.00045);
-    let texel = 1.0 / 2048.0;
+    let bias = max(0.0016 * (1.0 - max(dot(normal, normalize(u.sun_dir)), 0.0)), 0.0004);
+    let texel = 1.7 / 2048.0;
     var sum = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
@@ -1497,32 +1725,161 @@ fn shadow_factor(world: vec3<f32>, normal: vec3<f32>) -> f32 {
         }
     }
     let lit = sum / 9.0;
-    return mix(1.0, lit, u.shadow_strength);
+    // Schatten sind nicht schwarz: Himmelslicht fuellt sie (blaeulich)
+    return mix(1.0, mix(0.22, 1.0, lit), u.shadow_strength);
+}
+fn hash21(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(123.34, 456.21));
+    return fract((q.x + q.y) * (q.x * 45.32 + q.y * 78.23));
+}
+fn vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = fract(p);
+    let uu = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2<f32>(1.0, 0.0)), uu.x),
+               mix(hash21(i + vec2<f32>(0.0, 1.0)), hash21(i + vec2<f32>(1.0, 1.0)), uu.x), uu.y);
+}
+fn fbm(p: vec2<f32>) -> f32 {
+    return vnoise(p) * 0.55 + vnoise(p * 2.13 + 17.0) * 0.28 + vnoise(p * 4.41 + 41.0) * 0.17;
+}
+fn rot2(p: vec2<f32>, a: f32) -> vec2<f32> {
+    let c = cos(a); let s = sin(a);
+    return vec2<f32>(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+// Anti-Tiling: dieselbe Textur in zwei Skalen/Rotationen, per Noise ueberblendet.
+// Keine sichtbare Wiederholung, keine Kacheln.
+fn anti_tile(t: texture_2d<f32>, p: vec2<f32>, blend: f32) -> vec3<f32> {
+    // Domain-Warp: UVs werden per Noise verzerrt, Muster kann sich nicht als Raster zeigen
+    let warp = vec2<f32>(fbm(p * 0.06 + 5.0), fbm(p * 0.06 + 31.0)) - 0.5;
+    let q = p + warp * 5.5;
+    let a = textureSample(t, t_samp, rot2(q, 0.37) / 4.6).rgb;
+    let b = textureSample(t, t_samp, rot2(q, -0.23) / 15.0 + vec2<f32>(0.37, 0.71)).rgb;
+    let c = textureSample(t, t_samp, rot2(q, 1.13) / 1.9 + vec2<f32>(0.13, 0.57)).rgb;
+    let d = textureSample(t, t_samp, rot2(q, 2.41) / 7.3 + vec2<f32>(0.61, 0.19)).rgb;
+    return mix(mix(mix(a, b, blend), d, 0.30), c, 0.10);
+}
+fn aces(x: vec3<f32>) -> vec3<f32> {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 struct FsIn { @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>,
-    @location(2) uv: vec2<f32>, @location(3) color: vec3<f32> };
+    @location(2) uv: vec2<f32>, @location(3) color: vec3<f32>,
+    @location(4) splat: vec4<f32>, @location(5) local: vec3<f32> };
 @fragment fn fs_main(in: FsIn, @builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let view_dir = normalize(u.cam_pos - in.world);
+    let sun = normalize(u.sun_dir);
+    // ---------- Himmelskuppel ----------
+    if (in.splat.w < -0.5) {
+        let dir = normalize(in.world - u.cam_pos);
+        let h = clamp(dir.y, -0.12, 1.0);
+        let zenith = u.sky_color * vec3<f32>(0.55, 0.72, 1.18);
+        let horizon = mix(u.fog_color, u.sky_color, 0.35) * 1.12;
+        var col = mix(horizon, zenith, pow(smoothstep(-0.04, 0.62, h), 0.72));
+        let sun_dot = max(dot(dir, sun), 0.0);
+        col += u.sun_color * (pow(sun_dot, 720.0) * 5.5      // Sonnenscheibe
+                            + pow(sun_dot, 90.0) * 0.55       // innere Korona
+                            + pow(sun_dot, 7.0) * 0.16);      // Dunst-Glow
+        // Sterne nur nachts, funkelnd
+        let night = 1.0 - smoothstep(0.05, 0.30, dot(u.sky_color, vec3<f32>(0.33)));
+        if (night > 0.01 && dir.y > 0.02) {
+            let sp = dir.xz / (dir.y + 0.35) * 60.0;
+            let star = step(0.992, hash21(floor(sp)));
+            col += vec3<f32>(0.85, 0.9, 1.0) * star * night
+                 * (0.55 + 0.45 * sin(u.time * 2.7 + hash21(floor(sp) + 9.0) * 40.0))
+                 * smoothstep(0.02, 0.25, dir.y);
+        }
+        return vec4<f32>(aces(col * u.exposure), 1.0);
+    }
+    // ---------- Partikel (emissiv) ----------
+    if (in.splat.x < -1.5) {
+        let tw = 0.82 + 0.30 * sin(u.time * 5.0 + in.world.x * 3.1 + in.world.z * 2.3);
+        var col = in.color * tw;
+        let dist = length(in.world - u.cam_pos);
+        col = mix(col, u.fog_color, smoothstep(u.fog_near, u.fog_far, dist) * u.fog_density * 0.7);
+        return vec4<f32>(aces(col * u.exposure), 1.0);
+    }
     var normal = normalize(in.normal);
     var alpha = 1.0;
     var albedo: vec3<f32>;
     var ao = 1.0;
     var roughness = 0.85;
     var metalness = 0.0;
-    if (in.color.b > 1.2) {
-        // Wasser: bewegte Wellen, Fresnel zum Himmel, Sonnen-Glitzer
-        let w1 = sin(in.world.x * 0.55 + u.time * 1.35) + sin(in.world.z * 0.42 - u.time * 1.05);
-        let w2 = cos(in.world.x * 0.23 - u.time * 0.7) + cos(in.world.z * 0.61 + u.time * 1.6);
-        normal = normalize(vec3<f32>(w1 * 0.055, 1.0, w2 * 0.055));
+    var emissive = vec3<f32>(0.0);
+    let splat_sum = in.splat.x + in.splat.y + in.splat.z + in.splat.w;
+    if (in.splat.x < -0.5) {
+        // ---------- Grasbueschel ----------
+        let grad = clamp(in.local.y / 0.62, 0.0, 1.0);
+        let tex_g = textureSample(tex, samp, in.uv * vec2<f32>(1.0, 0.6)).rgb;
+        albedo = in.color * (0.42 + tex_g.g * 0.75) * mix(0.58, 1.18, grad);
+        ao = mix(0.45, 1.0, grad); // dunkle Basis = Tiefe im Teppich
+        roughness = 0.92;
+        normal = normalize(vec3<f32>(normal.x * 0.4, 1.0, normal.z * 0.4));
+        // Durchscheinendes Gegenlicht
+        let back = pow(max(dot(view_dir, -sun), 0.0), 3.0);
+        emissive = vec3<f32>(0.30, 0.52, 0.14) * back * grad * 0.55;
+    } else if (in.color.b > 1.2 && splat_sum < 0.01) {
+        // ---------- Wasser ----------
+        let p = in.world.xz;
+        let w1 = sin(p.x * 0.55 + u.time * 1.35) + sin(p.y * 0.42 - u.time * 1.05);
+        let w2 = cos(p.x * 0.23 - u.time * 0.7) + cos(p.y * 0.61 + u.time * 1.6);
+        let rip = fbm(p * 0.55 + vec2<f32>(u.time * 0.16, -u.time * 0.11)) - 0.5;
+        let rip2 = fbm(p * 1.9 - vec2<f32>(u.time * 0.23, u.time * 0.14)) - 0.5;
+        normal = normalize(vec3<f32>(w1 * 0.045 + rip * 0.16 + rip2 * 0.07, 1.0,
+                                     w2 * 0.045 + rip * 0.13 - rip2 * 0.06));
         let fresnel = pow(1.0 - max(dot(normal, view_dir), 0.0), 3.0);
-        let deep = vec3<f32>(0.025, 0.16, 0.30);
-        let shallow = vec3<f32>(0.10, 0.42, 0.58);
-        albedo = mix(deep, shallow, 0.35 + 0.3 * fresnel) + u.sky_color * fresnel * 0.55;
+        let deep = vec3<f32>(0.016, 0.13, 0.26);
+        let shallow = vec3<f32>(0.07, 0.38, 0.52);
+        let sparkle = smoothstep(0.78, 0.97, fbm(p * 3.1 + u.time * 0.35));
+        albedo = mix(deep, shallow, 0.30 + 0.42 * fresnel + rip * 0.18)
+               + u.sky_color * fresnel * 0.62 + u.sun_color * sparkle * 0.20;
         alpha = 0.80;
-        roughness = 0.12;
+        roughness = 0.10;
+    } else if (splat_sum > 0.01) {
+        // ---------- Terrain-Splat ----------
+        let p = in.world.xz;
+        let blend = smoothstep(0.32, 0.68, fbm(p * 0.045));
+        let breakup = fbm(p * 0.30);
+        var w = max(in.splat + (vec4<f32>(breakup, 1.0 - breakup, breakup * breakup, 0.5) - 0.5) * 0.30,
+                    vec4<f32>(0.0));
+        w = pow(w, vec4<f32>(1.55));
+        w = w / max(w.x + w.y + w.z + w.w, 0.0001);
+        let c_grass = anti_tile(t_grass, p, blend);
+        let c_dirt = mix(anti_tile(t_dirt, p, blend), anti_tile(t_gravel, p * 0.9, blend), 0.16);
+        let c_sand = anti_tile(t_sand, p, blend);
+        let c_rock = anti_tile(t_rock, p * 0.8, blend);
+        albedo = c_grass * w.x + c_dirt * w.y + c_sand * w.z + c_rock * w.w;
+        // Schnee nach Hoehe + Hang + Noise (weiche Schneegrenze)
+        let snow_w = smoothstep(10.5, 16.5, in.world.y + (fbm(p * 0.03) - 0.5) * 6.0)
+                   * smoothstep(0.38, 0.72, normal.y);
+        if (snow_w > 0.003) {
+            albedo = mix(albedo, anti_tile(t_snow, p, blend) * 1.06, snow_w);
+        }
+        // Normalen-Detail aus den Splat-Normalmaps (Welt-XZ als Tangente)
+        let uv1 = rot2(p, 0.37) / 3.4;
+        var nm = (textureSample(n_grass, t_samp, uv1).rgb * 2.0 - 1.0) * w.x
+               + (textureSample(n_dirt, t_samp, uv1).rgb * 2.0 - 1.0) * w.y
+               + (textureSample(n_sand, t_samp, uv1).rgb * 2.0 - 1.0) * w.z
+               + (textureSample(n_rock, t_samp, uv1).rgb * 2.0 - 1.0) * w.w;
+        let detail = 0.42 + w.w * 0.55; // Fels staerker strukturiert
+        normal = normalize(normal + vec3<f32>(nm.x * detail, 0.0, -nm.y * detail));
+        // Makro-Variation: grosse Flecken + feines Korn, bricht jede Regelmaessigkeit
+        let macro_v = fbm(p * 0.008 + 23.0);
+        let micro = vnoise(p * 2.6);
+        albedo *= in.color * (0.88 + macro_v * 0.24) * (0.94 + micro * 0.12);
+        // Entsaettigen: Boden wirkt natuerlich statt Bonbon/Pflaster
+        let t_lum = dot(albedo, vec3<f32>(0.2126, 0.7152, 0.0722));
+        albedo = mix(vec3<f32>(t_lum), albedo, 0.82);
+        // Feuchter dunkler Saum am Wasser
+        albedo *= mix(0.62, 1.0, smoothstep(-0.55, 0.55, in.world.y));
+        roughness = clamp(0.96 * w.x + 0.92 * w.y + 0.86 * w.z + 0.78 * w.w - snow_w * 0.35, 0.35, 1.0);
+        ao = clamp(0.66 + 0.34 * normal.y, 0.0, 1.0) * (0.88 + breakup * 0.20);
+        // Schnee-Glitzern
+        emissive = vec3<f32>(0.9, 0.95, 1.0) * snow_w
+                 * smoothstep(0.93, 1.0, vnoise(p * 14.0)) * 0.35;
     } else {
-        // PBR: Diffuse + Normal-Map (TBN aus Ableitungen) + ORM (AO/Rough/Metal)
+        // ---------- PBR-Objekte ----------
         albedo = textureSample(tex, samp, in.uv).rgb * in.color;
+        // Makro-Variation gegen Textur-Wiederholung an grossen Flaechen
+        let macro_v = fbm(in.world.xz * 0.05 + in.world.y * 0.04);
+        albedo *= 0.90 + macro_v * 0.20;
         let orm = textureSample(tex_orm, samp, in.uv).rgb;
         ao = orm.r; roughness = clamp(orm.g, 0.06, 1.0); metalness = orm.b;
         let nm = textureSample(tex_nor, samp, in.uv).rgb * 2.0 - 1.0;
@@ -1539,12 +1896,24 @@ struct FsIn { @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>,
                 normal = normalize(tang * nm.x - bitang * nm.y + normal * max(nm.z, 0.15));
             }
         }
+        // Leuchtende Fenster/Kristalle (Farbwerte > 1) strahlen leicht
+        emissive = max(in.color - vec3<f32>(1.05), vec3<f32>(0.0)) * 0.85;
+        // Wolken: weiche Volumen-Schattierung statt flacher Farbe
+        if (in.world.y > 112.0 && in.color.r > 0.55) {
+            let up = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);
+            let sun_side = clamp(dot(normal, sun) * 0.5 + 0.5, 0.0, 1.0);
+            albedo = in.color * mix(0.58, 1.18, up) * mix(0.82, 1.10, sun_side);
+            roughness = 1.0; ao = 1.0;
+            emissive += u.sun_color * pow(max(dot(view_dir, -sun), 0.0), 4.0) * 0.10; // Silberrand
+        }
     }
-    let sun = normalize(u.sun_dir);
+    // ---------- Licht ----------
     let diff = max(dot(normal, sun), 0.0);
+    let wrap = clamp((dot(normal, sun) + 0.45) / 1.45, 0.0, 1.0); // weiches Streulicht
     let shadow = shadow_factor(in.world, normal);
-    let hemi = mix(0.55, 1.0, normal.y * 0.5 + 0.5);
-    // GGX-Spekular nach Roughness/Metalness
+    let hemi = mix(0.42, 1.0, normal.y * 0.5 + 0.5);
+    let sky_amb = u.sky_color * (u.ambient * 1.12) * hemi;
+    let ground_bounce = vec3<f32>(0.32, 0.36, 0.22) * u.ambient * (1.0 - hemi) * 0.8;
     let half_dir = normalize(sun + view_dir);
     let ndh = max(dot(normal, half_dir), 0.0);
     let ndv = max(dot(normal, view_dir), 0.001);
@@ -1555,20 +1924,31 @@ struct FsIn { @location(0) world: vec3<f32>, @location(1) normal: vec3<f32>,
     let f0 = mix(vec3<f32>(0.04), albedo, metalness);
     let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(half_dir, view_dir), 0.0), 5.0);
     let spec = d_ggx * g_ggx * fres / (4.0 * ndv + 1e-4);
-    var lit = albedo * (1.0 - metalness * 0.85) * (u.ambient * hemi * ao + u.sun_color * diff * shadow)
-        + u.sun_color * spec * diff * shadow * select(1.0, 2.6, in.color.b > 1.2);
-    // Nebel inkl. Hoehenanteil
+    var lit = albedo * (1.0 - metalness * 0.85)
+            * (sky_amb + ground_bounce) * ao
+            + albedo * u.sun_color * mix(diff, wrap, 0.25) * shadow * 1.02
+            + u.sun_color * spec * diff * shadow * select(1.0, 2.8, in.color.b > 1.2 && splat_sum < 0.01)
+            + emissive;
+    // ---------- Nebel: exponentiell + Hoehennebel + Sonnen-Scatter ----------
     let dist = length(in.world - u.cam_pos);
-    var fog = smoothstep(u.fog_near, u.fog_far, dist) * u.fog_density;
-    fog = clamp(fog + smoothstep(90.0, 0.0, in.world.y) * smoothstep(120.0, 700.0, dist) * 0.18 * u.fog_density, 0.0, 1.0);
-    var col = mix(lit, u.fog_color, fog);
-    // Post: Exposure, Saettigung, Vignette
+    let view_ray = (in.world - u.cam_pos) / max(dist, 0.001);
+    var fog = 1.0 - exp(-dist * 0.00055 * u.fog_density
+                        * (1.0 + smoothstep(60.0, -10.0, in.world.y) * 0.8));
+    fog = max(fog, smoothstep(u.fog_near, u.fog_far, dist) * 0.92 * u.fog_density);
+    fog = clamp(fog, 0.0, 1.0);
+    let scatter = pow(max(dot(view_ray, sun), 0.0), 6.0);
+    let fog_col = mix(u.fog_color, u.sun_color * 0.85 + u.fog_color * 0.35, scatter * 0.65);
+    var col = mix(lit, fog_col, fog);
+    // ---------- Post: ACES + Color Grading + Vignette ----------
     col *= u.exposure;
-    let lum = dot(col, vec3<f32>(0.299, 0.587, 0.114));
-    col = mix(vec3<f32>(lum), col, 1.05);
+    let lum = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+    col = mix(vec3<f32>(lum), col, 1.14);                       // Saettigung
+    col += vec3<f32>(0.012, 0.004, -0.010) * (1.0 - lum);       // kuehle Schatten
+    col += vec3<f32>(0.030, 0.012, -0.012) * smoothstep(0.55, 1.4, lum); // warme Lichter
+    col = aces(col);
     let uv = frag.xy / u.resolution;
-    let vig = smoothstep(1.25, 0.35, length(uv - vec2<f32>(0.5)));
-    col *= mix(0.78, 1.0, vig);
+    let vig = smoothstep(1.28, 0.38, length(uv - vec2<f32>(0.5)));
+    col *= mix(0.80, 1.0, vig);
     return vec4<f32>(col, alpha);
 }
 "#;
@@ -1598,6 +1978,7 @@ struct GpuChunk {
     trees_palm: Option<(wgpu::Buffer, u32)>,
     rocks: Option<(wgpu::Buffer, u32)>,
     horses: Option<(wgpu::Buffer, u32)>,
+    grass: Option<(wgpu::Buffer, u32)>,
 }
 /// Mehrteiliges Modell: je Material ein Mesh (PBR-Textur sitzt korrekt).
 struct ModelMesh { parts: Vec<(usize, GpuMesh)> }
@@ -1608,7 +1989,7 @@ struct GlyphInfo { uv: [f32; 4], w: f32, h: f32, xoff: f32, yoff: f32, advance: 
 
 struct RenderParams {
     cam_pos: Vec3, yaw: f32, pitch: f32, time: f32, day_hours: f32,
-    settings: Settings, centered_ui: bool,
+    settings: Settings, centered_ui: bool, roll: f32,
 }
 struct Gfx {
     device: wgpu::Device,
@@ -1647,6 +2028,10 @@ struct Gfx {
     cloud_mesh: ModelMesh,
     sword_mesh: ModelMesh,
     shield_mesh: ModelMesh,
+    grass_mesh: ModelMesh,
+    sky_mesh: ModelMesh,
+    particle_mesh: ModelMesh,
+    terrain_bg: wgpu::BindGroup,
     dyn_bufs: Vec<wgpu::Buffer>, // npc, enemy, proj, loot, herb, ed_tree, ed_rock, ed_house
     dyn_caps: Vec<usize>,
     glyphs: HashMap<char, GlyphInfo>,
@@ -1742,6 +2127,33 @@ impl Gfx {
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&v_orm) },
             ]})
         }).collect();
+        // Terrain-Splat-Texturen (Gruppe 3): Gras/Erde/Sand/Fels/Schnee/Kies + Normalen
+        let terrain_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None, entries: &[
+                tex_entry(0), tex_entry(1), tex_entry(2), tex_entry(3), tex_entry(4), tex_entry(5),
+                tex_entry(6), tex_entry(7), tex_entry(8), tex_entry(9),
+                wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }]});
+        let terrain_views: Vec<wgpu::TextureView> = [MAT_GRASS, MAT_DIRT, MAT_SAND, MAT_STONE,
+                MAT_SNOW, MAT_GRAVEL].iter()
+            .map(|m| make_texture(&device, &queue, TEX_SETS[*m].0, true))
+            .chain([MAT_GRASS, MAT_DIRT, MAT_SAND, MAT_STONE].iter()
+                .map(|m| make_texture(&device, &queue, TEX_SETS[*m].1, false)))
+            .collect();
+        let terrain_bg = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None,
+            layout: &terrain_layout, entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&terrain_views[0]) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&terrain_views[1]) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&terrain_views[2]) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&terrain_views[3]) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&terrain_views[4]) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&terrain_views[5]) },
+                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&terrain_views[6]) },
+                wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&terrain_views[7]) },
+                wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(&terrain_views[8]) },
+                wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(&terrain_views[9]) },
+                wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::Sampler(&sampler) },
+            ]});
         // Uniforms
         let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: None, size: std::mem::size_of::<Uniforms>() as u64,
@@ -1756,7 +2168,7 @@ impl Gfx {
         // Pipeline Welt
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
         let vlayout = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Vertex>() as u64,
-            step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0=>Float32x3, 1=>Float32x3, 2=>Float32x2, 3=>Float32x3] };
+            step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0=>Float32x3, 1=>Float32x3, 2=>Float32x2, 3=>Float32x3, 9=>Float32x4] };
         let ilayout = wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Instance>() as u64,
             step_mode: wgpu::VertexStepMode::Instance, attributes: &wgpu::vertex_attr_array![4=>Float32x4, 5=>Float32x4, 6=>Float32x4, 7=>Float32x4, 8=>Float32x3] };
         let shadow_tex = device.create_texture(&wgpu::TextureDescriptor { label: Some("shadow"),
@@ -1778,7 +2190,7 @@ impl Gfx {
             wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&shadow_view) },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&shadow_sampler) }]});
         let pl_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: None, bind_group_layouts: &[&uniform_layout, &tex_layout, &shadow_layout], push_constant_ranges: &[] });
+            label: None, bind_group_layouts: &[&uniform_layout, &tex_layout, &shadow_layout, &terrain_layout], push_constant_ranges: &[] });
         let make_pipeline = |samples: u32, water: bool| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None, layout: Some(&pl_layout),
             vertex: wgpu::VertexState { module: &shader, entry_point: "vs_main", buffers: &[vlayout.clone(), ilayout.clone()], compilation_options: Default::default() },
@@ -1830,11 +2242,12 @@ impl Gfx {
             };
             chunks.push(GpuChunk { center: ch.center, meshes, trees: inst_buf(&ch.trees),
                 trees_oak: inst_buf(&ch.trees_oak), trees_palm: inst_buf(&ch.trees_palm),
-                rocks: inst_buf(&ch.rocks), horses: inst_buf(&ch.horses) });
+                rocks: inst_buf(&ch.rocks), horses: inst_buf(&ch.horses),
+                grass: inst_buf(&ch.grass) });
         }
         let identity_inst = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None,
             contents: bytemuck::bytes_of(&Instance::identity()), usage: wgpu::BufferUsages::VERTEX });
-        let mut dyn_caps: Vec<usize> = vec![256, 160, 160, 160, 160, 96, 192, 192, 512, 512, 256, 2400, 80, 8, 8]; dyn_caps.extend([1024; 18]);
+        let mut dyn_caps: Vec<usize> = vec![256, 160, 160, 160, 160, 96, 192, 192, 512, 512, 256, 2400, 160, 8, 8]; dyn_caps.extend([1024; 18]); dyn_caps.extend([900, 4]);
         let dyn_bufs: Vec<wgpu::Buffer> = dyn_caps.iter().map(|cap| device.create_buffer(&wgpu::BufferDescriptor {
             label: None, size: (cap * std::mem::size_of::<Instance>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })).collect();
@@ -1868,6 +2281,12 @@ impl Gfx {
         let cloud_mesh = upload_model(models::cloud_geometry());
         let sword_mesh = upload_model(models::sword_geometry());
         let shield_mesh = upload_model(models::shield_geometry());
+        let grass_mesh = { let mut b = Builder::default(); b.grass_tuft();
+            ModelMesh { parts: vec![(MAT_LEAVES, upload(&b))] } };
+        let sky_mesh = { let mut b = Builder::default(); b.sky_dome(1450.0);
+            ModelMesh { parts: vec![(MAT_MARBLE, upload(&b))] } };
+        let particle_mesh = { let mut b = Builder::default(); b.particle();
+            ModelMesh { parts: vec![(MAT_MARBLE, upload(&b))] } };
         log_global(&format!("Welt gebaut: {} Haeuser, {} Baeume, {} NPCs, {} Gegner-Spawns, {} Chunks (Original-Map 3315 m inkl. Nord-/Ostlande)",
             world.house_count, world.tree_count, world.npcs.len(), world.enemy_spawns.len(), chunks.len()));
         Ok(Self { device, queue, adapter_info, pipeline, pipeline_msaa, water_pipeline, water_pipeline_msaa,
@@ -1875,7 +2294,7 @@ impl Gfx {
             hud_pipeline, hud_pipeline_msaa, uniform_buf, uniform_bg, tex_bgs,
             identity_inst, chunks, tree_mesh, tree_lod_mesh, oak_mesh, palm_mesh, rock_mesh, horse_mesh,
             npc_mesh, enemy_meshes, proj_mesh, loot_mesh, herb_mesh, house_mesh, editor_meshes, limb_mesh, cloud_mesh,
-            sword_mesh, shield_mesh,
+            sword_mesh, shield_mesh, grass_mesh, sky_mesh, particle_mesh, terrain_bg,
             dyn_bufs, dyn_caps, glyphs, hud_bg, depth: None, world })
     }
 
@@ -1977,8 +2396,6 @@ impl Gfx {
         let py = |y: f32| 1.0 - y / h * 2.0;
         let white = [2.0 / 1024.0, 2.0 / 512.0];
         // Textur-Kacheln im Atlas (x,y in Pixeln, 128x72)
-        let tile = |name: &str| -> [f32;4] { let (x,y)=match name {"holz"=>(850.0,300.0),"stein"=>(700.0,430.0),"leder"=>(850.0,430.0),_=>(700.0,300.0)};
-            [x/1024.0,y/512.0,(x+128.0)/1024.0,(y+72.0)/512.0] };
         let quad = |verts: &mut Vec<[f32;8]>, x0: f32, y0: f32, x1: f32, y1: f32, uv: [f32;4], col: [f32;4]| {
             let v = |x: f32, y: f32, u: f32, vv: f32| [px(x), py(y), u, vv, col[0], col[1], col[2], col[3]];
             verts.extend_from_slice(&[v(x0,y0,uv[0],uv[1]), v(x0,y1,uv[0],uv[3]), v(x1,y1,uv[2],uv[3]),
@@ -1986,13 +2403,6 @@ impl Gfx {
         };
         let solid = |verts: &mut Vec<[f32;8]>, x0:f32,y0:f32,x1:f32,y1:f32,col:[f32;4]| {
             quad(verts,x0,y0,x1,y1,[white[0],white[1],white[0],white[1]],col); };
-        let textured = |verts: &mut Vec<[f32;8]>, x0:f32,y0:f32,x1:f32,y1:f32,name:&str,col:[f32;4]| {
-            let t=tile(name);
-            let mut y=y0; while y<y1 { let yh=(y+72.0).min(y1); let fv=(yh-y)/72.0;
-                let mut x=x0; while x<x1 { let xw=(x+128.0).min(x1); let fu=(xw-x)/128.0;
-                    quad(verts,x,y,xw,yh,[t[0],t[1],t[0]+(t[2]-t[0])*fu,t[1]+(t[3]-t[1])*fv],col);
-                    x=xw; }
-                y=yh; } };
         let text_w = |text: &str, scale: f32, glyphs: &HashMap<char, GlyphInfo>| -> f32 {
             text.chars().map(|ch| glyphs.get(&ch).map_or(18.0, |g| g.advance) * scale).sum() };
         let draw_text = |verts:&mut Vec<[f32;8]>, text:&str, mut x:f32, baseline:f32, scale:f32, col:[f32;4], glyphs:&HashMap<char,GlyphInfo>| {
@@ -2008,19 +2418,26 @@ impl Gfx {
                 }
             }
         };
-        let panel = |verts:&mut Vec<[f32;8]>, x:f32,y:f32,pw:f32,ph:f32,scale:f32,tex:&str,tint:[f32;4]| {
-            solid(verts,x+7.0,y+9.0,x+pw+7.0,y+ph+9.0,[0.0,0.0,0.0,0.45]);
-            textured(verts,x,y,x+pw,y+ph,tex,tint);
-            // Doppel-Goldrahmen + Ecken-Diamanten
-            for inset in [0.0,7.0*scale] {
-                let a=if inset==0.0 {1.0} else {0.55}; let th=if inset==0.0 {3.0*scale} else {1.5*scale};
-                solid(verts,x+inset,y+inset,x+pw-inset,y+inset+th,[0.88,0.66,0.26,a]);
-                solid(verts,x+inset,y+ph-inset-th,x+pw-inset,y+ph-inset,[0.88,0.66,0.26,a]);
-                solid(verts,x+inset,y+inset,x+inset+th,y+ph-inset,[0.88,0.66,0.26,a]);
-                solid(verts,x+pw-inset-th,y+inset,x+pw-inset,y+ph-inset,[0.88,0.66,0.26,a]);
+        // Modernes Medieval-Glas: fast schwarzes Blaugrau, weicher Verlauf,
+        // duenne Goldlinie, L-Ecken. Keine Kachel-Texturen in der UI.
+        let panel = |verts:&mut Vec<[f32;8]>, x:f32,y:f32,pw:f32,ph:f32,scale:f32,_tex:&str,_tint:[f32;4]| {
+            solid(verts,x+6.0,y+10.0,x+pw+6.0,y+ph+10.0,[0.0,0.0,0.0,0.38]); // weicher Schatten
+            // Glas-Verlauf in 6 Baendern (oben heller = Licht von oben)
+            for i in 0..16 {
+                let t=i as f32/16.0; let y0=y+ph*t; let y1=y+ph*(t+1.0/16.0);
+                solid(verts,x,y0,x+pw,y1,[0.050+0.028*(1.0-t),0.060+0.028*(1.0-t),0.095+0.036*(1.0-t),0.87]);
             }
-            for (cx,cy) in [(x,y),(x+pw,y),(x,y+ph),(x+pw,y+ph)] {
-                let d=9.0*scale; solid(verts,cx-d/2.0,cy-d/2.0,cx+d/2.0,cy+d/2.0,[1.0,0.8,0.35,1.0]);
+            solid(verts,x,y,x+pw,y+2.0*scale,[1.0,0.90,0.62,0.20]); // Glas-Highlight oben
+            let th=1.6*scale;
+            solid(verts,x,y,x+pw,y+th,[0.83,0.63,0.28,0.95]);
+            solid(verts,x,y+ph-th,x+pw,y+ph,[0.83,0.63,0.28,0.95]);
+            solid(verts,x,y,x+th,y+ph,[0.83,0.63,0.28,0.95]);
+            solid(verts,x+pw-th,y,x+pw,y+ph,[0.83,0.63,0.28,0.95]);
+            // Goldene L-Ecken
+            let cl=20.0*scale; let ct=3.2*scale;
+            for (cx,cy,sx,sy) in [(x,y,1.0,1.0),(x+pw,y,-1.0,1.0),(x,y+ph,1.0,-1.0),(x+pw,y+ph,-1.0,-1.0)] {
+                solid(verts,cx.min(cx+sx*cl),cy.min(cy+sy*ct),cx.max(cx+sx*cl),cy.max(cy+sy*ct),[1.0,0.80,0.38,1.0]);
+                solid(verts,cx.min(cx+sx*ct),cy.min(cy+sy*cl),cx.max(cx+sx*ct),cy.max(cy+sy*cl),[1.0,0.80,0.38,1.0]);
             }
         };
         let scale = (height as f32 / 900.0).clamp(0.65, 1.25);
@@ -2043,15 +2460,16 @@ impl Gfx {
                     let y0=y+12.0*scale+i as f32*lh; let sel=line.starts_with("> ");
                     let head=line.starts_with("## ");
                     let txt=line.trim_start_matches("> ").trim_start_matches("## ");
-                    if sel { textured(verts,x+10.0,y0,x+pw-10.0,y0+lh-3.0,"holz",[1.15,0.78,0.38,0.95]);
-                        solid(verts,x+10.0,y0,x+pw-10.0,y0+2.0,[1.0,0.82,0.35,1.0]); }
+                    if sel { solid(verts,x+10.0,y0,x+pw-10.0,y0+lh-3.0,[0.80,0.58,0.20,0.92]);
+                        solid(verts,x+10.0,y0,x+pw-10.0,y0+(lh-3.0)*0.45,[0.94,0.72,0.30,0.92]);
+                        solid(verts,x+10.0,y0,x+14.0,y0+lh-3.0,[1.0,0.92,0.62,1.0]); }
                     if head { solid(verts,x+14.0,y0+lh-5.0,x+pw-14.0,y0+lh-3.0,[0.88,0.66,0.26,0.8]); }
                     let col=if head {[1.0,0.84,0.42,1.0]} else if sel {[0.25,0.16,0.08,1.0]} else {[0.94,0.93,0.9,1.0]};
-                    draw_text(verts,txt,x+20.0*scale,y0+lh-8.0*scale,scale*0.92,col,&self.glyphs);
+                    draw_text(verts,txt,x+18.0*scale,y0+lh-8.0*scale,scale*0.80,col,&self.glyphs);
                 }
             };
-            draw_side(&mut verts,&left,10.0,330.0*scale,"stein",[0.32,0.34,0.42,0.94]);
-            draw_side(&mut verts,&right,w-340.0*scale-10.0,340.0*scale,"leder",[0.48,0.32,0.24,0.94]);
+            draw_side(&mut verts,&left,10.0,326.0*scale,"stein",[0.32,0.34,0.42,0.94]);
+            draw_side(&mut verts,&right,w-336.0*scale-10.0,336.0*scale,"leder",[0.48,0.32,0.24,0.94]);
             // Bottom Status + Tasten-Hilfe
             let bh=bottom.len() as f32*lh+20.0*scale;
             panel(&mut verts,10.0,h-bh-8.0,w-20.0,bh,scale,"holz",[0.42,0.3,0.2,0.94]);
@@ -2060,33 +2478,35 @@ impl Gfx {
             }
             // Fadenkreuz / Ghost-Mitte
             let (cx,cy)=(w/2.0,h/2.0);
-            solid(&mut verts,cx-14.0,cy-1.5,cx+14.0,cy+1.5,[1.0,0.85,0.4,0.95]);
-            solid(&mut verts,cx-1.5,cy-14.0,cx+1.5,cy+14.0,[1.0,0.85,0.4,0.95]);
+            for (x0,y0,x1,y1) in [(cx-16.0,cy-1.0,cx-5.0,cy+1.0),(cx+5.0,cy-1.0,cx+16.0,cy+1.0),
+                                  (cx-1.0,cy-16.0,cx+1.0,cy-5.0),(cx-1.0,cy+5.0,cx+1.0,cy+16.0)] {
+                solid(&mut verts,x0,y0,x1,y1,[1.0,0.85,0.42,0.95]);
+            }
+            solid(&mut verts,cx-1.6,cy-1.6,cx+1.6,cy+1.6,[1.0,0.92,0.62,1.0]);
             return verts;
         }
         let text_lines: Vec<&String> = lines.iter().filter(|l| !l.starts_with("BAR_")).collect();
         let line_h = 34.0 * scale;
         let max_text = text_lines.iter().map(|l| text_w(l.trim_start_matches("## "), scale, &self.glyphs)).fold(0.0f32, f32::max);
-        let panel_w = if centered { (max_text + 90.0*scale).clamp(640.0*scale, w-32.0) }
-                      else { (max_text + 44.0*scale).clamp(420.0*scale, w-24.0) };
+        let panel_w = if centered { (max_text + 84.0*scale).clamp(600.0*scale, w-32.0) }
+                      else { (max_text + 44.0*scale).clamp(400.0*scale, w-24.0) };
         let panel_h = text_lines.len() as f32 * line_h + 34.0*scale;
         let (panel_x,panel_y)=if centered { ((w-panel_w)/2.0,(h-panel_h)/2.0) } else { (12.0,12.0) };
         if centered {
-            // Medieval-Hintergrund: Steinwand, Holzsaeulen, dunkle Vignette, Banner oben
-            textured(&mut verts,0.0,0.0,w,h,"stein",[0.20,0.22,0.30,0.72]);
-            solid(&mut verts,0.0,0.0,w,h*0.16,[0.02,0.03,0.06,0.55]);
-            solid(&mut verts,0.0,h*0.84,w,h,[0.02,0.03,0.06,0.65]);
-            for x in [0.0,w-64.0*scale] {
-                textured(&mut verts,x,0.0,x+64.0*scale,h,"holz",[0.62,0.44,0.28,0.98]);
-                solid(&mut verts,x+ (if x==0.0 {60.0*scale} else {0.0}),0.0,x+(if x==0.0 {64.0*scale} else {4.0*scale}),h,[0.88,0.66,0.26,0.9]);
+            // Welt bleibt sichtbar (Kamera kreist), nur sanfte Abdunklung + Titel
+            for i in 0..28 {
+                let t=i as f32/28.0;
+                solid(&mut verts,0.0,h*t,w,h*(t+1.0/28.0),
+                      [0.015,0.02,0.04,0.26+0.36*(t-0.5).abs()*2.0]);
             }
-            // Rotes Banner mit Goldsaum hinter Titelbereich
-            textured(&mut verts,w/2.0-230.0*scale,18.0*scale,w/2.0+230.0*scale,92.0*scale,"leder",[0.72,0.22,0.24,0.96]);
-            solid(&mut verts,w/2.0-230.0*scale,88.0*scale,w/2.0+230.0*scale,92.0*scale,[0.95,0.72,0.3,1.0]);
-            draw_text(&mut verts,"A U R A L I S",w/2.0-text_w("A U R A L I S",scale*1.55,&self.glyphs)/2.0,68.0*scale,scale*1.55,[1.0,0.86,0.45,1.0],&self.glyphs);
+            draw_text(&mut verts,"A U R A L I S",w/2.0-text_w("A U R A L I S",scale*1.7,&self.glyphs)/2.0,72.0*scale,scale*1.7,[1.0,0.85,0.44,1.0],&self.glyphs);
+            // Goldlinie mit Diamant unter dem Titel
+            let lw=190.0*scale;
+            solid(&mut verts,w/2.0-lw,86.0*scale,w/2.0-12.0*scale,87.5*scale,[0.83,0.63,0.28,0.9]);
+            solid(&mut verts,w/2.0+12.0*scale,86.0*scale,w/2.0+lw,87.5*scale,[0.83,0.63,0.28,0.9]);
+            let d=6.0*scale;
+            solid(&mut verts,w/2.0-d/2.0,86.75*scale-d/2.0,w/2.0+d/2.0,86.75*scale+d/2.0,[1.0,0.82,0.40,1.0]);
             panel(&mut verts,panel_x,panel_y,panel_w,panel_h,scale,"stein",[0.30,0.32,0.40,0.96]);
-            // Pergament-Innenflaeche
-            textured(&mut verts,panel_x+14.0*scale,panel_y+14.0*scale,panel_x+panel_w-14.0*scale,panel_y+panel_h-14.0*scale,"pergament",[0.30,0.25,0.19,0.94]);
         } else {
             panel(&mut verts,panel_x,panel_y,panel_w,panel_h,scale,"leder",[0.34,0.25,0.2,0.82]);
         }
@@ -2096,9 +2516,9 @@ impl Gfx {
             let txt=line.trim_start_matches("## ");
             let y_top=panel_y+16.0*scale+li as f32*line_h;
             if selected {
-                textured(&mut verts,panel_x+18.0*scale,y_top,panel_x+panel_w-18.0*scale,y_top+line_h-4.0,"holz",[1.18,0.8,0.4,0.97]);
-                solid(&mut verts,panel_x+18.0*scale,y_top,panel_x+panel_w-18.0*scale,y_top+2.5*scale,[1.0,0.84,0.36,1.0]);
-                solid(&mut verts,panel_x+18.0*scale,y_top+line_h-6.0,panel_x+panel_w-18.0*scale,y_top+line_h-4.0,[1.0,0.84,0.36,0.8]);
+                solid(&mut verts,panel_x+18.0*scale,y_top,panel_x+panel_w-18.0*scale,y_top+line_h-4.0,[0.80,0.58,0.20,0.94]);
+                solid(&mut verts,panel_x+18.0*scale,y_top,panel_x+panel_w-18.0*scale,y_top+(line_h-4.0)*0.45,[0.95,0.73,0.31,0.94]);
+                solid(&mut verts,panel_x+18.0*scale,y_top,panel_x+22.0*scale,y_top+line_h-4.0,[1.0,0.92,0.62,1.0]);
             }
             if head { solid(&mut verts,panel_x+30.0*scale,y_top+line_h-5.0,panel_x+panel_w-30.0*scale,y_top+line_h-3.0,[0.88,0.66,0.26,0.75]); }
             let is_title=li==0 && centered;
@@ -2112,20 +2532,37 @@ impl Gfx {
             draw_text(&mut verts,txt,x,y_top+line_h-9.0*scale,tscale,col,&self.glyphs);
         }
         if !bars.is_empty() && !centered {
-            let bw=380.0*scale; let bh=19.0*scale;
-            let mut by=h-24.0-bars.len() as f32*(bh+8.0*scale);
+            let bw=372.0*scale; let bh=17.0*scale; let gap=9.0*scale;
+            let total=bars.len() as f32*(bh+gap)+16.0*scale;
+            let mut by=h-18.0-total;
+            panel(&mut verts,14.0,by,bw+64.0*scale,total,scale*0.6,"holz",[0.3,0.22,0.16,0.9]);
+            by+=9.0*scale;
             for (kind,frac) in &bars {
-                let col=match kind.as_str() {"BAR_HP"=>[0.85,0.24,0.22,0.97],"BAR_MANA"=>[0.28,0.48,0.98,0.97],_=>[0.92,0.74,0.26,0.97]};
-                panel(&mut verts,14.0,by,bw,bh,scale*0.5,"holz",[0.3,0.22,0.16,0.9]);
-                solid(&mut verts,18.0,by+3.0,18.0+(bw-8.0)*frac.clamp(0.0,1.0),by+bh-3.0,col);
-                by+=bh+8.0*scale;
+                let (label,col)=match kind.as_str() {
+                    "BAR_HP"=>("HP",[0.82,0.22,0.20,0.97]),
+                    "BAR_MANA"=>("MP",[0.24,0.46,0.96,0.97]),
+                    _=>("XP",[0.90,0.70,0.24,0.97])};
+                draw_text(&mut verts,label,26.0,by+bh-3.0*scale,scale*0.82,[1.0,0.86,0.50,1.0],&self.glyphs);
+                let bx=26.0+38.0*scale;
+                solid(&mut verts,bx,by,bx+bw,by+bh,[0.02,0.025,0.045,0.92]);
+                let fw=bw*frac.clamp(0.0,1.0);
+                solid(&mut verts,bx,by,bx+fw,by+bh,col);
+                solid(&mut verts,bx,by,bx+fw,by+bh*0.42,[1.0,1.0,1.0,0.20]); // Glanz
+                for seg_i in 1..10 { // Segment-Trenner
+                    let sx=bx+bw*seg_i as f32/10.0;
+                    solid(&mut verts,sx,by,sx+1.6*scale,by+bh,[0.02,0.02,0.04,0.55]);
+                }
+                solid(&mut verts,bx,by,bx+bw,by+1.4*scale,[0.83,0.63,0.28,0.75]);
+                by+=bh+gap;
             }
         }
         if !centered {
             let (cx,cy)=(w/2.0,h/2.0);
-            solid(&mut verts,cx-9.0,cy-1.0,cx+9.0,cy+1.0,[1.0,1.0,1.0,0.9]);
-            solid(&mut verts,cx-1.0,cy-9.0,cx+1.0,cy+9.0,[1.0,1.0,1.0,0.9]);
-            solid(&mut verts,cx-2.0,cy-2.0,cx+2.0,cy+2.0,[0.95,0.75,0.32,1.0]);
+            for (x0,y0,x1,y1) in [(cx-13.0,cy-0.9,cx-4.5,cy+0.9),(cx+4.5,cy-0.9,cx+13.0,cy+0.9),
+                                  (cx-0.9,cy-13.0,cx+0.9,cy-4.5),(cx-0.9,cy+4.5,cx+0.9,cy+13.0)] {
+                solid(&mut verts,x0,y0,x1,y1,[1.0,1.0,1.0,0.88]);
+            }
+            solid(&mut verts,cx-1.5,cy-1.5,cx+1.5,cy+1.5,[1.0,0.82,0.40,1.0]);
         }
         verts
     }
@@ -2136,12 +2573,14 @@ impl Gfx {
         let aspect = width as f32 / height.max(1) as f32;
         let dir = Vec3::new(rp.yaw.sin() * rp.pitch.cos(), rp.pitch.sin(), -rp.yaw.cos() * rp.pitch.cos());
         let proj = Mat4::perspective_rh(rp.settings.fov.to_radians(), aspect, 0.1, 1900.0);
-        let view_m = Mat4::look_at_rh(rp.cam_pos, rp.cam_pos + dir, Vec3::Y);
+        let view_m = Mat4::from_rotation_z(rp.roll) * Mat4::look_at_rh(rp.cam_pos, rp.cam_pos + dir, Vec3::Y);
         let (sun_dir, sun_color, sky, fog_color, ambient, shadow_strength) = day_light(rp.day_hours);
         let shadow_on = rp.settings.shadows;
         // Licht-Kamera: Ortho-Box um den Spieler, auf Texel gerastert gegen Flimmern
-        let light_eye = rp.cam_pos + sun_dir * 220.0;
-        let light_view = Mat4::look_at_rh(light_eye, rp.cam_pos, Vec3::Y);
+        let snap = Vec3::new((rp.cam_pos.x / 2.0).round() * 2.0, rp.cam_pos.y,
+                             (rp.cam_pos.z / 2.0).round() * 2.0);
+        let light_eye = snap + sun_dir * 220.0;
+        let light_view = Mat4::look_at_rh(light_eye, snap, Vec3::Y);
         let light_proj = Mat4::orthographic_rh(-150.0, 150.0, -150.0, 150.0, 20.0, 460.0);
         let uniforms = Uniforms {
             view_proj: (proj * view_m).to_cols_array_2d(),
@@ -2151,7 +2590,7 @@ impl Gfx {
             fog_color, fog_near: rp.settings.view_distance * 0.72,
             sun_color, ambient, sky_color: sky,
             shadow_strength: if shadow_on { shadow_strength } else { 0.0 },
-            resolution: [width as f32, height as f32], exposure: 1.06,
+            resolution: [width as f32, height as f32], exposure: 1.04,
             fog_density: if rp.settings.fog { 1.0 } else { 0.0 },
         };
         self.queue.write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&uniforms));
@@ -2201,6 +2640,8 @@ impl Gfx {
             sets.push((&self.editor_meshes[kind], inst, 15 + kind));
         }
         sets.push((&self.editor_meshes[16], &dyn_inst.editor_highlight, 32));
+        sets.push((&self.particle_mesh, &dyn_inst.particles, 33));
+        sets.push((&self.sky_mesh, &dyn_inst.sky, 34));
         for (_, inst, bi) in &sets {
             if !inst.is_empty() {
                 let n = inst.len().min(self.dyn_caps[*bi]);
@@ -2247,7 +2688,7 @@ impl Gfx {
                     }
                 }
             }
-            for (model, inst, bi) in sets.iter().filter(|(_,_,bi)| *bi < 12 || *bi >= 15) {
+            for (model, inst, bi) in sets.iter().filter(|(_,_,bi)| *bi < 12 || (15..=32).contains(bi)) {
                 if inst.is_empty() { continue; }
                 let n = inst.len().min(self.dyn_caps[*bi]) as u32;
                 for (_, mesh) in &model.parts {
@@ -2278,6 +2719,7 @@ impl Gfx {
             pass.set_pipeline(if aa { &self.pipeline_msaa } else { &self.pipeline });
             pass.set_bind_group(0, &self.uniform_bg, &[]);
             pass.set_bind_group(2, &self.shadow_bg, &[]);
+            pass.set_bind_group(3, &self.terrain_bg, &[]);
             // Undurchsichtig zuerst, Wasser danach (transparente Pipeline)
             for water_pass in [false, true] {
                 if water_pass {
@@ -2311,6 +2753,20 @@ impl Gfx {
                                     draws += 1;
                                 }
                                 tris += model.tris() * *n as u64;
+                            }
+                        }
+                        // Grasbueschel: dicht nur im Nahbereich (bis ~210 m), dann traegt die Textur
+                        if dist_c < 165.0 {
+                            if let Some((buf, n)) = &ch.grass {
+                                for (mat, mesh) in &self.grass_mesh.parts {
+                                    pass.set_bind_group(1, &self.tex_bgs[*mat], &[]);
+                                    pass.set_vertex_buffer(0, mesh.vbuf.slice(..));
+                                    pass.set_vertex_buffer(1, buf.slice(..));
+                                    pass.set_index_buffer(mesh.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                                    pass.draw_indexed(0..mesh.count, 0, 0..*n);
+                                    draws += 1;
+                                }
+                                tris += self.grass_mesh.tris() * *n as u64;
                             }
                         }
                     }
@@ -2379,7 +2835,8 @@ impl Settings {
     fn quality_name(&self) -> &'static str { ["Niedrig","Mittel","Hoch/Ultra"][self.quality.min(2) as usize] }
 }
 #[derive(Clone, Copy, PartialEq)]
-enum SoundKind { Click, Swing, Hit, Fire, Heal, Hurt, Level, Loot, Bird, Quest }
+enum SoundKind { Click, Swing, Hit, Fire, Heal, Hurt, Level, Loot, Bird, Quest, Wind, Step, Splash }
+const DISPLAY_VERSION: &str = "0.8.0";
 const CHAR_NAMES: &[&str] = &["Ronny", "Auralia", "Finn", "Sanna", "Korv", "Yara"];
 const CHAR_CLASSES: &[&str] = &["Krieger", "Magier", "Jaeger"];
 const CHAR_COLORS: &[[f32;3]] = &[[0.75,0.35,0.3],[0.35,0.5,0.85],[0.35,0.7,0.4],[0.85,0.65,0.25],[0.62,0.45,0.8]];
@@ -2392,9 +2849,9 @@ fn day_light(hours: f32) -> (Vec3, [f32;3], [f32;3], [f32;3], f32, f32) {
     let lerp3 = |a: [f32;3], b: [f32;3], t: f32| [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
     let mut sun_color = lerp3([0.10,0.14,0.28], [1.05,0.98,0.86], day);
     sun_color = lerp3(sun_color, [1.15,0.48,0.22], dusk * 0.75);
-    let mut sky = lerp3([0.015,0.03,0.09], [0.42,0.62,0.85], day);
+    let mut sky = lerp3([0.015,0.03,0.09], [0.30,0.54,0.86], day);
     sky = lerp3(sky, [0.92,0.45,0.28], dusk * 0.65);
-    let fog = lerp3([0.03,0.05,0.11], [0.62,0.74,0.88], day);
+    let fog = lerp3([0.03,0.05,0.11], [0.50,0.64,0.82], day);
     let dir = if sun.y > -0.05 { sun } else { Vec3::new(-sun.x, 0.55, -0.3).normalize() }; // Mondlicht nachts
     (dir, sun_color, sky, fog, 0.13 + day * 0.27, 0.35 + day * 0.60)
 }
@@ -2438,6 +2895,8 @@ fn esc_flat() -> Vec<(&'static str,&'static str,&'static str,&'static str)> {
     ESC_GROUPS.iter().flat_map(|(g,items)| items.iter().map(move |(l,d,k)| (*g,*l,*d,*k))).collect()
 }
 const CHANGELOG: &[(&str,&str)] = &[
+    ("Rust v0.8.0 - Neue Grafik: kein Kachelboden mehr",
+     "Nahtloses Terrain (Splat-Biome, weiche Wege), dichtes Gras, ACES-Licht, Himmel/Wolken/Wasser/Nebel, Partikel, Glas-UI."),
     ("Rust v0.7.0 - Welt-Editor + Medieval-Menue","F4 Editor: Panels, 17 Bauplaene, Terrain, Wege, Kollision, Undo."),
     ("Stufe 57 / v5.7 - Grosse Stadt, viele Quests, Feinde raus",
      "Kronenstadt Auralia, 31 neue Quests, Feinde raus aus Staedten."),
@@ -2483,7 +2942,8 @@ struct Game {
     menu_step: u8, logged_in: bool, account_name: String, auth_register: bool, remember: bool,
     char_slot: usize, server_index: usize, settings_tab: u8, keybinds: [char; 8], capture_key: bool,
     esc_index: usize, panel_index: usize, scroll: usize, menu_notice: String, delete_confirm: bool,
-    sound_queue: Vec<SoundKind>, ambient_timer: f32, move_phase: f32, moving: bool,
+    sound_queue: Vec<SoundKind>, ambient_timer: f32, move_phase: f32, moving: bool, step_timer: f32,
+    hide_weapons: bool,
 }
 impl Game {
     fn new(world: &World) -> Self {
@@ -2510,7 +2970,8 @@ impl Game {
             char_slot: 0, server_index: 0, settings_tab: 0,
             keybinds: ['e','r','f','t','h','g','x','q'], capture_key: false,
             esc_index: 0, panel_index: 0, scroll: 0, menu_notice: String::new(), delete_confirm: false,
-            sound_queue: Vec::new(), ambient_timer: 4.0, move_phase: 0.0, moving: false }
+            sound_queue: Vec::new(), ambient_timer: 4.0, move_phase: 0.0, moving: false, step_timer: 0.2,
+            hide_weapons: false }
     }
     fn say(&mut self, msg: impl Into<String>) { self.message = msg.into(); self.message_timer = 6.0; }
     fn sound(&mut self, kind: SoundKind) { if self.settings.volume > 0.01 { self.sound_queue.push(kind); } }
@@ -2655,8 +3116,20 @@ impl Game {
         self.ambient_timer -= dt;
         if self.ambient_timer <= 0.0 {
             self.ambient_timer = self.rng.range(6.0, 14.0);
-            if (6.0..20.0).contains(&self.day_hours) { self.sound(SoundKind::Bird); }
+            if (6.0..20.0).contains(&self.day_hours) {
+                if self.rng.f32() < 0.72 { self.sound(SoundKind::Bird); }
+                else { self.sound(SoundKind::Wind); }
+            } else { self.sound(SoundKind::Wind); }
         }
+        // Schritte im Laufrhythmus (im Wasser platscht es)
+        if self.moving && !self.editor {
+            self.step_timer -= dt;
+            if self.step_timer <= 0.0 {
+                self.step_timer = 0.38;
+                if terrain_height(self.pos.x, self.pos.z) < WATER_Y { self.sound(SoundKind::Splash); }
+                else { self.sound(SoundKind::Step); }
+            }
+        } else { self.step_timer = 0.12; }
         self.atk_cd = (self.atk_cd - dt).max(0.0);
         self.swing = (self.swing - dt).max(0.0);
         self.hurt_flash = (self.hurt_flash - dt).max(0.0);
@@ -2872,23 +3345,102 @@ impl Game {
             d.editor_by_kind[self.editor_kind.min(16) as usize].push(Instance::new(
                 Mat4::from_translation(q)*Mat4::from_rotation_y(self.yaw)*Mat4::from_scale(Vec3::splat(1.0)), [0.65,1.25,0.75]));
         }
-        // Wolken + Sonne/Mond (flache instanzierte Kugeln, ziehen langsam)
-        let (_, _, sky, _, _, _) = day_light(self.day_hours);
-        let cloud_col = [0.75 + sky[0] * 0.55, 0.78 + sky[1] * 0.5, 0.82 + sky[2] * 0.45];
-        for i in 0..34 {
+        // Wolken: je 3-4 weiche Ballen (Volumen-Look im Shader), ziehen langsam.
+        // Sonne/Mond/Sterne macht die Himmelskuppel im Shader.
+        let (_, sun_color, sky, _, _, _) = day_light(self.day_hours);
+        let cloud_col = [0.72 + sky[0] * 0.5 + sun_color[0] * 0.10,
+                         0.75 + sky[1] * 0.48 + sun_color[1] * 0.08,
+                         0.80 + sky[2] * 0.42];
+        for i in 0..30 {
             let seed = i as f32 * 137.5;
-            let span = 1500.0;
-            let x = ((seed + self.time * 2.2 + self.pos.x * 0.25) % span) - span / 2.0 + self.pos.x * 0.75;
+            let span = 1600.0;
+            let x = ((seed + self.time * 2.4 + self.pos.x * 0.25) % span) - span / 2.0 + self.pos.x * 0.75;
             let z = ((seed * 1.7) % span) - span / 2.0 + self.pos.z * 0.75;
-            let y = 135.0 + (i % 5) as f32 * 16.0;
-            let sc = 26.0 + (i % 7) as f32 * 6.0;
-            d.clouds.push(Instance::new(Mat4::from_translation(Vec3::new(x, y, z))
-                * Mat4::from_scale(Vec3::new(sc, sc * 0.42, sc * 0.8)), cloud_col));
+            let y = 138.0 + (i % 5) as f32 * 17.0;
+            let sc = 24.0 + (i % 7) as f32 * 6.0;
+            for (ox, oy, oz, os) in [(0.0,0.0,0.0,1.0), (-0.55,0.10,0.18,0.72),
+                                     (0.58,0.06,-0.12,0.78), (0.08,0.24,0.05,0.62)] {
+                d.clouds.push(Instance::new(
+                    Mat4::from_translation(Vec3::new(x + ox * sc, y + oy * sc * 0.4, z + oz * sc))
+                    * Mat4::from_scale(Vec3::new(sc * os, sc * os * 0.40, sc * os * 0.78)), cloud_col));
+            }
         }
-        let (sun_dir, sun_color, _, _, _, _) = day_light(self.day_hours);
-        d.clouds.push(Instance::new(Mat4::from_translation(self.pos + sun_dir * 780.0)
-            * Mat4::from_scale(Vec3::splat(34.0)),
-            [sun_color[0] * 2.2, sun_color[1] * 2.2, sun_color[2] * 2.2]));
+        // Himmelskuppel folgt dem Spieler
+        d.sky.push(Instance::new(Mat4::from_translation(self.pos), [1.0, 1.0, 1.0]));
+        // ---------- Partikel: Pollen/Staub, Gluehwuermchen, Blaetter, Funken ----------
+        {
+            let t = self.time;
+            let hash = |i: f32, k: f32| { let v = (i * 127.1 + k * 311.7).sin() * 43758.5453; v - v.floor() };
+            let day = smoothstep(5.5, 8.0, self.day_hours) * (1.0 - smoothstep(18.5, 21.0, self.day_hours));
+            // Pollen im Tageslicht, treibt im Wind um den Spieler
+            if day > 0.05 {
+                for i in 0..110 {
+                    let fi = i as f32;
+                    let span = 46.0;
+                    let x = self.pos.x + ((hash(fi,1.0) * span + t * (0.55 + hash(fi,2.0) * 0.7)) % span) - span / 2.0;
+                    let z = self.pos.z + ((hash(fi,3.0) * span + t * 0.22) % span) - span / 2.0;
+                    let y = self.pos.y - 1.2 + hash(fi,4.0) * 3.4 + (t * (0.6 + hash(fi,5.0)) + fi).sin() * 0.35;
+                    let sc = 0.035 + hash(fi,6.0) * 0.05;
+                    d.particles.push(Instance::new(Mat4::from_translation(Vec3::new(x,y,z))
+                        * Mat4::from_scale(Vec3::splat(sc)),
+                        [1.25 * day, 1.08 * day, 0.62 * day]));
+                }
+            }
+            // Gluehwuermchen in Daemmerung/Nacht, blinkend ueber dem Boden
+            let dusk = 1.0 - day;
+            if dusk > 0.15 {
+                for i in 0..85 {
+                    let fi = i as f32 + 300.0;
+                    let blink = (t * (1.1 + hash(fi,7.0) * 1.6) + fi * 2.4).sin();
+                    if blink < 0.15 { continue; }
+                    let span = 52.0;
+                    let x = self.pos.x + ((hash(fi,1.0) * span + (t * 0.35 + fi).sin() * 2.2) % span) - span / 2.0;
+                    let z = self.pos.z + ((hash(fi,3.0) * span + (t * 0.28 + fi * 1.7).cos() * 2.2) % span) - span / 2.0;
+                    let y = terrain_height(x, z) + 0.5 + hash(fi,4.0) * 1.8 + (t * 1.3 + fi).sin() * 0.3;
+                    let sc = 0.07 + blink * 0.07;
+                    d.particles.push(Instance::new(Mat4::from_translation(Vec3::new(x,y,z))
+                        * Mat4::from_scale(Vec3::splat(sc)),
+                        [1.15 * dusk * blink, 1.45 * dusk * blink, 0.38 * dusk * blink]));
+                }
+            }
+            // Fallende Blaetter, flattern rotierend
+            for i in 0..55 {
+                let fi = i as f32 + 700.0;
+                let span = 58.0;
+                let fall = (hash(fi,8.0) + t * (0.028 + hash(fi,9.0) * 0.02)) % 1.0;
+                let x = self.pos.x + hash(fi,1.0) * span - span / 2.0 + (t * 0.9 + fi).sin() * 1.6;
+                let z = self.pos.z + hash(fi,3.0) * span - span / 2.0 + (t * 0.7 + fi * 1.3).cos() * 1.4;
+                let ground = terrain_height(x, z);
+                let y = ground + 9.0 * (1.0 - fall) + 0.25;
+                let col = if i % 3 == 0 { [0.95, 0.62, 0.20] } else if i % 3 == 1 { [0.55, 0.85, 0.30] } else { [0.85, 0.78, 0.28] };
+                d.particles.push(Instance::new(Mat4::from_translation(Vec3::new(x,y,z))
+                    * Mat4::from_rotation_y(t * (1.5 + hash(fi,2.0)) + fi)
+                    * Mat4::from_rotation_x(t * 2.2 + fi * 0.7)
+                    * Mat4::from_scale(Vec3::new(0.20, 0.035, 0.15)), col));
+            }
+            // Funken an Projektilen + beim Schwertschwung
+            for pr in &self.projectiles {
+                for i in 0..14 {
+                    let fi = i as f32;
+                    let back = pr.vel.normalize_or_zero() * (fi * 0.16);
+                    let jitter = Vec3::new((t * 17.0 + fi * 2.1).sin(), (t * 13.0 + fi * 3.7).cos(),
+                                           (t * 15.0 + fi * 1.3).sin()) * 0.13;
+                    d.particles.push(Instance::new(Mat4::from_translation(pr.pos - back + jitter)
+                        * Mat4::from_scale(Vec3::splat(0.11 - fi * 0.005)),
+                        [1.7, 0.85 - fi * 0.04, 0.22]));
+                }
+            }
+            if self.swing > 0.0 {
+                let fwd = Vec3::new(self.yaw.sin(), 0.0, -self.yaw.cos());
+                for i in 0..16 {
+                    let fi = i as f32;
+                    let a = self.yaw + (fi / 16.0 - 0.5) * 1.7;
+                    let p = self.pos + Vec3::new(a.sin() * 1.7, -0.25 + fi * 0.035, -a.cos() * 1.7) + fwd * 0.2;
+                    d.particles.push(Instance::new(Mat4::from_translation(p)
+                        * Mat4::from_scale(Vec3::splat(0.055)), [1.35, 1.15, 0.75]));
+                }
+            }
+        }
         // Spielerfigur (3rd Person mit V) + Schwert-Animation (auch 1st Person sichtbar)
         let feet = self.pos - Vec3::new(0.0, 1.7, 0.0);
         let col = CHAR_COLORS[self.char_color.min(CHAR_COLORS.len()-1)];
@@ -2915,6 +3467,7 @@ impl Game {
         };
         let blade_pitch = -0.7 + swing_t * 2.4;
         // Echtes Schwert-Modell (Klinge +z) + Schild
+        if !self.hide_weapons && !self.editor {
         d.sword.push(Instance::new(Mat4::from_translation(hand)
             * Mat4::from_rotation_y(self.yaw + std::f32::consts::PI)
             * Mat4::from_rotation_x(blade_pitch), [1.0, 1.0, 1.0]));
@@ -2926,6 +3479,7 @@ impl Game {
         d.shield.push(Instance::new(Mat4::from_translation(shield_pos)
             * Mat4::from_rotation_y(self.yaw + std::f32::consts::PI)
             * Mat4::from_rotation_x(if self.third_person { 0.12 } else { -0.25 }), [1.0, 1.0, 1.0]));
+        }
         d
     }
     fn editor_aim(&self) -> Vec3 {
@@ -3163,13 +3717,12 @@ impl Game {
                 // Schritt-Anzeige 1 Account -> 2 Charakter -> 3 Server (App.tsx MenuScreen)
                 let mut v = vec![
                     "## AURALIS".into(),
-                    "Eine neue Welt wartet auf deine Klinge".into(),
-                    format!("Auralis Rust v{} - Produktion von Boses   [Hilfe] [Einstellungen] [Ueber uns]", env!("CARGO_PKG_VERSION")),
+                    format!("Rust v{}  -  Produktion von Boses", DISPLAY_VERSION),
                     format!("NEU: {}", CHANGELOG[0].0),
-                    CHANGELOG[0].1.into(),
                     format!("{} 1 - Account    {} 2 - Charakter    {} 3 - Server",
                         if self.menu_step==0 {"["} else {" "}, if self.menu_step==1 {"["} else {" "},
                         if self.menu_step==2 {"["} else {" "}),
+                    "".into(),
                 ];
                 match self.menu_step {
                     0 => {
@@ -3177,9 +3730,9 @@ impl Game {
                             else { "Erst Account anmelden".into() });
                         v.push(sel(0, self.menu_index, if self.auth_register
                             { "[ Einloggen ]  [> Registrieren ]".into() } else { "[> Einloggen ]  [ Registrieren ]".into() }));
-                        v.push(sel(1, self.menu_index, format!("Benutzername: {}_  (tippen = aendern)", self.account_name)));
-                        v.push(sel(2, self.menu_index, "Passwort: ********  (nur als gesalzener Hash, nie Klartext)".into()));
-                        v.push(sel(3, self.menu_index, format!("Eingeloggt bleiben (30 Tage): {}", if self.remember {"AN"} else {"AUS"})));
+                        v.push(sel(1, self.menu_index, format!("Benutzername: {}_", self.account_name)));
+                        v.push(sel(2, self.menu_index, "Passwort: ********".into()));
+                        v.push(sel(3, self.menu_index, format!("Eingeloggt bleiben: {}", if self.remember {"AN"} else {"AUS"})));
                         v.push(sel(4, self.menu_index, if self.auth_register
                             { "Account erstellen & Charakter waehlen".into() } else { "Einloggen & Charakter waehlen".into() }));
                         v.push(sel(5, self.menu_index, "Hilfe".into()));
@@ -3188,12 +3741,12 @@ impl Game {
                         v.push(sel(8, self.menu_index, "Beenden".into()));
                     }
                     1 => {
-                        v.push(format!("Charakter auswaehlen (1/5) - Erst Charakter, danach Server, {}.", self.account_name));
+                        v.push(format!("Charakter auswaehlen (1/5) - {}", self.account_name));
                         for slot in 0..5 {
                             v.push(sel(slot, self.menu_index, if slot == 0 {
                                 format!("Platz 1: {} der {} - Level {} {}", self.char_name_text(), self.class_name(), self.level,
                                     if self.char_slot==0 {"ausgewaehlt"} else {""})
-                            } else { format!("Freier Platz {} - neuer Charakter (erstellen, danach Server waehlen)", slot+1) }));
+                            } else { format!("Freier Platz {} - neuer Charakter", slot+1) }));
                         }
                         v.push(sel(5, self.menu_index, "Weiter zur Serverauswahl".into()));
                         v.push(sel(6, self.menu_index, "Zurueck zum Account".into()));
@@ -3209,8 +3762,9 @@ impl Game {
                     }
                 }
                 if !self.menu_notice.is_empty() { v.push(self.menu_notice.clone()); }
+                v.push("".into());
                 v.push("Pfeile/WASD + ENTER oder Maus-Klick".into());
-                v.push(format!("FPS {:.0}  Draw Calls {}  Chunks {}/{}", fps, draws, vis, total_chunks));
+                let _ = (fps, draws, vis, total_chunks);
                 return v;
             }
             Mode::Character => return vec![
@@ -3296,12 +3850,12 @@ impl Game {
                 sel(5, self.graphics_index, format!("VSync: {}", onoff(self.settings.vsync))),
                 "".into(),
                 format!("FPS {:.0}  {:.2} ms  Draw Calls {}  Dreiecke {}k", fps, frame_ms, draws, tris / 1000),
-                "Post: Exposure + Saettigung + Vignette immer an".into(),
+                "Post: ACES + Color Grading + Vignette immer an".into(),
             ],
             Mode::Help => {
                 let mut all = vec![
                     "HILFE  (Pfeile scrollen, Esc schliesst)".into(),
-                    format!("Auralis Rust v{} - Produktion von Boses", env!("CARGO_PKG_VERSION")),
+                    format!("Auralis Rust v{} - Produktion von Boses", DISPLAY_VERSION),
                     "Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkoenig, 3 Fraktionen, Gilden, 14 Waffen, Expeditionen, Raids, Weltbosse, Endgame.".into(),
                     "So geht es los (Tutorial):".into(),
                     "1. Account anmelden oder registrieren - Charaktere gehoeren zu deinem Account.".into(),
@@ -3319,7 +3873,7 @@ impl Game {
             Mode::About => {
                 let mut v = vec![
                     "## UEBER UNS".into(),
-                    format!("Produktion von Boses - Auralis Rust v{}. Alle Namen, Karten und Inhalte eigenstaendig. Danke an alle Spieler und Partner.", env!("CARGO_PKG_VERSION")),
+                    format!("Produktion von Boses - Auralis Rust v{}. Alle Namen, Karten und Inhalte eigenstaendig. Danke an alle Spieler und Partner.", DISPLAY_VERSION),
                     "".into(),
                 ];
                 for (i,t) in ["Als Anwendung installieren","Unsere Partner","Vollbild / Fenster","Credits","Zurueck"].iter().enumerate() {
@@ -3340,16 +3894,19 @@ impl Game {
                         .collect::<Vec<_>>().join(" "),
                     "".into(),
                 ];
-                for (i,(group,label,desc,key)) in flat.iter().enumerate() {
+                for (i,(group,label,_desc,key)) in flat.iter().enumerate() {
                     if *group != cur_group { continue; }
-                    v.push(sel(i, self.esc_index, format!("{label}{} - {desc}",
-                        if key.is_empty() { String::new() } else { format!(" [{key}]") })));
+                    v.push(sel(i, self.esc_index, format!("{label}{}",
+                        if key.is_empty() { String::new() } else { format!("  [{key}]") })));
+                }
+                if let Some((_,_,desc,_)) = flat.get(self.esc_index) {
+                    v.push(desc.to_string());
                 }
                 v.push("".into());
                 v.push(sel(flat.len(), self.esc_index, "Weiter spielen".into()));
                 v.push(sel(flat.len()+1, self.esc_index, "Speichern".into()));
                 v.push(sel(flat.len()+2, self.esc_index, "Hauptmenue".into()));
-                v.push("Links/Rechts = Kategorie, Hoch/Runter = Eintrag, ENTER oeffnet, Esc = weiter".into());
+                v.push("Links/Rechts Kategorie  -  ENTER oeffnet  -  Esc weiter".into());
                 return v;
             }
             Mode::Panel => {
@@ -3404,8 +3961,7 @@ impl Game {
             v.push(format!("B:{}  |  Ziel X {:.0} Y {:.0} Z {:.0}  Blick {:.0}  FPS {:.0}",
                 if self.message_timer>0.0 && self.message.len()<70 {self.message.clone()} else {format!("Werkzeug: {}",EDITOR_TOOLS[self.editor_tool as usize])},
                 aim.x,aim.y,aim.z,self.yaw.to_degrees().rem_euclid(360.0),fps));
-            v.push("B:WASD fliegen  Space/Strg Hoehe  Rechte Maus Blick  Klick anwenden  Tab Bauplan".into());
-            v.push("B:Pfeile verschieben  Bild Hoehe  R drehen  +/- Groesse  Strg+D kopieren  Entf".into());
+            v.push("B:WASD fliegen  Space/Strg Hoehe  Klick anwenden  Tab Bauplan  R drehen  +/- Groesse".into());
             v.push("B:Strg+Z Undo  Strg+Y Redo  F6 Speichern  F7 Publish  G Snap  C Kollision  F4 aus".into());
             return v;
         }
@@ -3460,18 +4016,19 @@ impl Game {
             ];
         }
         let mut lines = vec![
-            format!("{}  {}  Lv.{}  {} Uhr", zone_name(self.pos.x, self.pos.z), self.char_name_text(), self.level, clock_text(self.day_hours)),
-            format!("HP {:.0}/{:.0}   Mana {:.0}/{:.0}   Gold {}   Traenke {}", self.hp, self.max_hp, self.mana, self.max_mana, self.gold, self.potions),
-            format!("FPS {:.0}  {:.2} ms  Calls {}  Dreiecke {}k  Chunks {}/{}", fps, frame_ms, draws, tris/1000, vis, total_chunks),
-            format!("Pos X {:.0} Y {:.0} Z {:.0} Blick {:.0}", self.pos.x, self.pos.y, self.pos.z,
-                self.yaw.to_degrees().rem_euclid(360.0)),
+            format!("{}  -  {}  Lv.{}  {} Uhr", zone_name(self.pos.x, self.pos.z), self.char_name_text(), self.level, clock_text(self.day_hours)),
+            format!("Gold {}   Traenke {} (Q)", self.gold, self.potions),
             self.quest_text(),
         ];
         if self.dead_timer > 0.0 { lines.push(format!("GEFALLEN - Respawn in {:.0} s...", self.dead_timer.ceil())); }
         if self.hurt_flash > 0.0 { lines.push("!! TREFFER !!".into()); }
         if let Some(d) = &self.dialog { lines.push(d.clone()); }
         else if self.message_timer > 0.0 { lines.push(self.message.clone()); }
-        else { lines.push("E reden  I Inventar  M Karte  H Hilfe  F1 Grafik  F4 Editor  V Kamera".into()); }
+        else { lines.push("E reden  I Inventar  M Karte  H Hilfe  F4 Editor".into()); }
+        lines.push(format!("X {:.0} Y {:.0} Z {:.0}  Blick {:.0}  FPS {:.0}",
+            self.pos.x, self.pos.y, self.pos.z,
+            self.yaw.to_degrees().rem_euclid(360.0), fps));
+        let _ = (frame_ms, draws, tris, vis, total_chunks);
         lines.push(format!("BAR_HP {:.3}", (self.hp / self.max_hp).clamp(0.0, 1.0)));
         lines.push(format!("BAR_MANA {:.3}", (self.mana / self.max_mana).clamp(0.0, 1.0)));
         lines.push(format!("BAR_XP {:.3}", (self.xp as f32 / (self.level * 100) as f32).clamp(0.0, 1.0)));
@@ -3495,31 +4052,73 @@ fn make_wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
 fn synth_sound(kind: SoundKind, volume: f32) -> Vec<u8> {
     let sr = 22050u32;
     let (dur, f0, f1, noise_amt, wave) = match kind {
-        SoundKind::Click => (0.07, 880.0, 660.0, 0.0, 0),
-        SoundKind::Swing => (0.16, 900.0, 240.0, 0.55, 1),
-        SoundKind::Hit => (0.13, 180.0, 70.0, 0.45, 0),
-        SoundKind::Fire => (0.45, 320.0, 60.0, 0.8, 1),
-        SoundKind::Heal => (0.5, 520.0, 980.0, 0.0, 0),
-        SoundKind::Hurt => (0.2, 300.0, 140.0, 0.25, 2),
-        SoundKind::Level => (0.8, 523.0, 1046.0, 0.0, 0),
-        SoundKind::Loot => (0.28, 990.0, 1480.0, 0.0, 0),
-        SoundKind::Bird => (0.35, 2400.0, 3100.0, 0.0, 0),
-        SoundKind::Quest => (0.65, 659.0, 988.0, 0.0, 0),
+        SoundKind::Click => (0.09, 880.0, 660.0, 0.0, 0),
+        SoundKind::Swing => (0.18, 900.0, 240.0, 0.55, 1),
+        SoundKind::Hit => (0.16, 180.0, 70.0, 0.45, 0),
+        SoundKind::Fire => (0.55, 320.0, 60.0, 0.8, 1),
+        SoundKind::Heal => (0.7, 520.0, 980.0, 0.0, 0),
+        SoundKind::Hurt => (0.24, 300.0, 140.0, 0.25, 2),
+        SoundKind::Level => (1.1, 523.0, 1046.0, 0.0, 0),
+        SoundKind::Loot => (0.4, 990.0, 1480.0, 0.0, 0),
+        SoundKind::Bird => (0.45, 2400.0, 3100.0, 0.0, 0),
+        SoundKind::Quest => (0.9, 659.0, 988.0, 0.0, 0),
+        SoundKind::Wind => (1.6, 90.0, 60.0, 0.9, 1),
+        SoundKind::Step => (0.11, 130.0, 75.0, 0.5, 1),
+        SoundKind::Splash => (0.32, 500.0, 180.0, 0.85, 1),
+    };
+    // Akkord-Arpeggio fuer Belohnungs-Sounds (Dur-Dreiklang + Oktave)
+    let arp: &[f32] = match kind {
+        SoundKind::Level => &[1.0, 1.25, 1.5, 2.0],
+        SoundKind::Quest => &[1.0, 1.5, 2.0],
+        SoundKind::Heal => &[1.0, 1.5, 1.25, 2.0],
+        SoundKind::Loot => &[1.0, 1.5, 2.0],
+        _ => &[1.0],
     };
     let n = (sr as f32 * dur) as usize;
-    let mut rng = Rng(0x50_554E44 + kind as u64);
-    let mut samples = Vec::with_capacity(n);
+    let mut rng = Rng(0x50_554E44 + kind as u64 * 7919);
+    let mut raw = Vec::with_capacity(n);
     let mut phase = 0.0f32;
+    let mut lp = 0.0f32; // Tiefpass fuer Rauschen (Wind/Feuer/Schritt klingen weich, nicht blechern)
     for i in 0..n {
         let t = i as f32 / sr as f32;
         let frac = i as f32 / n as f32;
-        let freq = f0 + (f1 - f0) * frac;
+        // Arpeggio-Note wechselt alle 22% der Dauer, weich ueberblendet
+        let note_pos = frac * arp.len() as f32;
+        let note_idx = (note_pos as usize).min(arp.len() - 1);
+        let note_frac = note_pos - note_idx as f32;
+        let mult = arp[note_idx] * if note_frac > 0.85 && note_idx + 1 < arp.len() {
+            1.0 + (arp[note_idx + 1] / arp[note_idx] - 1.0) * (note_frac - 0.85) / 0.15
+        } else { 1.0 };
+        let freq = (f0 + (f1 - f0) * frac) * mult;
         phase += freq / sr as f32 * std::f32::consts::TAU;
-        let tone = match wave { 1 => phase.sin() * 0.4, 2 => if phase.sin() > 0.0 { 0.55 } else { -0.55 }, _ => phase.sin() };
-        let noise = rng.range(-1.0, 1.0) * noise_amt;
-        let env = (1.0 - frac).powf(1.4) * (frac * 24.0).min(1.0);
-        let chirp = if kind == SoundKind::Bird { (t * 18.0).sin().max(0.0) } else { 1.0 };
-        let v = ((tone + noise) * env * chirp * volume.clamp(0.0, 1.0) * 0.75).clamp(-1.0, 1.0);
+        // Grundton + Harmonische (Oktave, Quinte) = voller Klang statt Piepton
+        let tone = match wave {
+            1 => phase.sin() * 0.35 + (phase * 2.0).sin() * 0.10,
+            2 => (phase.sin() * 0.5 + (phase * 3.0).sin() * 0.18).clamp(-0.6, 0.6),
+            _ => phase.sin() * 0.72 + (phase * 2.0).sin() * 0.22 + (phase * 3.0).sin() * 0.08,
+        };
+        let white = rng.range(-1.0, 1.0);
+        let cutoff = match kind { SoundKind::Wind => 0.012, SoundKind::Step => 0.10,
+                                  SoundKind::Splash => 0.16, _ => 0.30 };
+        lp += (white - lp) * cutoff;
+        let noise = lp * noise_amt * 2.4;
+        let env = (1.0 - frac).powf(1.25) * (frac * 30.0).min(1.0);
+        let chirp = if kind == SoundKind::Bird {
+            ((t * 16.0).sin().max(0.0)).powf(1.5) * (0.7 + 0.3 * (t * 47.0).sin())
+        } else if kind == SoundKind::Wind {
+            0.45 + 0.55 * (t * 1.9).sin().abs() * (t * 0.63 + 1.0).sin().abs()
+        } else { 1.0 };
+        raw.push((tone + noise) * env * chirp);
+    }
+    // Kleines Echo (2 Taps) = Raum, kein trockener Synth mehr
+    let mut samples = Vec::with_capacity(n);
+    let tap1 = (sr as f32 * 0.09) as usize;
+    let tap2 = (sr as f32 * 0.17) as usize;
+    for i in 0..n {
+        let mut v = raw[i];
+        if i > tap1 { v += raw[i - tap1] * 0.18; }
+        if i > tap2 { v += raw[i - tap2] * 0.09; }
+        let v = (v * volume.clamp(0.0, 1.0) * 0.72).clamp(-1.0, 1.0);
         samples.push((v * 32767.0) as i16);
     }
     make_wav(&samples, sr)
@@ -4287,15 +4886,23 @@ impl ApplicationHandler for App {
                 };
                 let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
                 if let (Some(gfx), Some(g)) = (&mut self.gfx, &mut self.game) {
+                    g.hide_weapons = self.mode != Mode::Playing;
                     let hud = g.hud_lines(self.fps, self.frame_ms, self.draws, self.tris, self.vis_chunks, gfx.chunks.len(), self.mode);
                     let dyn_inst = g.dyn_instances();
                     let dir = Vec3::new(g.yaw.sin() * g.pitch.cos(), g.pitch.sin(), -g.yaw.cos() * g.pitch.cos());
-                    let cam_pos = if g.third_person && self.mode == Mode::Playing {
-                        g.pos - dir * 6.5 + Vec3::new(0.0, 1.6, 0.0)
-                    } else { g.pos };
+                    let bob = if g.moving && self.mode == Mode::Playing && !g.editor {
+                        (g.move_phase * 2.0).sin().abs() * 0.055 } else { 0.0 };
+                    let breathe = (g.time * 0.55).sin() * 0.012;
+                    let mut cam_pos = if g.third_person && self.mode == Mode::Playing {
+                        g.pos - dir * 6.5 + Vec3::new(0.0, 1.6 + bob * 0.6, 0.0)
+                    } else { g.pos + Vec3::new(0.0, bob + breathe, 0.0) };
+                    if self.mode != Mode::Playing { cam_pos.y += (g.time * 0.4).sin() * 0.7; }
+                    let roll = if g.moving && self.mode == Mode::Playing && !g.editor {
+                        (g.move_phase).sin() * 0.006 } else { 0.0 }
+                        + if g.swing > 0.0 { (0.25 - g.swing) * 0.05 } else { 0.0 };
                     let rp = RenderParams { cam_pos, yaw: g.yaw, pitch: g.pitch, time: g.time,
                         day_hours: g.day_hours, settings: g.settings,
-                        centered_ui: self.mode != Mode::Playing };
+                        centered_ui: self.mode != Mode::Playing, roll };
                     let (d, t, v) = gfx.render(&view, config.width, config.height, &hud, &dyn_inst, &rp);
                     self.draws = d; self.tris = t; self.vis_chunks = v;
                     let volume = g.settings.volume;
@@ -4352,12 +4959,33 @@ fn screenshot(path: &str) {
         game.editor_paths.push(vec![Vec3::new(-18.0,terrain_height(-18.0,158.0),158.0),Vec3::new(0.0,terrain_height(0.0,146.0),146.0),Vec3::new(18.0,terrain_height(18.0,136.0),136.0)]);
         game.pos=Vec3::new(0.0,terrain_height(0.0,168.0)+16.0,168.0); game.yaw=0.0; game.pitch=-0.28;
     }
-    let hud = game.hud_lines(0.0, 0.0, 0, 0, 0, gfx.chunks.len(), ui_mode);
+    // Screenshot-Szenen: menu/esc = Stadt-Kulisse, ground = Boden nah (Gras/Weg),
+    // world/editor = Stadtansicht mit HUD.
+    let ui_name = std::env::var("AURALIS_UI").unwrap_or_default();
+    let (mut cam_pos, mut cam_yaw, mut cam_pitch) = {
+        let back = Vec3::new(-game.yaw.sin(), 0.0, game.yaw.cos());
+        (game.pos + back * 13.0 + Vec3::new(0.0, 5.5, 0.0), game.yaw - 0.08, -0.16)
+    };
+    game.hide_weapons = ui_name != "world";
+    if ui_name != "world" { game.third_person = false; }
+    match ui_name.as_str() {
+        "menu" | "esc" | "character" | "settings" | "graphics" | "help" | "about" | "panel" => {
+            game.pos = Vec3::new(120.0, terrain_height(0.0, 122.4) + 62.0, 330.0);
+            cam_pos = game.pos; cam_yaw = -0.52; cam_pitch = -0.22;
+        }
+        "ground" => {
+            game.third_person = false;
+            game.pos = Vec3::new(15.0, terrain_height(15.0, 190.0) + 1.55, 190.0);
+            cam_pos = game.pos; cam_yaw = -0.16; cam_pitch = -0.34;
+        }
+        "editor" => { cam_pos = game.pos; cam_yaw = game.yaw; cam_pitch = game.pitch; }
+        _ => {}
+    }
+    let hud = if ui_name == "ground" { Vec::new() }
+              else { game.hud_lines(60.0, 16.0, 0, 0, 0, gfx.chunks.len(), ui_mode) };
     let dyn_inst = game.dyn_instances();
-    let back = Vec3::new(-game.yaw.sin(), 0.0, game.yaw.cos());
-    let cam_pos = game.pos + back * 13.0 + Vec3::new(0.0, 5.5, 0.0);
-    let rp = RenderParams { cam_pos, yaw: game.yaw - 0.08, pitch: -0.16, time: 2.0,
-        day_hours: game.day_hours, settings: game.settings, centered_ui: ui_mode != Mode::Playing };
+    let rp = RenderParams { cam_pos, yaw: cam_yaw, pitch: cam_pitch, time: 2.0,
+        day_hours: game.day_hours, settings: game.settings, centered_ui: ui_mode != Mode::Playing, roll: 0.0 };
     let (d, t, v) = gfx.render(&view, w, h, &hud, &dyn_inst, &rp);
     println!("Draw Calls {d} Dreiecke {t} Chunks {v}/{} Haeuser {} Baeume {} NPCs {} Gegner {}",
         gfx.chunks.len(), gfx.world.house_count, gfx.world.tree_count, gfx.world.npcs.len(), gfx.world.enemy_spawns.len());
@@ -4667,7 +5295,9 @@ mod tests {
         g.third_person = true; g.moving = true; g.update(0.1);
         let d = g.dyn_instances();
         assert!(d.limbs.len() > 40, "Gliedmassen: {}", d.limbs.len());
-        assert!(d.clouds.len() >= 35);
+        assert!(d.clouds.len() >= 100, "Wolken-Ballen: {}", d.clouds.len());
+        assert_eq!(d.sky.len(), 1);
+        assert!(d.particles.len() > 80, "Partikel: {}", d.particles.len());
         assert_eq!(d.sword.len(), 1); assert_eq!(d.shield.len(), 1);
         // Settings/Charakter/Day ueberleben Save/Load
         g.settings.volume = 0.3; g.settings.shadows = false; g.day_hours = 19.25; g.char_name = 3;
@@ -4694,7 +5324,7 @@ mod tests {
         // Hauptmenue Schritt 1 Account
         let l = g.hud_lines(60.0,16.0,1,1,1,400,Mode::Menu);
         assert!(l.iter().any(|x| x.contains("1 - Account") && x.contains("2 - Charakter") && x.contains("3 - Server")));
-        assert!(l.iter().any(|x| x.contains("NEU: Rust v0.7.0")));
+        assert!(l.iter().any(|x| x.contains("NEU: Rust v0.8.0")));
         assert!(l.iter().any(|x| x.contains("Einloggen & Charakter waehlen")));
         // Schritt 2 Charakter 5 Plaetze
         g.menu_step = 1;
@@ -4806,9 +5436,50 @@ mod tests {
         assert!(horses >= 12, "Pferde {horses}");
         let mats_used: std::collections::HashSet<usize> = w.chunks.iter()
             .flat_map(|c| c.meshes.keys().copied()).collect();
-        assert!(mats_used.len() >= 16, "Materialien in Welt: {}", mats_used.len());
+        // Terrain-Materialien (Gras/Erde/Sand/Fels/Schnee/Kies) laufen ueber Splat,
+        // nicht mehr als Einzel-Meshes - darum 15 Mesh-Materialien + Splat-Texturen.
+        assert!(mats_used.len() >= 15, "Materialien in Welt: {}", mats_used.len());
         let world_tris: usize = w.chunks.iter()
             .flat_map(|c| c.meshes.values()).map(|b| b.idx.len() / 3).sum();
         assert!(world_tris > 400_000, "Welt-Dreiecke {world_tris}");
+    }
+    #[test]
+    fn terrain_splat_gras_und_weiche_wege() {
+        // Splat-Gewichte summieren zu 1 und blenden weich (keine harten Kanten)
+        for (x, z) in [(0.0, 122.4), (30.0, 200.0), (-280.5, 156.4), (399.5, 377.4)] {
+            let h = terrain_height(x, z);
+            let sp = terrain_splat(x, z, h, 0.05, 0.0);
+            assert!((sp.iter().sum::<f32>() - 1.0).abs() < 0.01, "Splat-Summe {sp:?}");
+            assert!(sp.iter().all(|v| *v >= 0.0 && *v <= 1.0));
+        }
+        // Weg-Maske: Mitte stark, Rand weich auslaufend, fern null
+        let segs = vec![(0.0, 100.0, 0.0, 200.0, 3.1, false)];
+        let mid = road_mask(0.0, 150.0, &segs);
+        let edge = road_mask(5.5, 150.0, &segs);
+        let far = road_mask(30.0, 150.0, &segs);
+        assert!(mid > 0.85 && edge > 0.02 && edge < mid && far == 0.0,
+                "Weg-Maske Mitte {mid} Rand {edge} fern {far}");
+        // Welt: Terrain mit Splat-Attribut, geteilte Vertices, dichtes Gras
+        let w = build_world();
+        let grass_total: usize = w.chunks.iter().map(|c| c.grass.len()).sum();
+        assert!(grass_total > 60_000, "Grasbueschel gesamt: {grass_total}");
+        let mut terrain_verts = 0usize;
+        let mut splat_verts = 0usize;
+        for c in &w.chunks {
+            if let Some(b) = c.meshes.get(&MAT_GRASS) {
+                terrain_verts += b.verts.len();
+                splat_verts += b.verts.iter()
+                    .filter(|v| v.splat.iter().sum::<f32>() > 0.9).count();
+            }
+        }
+        assert!(terrain_verts > 900_000, "Terrain-Vertices: {terrain_verts}");
+        assert_eq!(terrain_verts, splat_verts, "jeder Terrain-Vertex braucht Splat");
+        // Sound reicher: laenger + alle neuen Arten gueltiges WAV
+        for kind in [SoundKind::Wind, SoundKind::Step, SoundKind::Splash,
+                     SoundKind::Level, SoundKind::Quest] {
+            let wav = synth_sound(kind, 0.7);
+            assert_eq!(&wav[0..4], b"RIFF");
+            assert!(wav.len() > 4000, "Sound zu kurz: {}", wav.len());
+        }
     }
 }

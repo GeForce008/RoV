@@ -36,11 +36,12 @@ export interface SponsorSlot {
   accent: string;
 }
 
-export const PRODUCTION_LABEL = "Produktion von Boses";
+export const DEVELOPERS_LABEL = "boses & GeForce008";
+export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts, aktuell Editor v1.1 – der Editor aktualisiert sich
 // unabhängig über die live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.1 – Stufe 61";
+export const GAME_VERSION = "Auralis v6.1.1 – Stufe 61";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;
@@ -90,7 +91,7 @@ export const SPONSOR_SLOTS = [
     id: "unterstuetzer-2",
     tier: "Unterstützer",
     headline: "Freier Sponsorenplatz",
-    subline: "Werden Sie Teil der Welt von Auralis – Produktion von Boses.",
+    subline: "Werden Sie Teil der Welt von Auralis – Produktion von boses & GeForce008.",
     logoUrl: null,
     linkUrl: null,
     accent: "#ffb74d",

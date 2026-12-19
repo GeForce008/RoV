@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.1 Stufe 61: Getrennte Fraktions-Maps (kein Rueberschwimmen, kein Schiff Salzhafen-Mondhafen, nur Zug durch die neutrale Tiefenstadt, Mondzug 60 Gold), Weltkarte/Minimap nur aktuelle Map, Wachen greifen fremde Fraktionen beidseitig an, Fraktion 2 ausgebaut (Mondbahnhof, Kristalldorf, Silberhain, 16 Quests, 3 Mondlande-Dungeons, 9 Expeditionen), Audio 499 extern ?v=61",
+  "description": "Auralis v6.1.1 Stufe 61: Start-Intro mit Entwicklern boses & GeForce008 (ueberspringbar, danach Hauptmenue), getrennte Fraktions-Maps Stufe 61, Audio 499 extern ?v=611",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -59,8 +59,9 @@
     "test:stufe58": "bun ./scripts/test-stufe58.ts",
     "test:stufe59": "bun ./scripts/test-stufe59.ts",
     "test:stufe60": "bun ./scripts/test-stufe60.ts",
-    "test:stufe61": "bun ./scripts/test-stufe61.ts"
+    "test:stufe61": "bun ./scripts/test-stufe61.ts",
+    "test:intro": "bun ./scripts/test-intro.ts"
   },
   "type": "module",
-  "version": "6.1.0"
+  "version": "6.1.1"
 }

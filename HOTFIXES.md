@@ -19,6 +19,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 
 ## 2026-12-19 – FPS-Hotfix Stufe 61 (Rainer + Muse, nur Spiel)
 
+- Nachtrag: Fern-Updates (Gegner/NPCs/Tiere) mit dt×3/dt×8 skaliert, damit sie nicht in Zeitlupe laufen.
+
 - Rainer: „FPS/Lag beheben, FPS im Keller“. Im Muse-Spiel war die Hauptursache: Radius-Laden galt in den Mondlanden als Instanz (x < −1000) und zeichnete dort die ganze Welt; dazu Quest-Marker pro NPC neu berechnet, alle Gegner/NPCs/Tiere jeden Frame, Zone/Boss-Balken jeden Frame, Ultra bis 2,5× Supersampling + 4096er Schatten. Behoben: Radius-Laden in Mond-/Nordlanden an, Marker einmal, Fern-Updates gestaffelt (8. Frame), Zone 5×/s, Boss-Balken ~8×/s ohne Sort-Allokation, Namensschilder 12. Frame, Auto-Auflösung bei Lag bis 62 %, Pixel-Caps Ultra 2,0/Hoch 1,75, Schatten Ultra 3072, HUD/Minimap 4×/s.
 - Im Repo waren Radius-Laden (inkl. Mondlande), Fern-Gates und Schatten-Taktung schon drin; übernommen: Namensschilder 12. statt 6. Frame, Wachen-Scan 6. Frame, Gruß-/Blasen-Fade nur nah, Quest-Marker-Fade 3. Frame + unsichtbare Gruppen überspringen, HUD/Minimap 250 ms statt 200 ms. Keine Grafik-Qualität gesenkt, keine Auto-Qualität im Repo.
 - Tests: Typecheck, test:stufe61 (30 Checks), test:stufe60 grün, Schutz-Check 17/17, Audio ?v=61, Editor v1.9.13 unverändert. Offen: Rainers FPS-Prüfung auf seinem PC (Zahl bitte melden).

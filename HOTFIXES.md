@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-19 – Spiel v6.1.1 Start-Intro Entwickler (Ronny + Muse, nur Spiel)
+
+- Ronny-Auftrag: Live-Version ohne Rust, Intro beim Start vom Spiel, Entwickler stehen dort: boses und GeForce008. Basis-Head `90d6e21` (Rust v0.8.0, Spiel Stufe 61/v6.1, Editor v1.9.14).
+- Neues Start-Intro vor Account/Charakter/Server: AURALIS groß, darunter „Entwickler boses & GeForce008“, ca. 3,4 s, per Klick/Taste/Weiter überspringbar, danach direkt Hauptmenü. Kein Weltbau während Intro (Map erst nach Charakter + Server). Partner-Seite bleibt über Hauptmenü erreichbar (keine Auto-Sequenz Splash → Partner mehr). „Produktion von Boses“ auf „Produktion von boses & GeForce008“ angeglichen (Menü, Credits, Partner, Sponsoren).
+- Versionen: Spiel v6.1.1/Stufe 61 (`GAME_VERSION` quellcode + Root-Spiegel, `quellcode/package.json` 6.1.1), Audio 499 extern `voice-audio-1..8.js?v=611`, Cloud-Overlay genau einmal, Editor/editor.html + welt-overrides unverändert, kein Editor-Button/Audio im Editor, keine Auto-Qualität/WebGPU.
+- Prüfung: Typecheck, neuer `test:intro` 14 Checks, Stufe 61/50, Hauptmenü, Editor-Boot, Schutz-Check 17/17, Screenshots Desktop/Handy + Menü nach Intro selbst angesehen. Sichtprüfung Ronny offen.
+
 ## 2026-12-19 – Editor v1.9.14 Sync auf Spiel v6.1 / Stufe 61 (Ronny + Muse, nur Editor, LIVE)
 
 - Basis frischer main-Head `8c39e87` (Stufe 61 / v6.1 getrennte Fraktions-Maps + FPS-Hotfix Stufe 61 von deinemama677, Editor v1.9.13). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten (Dauer-Freigabe Editor-Sync).

@@ -3,13 +3,6 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
-## 2026-12-19 – Editor v1.9.14 Sync auf Spiel v6.1 / Stufe 61 (Ronny + Muse, nur Editor, LIVE)
-
-- Basis frischer main-Head `8c39e87` (Stufe 61 / v6.1 getrennte Fraktions-Maps + FPS-Hotfix Stufe 61 von deinemama677, Editor v1.9.13). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten (Dauer-Freigabe Editor-Sync).
-- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Mondbahnhof Noctara, Kristalldorf, Silberhain und alle Inhalte bis v6.1 inkl. FPS-Hotfix sind jetzt auch im Editor sichtbar. Keine neuen Bauplan-Katalog-Einträge in Stufe 61 (`bauplanKatalog.ts` unverändert), deshalb keine neuen Palette-Objekte; Kollisionen/stabile IDs/`editorDeleted` kommen aus dem aktuellen Quellcode mit. `EDITOR_VERSION` v1.9.14 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48/49/50/51/52/53/55/56/57/58/59/60/61- und Koord-Perf-Tests auf v1.9.14 gehoben, neuer Test `scripts/test-editor-v1914.ts`.
-- Spiel unverändert: `index.html`, `GAME_VERSION` v6.1, `quellcode/package.json` und `welt-overrides.json` nicht angefasst. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel, keine Auto-Qualität.
-- Prüfung: Schutz-Check `index.html` auf Basis-Head 17/17 (1326 m, PBR, Audio 499 extern ?v=61, Cloud einmal, Save v1+v2, Editor-Overrides/Löschungen 1144, Batching/Shader, kein Artifact/WebGPU/Auto-Qualität), kein Rückschritt. Tests: Typecheck, Editor-Boot, Löschungen, Stufe 61/60 (quellcode), Koord-Perf, Bauplan-Fenster, Editor v1.9.14 grün. Sichtprüfung Ronny offen (Editor öffnen, Kristalldorf/Silberhain/Mondbahnhof ansehen).
-
 ## 2026-12-19 – Editor v1.9.13 Sync auf Spiel v6.0 / Stufe 60 (Ronny + Muse, nur Editor, LIVE)
 
 - Basis frischer main-Head `b994b49` (Stufe 60 / v6.0 Mondlande/Noctara von deinemama677, Editor v1.9.12). Ronny ausdrücklich: „Ja, mach beides“ (Editor-Sync + Rust-Texturen nachladen). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.

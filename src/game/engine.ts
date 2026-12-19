@@ -39100,6 +39100,7 @@ export class Engine {
   }
 
   private updateNpcs(dt: number) {
+    const baseDt = dt;
     this.updateQuestMarkers(dt);
     // Stufe 22: Wand-Kontrolle (gestaffelt, wenige NPCs pro Frame):
     // Wer doch in einer Wand/einem Hindernis steht, wird auf den
@@ -39175,7 +39176,9 @@ export class Engine {
     for (const npc of this.npcs) {
       nIdx++;
       const pos = npc.group.position;
-      if (!npc.guard?.target && (pos.x-this.player.position.x)**2 + (pos.z-this.player.position.z)**2 > 55*55 && (this.frame + nIdx) % 3 !== 0) continue; // v5.3.2 Takt fern
+      const nFar = !npc.guard?.target && (pos.x-this.player.position.x)**2 + (pos.z-this.player.position.z)**2 > 55*55;
+      if (nFar && (this.frame + nIdx) % 3 !== 0) continue; // v5.3.2 Takt fern
+      dt = nFar ? baseDt * 3 : baseDt; // FPS-Hotfix: keine Zeitlupe
       // Stufe 25: ferne NPCs ohne Wachenziel einfrieren (kein Gameplay-Effekt).
       if (!npc.guard?.target && (pos.x - this.player.position.x) ** 2 + (pos.z - this.player.position.z) ** 2 > 110 * 110) continue;
       let moving = false;
@@ -39908,6 +39911,7 @@ export class Engine {
 
   // ── Stufe 6: Wildleben, Vögel, Schiffe, Blätter ───────────────────────────
   private updateWildlife(dt: number) {
+    const baseDt = dt;
     const p = this.player.position;
     // Stufe 17: Landtiere bleiben an Land – kein Reh mehr im See.
     const dryLand = (x: number, z: number) =>
@@ -39916,7 +39920,9 @@ export class Engine {
     for (const a of this.wildlife) {
       wIdx++;
       const pos = a.group.position;
-      if ((pos.x-p.x)**2 + (pos.z-p.z)**2 > 55*55 && (this.frame + wIdx) % 3 !== 0) continue; // v5.3.2
+      const aFar = (pos.x-p.x)**2 + (pos.z-p.z)**2 > 55*55;
+      if (aFar && (this.frame + wIdx) % 3 !== 0) continue; // v5.3.2
+      dt = aFar ? baseDt * 3 : baseDt; // FPS-Hotfix: keine Zeitlupe
       if ((pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 > 110 * 110) continue; // Stufe 25 Distanz-Gate
       const distPlayer = pos.distanceTo(p);
       let moving = false;

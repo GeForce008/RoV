@@ -28,8 +28,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.2 Stufe 62 + Package 6.2.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2 – Stufe 62"') && pkg.version === "6.2.0");
+check("Version v6.2.1 Stufe 62 + Package 6.2.1",
+  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
 check("Editor v1.9.14 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
@@ -162,8 +162,8 @@ check("Keine Map-Sprünge: Makler/Haus/Gasthaus/Respawn/PvP/Story/Kopfgeld",
   && engine.includes("Kopfgeld-Teleport nicht über die Fraktions-Maps")
   && engine.includes("Die Gildenhalle steht in Grauwacht"));
 check("Changelog Stufe 61 erhalten, ehrlich (Fraktion 3/4, simuliert, Stimme)",
-  app.indexOf("Stufe 62 / v6.2") >= 0
-  && app.indexOf("Stufe 62 / v6.2") < app.indexOf("Stufe 61 / v6.1")
+  app.indexOf("Stufe 62 / v6.2.1") >= 0
+  && app.indexOf("Stufe 62 / v6.2.1") < app.indexOf("Stufe 61 / v6.1")
   && app.indexOf("Stufe 61 / v6.1") < app.indexOf("Stufe 60 / v6.0")
   && app.includes("Fraktion 3/4 noch nicht gebaut")
   && app.includes("neue NPCs noch nicht eigens vertont"));

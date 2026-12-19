@@ -17,8 +17,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.0 Stufe 60 + Package 6.0.0 (Stufe-57-Inhalte erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.0 – Stufe 60"') && pkg.version === "6.0.0");
+check("Version v6.1 Stufe 61 + Package 6.1.0 (Stufe-57-Inhalte erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.1 – Stufe 61"') && pkg.version === "6.1.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.13"'));
 check("Kronenstadt Auralia: POI/Viertel/Schrein/Gasthaus/Straßen (roh)",
   engine.includes('{ id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440')
@@ -34,7 +34,7 @@ check("buildCity57: Mauer R=86 roh, 4 Tore, Türme, Rathaus/Markt/Handwerk/Stall
   && engine.includes('this.bigBuilding(660, -494, 0, 20, 15')
   && engine.includes('this.bigBuilding(724, -470, 0, 16, 12')
   && engine.includes('suburb(30, -430') && engine.includes('suburb(560, -120')
-  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); }], // Stufe 54/55/57/58/60"));
+  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); }], // Stufe 54/55/57/58/60/61"));
 check("Terrain: Auralia-Plateau + dryTowns Vorstadt/Auralia + Straßen trocken",
   engine.includes("const auraliaD = Math.hypot(x - 660, z + 440);")
   && engine.includes("[660, -440, 118, 4.05, 999, -999]")
@@ -62,10 +62,10 @@ check("Kein Schuss/Boss-Diener in Stadt, Welt-Events + Eskorten-Überfälle drau
   && engine.includes('title: "⚔ Überfall vor Sturmblick"')
   && engine.includes("x: 88, z: -82,")
   && engine.includes("In Stadt/Dorf/Quest-Ort gibt es keinen Überfall"));
-check("Fremde Hauptstädte feindfrei: kein Beschuss/Gnadenfrist/Wellen mehr",
+check("Normale Feinde raus (Stufe 57), Wachen gegen Fremde (Stufe 61)",
   !engine.includes("territoryGraceUntil") && !engine.includes("territoryWaveAt")
-  && !engine.includes("beschießen dich Stadtwachen")
-  && engine.includes("Seit Stufe 57 sind alle Städte feindfrei"));
+  && engine.includes("guardZoneAt(p.x, p.z, this.state.faction)")
+  && engine.includes("Wachen greifen fremde Fraktionen an"));
 check("31 neue Quests (Auralia 10 + Stadtleben 6/5/5/5), Questgeber in Städten",
   (state.match(/id: "sq_auralia\d+"/g) ?? []).length === 10
   && (state.match(/id: "sq_leben_grau\d+"/g) ?? []).length === 6

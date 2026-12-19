@@ -15,8 +15,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.0 Stufe 60 (Stufe-56-Fix erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.0 – Stufe 60"') && pkg.version === "6.0.0");
+check("Version v6.1 Stufe 61 (Stufe-56-Fix erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.1 – Stufe 61"') && pkg.version === "6.1.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.13"'));
 check("Alter fester Berg-Ring weg (kein r=505, kein solid.add(peaks))",
   !engine.includes("const r = 505") && !engine.includes("solid.add(peaks)")

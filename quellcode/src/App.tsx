@@ -249,6 +249,10 @@ type HudElementLayout,
 RESERVED_KEYS,
 type KeybindId,
 WORLD_SCALE,
+MAP_DEFS,
+mapIdAt,
+sameMap,
+type MapId,
 BAZAAR_STALLS,
 NPC_SHOP_RADIUS,
 NPC_STANDARD_ITEMS,
@@ -1357,6 +1361,12 @@ export function App() {
     const eng = engineRef.current;
     if (!eng) return;
     const here = eng.getMapData();
+    // Stufe 61 (Rainer): Besichtigung nur auf derselben Map – kein
+    // Makler-Sprung zwischen den Fraktions-Maps.
+    if (!sameMap(here.x, here.z, v.x, v.z)) {
+      addToast(`🏠 ${v.name} liegt auf einer anderen Fraktions-Map. Besichtigung geht nur auf deiner aktuellen Map – fahre per Zug durch die neutrale Tiefenstadt dorthin und sprich dort mit der Maklerin.`, "#ef9a9a");
+      return;
+    }
     const full: Viewing = { ...v, returnX: here.x, returnZ: here.z };
     setViewing(full);
     eng.setViewingMarker(v.x, v.z, v.name);
@@ -1382,8 +1392,12 @@ export function App() {
       if (eng && current) {
         eng.setViewingMarker(0, 0, null);
         if (backToMakler) {
-          eng.clearModes();
-          eng.teleportTo(current.returnX, current.returnZ, "Maklerhaus");
+          // Stufe 61: Rücktransport nur auf derselben Map
+          const here = eng.getMapData();
+          if (sameMap(here.x, here.z, current.returnX, current.returnZ)) {
+            eng.clearModes();
+            eng.teleportTo(current.returnX, current.returnZ, "Maklerhaus");
+          }
         }
       }
       return null;
@@ -2055,6 +2069,65 @@ export function App() {
       g.fillText("Gildenhalle", C, 30);
       return;
     }
+    // Stufe 61 (Rainer): Tiefenstadt hat eine eigene extra Map –
+    // schematischer Stadtplan statt leerem Gelände-Ausschnitt.
+    if (data.inUndergroundCity) {
+      const cx = 4000; // Repo-Instanz
+      const cz = 2150;
+      const sc = (W * 0.92) / 540;
+      const mx = (x: number) => C + (x - cx) * sc;
+      const mz = (z: number) => C + (z - cz) * sc;
+      g.clearRect(0, 0, W, W);
+      g.save();
+      g.beginPath();
+      g.arc(C, C, C - 2, 0, Math.PI * 2);
+      g.clip();
+      g.fillStyle = "rgba(16,28,34,0.98)";
+      g.fillRect(0, 0, W, W);
+      g.fillStyle = "rgba(58,74,66,0.9)";
+      g.fillRect(mx(cx - 240), mz(cz - 240), 480 * sc, 480 * sc);
+      g.strokeStyle = "#7fe7d2";
+      g.lineWidth = 4;
+      g.strokeRect(mx(cx - 240), mz(cz - 240), 480 * sc, 480 * sc);
+      const district = (x: number, z: number, w: number, d: number, col: string, label: string) => {
+        g.fillStyle = col;
+        g.fillRect(mx(x - w / 2), mz(z - d / 2), w * sc, d * sc);
+        g.font = "bold 17px Georgia, serif";
+        g.textAlign = "center";
+        g.lineWidth = 4;
+        g.strokeStyle = "rgba(0,0,0,0.8)";
+        g.strokeText(label, mx(x), mz(z) + 6);
+        g.fillStyle = "#ffe9b0";
+        g.fillText(label, mx(x), mz(z) + 6);
+      };
+      district(cx, cz - 180, 420, 110, "rgba(122,91,208,0.45)", "🔨 Meisterhallen");
+      district(cx + 165, cz, 130, 220, "rgba(201,162,75,0.45)", "🛒 Markt & Bank");
+      district(cx - 165, cz, 130, 220, "rgba(42,107,94,0.5)", "🏠 Wohnviertel");
+      district(cx, cz, 150, 150, "rgba(127,231,210,0.35)", "🕊️ Friedensplatz");
+      district(cx, cz + 205, 300, 70, "rgba(36,113,163,0.55)", "🚂 Hauptbahnhof");
+      g.font = "22px sans-serif";
+      g.textAlign = "center";
+      g.fillText("🌙", mx(cx + 26), mz(cz + 205) + 8);
+      for (const n of data.npcs) {
+        if (!sameMap(data.x, data.z, n.x, n.z)) continue;
+        g.fillStyle = n.markerState ? "#ffd54f" : "#e8dcc0";
+        g.beginPath();
+        g.arc(mx(n.x), mz(n.z), n.markerState ? 6 : 4, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+      drawPlayerArrow(g, mx(data.x), mz(data.z), -data.yaw);
+      g.strokeStyle = "rgba(127,231,210,0.95)";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(C, C, C - 3, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = "#b2f2e4";
+      g.font = "bold 20px Georgia, serif";
+      g.textAlign = "center";
+      g.fillText("Tiefenstadt · neutral", C, 30);
+      return;
+    }
     if ((data.inDungeon && data.dungeonCenter) || (data.inRaid && data.raidCenter)) {
       // Dungeon-Grundriss: Räume, Tore, Gegner, Spieler
       const center = (data.inRaid ? data.raidCenter : data.dungeonCenter)!;
@@ -2134,6 +2207,9 @@ export function App() {
     const P = (x: number, z: number): [number, number] => [px(x, z), pz(z, x)];
     const inside = (x: number, y: number, m = 10) =>
       x > m && x < W - m && y > m && y < W - m;
+    // Stufe 61: Minimap zeigt nur Marker der aktuellen Map – nichts
+    // vom Rand aus über das Westmeer auf die andere Fraktions-Map.
+    const onMap = (x: number, z: number) => sameMap(data.x, data.z, x, z);
     g.clearRect(0, 0, W, W);
     g.save();
     g.beginPath();
@@ -2192,6 +2268,32 @@ export function App() {
         }
       }
     }
+    // Stufe 61 (Rainer): Die andere Fraktions-Map wird auf der Minimap
+    // nicht gezeigt – dunkel überlagert, rote Westmeer-Linie dazwischen.
+    {
+      const barrierX = -470 * WORLD_SCALE;
+      const [bx1, by1] = P(barrierX, -800 * WORLD_SCALE);
+      const [bx2, by2] = P(barrierX, 340 * WORLD_SCALE);
+      const otherMinX = data.x >= barrierX ? -1450 * WORLD_SCALE : barrierX;
+      const otherMaxX = data.x >= barrierX ? barrierX : 980 * WORLD_SCALE;
+      const corners: [number, number][] = [
+        P(otherMinX, -800 * WORLD_SCALE), P(otherMaxX, -800 * WORLD_SCALE),
+        P(otherMaxX, 340 * WORLD_SCALE), P(otherMinX, 340 * WORLD_SCALE),
+      ];
+      g.fillStyle = "rgba(4,6,10,0.96)";
+      g.beginPath();
+      corners.forEach(([qx, qy], idx) => { if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy); });
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "rgba(239,83,80,0.95)";
+      g.lineWidth = 3;
+      g.setLineDash([10, 7]);
+      g.beginPath();
+      g.moveTo(bx1, by1);
+      g.lineTo(bx2, by2);
+      g.stroke();
+      g.setLineDash([]);
+    }
     // Entfernungsringe (halbe / volle Reichweite)
     g.strokeStyle = "rgba(232,220,192,0.22)";
     g.lineWidth = 1.5;
@@ -2202,6 +2304,7 @@ export function App() {
     }
     // Sammelknoten
     for (const n of data.nodes) {
+      if (!onMap(n.x, n.z)) continue; // Stufe 61
       const [x, y] = P(n.x, n.z);
       if (!inside(x, y, 4)) continue;
       g.fillStyle = n.kind === "erz" ? "#ffb74d" : n.kind === "kraut" ? "#a5d6a7" : "#dce775";
@@ -2217,6 +2320,7 @@ export function App() {
     for (const poi of POIS) {
       // Stufe 41: Städte/Dungeons/Sehenswürdigkeiten erst nach Entdecken.
       if (!(eng.state.discoveredPois ?? []).includes(poi.id)) continue;
+      if (!onMap(poi.x, poi.z)) continue; // Stufe 61: nur aktuelle Map
       const [x, y] = P(poi.x, poi.z);
       if (!inside(x, y, 16)) continue;
       g.font = "26px sans-serif";
@@ -2234,7 +2338,7 @@ export function App() {
     // Stufe 5: Wegpunkt der aktiven Hauptgeschichte (am Rand, wenn weit weg)
     {
       const story = STORY_QUESTS.find((q) => !eng.state.storyProgress[q.id]?.claimed);
-      if (story) {
+      if (story && onMap(story.x, story.z)) {
         let [x, y] = P(story.x, story.z);
         const dx = x - C;
         const dy = y - C;
@@ -2262,7 +2366,7 @@ export function App() {
     // Stufe 8: Wegpunkt der verfolgten Quest (goldenes ◆, am Rand wenn weit)
     {
       const target = trackedTarget(eng.state);
-      if (target) {
+      if (target && onMap(target.x, target.z)) {
         let [x, y] = P(target.x, target.z);
         const dx = x - C;
         const dy = y - C;
@@ -2288,7 +2392,7 @@ export function App() {
       }
     }
     // Stufe 21: Besichtigungs-Marker des Maklers (🏠, am Rand wenn weit)
-    if (data.viewingMarker) {
+    if (data.viewingMarker && onMap(data.viewingMarker.x, data.viewingMarker.z)) {
       let [x, y] = P(data.viewingMarker.x, data.viewingMarker.z);
       const dx = x - C;
       const dy = y - C;
@@ -2310,7 +2414,7 @@ export function App() {
       g.fillText("🏠", x, y + 8);
     }
     // Stufe 6: Welt-Event-Markierung (am Rand, wenn weit weg)
-    if (data.worldEvent) {
+    if (data.worldEvent && onMap(data.worldEvent.x, data.worldEvent.z)) {
       let [x, y] = P(data.worldEvent.x, data.worldEvent.z);
       const dx = x - C;
       const dy = y - C;
@@ -2335,7 +2439,7 @@ export function App() {
     // Eigenes Haus: Tür offen = grüner Ring, geschlossen = roter Ring.
     // Stufe 43/46: Markiert = goldenes 🏠 mit Puls-Ring + Beschriftung,
     // am Minimap-Rand sichtbar, wenn das Haus weiter weg ist.
-    {
+    if (onMap(data.house.x, data.house.z)) {
       let [x, y] = P(data.house.x, data.house.z);
       const marked = data.house.owned && data.house.marked;
       if (marked && !inside(x, y, 30)) {
@@ -2371,6 +2475,7 @@ export function App() {
     {
       g.textAlign = "center";
       for (const pier of FERRY_PIERS) {
+        if (!onMap(pier.x, pier.z)) continue; // Stufe 61
         const [x, y] = P(pier.x, pier.z);
         if (!inside(x, y, 16)) continue;
         g.fillStyle = "#2471a3"; g.strokeStyle = "#ffffff"; g.lineWidth = 3;
@@ -2392,6 +2497,7 @@ export function App() {
       g.textAlign = "center";
       for (const spot of FISHING_SPOTS) {
         if (!isDiscoveredAt(eng.state.discoveredCells, spot.x, spot.z)) continue;
+        if (!onMap(spot.x, spot.z)) continue; // Stufe 61
         const [x, y] = P(spot.x, spot.z);
         if (!inside(x, y, 14)) continue;
         g.font = "24px sans-serif";
@@ -2409,6 +2515,7 @@ export function App() {
     }
     // Stufe 16: echte Mitspieler auf der Minimap (grün mit Name)
     for (const rp of data.remotePlayers) {
+      if (!onMap(rp.x, rp.z)) continue; // Stufe 61
       const [x, y] = P(rp.x, rp.z);
       if (!inside(x, y, 8)) continue;
       g.fillStyle = "#66bb6a";
@@ -2429,6 +2536,7 @@ export function App() {
     // NPCs / Mitspieler – Stufe 17: Quest-Zeichen (! verfügbar, ? abgabe-
     // bereit gold, ? läuft grau) direkt über dem NPC-Punkt
     for (const n of data.npcs) {
+      if (!onMap(n.x, n.z)) continue; // Stufe 61
       const [x, y] = P(n.x, n.z);
       if (!inside(x, y, 5)) continue;
       // Stufe 47: Dienst-NPCs gold & größer auf der Minimap
@@ -2454,6 +2562,7 @@ export function App() {
     }
     // Stufe 17: Gruppenmitglieder (blau mit Name) – Dungeon/Raid/Außenposten
     for (const mate of data.partyMembers) {
+      if (!onMap(mate.x, mate.z)) continue; // Stufe 61
       const [x, y] = P(mate.x, mate.z);
       if (!inside(x, y, 8)) continue;
       g.fillStyle = "#42a5f5";
@@ -2473,6 +2582,7 @@ export function App() {
     }
     // Gegner
     for (const e of data.enemies) {
+      if (!onMap(e.x, e.z)) continue; // Stufe 61
       const [x, y] = P(e.x, e.z);
       if (!inside(x, y, 6)) continue;
       g.fillStyle = e.boss ? "#ff7043" : "#ef5350";
@@ -2514,6 +2624,16 @@ export function App() {
       const [lx, ly] = compass(dx, dz);
       g.strokeText(letter, lx, ly);
       g.fillText(letter, lx, ly);
+    }
+    // Stufe 61: Name der aktuellen Map unten auf der Minimap
+    if (data.mapId !== "instanz") {
+      g.font = "bold 17px Georgia, serif";
+      g.lineWidth = 4;
+      g.strokeStyle = "rgba(0,0,0,0.85)";
+      const mapLabel = `${MAP_DEFS[data.mapId].name} · ${MAP_DEFS[data.mapId].owner}`;
+      g.strokeText(mapLabel, C, W - 18);
+      g.fillStyle = "#ffe9b0";
+      g.fillText(mapLabel, C, W - 18);
     }
   }
 
@@ -3552,6 +3672,12 @@ export function App() {
                       aria-label={`Zu ${viewing.name} hinzoomen`}
                       className="btn-dark min-h-11 flex-1 rounded-md px-3 text-sm font-bold"
                       onClick={() => {
+                        // Stufe 61: Hinzoomen nur auf derselben Map
+                        const here = engine.getMapData();
+                        if (!sameMap(here.x, here.z, viewing.x, viewing.z)) {
+                          addToast("🏠 Diese Besichtigung liegt auf einer anderen Fraktions-Map – kein Sprung dorthin. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                          return;
+                        }
                         engine.clearModes();
                         engine.teleportTo(viewing.x, viewing.z, `Besichtigung: ${viewing.name}`);
                         setViewing({ ...viewing, teleported: true });
@@ -5349,11 +5475,21 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 61 / v6.1 – Getrennte Fraktions-Maps, nur Zug durch die Unterstadt",
+    punkte: [
+      "🗺️ Wie du korrigiert hast, Rainer: Keine geteilte Map mehr! Fraktion 1 sieht nur ihre Map (Auralis mit Grauwacht), Fraktion 2 nur ihre Map (Mondlande der Nachtwacht) und die neutrale Tiefenstadt hat eine eigene extra Map. Weltkarte (M) und Minimap zeigen nur noch die aktuelle Map – die andere Fraktions-Map wird nicht gezeigt.",
+      "🌊 Kein Rüberschwimmen und kein Schiff mehr zwischen den Fraktionen: Das Westmeer ist über die ganze Kartenhöhe unüberwindbar (rote Bojenlinie + Warnschilder, Strömung schiebt dich zurück – auch reitend/springend, auch nicht nördlich/südlich herum). Das Schiff Salzhafen ↔ Mondhafen ist gestrichen, die Stege bleiben Angel-/Aussichtsstege. Einziger Weg: Zug Grauwacht ↔ neutrale Tiefenstadt (kostenlos) und dort Mondzug Hauptbahnhof ↔ Mondbahnhof Noctara (60 Gold).",
+      "⚔️ Wachen greifen fremde Fraktionen an: Bist du als Sonnenbund/Sturmklinge in den Mondlanden, warnen dich die Nachtwacht-Wachen in Noctara, Mondhafen, Silberdorf, Sternenau, Schattenlager, Kristalldorf, Silberhain und am Mondbahnhof – nach 8 Sekunden schießen sie. Umgekehrt greifen die Wachen in Grauwacht, Auralia und Salzhafen die Nachtwacht an. Normale Feinde bleiben weiter aus allen Städten/Dörfern draußen, die Tiefenstadt bleibt neutral und friedlich.",
+      "🌙 Fraktion 2 wie Fraktion 1 aufgebaut, aber eigener silber-violetter Stil, keine Kopie: Neuer Mondbahnhof Noctara südlich der Hauptstadt, neues Bergdorf Kristalldorf (Schmiede/Werkbank, Gasthaus, Schrein, Lager, Markt) und neues Fischerdorf Silberhain an der Silberküste (Werkbank, Gasthaus, Schrein, Lager, Markt). Mondhafen, Silberdorf, Sternenau und Schattenlager dichter und lebendiger, dazu 16 neue Quests (u. a. Zug-Quest ab Tiefenstadt), neue Kreaturen (Silberhirsch, Silberkrabbe, Mondbär, Schatteneber, Kristallspinne) und 3 eigene Dungeons der Mondlande: Katakomben des Schattenmoors (Lv. 14), Kristallminen von Noctara (Lv. 20) und Archiv der Leere (Lv. 28) – insgesamt jetzt 9 Expeditionen.",
+      "🚂 Keine Abkürzungen über die Maps: Dungeon-/Raidfinder, Schnellreise, Haus-/Gasthaus-Teleport, Makler-Besichtigung, Respawn, PvP-/Story-Teleports und Kopfgeld bringen dich nicht mehr auf die andere Fraktions-Map – Panels zeigen, auf welcher Map der Eingang liegt. Ehrlich: Fraktion 3/4 noch nicht gebaut (Sturmklinge teilt sich vorerst Map 1), Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont. Backup von Stufe 60 liegt bereit – deine Sichtprüfung ersetzt kein Test hier.",
+    ],
+  },
+  {
     titel: "Stufe 60 / v6.0 – Fraktion 2: Mondlande der Nachtwacht",
     punkte: [
       "🌙 Wie du gesagt hast, Rainer: Fraktion 2 startet – langsam und richtig, erst getestet, dann live. Die Nachtwacht hat jetzt ihre eigene große Map im Westen: die Mondlande (ca. 840 × 960 m neues Land, Laufzeit 1,7×) mit der Hauptstadt Noctara, der Stadt der tausend Laternen (große Mauer, 4 Tore, 8 Türme, Archivplatz, Mondmarkt, alle Handwerks-Stationen mit +45 %, Gasthaus „Zur Silberlaterne“, Mondstall, Barbier, Makler und Lagerhaus). Dazu Hafenstadt Mondhafen, Dorf Silberdorf, Mondwald, Mondsee mit Angelplatz, Sternenau, Schattenmoor mit Schattenlager, Kristallberge, Leerenruinen und Weltboss Selunara, Herrin der Mondlande.",
-      "⛵ Schwer zu erreichen, aber erreichbar – kein leichtes Portal: Nur per Schiff ab Salzhafen (großer West-Steg, 120 Gold) über das Westmeer nach Mondhafen. Neue Nachtwacht-Charaktere starten direkt in Noctara, bestehende Charaktere behalten ihre Position. 18 neue Quests (Level 1–35) führen von Noctara über Silberküste, Mondsee und Schattenmoor bis zu den Leerenruinen und Selunara.",
-      "⚠️ Die Fraktionen sind feindlich: In Noctara wirst du als fremde Fraktion erst gewarnt und nach einer Gnadenfrist von den Stadtwachen beschossen. Alle alten Städte auf der ersten Map bleiben dagegen feindfrei wie in Stufe 57, und auch Mondhafen, Silberdorf, Sternenau und Schattenlager sind friedlich – Feinde stehen draußen vor den Toren. Weltkarte und Minimap zeigen die Mondlande, die Karte deckt sich dort wie gewohnt auf.",
+      "⛵ Damals per Schiff ab Salzhafen über das Westmeer erreichbar – seit Stufe 61 gilt: kein Schiff, kein Schwimmen, nur Zug durch die neutrale Tiefenstadt. Neue Nachtwacht-Charaktere starten direkt in Noctara, bestehende Charaktere behalten ihre Position. 18 neue Quests (Level 1–35) führen von Noctara über Silberküste, Mondsee und Schattenmoor bis zu den Leerenruinen und Selunara.",
+      "⚠️ Die Fraktionen sind feindlich: In Noctara wirst du als fremde Fraktion erst gewarnt und nach einer Gnadenfrist von den Stadtwachen beschossen (seit Stufe 61 in allen Mondlande-Siedlungen und umgekehrt in Grauwacht/Auralia/Salzhafen). Normale Feinde stehen draußen vor den Toren. Seit Stufe 61 zeigen Weltkarte und Minimap nur noch die aktuelle Map.",
       "Ehrlich: Mitspieler weiter simuliert, neue NPCs noch nicht eigens vertont – und deine Sichtprüfung im Spiel ersetzt kein Test hier. Fraktion 3 und 4 bekommen ihre eigenen Maps in späteren Stufen.",
     ],
   },
@@ -5446,7 +5582,7 @@ const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
       "🕊️ Die neutrale Tiefenstadt ist da: Vom neuen Tiefenbahnhof in Grauwacht (Südwest, Schaffnerin Mila) fährt die Tiefenbahn kostenlos in die größte Stadt von Auralis – 480 × 480 m, über viermal so groß wie Grauwacht, voll dekoriert mit über 70 Häusern, schönen Plätzen, Brunnen, Statuen, Kristallen und Laternen. Dort ist kein Kampf und es gibt nur freundliche NPCs: alle Fraktionen gemeinsam.",
       "Meisterhallen mit allen Berufen (+50 %) im Norden, Markt der vier Banner und Bank mit Lagerplätzen (nur vor Ort, niemals über das Menü) im Osten, Wohnviertel mit Gasthaus/Barbier/Makler, Tiefenstall und Begleiterhaus im Westen, vier Botschaften am Friedensplatz (vierte noch versiegelt), Hauptbahnhof und innerstädtische Tiefenbahn im Süden.",
       "Kleine Tiefenstadt-Quests plus Endgame-Kette „Das Tiefenherz“ und riesiger 20er-Raid unter der Stadt (Mindestlevel 38, empfohlen Lv. 40, 19 Mitspieler simuliert, Endboss: König unter dem Berg).",
-      "Draußen galt damals: Fremde Fraktionsstädte beschossen dich – seit Stufe 57 sind alle alten Städte feindfrei. Einzige Ausnahme seit Stufe 60: Noctara, die Hauptstadt der feindlichen Nachtwacht in den Mondlanden, verteidigt sich. Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
+      "Normale Feinde bleiben seit Stufe 57 aus allen Städten/Dörfern draußen. Ausnahme seit Stufe 61: Fraktionswachen greifen fremde Fraktionen in ihren Siedlungen an (Mondlande gegen Sonnenbund/Sturmklinge, Grauwacht/Auralia/Salzhafen gegen die Nachtwacht). Neue Charaktere starten in ihrer eigenen Fraktions-Hauptstadt. Ehrlich: Mitspieler sind weiter simuliert, neue NPCs noch nicht eigens vertont.",
     ],
   },
   {
@@ -5516,7 +5652,7 @@ function HilfeFenster({ onClose }: { onClose: () => void }) {
     <MenuModal titel="Hilfe" onClose={onClose} wide>
       <div className="text-sm leading-relaxed text-[#cfe0d4]">
         <p><b className="text-[#ffe082]">{GAME_VERSION}</b> · {PRODUCTION_LABEL}</p>
-        <p className="mt-2">Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 6 Expeditionen (auch mutiert), 3 Raids (inkl. 20er-Raid „Das Tiefenherz“ in der neutralen Tiefenstadt), Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt pro Account.</p>
+        <p className="mt-2">Open-World-MMORPG: Hauptgeschichte gegen Malachar, den Leerenkönig, 3 Fraktionen mit Gebietskontrolle, Gilden mit begehbarer Gildenhalle, 14 Waffen, 9 Expeditionen (auch mutiert, 3 davon in den Mondlanden der Nachtwacht), 3 Raids (inkl. 20er-Raid „Das Tiefenherz“ in der neutralen Tiefenstadt), Welt-Events, Weltbosse und Endgame – mit gespeichertem Fortschritt pro Account.</p>
         <div className="game-font mt-4 font-bold text-[#c9a24b]">So geht es los (Tutorial)</div>
         <ol className="mt-1 list-decimal space-y-1 pl-5">
           <li>Account anmelden oder registrieren – Charaktere gehören zu deinem Account.</li>
@@ -11166,9 +11302,11 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
   return (
     <div>
       <div className="text-sm leading-relaxed text-[#cfe0d4]">
-        Fünf instanzierte Expeditionen mit mehreren Räumen, Zwischenboss, Runen-Rätsel, Fallen und
+        Neun instanzierte Expeditionen (6 auf Map 1, 3 in den Mondlanden der Nachtwacht) mit mehreren Räumen, Zwischenboss, Runen-Rätsel, Fallen und
         Endboss mit Warnzonen, Phasen und unterbrechbaren Zaubern. Du betrittst sie durch die Portale
         in der Welt oder hier über den Dungeonfinder – jeweils in eine eigene Dimension mit Ladebildschirm.
+        Stufe 61: Betreten geht nur von der Map, auf der der Eingang liegt (kein Sprung über die
+        Fraktions-Maps, Weg per Zug durch die neutrale Tiefenstadt).
         Deine Gruppe (Tank, Heilerin, DPS) ist <span className="font-bold text-[#a8e6ff]">simuliert</span>,
         bis das Multiplayer-Backend echte Spieler bringt. Tod im Dungeon: Respawn am Checkpoint.
         Stufe 5: <b style={{ color: currentMutation().color }}>Mutiert ({currentMutation().name})</b> ist die
@@ -11191,6 +11329,9 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
       {/* Stufe 9: Zwei Raids mit Raidfinder */}
       <div className="mt-4 flex flex-col gap-3">
         {RAIDS.map((raid) => {
+          const raidHere = sameMap(engine.getMapData().x, engine.getMapData().z, raid.entrance.x, raid.entrance.z);
+          const raidMapId = mapIdAt(raid.entrance.x, raid.entrance.z);
+          const raidMap = raidMapId === "instanz" ? null : MAP_DEFS[raidMapId];
           const weeklyDone = (s.raidWeeklyWeeks[raid.id] ?? "") === weekKey();
           const queue = raidQueue?.id === raid.id ? raidQueue.stage : 0;
           return (
@@ -11200,7 +11341,7 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
                   <Crown size={20} /> Raid: {raid.name}
                 </div>
                 <div className="text-xs text-[#9db3a8]">
-                  {raid.groupSize} Spieler · Mindestlevel {raidMinLevel(raid)} · empfohlen Lv. {raid.recommendedLevel} · Eingang: {raid.region}
+                  {raid.groupSize} Spieler · Mindestlevel {raidMinLevel(raid)} · empfohlen Lv. {raid.recommendedLevel} · Eingang: {raid.region}{raidMap ? ` · Map: ${raidMap.name} (${raidMap.owner})` : ""}
                 </div>
               </div>
               <p className="mt-1.5 text-sm leading-relaxed text-[#cfe0d4]">{raid.desc}</p>
@@ -11238,7 +11379,12 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
                   🔒 Mindestlevel {raidMinLevel(raid)} nötig (empfohlen Lv. {raid.recommendedLevel}, {raid.groupSize} Spieler) – du bist Level {s.level}. Level erst in der Welt weiter!
                 </div>
               )}
-              {queue === 0 && s.level >= raidMinLevel(raid) && (
+              {queue === 0 && s.level >= raidMinLevel(raid) && !raidHere && (
+                <div className="mt-3 rounded-lg border border-amber-900 bg-amber-950/50 px-3 py-2.5 text-sm font-bold text-amber-200" role="status">
+                  🗺️ Dieser Raid startet auf einer anderen Map{raidMap ? ` (${raidMap.name} · ${raidMap.owner})` : ""} – fahre per Zug durch die neutrale Tiefenstadt dorthin. Kein Raidfinder-Sprung über die Fraktions-Maps.
+                </div>
+              )}
+              {queue === 0 && s.level >= raidMinLevel(raid) && raidHere && (
                 <button type="button" className="btn-gold game-font mt-3 min-h-12 w-full rounded-lg text-base"
                   onClick={() => setRaidQueue({ id: raid.id, stage: 1 })}>
                   👑 Raidfinder: {raid.name} ({raid.groupSize} Spieler)
@@ -11291,6 +11437,9 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
       <div className="mt-3 flex flex-col gap-3">
         {DUNGEONS.map((d) => {
           const clears = s.dungeonClearsById[d.id] ?? 0;
+          const dungeonHere = sameMap(engine.getMapData().x, engine.getMapData().z, d.entrance.x, d.entrance.z);
+          const dungeonMapId = mapIdAt(d.entrance.x, d.entrance.z);
+          const dungeonMap = dungeonMapId === "instanz" ? null : MAP_DEFS[dungeonMapId];
           return (
             <div key={d.id} className="rounded-lg border border-[#3a4a42] bg-black/30 p-3">
               <div className="flex items-baseline justify-between gap-2">
@@ -11299,16 +11448,21 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
               </div>
               <div className="mt-1 text-sm leading-snug text-[#cfe0d4]">{d.desc}</div>
               <div className="mt-1 text-xs text-[#9db3a8]">
-                Eingang: {d.region} · Zwischenboss: {d.midBoss} · Endboss: {d.endBoss}
+                Eingang: {d.region}{dungeonMap ? ` · Map: ${dungeonMap.name} (${dungeonMap.owner})` : ""} · Zwischenboss: {d.midBoss} · Endboss: {d.endBoss}
                 <br />
                 Beute: seltene Ausrüstung, {ITEMS[d.lootItem]?.name ?? d.lootItem}, Gold, Marken & Umbral-Splitter · Abgeschlossen: {clears}× (mutiert: {s.mutatedClearsById[d.id] ?? 0}×)
                 {s.level < dungeonMinLevel(d, difficulty)
                   ? ` · 🔒 Du bist Level ${s.level} – Mindestlevel ${dungeonMinLevel(d, difficulty)} nötig!`
                   : s.level < d.recommendedLevel ? ` · Dein Level ${s.level} liegt unter der Empfehlung – Vorsicht!` : ""}
               </div>
+              {!dungeonHere && (
+                <div className="mt-2 rounded-lg border border-amber-900 bg-amber-950/50 px-3 py-2 text-sm font-bold text-amber-200" role="status">
+                  🗺️ Eingang liegt auf einer anderen Map{dungeonMap ? ` (${dungeonMap.name} · ${dungeonMap.owner})` : ""} – per Zug durch die neutrale Tiefenstadt dorthin fahren.
+                </div>
+              )}
               <button
                 type="button"
-                disabled={s.level < dungeonMinLevel(d, difficulty)}
+                disabled={s.level < dungeonMinLevel(d, difficulty) || !dungeonHere}
                 className="btn-gold mt-2 min-h-11 w-full rounded-md text-sm font-bold disabled:opacity-40"
                 onClick={() => {
                   close();
@@ -11316,7 +11470,9 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
                   refresh();
                 }}
               >
-                {s.level < dungeonMinLevel(d, difficulty)
+                {!dungeonHere
+                  ? `🗺️ Nur auf der Map des Eingangs betretbar`
+                  : s.level < dungeonMinLevel(d, difficulty)
                   ? `🔒 Ab Level ${dungeonMinLevel(d, difficulty)} (${difficulty})`
                   : `Expedition betreten (${difficulty === "mutiert" ? `Mutiert · ${currentMutation().name}` : difficulty === "schwer" ? "Schwer" : "Normal"})`}
               </button>
@@ -14418,7 +14574,7 @@ function EndgamePanel(props: PanelProps) {
     ["Mutierte Expedition abschließen", s.mutatedClears > 0, `${s.mutatedClears}× abgeschlossen`],
     ["Höchsten Fraktionsrang erreichen", s.factionRankLevel >= 5, `Aktuell ${factionRank(s).name}`],
     ["Gildenkrieg gewinnen", s.guildWarWins > 0, `${s.guildWarWins} Siege`],
-    ["Alle 6 Expeditionen abschließen", DUNGEONS.every((d) => (s.dungeonClearsById[d.id] ?? 0) > 0), `${DUNGEONS.filter((d) => (s.dungeonClearsById[d.id] ?? 0) > 0).length}/6 Expeditionen`],
+    [`Alle ${DUNGEONS.length} Expeditionen abschließen`, DUNGEONS.every((d) => (s.dungeonClearsById[d.id] ?? 0) > 0), `${DUNGEONS.filter((d) => (s.dungeonClearsById[d.id] ?? 0) > 0).length}/${DUNGEONS.length} Expeditionen`],
     ["Alle Raids abschließen", RAIDS.every((r) => (s.raidClearsById[r.id] ?? 0) > 0), `${RAIDS.filter((r) => (s.raidClearsById[r.id] ?? 0) > 0).length}/${RAIDS.length} Raids`],
     ["Ein Ausrüstungs-Set vervollständigen", GEAR_SETS.some((g) => setProgress(s, g.id).complete), `${GEAR_SETS.filter((g) => setProgress(s, g.id).complete).length}/${GEAR_SETS.length} Sets komplett`],
     ["5 Weltbosse besiegen", s.bossKills >= 5, `${s.bossKills} Weltboss-Siege`],
@@ -14660,27 +14816,34 @@ function EndgamePanel(props: PanelProps) {
         Höchste geschaffte Stufe: {s.highestMutationTier || "noch keine"}.
       </div>
       <div className="mt-2 flex flex-col gap-2">
-        {DUNGEONS.map((d) => (
+        {DUNGEONS.map((d) => {
+          const mutHere = sameMap(engine.getMapData().x, engine.getMapData().z, d.entrance.x, d.entrance.z);
+          const mutMapId = mapIdAt(d.entrance.x, d.entrance.z);
+          const mutMap = mutMapId === "instanz" ? null : MAP_DEFS[mutMapId];
+          return (
           <div key={d.id} className="flex items-center gap-2 rounded-lg border bg-black/30 px-3 py-2" style={{ borderColor: mutation.color }}>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold" style={{ color: d.accent }}>{d.name} · Mutiert</div>
               <div className="text-[11px] text-[#9db3a8]">
-                {d.region} · Endboss {d.endBoss} · Mutiert abgeschlossen: {s.mutatedClearsById[d.id] ?? 0}×
+                {d.region}{mutMap ? ` · Map: ${mutMap.name}` : ""} · Endboss {d.endBoss} · Mutiert abgeschlossen: {s.mutatedClearsById[d.id] ?? 0}×
+                {!mutHere ? " · 🗺️ andere Map – Zug durch die Tiefenstadt" : ""}
               </div>
             </div>
             <button
               type="button"
-              className="btn-gold min-h-10 shrink-0 rounded-md px-3 text-xs font-bold"
+              disabled={!mutHere}
+              className="btn-gold min-h-10 shrink-0 rounded-md px-3 text-xs font-bold disabled:opacity-40"
               onClick={() => {
                 close();
                 engine.enterDungeon(d.id as DungeonId, "mutiert");
                 refresh();
               }}
             >
-              Mutiert Stufe {s.mutationTier} betreten
+              {mutHere ? `Mutiert Stufe ${s.mutationTier} betreten` : "🗺️ Andere Map"}
             </button>
           </div>
-        ))}
+          );
+        })}
       </div>
 
 
@@ -15332,6 +15495,11 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 className="btn-gold min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
                 onClick={() => {
                   if (teleportBlocked()) return;
+                  // Stufe 61: Haus-Teleport nur auf derselben Map
+                  if (!sameMap(engine.getMapData().x, engine.getMapData().z, active.x, active.z)) {
+                    addToast("🏠 Dein Haus liegt auf einer anderen Fraktions-Map – Teleport geht nur auf deiner aktuellen Map. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                    return;
+                  }
                   s.houseTeleportAt = Date.now();
                   engine.teleportTo(engine.houseTeleportTarget(active.id, active.x, active.z).x, engine.houseTeleportTarget(active.id, active.x, active.z).z, `Dein Haus: ${active.name}`);
                   addToast(`🏠 Du bist zu Hause (${active.name}). Nächster Haus-Teleport in 2 Stunden.`, "#a5d6a7");
@@ -15347,6 +15515,11 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 className="btn-dark min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
                 onClick={() => {
                   if (!myInn || teleportBlocked()) return;
+                  // Stufe 61: Gasthaus-Teleport nur auf derselben Map
+                  if (!sameMap(engine.getMapData().x, engine.getMapData().z, myInn.x, myInn.z)) {
+                    addToast("🛏️ Dein Gasthaus liegt auf einer anderen Fraktions-Map – Teleport geht nur auf deiner aktuellen Map. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                    return;
+                  }
                   s.innTeleportAt = Date.now();
                   engine.teleportTo(myInn.x, myInn.z, myInn.name);
                   addToast(`🛏️ Willkommen im ${myInn.name} (${myInn.city})! Nächster Gasthaus-Teleport in 1 Stunde.`, "#a5d6a7");
@@ -15375,6 +15548,10 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               className="btn-dark mt-2 min-h-11 w-full rounded-md px-2 text-sm font-bold disabled:opacity-45"
               onClick={() => {
                 if (!myInn || teleportBlocked()) return;
+                if (!sameMap(engine.getMapData().x, engine.getMapData().z, myInn.x, myInn.z)) {
+                  addToast("🛏️ Dein Gasthaus liegt auf einer anderen Fraktions-Map – Teleport geht nur auf deiner aktuellen Map. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                  return;
+                }
                 s.innTeleportAt = Date.now();
                 engine.teleportTo(myInn.x, myInn.z, myInn.name);
                 saveNow(); close();
@@ -15537,7 +15714,14 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                   type="button"
                   aria-label={`Vor die Tür von ${house.name} reisen`}
                   className="btn-dark min-h-10 flex-1 rounded-md text-sm"
-                  onClick={() => { close(); engine.teleportTo(house.x, house.z, house.name); }}
+                  onClick={() => {
+                    // Stufe 61: „Vor die Tür“ nur auf derselben Map
+                    if (!sameMap(engine.getMapData().x, engine.getMapData().z, house.x, house.z)) {
+                      addToast("🏠 Dieses Haus liegt auf einer anderen Fraktions-Map – kein Sprung dorthin. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                      return;
+                    }
+                    close(); engine.teleportTo(house.x, house.z, house.name);
+                  }}
                 >
                   Vor die Tür reisen
                 </button>
@@ -16880,6 +17064,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     smaragdlande: "smaragdwacht", smaragdsee: "smaragdsee", // Stufe 55
     noctara: "noctara", mondhafen: "mondhafen", silberdorf: "silberdorf", // Stufe 60
     mondsee: "mondsee", sternenau: "sternenau",
+    kristalldorf: "kristalldorf", silberhain: "silberhain", auralia: "auralia", // Stufe 61
     aschenlande: "aschenlande", rebenhain: "rebenhain",
     pirateninsel: "pirateninsel", dschungel: "dschungel",
   };
@@ -16904,16 +17089,41 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     return () => window.clearInterval(id);
   }, []);
   const live = engine.getMapData();
+  // Stufe 61 (Rainer): KEINE geteilte Weltkarte mehr. Jede Fraktion
+  // sieht nur ihre eigene Map, die Tiefenstadt hat eine extra Map.
+  // In einer Instanz (Dungeon/Raid/Haus/Gildenhalle) zeigt die Karte
+  // die Map des Eingangs – nie die fremde Fraktions-Map.
+  const refX = live.mapId === "instanz" && live.instanceEntrance ? live.instanceEntrance.x : live.x;
+  const refZ = live.mapId === "instanz" && live.instanceEntrance ? live.instanceEntrance.z : live.z;
+  const currentMap: MapId = live.mapId === "instanz"
+    ? (mapIdAt(refX, refZ) === "instanz" ? "auralis" : (mapIdAt(refX, refZ) as MapId))
+    : live.mapId;
+  const bounds = MAP_DEFS[currentMap];
+  const bw = bounds.maxX - bounds.minX;
+  const bh = bounds.maxZ - bounds.minZ;
+  const onMap = (x: number, z: number) => sameMap(refX, refZ, x, z);
   const toPct = (x: number, z: number) => ({
-    left: `${((x + 1450 * WORLD_SCALE) / (2430 * WORLD_SCALE)) * 100}%`, // Stufe 60
-    top: `${((z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) * 100}%`,
+    left: `${((x - bounds.minX) / bw) * 100}%`,
+    top: `${((z - bounds.minZ) / bh) * 100}%`,
   });
+  // Gelände-/Fog-Bild deckt technisch die ganze Welt ab (roh
+  // x −1450…980, z −800…340, Laufzeit 1,7×); angezeigt wird per
+  // CSS-Ausschnitt NUR die aktuelle Map.
+  const cropStyle: React.CSSProperties = {
+    width: `${((2430 * WORLD_SCALE) / bw) * 100}%`,
+    height: `${((1140 * WORLD_SCALE) / bh) * 100}%`,
+    left: `${(-(bounds.minX + 1450 * WORLD_SCALE) / bw) * 100}%`,
+    top: `${(-(bounds.minZ + 800 * WORLD_SCALE) / bh) * 100}%`,
+    maxWidth: "none",
+  };
   const zoom = (next: number) => setScale(Math.max(1, Math.min(3.4, next)));
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
-  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager"]); // Stufe 60
-  const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss"]);
-  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "leerenruinen"]); // Stufe 60
+  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager", "kristalldorf", "silberhain", "mondbahnhof", "auralia"]); // Stufe 61
+  const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss", "schattenkatakomben", "kristallminen", "archiv-der-leere"]); // Stufe 61
+  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "schattenmoor", "kristallberge", "leerenruinen", "kristalldorf", "silberhain", "mondbahnhof", "auralia"]); // Stufe 61
   const showPoi = (id: string) => {
+    const poi = POIS.find((pp) => pp.id === id);
+    if (!poi || !onMap(poi.x, poi.z)) return false; // Stufe 61: nur aktuelle Map
     if (filter === "alle") return true;
     if (filter === "staedte") return cityIds.has(id);
     if (filter === "dungeons") return dungeonIds.has(id);
@@ -16931,18 +17141,19 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     setScale(nextScale);
     if (el) {
       setOffset({
-        x: -(((live.x + 1450 * WORLD_SCALE) / (2430 * WORLD_SCALE)) - 0.5) * el.clientWidth * nextScale, // Stufe 60
-        y: -(((live.z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) - 0.5) * el.clientHeight * nextScale,
+        x: -(((refX - bounds.minX) / bw) - 0.5) * el.clientWidth * nextScale, // Stufe 61
+        y: -(((refZ - bounds.minZ) / bh) - 0.5) * el.clientHeight * nextScale,
       });
     }
   };
   const story = STORY_QUESTS.find((q) => !s.storyProgress[q.id]?.claimed);
   const tracked = trackedTarget(s);
-  const questNpcs = live.npcs.filter((n) => n.markerState);
+  const questNpcs = live.npcs.filter((n) => n.markerState && onMap(n.x, n.z)); // Stufe 61
   // Stufe 47: Alle Dienst-NPCs auf der Karte (Händler, Stall, Jäger,
   // Barbier, Makler, Handwerks-Meister) – Dienste gibt es in der Welt.
   const merchants = live.npcs.filter((n) =>
-    ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel));
+    ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel)
+    && onMap(n.x, n.z)); // Stufe 61
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Filter-Chips: Karte bleibt aufgeräumt, jede Kategorie einzeln */}
@@ -16960,7 +17171,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         ))}
         <span className="ml-auto flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-xs font-bold text-[#a5d6a7]">
           <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#66bb6a]" />
-          Live · {engine.zoneName} · {Math.round(live.x)}, {Math.round(live.z)}
+          🗺️ {bounds.name} · {bounds.owner} · {engine.zoneName}
         </span>
       </div>
       <div
@@ -16997,27 +17208,53 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
           className="absolute inset-0"
           style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`, transformOrigin: "center" }}
         >
-          <img
-            src={mapImage}
-            alt=""
-            draggable={false}
-            className="absolute inset-0 h-full w-full"
-            style={{ imageRendering: "auto" }}
-          />
-          {/* Stufe 41: unerforschte Gebiete dunkel (Quest-!/? darüber) */}
-          {fogImage && (
-            <img
-              src={fogImage}
-              alt=""
-              draggable={false}
-              className="pointer-events-none absolute inset-0 h-full w-full"
-              style={{ filter: "blur(2px)" }}
-            />
+          {currentMap === "tiefenstadt" ? (
+            /* Stufe 61: Die neutrale Unterstadt hat eine eigene extra
+               Map – schematischer Stadtplan mit Vierteln + Bahnhof. */
+            <div className="absolute inset-0 bg-[#10222a]" aria-hidden="true">
+              <div className="absolute rounded-lg border-4 border-[#7fe7d2] bg-[#22332c]" style={{ left: "4%", top: "4%", width: "92%", height: "92%" }} />
+              {([
+                ["🔨 Meisterhallen · alle Berufe", 50, 14, 84, 20, "rgba(122,91,208,0.4)"],
+                ["🏠 Wohnviertel", 17, 50, 24, 42, "rgba(42,107,94,0.55)"],
+                ["🛒 Markt & 🏦 Bank", 83, 50, 24, 42, "rgba(201,162,75,0.4)"],
+                ["🕊️ Friedensplatz", 50, 50, 30, 30, "rgba(127,231,210,0.3)"],
+                ["🚂 Hauptbahnhof · Grauwacht kostenlos · 🌙 Mondlande 60 Gold", 50, 90, 84, 13, "rgba(36,113,163,0.55)"],
+              ] as const).map(([label, lx, ly, w, h, bg]) => (
+                <div
+                  key={label}
+                  className="absolute flex items-center justify-center rounded-md border border-white/25 px-1 text-center text-[11px] font-bold text-[#ffe9b0]"
+                  style={{ left: `${lx - w / 2}%`, top: `${ly - h / 2}%`, width: `${w}%`, height: `${h}%`, background: bg }}
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <img
+                src={mapImage}
+                alt=""
+                draggable={false}
+                className="absolute"
+                style={{ imageRendering: "auto", ...cropStyle }}
+              />
+              {/* Stufe 41: unerforschte Gebiete dunkel – Stufe 61: nur
+                  Ausschnitt dieser Map (Quest-!/? darüber) */}
+              {fogImage && (
+                <img
+                  src={fogImage}
+                  alt=""
+                  draggable={false}
+                  className="pointer-events-none absolute"
+                  style={{ filter: "blur(2px)", ...cropStyle }}
+                />
+              )}
+            </>
           )}
           {/* Stufe 53: Gebiete als große Territorien wie in New World –
               Fläche = echter Gebietsradius, mit Levelbereich und Halter.
               Nur im Gebiete-Filter, damit die Karte sonst aufgeräumt bleibt. */}
-          {filter === "gebiete" && REGIONS.filter((region) => isDiscoveredAt(s.discoveredCells, region.x, region.z)).map((region) => {
+          {filter === "gebiete" && REGIONS.filter((region) => onMap(region.x, region.z) && isDiscoveredAt(s.discoveredCells, region.x, region.z)).map((region) => {
             const holder = s.regionControl[region.id] ?? region.initialHolder;
             return (
               <div
@@ -17025,8 +17262,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2"
                 style={{
                   ...toPct(region.x, region.z),
-                  width: `${(region.r * 2 / (2430 * WORLD_SCALE)) * 100}%`, // Stufe 60
-                  height: `${(region.r * 2 / (1140 * WORLD_SCALE)) * 100}%`,
+                  width: `${(region.r * 2 / bw) * 100}%`, // Stufe 61: nur diese Map
+                  height: `${(region.r * 2 / bh) * 100}%`,
                   borderColor: FACTIONS[holder].color,
                   background: `${FACTIONS[holder].color}24`,
                 }}
@@ -17059,8 +17296,12 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                     addToast(`${poi.name}: Hier gibt es keinen Schnellreise-Schrein.`);
                     return;
                   }
+                  if (!onMap(poi.x, poi.z)) {
+                    addToast(`🚂 ${poi.name} liegt auf einer anderen Fraktions-Map – Schnellreise geht nur auf deiner aktuellen Map. Weg dorthin: Zug durch die neutrale Tiefenstadt.`, "#ffcc80");
+                    return;
+                  }
                   if (!unlocked) {
-                    addToast(`Schrein bei ${poi.name} noch nicht entdeckt – reise zu Fuß, per Reittier oder Schiff dorthin und aktiviere ihn mit E.`, "#ef9a9a");
+                    addToast(`Schrein bei ${poi.name} noch nicht entdeckt – reise zu Fuß oder per Reittier dorthin und aktiviere ihn mit E.`, "#ef9a9a");
                     return;
                   }
                   if (s.gold < 10) {
@@ -17088,7 +17329,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             );
           })}
           {/* Angelstellen */}
-          {(filter === "alle" || filter === "angeln") && FISHING_SPOTS.filter((spot) => isDiscoveredAt(s.discoveredCells, spot.x, spot.z)).map((spot) => {
+          {(filter === "alle" || filter === "angeln") && FISHING_SPOTS.filter((spot) => onMap(spot.x, spot.z) && isDiscoveredAt(s.discoveredCells, spot.x, spot.z)).map((spot) => {
             const fishLvl = fishingLevelFromXp(s.fishingXp).level;
             const locked = fishLvl < spot.reqLevel;
             return (
@@ -17118,7 +17359,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             );
           })}
           {/* Stufe 21: Besichtigungs-Ziel des Maklers auf der Weltkarte */}
-          {live.viewingMarker && (
+          {live.viewingMarker && onMap(live.viewingMarker.x, live.viewingMarker.z) && (
             <div
               className="pointer-events-none absolute flex flex-col items-center"
               style={{ ...toPct(live.viewingMarker.x, live.viewingMarker.z), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 5 }}
@@ -17131,7 +17372,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
           )}
           {/* Quest-NPCs live: ! verfügbar, ? abgabebereit (gold), ? läuft (grau) */}
           {/* Stufe 43: Markiertes eigenes Haus auf der Weltkarte */}
-          {s.house && s.houseMarked && (
+          {s.house && s.houseMarked && onMap(houseDef(s.activeHouse).x, houseDef(s.activeHouse).z) && (
             <div
               className="pointer-events-none absolute flex flex-col items-center"
               style={{ ...toPct(houseDef(s.activeHouse).x, houseDef(s.activeHouse).z), transform: `translate(-50%,-50%) scale(${counter})`, zIndex: 6 }}
@@ -17144,7 +17385,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
           )}
           {/* Stufe 43: Fährstege (⛵) – jede Überfahrt eigener großer Steg
               mit Kapitän; Klick zeigt Ziel, Kapitän, Preis, Entfernung */}
-          {(filter === "alle" || filter === "haendler") && FERRY_PIERS.filter((pier) => isDiscoveredAt(s.discoveredCells, pier.x, pier.z)).map((pier) => (
+          {(filter === "alle" || filter === "haendler") && FERRY_PIERS.filter((pier) => onMap(pier.x, pier.z) && isDiscoveredAt(s.discoveredCells, pier.x, pier.z)).map((pier) => (
             <button
               key={`ferry-${pier.id}`}
               type="button"
@@ -17203,7 +17444,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           ))}
           {/* Welt-Event live */}
-          {live.worldEvent && (
+          {live.worldEvent && onMap(live.worldEvent.x, live.worldEvent.z) && (
             <div
               className="pointer-events-none absolute flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#ffb74d] text-base shadow-lg"
               style={{ ...toPct(live.worldEvent.x, live.worldEvent.z), transform: `translate(-50%,-50%) scale(${counter})` }}
@@ -17213,7 +17454,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           )}
           {/* Story-Ziel + verfolgte Quest */}
-          {story && (
+          {story && onMap(story.x, story.z) && (
             <div
               className="pointer-events-none absolute flex h-7 w-7 rotate-45 items-center justify-center border-2 border-white bg-[#7a5fd0] text-sm font-bold text-white shadow-lg"
               style={{ ...toPct(story.x, story.z), transform: `translate(-50%,-50%) rotate(45deg) scale(${counter})` }}
@@ -17222,7 +17463,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               <span className="-rotate-45">!</span>
             </div>
           )}
-          {tracked && (
+          {tracked && onMap(tracked.x, tracked.z) && (
             <div
               className="pointer-events-none absolute flex h-7 w-7 rotate-45 items-center justify-center border-2 border-white bg-[#c9a24b] text-sm font-bold text-[#1a1408] shadow-lg"
               style={{ ...toPct(tracked.x, tracked.z), transform: `translate(-50%,-50%) rotate(45deg) scale(${counter})` }}
@@ -17232,7 +17473,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           )}
           {/* Echte Mitspieler live (grün) */}
-          {live.remotePlayers.map((rp) => (
+          {live.remotePlayers.filter((rp) => onMap(rp.x, rp.z)).map((rp) => (
             <div
               key={`remote-${rp.name}`}
               className="pointer-events-none absolute flex flex-col items-center"
@@ -17246,7 +17487,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
             </div>
           ))}
           {/* Gruppenmitglieder live (blau) */}
-          {live.partyMembers.map((mate) => (
+          {live.partyMembers.filter((mate) => onMap(mate.x, mate.z)).map((mate) => (
             <div
               key={`party-${mate.name}`}
               className="pointer-events-none absolute flex flex-col items-center"
@@ -17263,9 +17504,10 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
               und „Du“-Schild, Spitze = Blickrichtung). In Instanzen
               (Haus/Gildenhalle/Dungeon) zeigt er den Eingang. */}
           {(() => {
-            const px = live.x <= 980 * WORLD_SCALE ? live.x : live.inHouseInstance ? live.house.x : null;
-            const pz = live.x <= 980 * WORLD_SCALE ? live.z : live.inHouseInstance ? live.house.z : null;
-            if (px === null || pz === null) return null;
+            // Stufe 61: Pfeil auf Spielerposition bzw. Instanz-Eingang
+            // der aktuellen Map (nie auf der fremden Fraktions-Map).
+            const px = refX;
+            const pz = refZ;
             return (
               <>
                 <div
@@ -17364,6 +17606,10 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
+        <span className="w-full">🗺️ Getrennte Maps (Stufe 61): Du siehst nur deine aktuelle Map – <b>{bounds.name}</b> ({bounds.owner}). Die andere Fraktions-Map wird nicht gezeigt und ist nicht zu erschwimmen: Einziger Weg ist der Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt kostenlos, Tiefenstadt ↔ Mondbahnhof Noctara 60 Gold). Schnellreise nur innerhalb dieser Map.</span>
+        {((story && !onMap(story.x, story.z)) || (tracked && !onMap(tracked.x, tracked.z))) && (
+          <span className="w-full font-bold text-[#ffcc80]">🚂 Dein Questziel liegt auf einer anderen Map – fahre per Zug durch die neutrale Tiefenstadt dorthin.</span>
+        )}
       </div>
     </div>
   );

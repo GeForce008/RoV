@@ -25,9 +25,9 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.0 Stufe 60 + Package 6.0.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.0 – Stufe 60"') && pkg.version === "6.0.0");
-check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.13"'));
+check("Version v6.1 Stufe 61 + Package 6.1.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.1 – Stufe 61"') && pkg.version === "6.1.0");
+check("Editor v1.9.13 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.13"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
 const terr = FACTION_TERRITORIES.find((t) => t.faction === "nachtwacht");
@@ -81,16 +81,11 @@ check("Aussichtspunkte Noctara/Mondsee/Mondspitze",
   ["aussicht_noctara", "aussicht_mondsee", "aussicht_mondspitze"]
     .every((id) => VIEWPOINTS_RAW.some((v) => v.id === id)));
 
-// Schiff: schwer zu erreichen, aber erreichbar (120 Gold, kein Portal)
-const hin = FERRY_PIERS.find((f) => f.id === "salz-mond");
-const zurueck = FERRY_PIERS.find((f) => f.id === "mond-salz");
-check("Fähren Salzhafen ↔ Mondhafen, 120 Gold, Kapitäne benannt",
-  hin?.cost === 120 && zurueck?.cost === 120
-  && hin.captain.includes("Vespera Mond") && zurueck.captain.includes("Corvin Mond")
-  && engine.includes("shipTravelMond(true)") && engine.includes("shipTravelMond(false)"));
-check("Schiffsreise zieht 120 Gold ab und teleportiert (Laufzeit-Koordinaten)",
-  engine.includes("const cost = 120;") && engine.includes("s.gold -= cost;")
-  && engine.includes("W(-640), W(240)") && engine.includes("W(-222), W(128)"));
+// Stufe 61: Schiff gestrichen – kein Schwimmen/Schiff, nur Zug
+check("Kein Schiff Salzhafen↔Mondhafen mehr (Stufe 61, nur Zug)",
+  !FERRY_PIERS.some((f) => f.id === "salz-mond" || f.id === "mond-salz")
+  && !engine.includes("shipTravelMond") && engine.includes("explainNoShipMond()")
+  && engine.includes("rideTrainToMondlande()"));
 
 // Stationen + Dienste + Lager in Noctara
 const noctaraStations = STATIONS_RAW.filter((s) => s.place.startsWith("Noctara"));
@@ -130,14 +125,13 @@ check("Sichere Zonen Mondlande vorhanden, Gegner-Spawns draußen (roh)",
     .every((n) => SAFE_ZONES.some((z) => z.name === n))
   && engine.includes('this.spawnOld("wolf", x, z, { name: "Mondwolf"')
   && engine.includes('this.spawnOld("boss", -1330, -610, { name: "Selunara'));
-check("Noctara: Warnung + Gnadenfrist + Wach-Schuss (factionGuard)",
-  engine.includes('foreign.city === "Noctara"')
+check("Wachen: Warnung + Gnadenfrist + Wach-Schuss (factionGuard, Stufe 61 beidseitig)",
+  engine.includes("guardZoneAt(p.x, p.z, this.state.faction)")
   && engine.includes("this.territoryWarnUntil = this.now + 8")
   && engine.includes("factionGuard: true")
   && engine.includes("!pr.factionGuard && this.inSafeZone"));
-check("Alte Städte bleiben feindfrei (Stufe 57 erhalten)",
-  engine.includes("private buildCity57()") && engine.includes("private buildCityExpansion58()")
-  && engine.includes("Alle alten Städte bleiben feindfrei"));
+check("Alte Städte bleiben für normale Feinde feindfrei (Stufe 57, Wachen Stufe 61)",
+  engine.includes("private buildCity57()") && engine.includes("private buildCityExpansion58()"));
 
 // Spielstand in den Mondlanden bleibt erhalten, Instanz resettet
 const inMond = JSON.parse(JSON.stringify(nw)) as typeof nw;
@@ -156,10 +150,10 @@ check("Karten-Grenze deckt Mondlande, Zellen-Ursprung alt (Spielstände heil)",
   && discoveryCellsAround(-1020 * WORLD_SCALE, -24 * WORLD_SCALE, 95).length > 0
   && app.includes("2430 * WORLD_SCALE") && app.includes("1450 * WORLD_SCALE"));
 
-check("Changelog Stufe 60 oben, ehrlich (Mitspieler/Stimme/Sichtprüfung)",
+check("Changelog Stufe 60 erhalten, Stufe 61 oben (ehrlich)",
   app.includes('titel: "Stufe 60 / v6.0 – Fraktion 2: Mondlande der Nachtwacht"')
-  && app.indexOf("Stufe 60 / v6.0") < app.indexOf("Stufe 59 / v5.9")
-  && app.includes("deine Sichtprüfung im Spiel ersetzt kein Test hier"));
+  && app.indexOf("Stufe 61 / v6.1") < app.indexOf("Stufe 60 / v6.0")
+  && app.indexOf("Stufe 60 / v6.0") < app.indexOf("Stufe 59 / v5.9"));
 check("Mondlande-Bau + Radius-Laden umfasst Westen",
   engine.includes("private buildMondlande60()")
   && engine.includes("this.buildMondlande60();")

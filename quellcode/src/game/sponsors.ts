@@ -40,7 +40,7 @@ export const PRODUCTION_LABEL = "Produktion von Boses";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts, aktuell Editor v1.1 – der Editor aktualisiert sich
 // unabhängig über die live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.0 – Stufe 60";
+export const GAME_VERSION = "Auralis v6.1 – Stufe 61";
 
 /** Kontakt für Sponsoring-Anfragen. null = Platzhalter-Text wird gezeigt. */
 export const SPONSOR_CONTACT_EMAIL: string | null = null;
@@ -158,6 +158,9 @@ export const SPONSOR_PACKAGES: SponsorPackage[] = [
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
+  "Tipp Stufe 61: Getrennte Fraktions-Maps! Kein Schwimmen, kein Schiff zwischen den Fraktionen – nur Zug durch die neutrale Tiefenstadt (Mondzug 60 Gold zum Mondbahnhof Noctara).",
+  "Tipp Stufe 61: Fremde Fraktion in einer Siedlung? Die Wachen warnen dich und greifen nach 8 Sekunden an – in den Mondlanden wie in Grauwacht, Auralia und Salzhafen.",
+  "Tipp Stufe 61: Fraktion 2 hat jetzt Kristalldorf, Silberhain und 3 eigene Dungeons: Schattenkatakomben, Kristallminen und Archiv der Leere.",
   "Tipp: Gegner blinken vor ihrem Angriff kurz auf – weiche mit der Leertaste aus oder blocke mit F.",
   "Tipp: Mit X wechselst du blitzschnell zwischen deinen zwei Waffen, z. B. Muskete auf Distanz und Donnerbüchse im Nahkampf.",
   "Tipp: In der Frostmark im Norden schneit es – dort warten Frostwölfe und Frostkristalle auf dich.",

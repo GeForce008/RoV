@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-19 – Editor v1.9.14 Sync auf Spiel v6.1 / Stufe 61 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `8c39e87` (Stufe 61 / v6.1 getrennte Fraktions-Maps + FPS-Hotfix Stufe 61 von deinemama677, Editor v1.9.13). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten (Dauer-Freigabe Editor-Sync).
+- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Mondbahnhof Noctara, Kristalldorf, Silberhain und alle Inhalte bis v6.1 inkl. FPS-Hotfix sind jetzt auch im Editor sichtbar. Keine neuen Bauplan-Katalog-Einträge in Stufe 61 (`bauplanKatalog.ts` unverändert), deshalb keine neuen Palette-Objekte; Kollisionen/stabile IDs/`editorDeleted` kommen aus dem aktuellen Quellcode mit. `EDITOR_VERSION` v1.9.14 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48/49/50/51/52/53/55/56/57/58/59/60/61- und Koord-Perf-Tests auf v1.9.14 gehoben, neuer Test `scripts/test-editor-v1914.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v6.1, `quellcode/package.json` und `welt-overrides.json` nicht angefasst. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel, keine Auto-Qualität.
+- Prüfung: Schutz-Check `index.html` auf Basis-Head 17/17 (1326 m, PBR, Audio 499 extern ?v=61, Cloud einmal, Save v1+v2, Editor-Overrides/Löschungen 1144, Batching/Shader, kein Artifact/WebGPU/Auto-Qualität), kein Rückschritt. Tests: Typecheck, Editor-Boot, Löschungen, Stufe 61/60 (quellcode), Koord-Perf, Bauplan-Fenster, Editor v1.9.14 grün. Sichtprüfung Ronny offen (Editor öffnen, Kristalldorf/Silberhain/Mondbahnhof ansehen).
+
 ## 2026-12-19 – Editor v1.9.13 Sync auf Spiel v6.0 / Stufe 60 (Ronny + Muse, nur Editor, LIVE)
 
 - Basis frischer main-Head `b994b49` (Stufe 60 / v6.0 Mondlande/Noctara von deinemama677, Editor v1.9.12). Ronny ausdrücklich: „Ja, mach beides“ (Editor-Sync + Rust-Texturen nachladen). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.
@@ -11,6 +18,8 @@ Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen 
 - Prüfung: Schutz-Check `index.html` auf Basis-Head 17/17 (1326 m, PBR, Audio 499 extern ?v=60, Cloud einmal, Save v1+v2, Editor-Overrides/Löschungen 1144, Batching/Shader, kein Artifact/WebGPU/Auto-Qualität), kein Rückschritt. Tests: Typecheck, Editor-Boot, Löschungen, Stufe 60/59/58, Koord-Perf, Bauplan-Fenster, Editor v1.9.13 grün. Sichtprüfung Ronny offen (Editor öffnen, Noctara/Mondlande ansehen).
 
 ## 2026-12-19 – FPS-Hotfix Stufe 61 (Rainer + Muse, nur Spiel)
+
+- Nachtrag: Fern-Updates (Gegner/NPCs/Tiere) mit dt×3/dt×8 skaliert, damit sie nicht in Zeitlupe laufen.
 
 - Rainer: „FPS/Lag beheben, FPS im Keller“. Im Muse-Spiel war die Hauptursache: Radius-Laden galt in den Mondlanden als Instanz (x < −1000) und zeichnete dort die ganze Welt; dazu Quest-Marker pro NPC neu berechnet, alle Gegner/NPCs/Tiere jeden Frame, Zone/Boss-Balken jeden Frame, Ultra bis 2,5× Supersampling + 4096er Schatten. Behoben: Radius-Laden in Mond-/Nordlanden an, Marker einmal, Fern-Updates gestaffelt (8. Frame), Zone 5×/s, Boss-Balken ~8×/s ohne Sort-Allokation, Namensschilder 12. Frame, Auto-Auflösung bei Lag bis 62 %, Pixel-Caps Ultra 2,0/Hoch 1,75, Schatten Ultra 3072, HUD/Minimap 4×/s.
 - Im Repo waren Radius-Laden (inkl. Mondlande), Fern-Gates und Schatten-Taktung schon drin; übernommen: Namensschilder 12. statt 6. Frame, Wachen-Scan 6. Frame, Gruß-/Blasen-Fade nur nah, Quest-Marker-Fade 3. Frame + unsichtbare Gruppen überspringen, HUD/Minimap 250 ms statt 200 ms. Keine Grafik-Qualität gesenkt, keine Auto-Qualität im Repo.

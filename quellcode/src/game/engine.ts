@@ -37853,7 +37853,7 @@ export class Engine {
     // Spieler/NPCs/Gegner UND statische Schilder (Angelstellen, Haeuser,
     // Loot-Labels …), die je sichtbar waren – bisher nie gezeigte
     // Schilder bleiben aus (kein ploetzliches Auftauchen aller Wegweiser).
-    if (this.frame % 6 === 0) {
+    if (this.frame % 12 === 0) { // FPS-Hotfix Stufe 61
       const markCount = this.npcs.length + this.enemies.length;
       if (markCount !== this.plateMarkCount || this.frame % 30 === 0) {
         this.plateMarkCount = markCount;
@@ -39078,9 +39078,9 @@ export class Engine {
         }
       }
     }
-    for (const npc of this.npcs) {
+    if (this.frame % 3 === 0) for (const npc of this.npcs) { // FPS-Hotfix
       const marker = npc.questMarker;
-      if (!marker) continue;
+      if (!marker || !npc.group.visible) continue;
       const phase = (npc.home.x * 0.37 + npc.home.z * 0.53) % (Math.PI * 2);
       marker.position.y = 3.72 + Math.sin(this.now * 2.4 + phase) * 0.13;
       const base = npc.questMarkerState === "active" ? 0.8 : 1.05;
@@ -39128,6 +39128,11 @@ export class Engine {
     //  • Global mindestens 20 s zwischen zwei NPC-Sprüchen (kein Chor).
     if (!this.menuMode && !this.previewMode) {
       for (const npc of this.npcs) {
+        if (npc.group.position.distanceToSquared(this.player.position) > 40 * 40) {
+          if (npc.bubble) npc.bubble.visible = false;
+          npc.greetNear = false;
+          continue;
+        }
         if (npc.bubble) {
           // Stufe 28: Sprechblase fadet nah/fern wie Nameplates.
           const bDist = npc.group.position.distanceTo(this.camera.position);
@@ -39184,7 +39189,7 @@ export class Engine {
         if (!validTarget(guard.target)) guard.target = null;
         // Alarm: Gegner/Monster innerhalb von ca. 10 m um die Wache
         // (oder nahe am Wachposten) werden angegriffen.
-        if (!guard.target && this.now >= guard.retreatUntil) {
+        if (!guard.target && this.now >= guard.retreatUntil && this.frame % 6 === 0) { // FPS-Hotfix
           let best: Enemy | null = null;
           let bestDist = 10;
           for (const e of this.enemies) {

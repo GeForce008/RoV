@@ -75,7 +75,7 @@ import {
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
 } from "./game/karte";
 import { copyDebugLog, debugDetailed, debugLog, debugLogLineCount, debugLogTarget, downloadDebugLog, setDebugDetailed } from "./game/debuglog";
-import {
+import { DEVELOPERS_LABEL,
 GAME_VERSION,
 LOADING_TIPS,
 PRODUCTION_LABEL,
@@ -953,8 +953,9 @@ export function App() {
   const engineRef = useRef<Engine | null>(null);
   const queryClient = useQueryClient();
 
-  // Start-Sequenz wie bei Standardspielen: Produktion → Partner → Hauptmenü.
-  const [screen, setScreen] = useState<"splash" | "partners" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "splash");
+  // Start-Intro (v6.1.1, Ronny): Entwickler boses & GeForce008 → Hauptmenü.
+  // Partner bleiben über das Hauptmenü erreichbar, keine Auto-Sequenz mehr.
+  const [screen, setScreen] = useState<"intro" | "partners" | "menu" | "create" | "loading" | "playing">(IS_EDITOR_APP ? "playing" : "intro");
   const [loading, setLoading] = useState<{ progress: number; tip: string; name: string } | null>(null);
   const [worldLoad, setWorldLoad] = useState<{ percent: number; label: string }>({ percent: 0, label: "Welt wird geladen …" });
   const worldLoadRef = useRef(worldLoad);
@@ -1214,15 +1215,17 @@ export function App() {
     },
   });
 
-  // Start-Sequenz automatisch weiterblättern (jederzeit per Klick/Taste überspringbar).
+  // Start-Intro automatisch ins Hauptmenü (jederzeit per Klick/Taste/Weiter
+  // überspringbar). Kein Weltbau während des Intros – die Map lädt erst
+  // nach Charakter + Server (Ladebildschirm-Regel bleibt).
   useEffect(() => {
-    if (screen !== "splash" && screen !== "partners") return;
-    const ms = screen === "splash" ? 3600 : 5600;
-    const t = setTimeout(() => setScreen(screen === "splash" ? "partners" : "menu"), ms);
+    if (screen !== "intro" && screen !== "partners") return;
+    const ms = screen === "intro" ? 3400 : 5600;
+    const t = setTimeout(() => setScreen("menu"), ms);
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.code === "Space") e.preventDefault();
-      setScreen(screen === "splash" ? "partners" : "menu");
+      setScreen("menu");
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -3508,7 +3511,7 @@ export function App() {
         )}
       </div>
 
-      {screen === "splash" && <SplashScreen onNext={() => setScreen("partners")} />}
+      {screen === "intro" && <IntroScreen onNext={() => setScreen("menu")} />}
 
       {screen === "partners" && <PartnersScreen onNext={() => setScreen("menu")} />}
 
@@ -5257,8 +5260,8 @@ function CreditsModal({ onClose }: { onClose: () => void }) {
         <div className="game-font mt-2 text-4xl font-bold tracking-[0.16em] text-[#e8dcc0]">AURALIS</div>
         <div className="game-font mt-1 italic text-[#c9a24b]">Eine neue Welt wartet auf deine Klinge</div>
         <div className="mx-auto my-4 h-px w-40 bg-[#c9a24b]/60" />
-        <div className="text-sm text-[#9db3a8]">Produktion</div>
-        <div className="game-font text-2xl font-bold text-[#ffe082]">Boses</div>
+        <div className="text-sm text-[#9db3a8]">Entwickler</div>
+        <div className="game-font text-2xl font-bold text-[#ffe082]">{DEVELOPERS_LABEL}</div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-left text-sm">
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
             <div className="text-[11px] text-[#9db3a8]">Version</div>
@@ -5289,56 +5292,81 @@ function CreditsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Erster Startbildschirm (Stufe 50, Rainer): neues Startbild statt leerem
- * Standard – Grauwacht/Marktplatz, Berge, Held mit Schwert & Schild,
- * „AURALIS“ + „Produktion von Boses“ im Bild. Der echte Weiter-Knopf liegt
- * exakt auf der Plakette im Bild (Position aus der Bildgeometrie gerechnet,
- * damit er bei jedem Seitenverhältnis deckungsgleich sitzt). Backup des
- * Standard-Startbilds: GitHub-Branch backup/stufe-49. */
-function SplashScreen({ onNext }: { onNext: () => void }) {
+/** Start-Intro (v6.1.1, Ronny): Beim Spielstart stehen die Entwickler
+ * groß im Bild – boses & GeForce008. Ca. 3,4 s, jederzeit per Klick,
+ * Taste oder Weiter-Knopf überspringbar, danach direkt Hauptmenü
+ * (Account → Charakter → Server). Kein Weltbau während des Intros.
+ * Hintergrund ist das Startbild aus Stufe 50 (Grauwacht bei
+ * Sonnenaufgang), abgedunkelt, damit Titel und Entwickler klar lesbar
+ * sind. Partner sind weiter über das Hauptmenü erreichbar. */
+function IntroScreen({ onNext }: { onNext: () => void }) {
   return (
     <div
       className="absolute inset-0 z-40 cursor-pointer overflow-hidden bg-[#0b100e] text-center"
       onClick={onNext}
       role="presentation"
+      aria-label="Auralis Intro – Entwickler boses und GeForce008"
     >
       <img
         src={STARTBILD_DATA_URI}
-        alt="Auralis – Produktion von Boses. Grauwacht mit Marktplatz und Fachwerkhäusern bei Sonnenaufgang, Berge und Schloss dahinter, ein Held mit Schwert und Schild blickt über die Stadt."
-        className="splash-in absolute inset-0 h-full w-full object-cover object-center"
+        alt="Grauwacht mit Marktplatz und Fachwerkhäusern bei Sonnenaufgang, Berge und Schloss dahinter, ein Held mit Schwert und Schild blickt über die Stadt."
+        className="intro-bg absolute inset-0 h-full w-full object-cover object-center"
         draggable={false}
       />
-      <h1 className="sr-only">Auralis – {PRODUCTION_LABEL}</h1>
-      <button
-        type="button"
-        aria-label="Weiter zu den Partnern"
-        className="game-font absolute left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-[#e0bc63]/90 bg-[linear-gradient(180deg,rgba(16,28,48,0.97),rgba(7,13,26,0.98))] font-bold text-[#ffe9a8] shadow-[0_0_34px_rgba(224,188,99,0.45),inset_0_1px_0_rgba(255,233,168,0.35)] outline-none transition hover:brightness-125 focus-visible:ring-4 focus-visible:ring-[#ffe082]"
-        style={{
-          top: "calc(50% + max(15.5dvh, 8.72vw))",
-          width: "min(92vw, max(34.5vw, 61dvh))",
-          height: "max(52px, 9dvh, 5.1vw)",
-          clipPath:
-            "polygon(4% 0, 96% 0, 100% 50%, 96% 100%, 4% 100%, 0 50%)",
-          fontSize: "clamp(24px, 4.6dvh, 52px)",
-          textShadow: "0 2px 14px rgba(0,0,0,0.9)",
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onNext();
-        }}
-      >
-        Weiter
-      </button>
-      <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-xs text-[#e8dcc0] backdrop-blur-sm">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(5,9,7,0.42)_0%,rgba(5,9,7,0.78)_72%,rgba(3,6,5,0.94)_100%)]" aria-hidden="true" />
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(3,6,5,0.55)_0%,transparent_32%,transparent_62%,rgba(3,6,5,0.82)_100%)]" aria-hidden="true" />
+      <div className="relative z-10 flex h-full flex-col items-center justify-center px-4 pb-safe pt-safe">
+        <div className="intro-in flex max-w-[min(94vw,860px)] flex-col items-center rounded-3xl border border-[#c9a24b]/45 bg-black/50 px-5 py-7 shadow-[0_24px_80px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(232,220,192,0.14)] sm:px-12 sm:py-9">
+          <div className="game-font flex items-center gap-3 text-[13px] font-bold uppercase tracking-[0.42em] text-[#e8dcc0]/90 sm:text-sm" style={{ textShadow: "0 2px 12px rgba(0,0,0,0.95)" }}>
+            <span className="text-[#c9a24b]" aria-hidden="true">◆</span>
+            <span>Ein MMORPG von</span>
+            <span className="text-[#c9a24b]" aria-hidden="true">◆</span>
+          </div>
+          <h1
+            className="game-font intro-glow mt-2 font-bold leading-none tracking-[0.14em] text-[#f3e5bb]"
+            style={{ fontSize: "clamp(46px, 12vw, 112px)" }}
+          >
+            AURALIS
+          </h1>
+          <div className="mt-4 flex w-[min(78vw,520px)] items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-[linear-gradient(90deg,transparent,#c9a24b)]" />
+            <span className="text-[#c9a24b]">◆</span>
+            <span className="h-px flex-1 bg-[linear-gradient(90deg,#c9a24b,transparent)]" />
+          </div>
+          <div className="game-font mt-4 text-[12px] font-bold uppercase tracking-[0.5em] text-[#cfe0d4] sm:text-[13px]" style={{ textShadow: "0 2px 12px rgba(0,0,0,0.95)" }}>
+            Entwickler
+          </div>
+          <div
+            className="game-font mt-1.5 whitespace-nowrap font-bold leading-tight text-[#ffe082]"
+            style={{ fontSize: "clamp(27px, 7vw, 52px)", textShadow: "0 3px 22px rgba(0,0,0,0.95), 0 0 34px rgba(201,162,75,0.45)" }}
+          >
+            {DEVELOPERS_LABEL}
+          </div>
+          <p className="game-font mt-3 text-base italic text-[#e8dcc0]/95 sm:text-lg" style={{ textShadow: "0 2px 14px rgba(0,0,0,0.95)" }}>
+            Eine neue Welt wartet auf deine Klinge
+          </p>
+          <button
+            type="button"
+            aria-label="Weiter zum Hauptmenü"
+            autoFocus
+            className="btn-gold game-font mt-7 flex min-h-12 items-center justify-center rounded-lg px-10 text-lg shadow-[0_10px_34px_rgba(0,0,0,0.7)] outline-none transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-[#ffe082]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNext();
+            }}
+          >
+            Weiter
+          </button>
+        </div>
+      </div>
+      <div className="absolute bottom-24 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/60 px-3 py-1 text-xs text-[#e8dcc0] sm:bottom-4">
         Klicken oder Taste drücken zum Überspringen
       </div>
-      <div className="absolute bottom-4 left-4 z-10 rounded bg-black/55 px-2 py-1 pb-safe text-xs font-bold text-[#e8dcc0] backdrop-blur-sm">{GAME_VERSION}</div>
-      <div className="absolute bottom-4 right-4 z-10 hidden rounded bg-black/55 px-2 py-1 pb-safe text-xs text-[#e8dcc0] backdrop-blur-sm sm:block">{PRODUCTION_LABEL}</div>
     </div>
   );
 }
 
-/** Zweiter Startbildschirm: Unsere Partner (Sponsoren-Plätze). */
+/** Partner-Bildschirm (Sponsoren-Plätze), über das Hauptmenü erreichbar. */
 function PartnersScreen({ onNext }: { onNext: () => void }) {
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-[radial-gradient(ellipse_at_top,rgba(26,36,32,0.55)_0%,rgba(0,0,0,0.9)_80%)] pb-safe pt-safe">
@@ -5474,6 +5502,12 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "v6.1.1 – Start-Intro mit den Entwicklern",
+    punkte: [
+      "🎬 Neues Intro beim Spielstart: AURALIS groß im Bild, darunter die Entwickler boses & GeForce008 – wie von Ronny gewünscht. Nach wenigen Sekunden geht es direkt ins Hauptmenü (Account → Charakter → Server), jederzeit per Klick, Taste oder Weiter-Knopf überspringbar. Die Partner-Seite bleibt über das Hauptmenü erreichbar, die Welt lädt wie bisher erst nach Charakter und Server.",
+    ],
+  },
   {
     titel: "Stufe 61 / v6.1 – Getrennte Fraktions-Maps, nur Zug durch die Unterstadt",
     punkte: [

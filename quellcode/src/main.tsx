@@ -1,5 +1,5 @@
 // Auralis – Einstiegspunkt (Quellcode-Modul, Stufe 22/23, v2.3).
-// Produktion von Boses.
+// Produktion von boses & GeForce008.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

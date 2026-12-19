@@ -1649,6 +1649,10 @@ interface Npc {
     swingUntil: number;
     alertCdUntil: number;
     retreatUntil: number;
+    /** Rainer: Wachen sind tötbar – tot bis Respawn am Posten. */
+    deadUntil: number;
+    /** Spieler hat diese Wache angegriffen: sie + Kollegen wehren sich. */
+    aggroUntil: number;
   };
   /** Stufe 6: Gliedmaßen für Lauf-Animation. */
   limbs?: Limbs;
@@ -4642,7 +4646,7 @@ export class Engine {
     if (on) {
       this.previewMode = true;
       this.previewYaw = 0;
-      this.previewDist = wide ? 14 : 5.0;
+      this.previewDist = wide ? 9.5 : 5.0;
       this.mounted = false;
       this.player.position.set(PREVIEW_STAGE.x, 0.27, PREVIEW_STAGE.z);
       this.player.rotation.y = 0;
@@ -4656,76 +4660,125 @@ export class Engine {
     }
   }
 
-  /** Freie Bühne für Charaktererstellung & Barbier – nichts verdeckt den Helden. */
+  /** Menü-Hintergrund (Rainer, Stufe 62 Fix): keine graue Bühne mehr –
+   *  grüne Wiese, Steinplatz, Fachwerkhäuser, Bäume, Berge, Wolken.
+   *  Held steht groß rechts auf dem Podest, Kulisse dahinter. */
   private buildPreviewStage() {
     const cx = PREVIEW_STAGE.x;
     const cz = PREVIEW_STAGE.z;
     const g = new THREE.Group();
     g.position.set(cx, 0, cz);
     this.scene.add(g);
-    // Großer Steinboden + Podest
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 36), mat(0x3d4a42, 0.95));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = 0.01;
-    ground.receiveShadow = true;
-    g.add(ground);
-    const podium = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, 0.26, 28), mat(0x6a5a48, 0.85));
-    podium.position.y = 0.13;
-    podium.castShadow = true;
-    podium.receiveShadow = true;
-    g.add(podium);
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, ry = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, 0.9));
+      m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+    };
+    const cone = (r: number, h: number, x: number, y: number, z: number, c: number, seg = 10) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mat(c, 0.95));
+      m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
+    };
+    const ball = (r: number, x: number, y: number, z: number, c: number, sy = 1) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat(c, 0.95));
+      m.position.set(x, y, z); m.scale.y = sy; m.castShadow = true; g.add(m); return m;
+    };
+    // Grüne Wiese weit nach hinten + Steinplatz um das Podest
+    const meadow = new THREE.Mesh(new THREE.CircleGeometry(70, 40), mat(0x4a7a3c, 1));
+    meadow.rotation.x = -Math.PI / 2; meadow.position.set(0, -0.02, -18); meadow.receiveShadow = true; g.add(meadow);
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(9, 36), mat(0x8a7a66, 0.95));
+    plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.01; plaza.receiveShadow = true; g.add(plaza);
+    const path = box(3.2, 0.04, 26, 0, 0.03, -16, 0xa89872); path.castShadow = false;
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, 0.26, 28), mat(0x7a6a55, 0.85));
+    podium.position.y = 0.13; podium.castShadow = true; podium.receiveShadow = true; g.add(podium);
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(2.3, 0.05, 8, 40),
       new THREE.MeshStandardMaterial({ color: 0xc9a24b, emissive: 0x8a6a24, emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.6 }),
     );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.27;
-    g.add(ring);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.27; g.add(ring);
     this.addFloor(cx, cz, 5, 5, 0, 0.26);
-    // Hintergrund: Säulen + Banner weit hinter dem Helden (nie zwischen Kamera & Held)
-    for (const px of [-10.5, 10.5]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 7.5, 12), mat(0x8a7a66, 0.9));
-      pillar.position.set(px, 3.75, -11);
-      pillar.castShadow = true;
-      g.add(pillar);
-      const capital = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 1.7), mat(0xc9a24b, 0.5, 0.5));
-      capital.position.set(px, 7.6, -11);
-      g.add(capital);
-      const banner = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.7, 4.4),
-        new THREE.MeshStandardMaterial({ color: 0x2a6b5e, side: THREE.DoubleSide, roughness: 0.92 }),
-      );
-      banner.position.set(px, 4.6, -10.3);
-      g.add(banner);
-      // Feuerschalen seitlich hinten
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.3, 0.5, 10), mat(0x4a3520, 0.7, 0.4));
-      bowl.position.set(px * 0.62, 1.15, -5.2);
-      g.add(bowl);
-      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.0, 8), mat(0x3a2c1c, 0.8));
-      stand.position.set(px * 0.62, 0.5, -5.2);
-      g.add(stand);
-      const flame = new THREE.Mesh(
-        new THREE.SphereGeometry(0.34, 10, 8),
-        new THREE.MeshStandardMaterial({ color: 0xff8f3c, emissive: 0xff5722, emissiveIntensity: 2.4, roughness: 0.6 }),
-      );
-      flame.position.set(px * 0.62, 1.55, -5.2);
-      flame.scale.y = 1.5;
-      g.add(flame);
+    // Berge + Schneehauben weit hinten
+    for (const [x, z, r, h] of [[-34, -52, 17, 19], [-12, -58, 20, 24], [14, -56, 18, 21], [36, -50, 15, 16]] as const) {
+      cone(r, h, x, h / 2 - 0.5, z, 0x5a6a72, 7);
+      cone(r * 0.34, h * 0.3, x, h - h * 0.15 - 0.5, z, 0xf2f6f8, 7);
     }
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.7, 1.1), mat(0x8a7a66, 0.9));
-    arch.position.set(0, 8.05, -11);
-    arch.castShadow = true;
-    g.add(arch);
-    // Studio-Licht: warmes Hauptlicht von vorn, kühles Fülllicht von der Seite
-    const key = new THREE.PointLight(0xffe2b0, 90, 30, 1.6);
-    key.position.set(3.5, 4.5, 6.5);
-    g.add(key);
-    const fill = new THREE.PointLight(0xbcd8ff, 45, 28, 1.6);
-    fill.position.set(-5.5, 3.2, 4.5);
-    g.add(fill);
-    const rim = new THREE.PointLight(0xffc98a, 35, 24, 1.7);
-    rim.position.set(0, 4.2, -6);
-    g.add(rim);
+    // Fachwerkhäuser links + rechts hinten (Grauwacht-Kulisse)
+    const house = (x: number, z: number, w: number, h: number, roof: number, ry: number) => {
+      box(w, h, w * 0.85, x, h / 2, z, 0xe8dcc0, ry);
+      const r = cone(w * 0.78, h * 0.62, x, h + h * 0.31, z, roof, 4);
+      r.rotation.y = ry + Math.PI / 4; r.scale.z = 0.85;
+      box(0.7, 1.2, 0.1, x, 0.6, z + w * 0.44, 0x4a3520, ry);
+      for (const dx of [-w * 0.28, w * 0.28]) {
+        const win = box(0.55, 0.7, 0.08, x + dx, h * 0.62, z + w * 0.44, 0xffd98a, ry);
+        (win.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xcc8822);
+      }
+    };
+    house(-13, -17, 6, 4.6, 0x7a3b2a, 0.18);
+    house(-19, -12, 5, 3.8, 0x5a4a72, 0.4);
+    house(13.5, -18, 6.4, 5, 0x7a3b2a, -0.15);
+    house(20, -12.5, 5, 3.8, 0x2a6b5e, -0.4);
+    house(-7, -24, 5.4, 4.2, 0x8a5a2a, 0.05);
+    house(7.5, -25, 5.4, 4.4, 0x6a3b4a, -0.05);
+    // Turm in der Mitte hinten
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 11, 12), mat(0x9a8a76, 0.9));
+    tower.position.set(0, 5.5, -30); tower.castShadow = true; g.add(tower);
+    cone(3.1, 4.2, 0, 13.1, -30, 0x2a4a6a, 12);
+    ball(0.35, 0, 15.5, -30, 0xc9a24b);
+    // Bäume: Tannen + Laubbäume + Blütenbaum
+    const pine = (x: number, z: number, s: number) => {
+      box(0.35 * s, 1.6 * s, 0.35 * s, x, 0.8 * s, z, 0x5a4028);
+      cone(1.5 * s, 3.4 * s, x, 3 * s, z, 0x2e5a34, 9);
+      cone(1.05 * s, 2.6 * s, x, 4.6 * s, z, 0x35703e, 9);
+    };
+    const leaf = (x: number, z: number, s: number, c: number) => {
+      box(0.4 * s, 2.2 * s, 0.4 * s, x, 1.1 * s, z, 0x6a4a2e);
+      ball(1.7 * s, x, 3.4 * s, z, c, 0.9);
+      ball(1.2 * s, x + 1.1 * s, 2.7 * s, z + 0.4, c, 0.9);
+      ball(1.1 * s, x - 1.1 * s, 2.8 * s, z - 0.3, c, 0.9);
+    };
+    pine(-9, -9, 1.15); pine(10, -8.5, 1.25); pine(-16, -20, 1.4); pine(17, -21, 1.35);
+    pine(-24, -16, 1.5); pine(25, -15, 1.45); pine(-5.5, -14, 0.95); pine(6, -13, 0.9);
+    leaf(-11.5, -6.5, 1.1, 0x4a8a3c); leaf(12.5, -6, 1.05, 0xe8a8c0);
+    leaf(-21, -8, 1.25, 0x5a9a44); leaf(22.5, -9, 1.2, 0xd88a3c);
+    // Büsche, Blumen, Felsen, Zaun am Weg
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const r = 10.5 + (i % 5) * 2.4;
+      ball(0.55 + (i % 3) * 0.22, Math.sin(a) * r, 0.4, -6 + Math.cos(a) * r * 0.7, i % 4 === 0 ? 0xe8a8c0 : 0x3e7a36, 0.75);
+    }
+    for (let i = 0; i < 40; i++) {
+      const x = -14 + (i * 37 % 29); const z = -4 - (i * 23 % 16);
+      if (Math.abs(x) < 2.4) continue;
+      ball(0.13, x, 0.16, z, [0xffd94a, 0xff8ab0, 0xffffff, 0xb08ae8][i % 4]!, 0.8);
+    }
+    for (const [x, z, s] of [[-6.5, -4.5, 0.9], [7, -4, 1.1], [-15, -10, 1.3], [16, -11, 1.2]] as const)
+      ball(s, x, s * 0.45, z, 0x7a7f7a, 0.7);
+    for (const sx of [-2.6, 2.6]) for (let i = 0; i < 6; i++) {
+      box(0.14, 0.95, 0.14, sx, 0.48, -6 - i * 3.2, 0x6a4a2e);
+      if (i < 5) box(0.08, 0.12, 3.2, sx, 0.78, -7.6 - i * 3.2, 0x7a5a38);
+    }
+    // Laternen + Banner am Platz
+    for (const px of [-4.6, 4.6]) {
+      box(0.16, 3.1, 0.16, px, 1.55, -3.6, 0x3a2c1c);
+      const lamp = ball(0.34, px, 3.35, -3.6, 0xffc98a, 1.15);
+      (lamp.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xff9a3c);
+      (lamp.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6;
+      const banner = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1, 2.6),
+        new THREE.MeshStandardMaterial({ color: px < 0 ? 0x2a6b5e : 0x7a3b2a, side: THREE.DoubleSide, roughness: 0.92 }),
+      );
+      banner.position.set(px, 1.9, -3.45); g.add(banner);
+    }
+    // Wolken
+    for (const [x, y, z, s] of [[-20, 17, -42, 1.6], [4, 20, -48, 2], [24, 16, -40, 1.4], [-4, 15, -36, 1.1]] as const) {
+      const c = ball(2.2 * s, x, y, z, 0xffffff, 0.45); c.castShadow = false;
+      const c2 = ball(1.6 * s, x + 2.4 * s, y - 0.3, z, 0xf4f8fc, 0.45); c2.castShadow = false;
+    }
+    // Warmes Licht von vorn, kühles Fülllicht
+    const key = new THREE.PointLight(0xffe2b0, 90, 34, 1.6);
+    key.position.set(3.5, 4.5, 6.5); g.add(key);
+    const fill = new THREE.PointLight(0xbcd8ff, 45, 30, 1.6);
+    fill.position.set(-5.5, 3.2, 4.5); g.add(fill);
+    const rim = new THREE.PointLight(0xffc98a, 35, 26, 1.7);
+    rim.position.set(0, 4.2, -6); g.add(rim);
   }
 
   // ── Weltaufbau ────────────────────────────────────────────────────────────
@@ -23738,6 +23791,8 @@ export class Engine {
               swingUntil: 0,
               alertCdUntil: 0,
               retreatUntil: 0,
+              deadUntil: 0,
+              aggroUntil: 0,
             }
           : undefined,
       });
@@ -32365,6 +32420,7 @@ export class Engine {
         if (this.disposed) return;
         const hits = this.meleeHits(w.range, w.arc);
         for (const e of hits) this.hitEnemy(e, mult, heavy, false);
+        for (const npc of this.guardMeleeHits(w.range, w.arc)) this.hitGuard(npc, mult, heavy, false);
         if (hits.length > 0) this.sound("hit");
       });
     } else if (w.pellets > 1) {
@@ -32394,6 +32450,74 @@ export class Engine {
         e.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)),
       );
     });
+  }
+
+  /** Rainer: Stadtwächter in den Gebieten sind tötbar (Nahkampf,
+   *  Schuss, Flächenzauber). Wer eine Wache angreift, bekommt es mit
+   *  ihr und ihren Kollegen der Siedlung zu tun; Tote respawnen
+   *  nach 90 s an ihrem Posten. */
+  private guardMeleeHits(range: number, arcCos: number) {
+    const origin = this.player.position;
+    const face = this.facing();
+    return this.npcs.filter((npc) => {
+      if (!npc.guard || npc.guard.deadUntil > this.now || !npc.group.visible) return false;
+      const to = npc.group.position.clone().sub(origin);
+      const dist = to.length();
+      if (dist > range + 0.5) return false;
+      to.normalize();
+      if (!(to.dot(face) > Math.cos(arcCos) || dist < 1.4)) return false;
+      return this.hasLineOfSight(
+        origin.clone().add(new THREE.Vector3(0, 1.3, 0)),
+        npc.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)),
+      );
+    });
+  }
+
+  private hitGuard(npc: (typeof this.npcs)[number], mult: number, heavy: boolean, ability: boolean) {
+    const { dmg, crit } = this.damageCalc(mult, heavy, ability);
+    this.damageGuard(npc, dmg, crit);
+  }
+
+  private damageGuard(npc: (typeof this.npcs)[number], rawDmg: number, crit: boolean) {
+    const guard = npc.guard;
+    if (!guard || guard.deadUntil > this.now) return;
+    const dmg = Math.max(1, Math.round(rawDmg * levelDiffDamageFactor(this.state.level, guard.level)));
+    guard.hp -= dmg;
+    guard.aggroUntil = this.now + 45;
+    // Kollegen derselben Siedlung greifen ein
+    for (const other of this.npcs) {
+      if (other.guard && other.guard.place === guard.place && other.guard.deadUntil <= this.now)
+        other.guard.aggroUntil = this.now + 45;
+    }
+    const pos = npc.group.position.clone().add(new THREE.Vector3(0, 2.4, 0));
+    this.floatAt(pos, crit ? `${dmg} KRIT!` : `${dmg}`, crit ? "#ffb74d" : "#ffffff", crit);
+    this.burst(npc.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), "#d8433a", crit ? 22 : 12, 3.4);
+    this.sound(crit ? "crit" : "hit");
+    this.target = { name: `${npc.name} · Stadtwache ${guard.place}`, hp: Math.max(0, guard.hp), maxHp: guard.maxHp, level: guard.level };
+    this.targetUntil = this.now + 10;
+    this.gainWeaponXp(3);
+    if (guard.hp <= 0) this.killGuard(npc, true);
+  }
+
+  private killGuard(npc: (typeof this.npcs)[number], byPlayer: boolean) {
+    const guard = npc.guard;
+    if (!guard || guard.deadUntil > this.now) return;
+    guard.hp = 0;
+    guard.target = null;
+    guard.aggroUntil = 0;
+    guard.deadUntil = this.now + 90;
+    npc.group.visible = false;
+    npc.bubbleUntil = 0;
+    this.burst(npc.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), "#c9a24b", 30, 4);
+    this.sound("death");
+    this.hooks.chat(npc.name, `⚔ ${npc.name}, Stadtwache von ${guard.place} (Lv. ${guard.level}), ist gefallen! In 90 Sekunden steht hier eine neue Wache.`, "Stadt");
+    if (byPlayer) {
+      const xp = 24 + guard.level * 6;
+      const gold = 6 + guard.level * 2;
+      this.state.gold += gold;
+      this.gainXp(xp);
+      this.hooks.toast(`⚔ Stadtwache besiegt: ${npc.name} (Lv. ${guard.level}) · +${xp} XP · +${gold} Gold`, "#ffd54f");
+    }
   }
 
   private fireProjectile(mult: number, size: number, color: string, aoe: number, ability = false, status?: StatusId, statusChance?: number, spread = 0) {
@@ -32487,8 +32611,10 @@ export class Engine {
         this.schedule(0.18, () => {
           if (this.disposed) return;
           const hits = this.meleeHits(w.range + 0.7, Math.max(w.arc, 1.1));
-          if (hits.length === 0) this.hooks.toast(`${ab.name}: kein Ziel getroffen.`);
+          const guardHits = this.guardMeleeHits(w.range + 0.7, Math.max(w.arc, 1.1));
+          if (hits.length === 0 && guardHits.length === 0) this.hooks.toast(`${ab.name}: kein Ziel getroffen.`);
           for (const e of hits) this.hitEnemy(e, ab.mult, true, true, ab.status);
+          for (const npc of guardHits) this.hitGuard(npc, ab.mult, true, true);
           this.shake = Math.max(this.shake, 0.14);
         });
         break;
@@ -32517,6 +32643,10 @@ export class Engine {
             this.hitEnemy(e, ab.mult, false, true, ab.status);
           }
         }
+        for (const npc of this.npcs) {
+          if (!npc.guard || npc.guard.deadUntil > this.now) continue;
+          if (npc.group.position.distanceTo(center) < radius) this.hitGuard(npc, ab.mult, false, true);
+        }
         break;
       }
       case "projectile": {
@@ -32540,6 +32670,7 @@ export class Engine {
         this.dodgeUntil = this.now + 0.42;
         this.sound("dodge");
         for (const e of this.meleeHits(3.4, 2.6)) this.hitEnemy(e, ab.mult, false, true, ab.status);
+        for (const npc of this.guardMeleeHits(3.4, 2.6)) this.hitGuard(npc, ab.mult, false, true);
         break;
       }
       case "buff": {
@@ -39058,11 +39189,11 @@ export class Engine {
       const narrow = (this.canvas.clientWidth || window.innerWidth) < 900;
       const dist = THREE.MathUtils.clamp(
         narrow && !this.previewWide ? Math.max(this.previewDist, 9.6) : this.previewDist,
-        3.4, this.previewWide ? 14 : 11,
+        3.4, this.previewWide ? 9.5 : 11,
       );
       const camPos = new THREE.Vector3(
         center.x + Math.sin(this.previewYaw) * dist,
-        this.previewWide ? 3.4 : 1.95,
+        this.previewWide ? 2.7 : 1.95,
         center.z + Math.cos(this.previewYaw) * dist,
       );
       this.camera.position.copy(camPos);
@@ -39071,7 +39202,7 @@ export class Engine {
       const look = center.clone();
       if (w >= 900) {
         const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (w / Math.max(1, h)));
-        const offset = Math.tan(hfov / 2) * dist * (this.previewWide ? 0.82 : 0.42);
+        const offset = Math.tan(hfov / 2) * dist * (this.previewWide ? 0.52 : 0.42);
         const right = new THREE.Vector3(Math.cos(this.previewYaw), 0, -Math.sin(this.previewYaw));
         look.addScaledVector(right, this.previewSide === "right" ? -offset : offset);
       } else {
@@ -39329,7 +39460,8 @@ export class Engine {
           if (e.windup > 0) {
             e.windup -= dt;
             if (e.windup <= 0 && distGuard < 3.6 && guard.guard) {
-              guard.guard.hp = Math.max(1, guard.guard.hp - Math.round(e.dmg * 0.7));
+              guard.guard.hp -= Math.round(e.dmg * 0.7);
+              if (guard.guard.hp <= 0) this.killGuard(guard, false);
               this.burst(gpos.clone().add(new THREE.Vector3(0, 1.2, 0)), "#d8433a", 10, 3);
               this.sound("hit");
             }
@@ -39620,16 +39752,24 @@ export class Engine {
       // Wächter kommen sichtbar her, warnen 8 Sekunden und greifen
       // dann selbst an (Nahkampf + sichtbarer Schuss aus ihrer Hand).
       // Kein Schaden mehr aus der Luft.
+      if (npc.guard && npc.guard.deadUntil > this.now) continue;
+      if (npc.guard && npc.guard.deadUntil > 0 && npc.guard.deadUntil <= this.now) {
+        // Respawn am Posten mit vollen HP
+        npc.guard.deadUntil = 0;
+        npc.guard.hp = npc.guard.maxHp;
+        npc.group.position.set(npc.guard.post.x, npc.home.y, npc.guard.post.z);
+        npc.group.visible = true;
+      }
       if (npc.guard && !this.menuMode) {
         const guard = npc.guard;
         const hostilePlayer =
-          this.territoryCity === guard.place &&
+          (this.territoryCity === guard.place || guard.aggroUntil > this.now) &&
           this.state.hp > 0 && !this.inUndergroundCity && !this.inDungeon && !this.inRaid;
         if (hostilePlayer) {
           guard.target = null;
           const pp = this.player.position;
           const distP = Math.hypot(pp.x - pos.x, pp.z - pos.z);
-          const attacking = this.now >= this.territoryWarnUntil;
+          const attacking = guard.aggroUntil > this.now || this.now >= this.territoryWarnUntil;
           if (distP > 2.3) {
             moving = true;
             speed = attacking ? 5.4 : 3.6;
@@ -39749,7 +39889,7 @@ export class Engine {
               if ((e.state as string) === "dead") guard.target = null;
             }
           }
-        } else {
+        } else if (guard.aggroUntil <= this.now) {
           // Kein Ziel: heilen und zur Patrouille zurückkehren
           guard.hp = Math.min(guard.maxHp, guard.hp + guard.maxHp * 0.035 * dt);
         }
@@ -39946,7 +40086,15 @@ export class Engine {
       }
       if (pos.y < (pos.x > INSTANCE_X ? 0 : terrainHeight(pos.x, pos.z)) + 0.1) dead = true;
       if (pr.fromPlayer) {
-        for (const e of this.enemies) {
+        for (const npc of this.npcs) {
+          if (!npc.guard || npc.guard.deadUntil > this.now || !npc.group.visible) continue;
+          if (pos.distanceTo(npc.group.position.clone().add(new THREE.Vector3(0, 1.1, 0))) < 1.25) {
+            this.damageGuard(npc, pr.dmg, !!pr.crit);
+            dead = true;
+            break;
+          }
+        }
+        if (!dead) for (const e of this.enemies) {
           if (e.state === "dead") continue;
           const hitDist = e.type === "boss" ? 2.3 : 1.25;
           if (pos.distanceTo(e.group.position.clone().add(new THREE.Vector3(0, 1.1, 0))) < hitDist) {

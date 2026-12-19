@@ -1603,7 +1603,7 @@ export function App() {
     const iv = setInterval(() => {
       setTick((t) => t + 1);
       drawMinimap();
-    }, 200);
+    }, 250); // FPS-Hotfix Stufe 61: HUD/Minimap 4x/s
     const saveIv = setInterval(() => {
       if (!IS_EDITOR_APP && engineRef.current && !engineRef.current.menuMode && !engineRef.current.editorActive) void saveNow();
     }, 9000);

@@ -1,13 +1,13 @@
-AURALIS RUST v0.6.0 - Schoene PBR-Texturen + richtige 3D-Modelle
+AURALIS RUST v0.7.0 - Schoene PBR-Texturen + richtige 3D-Modelle
 Native Rust-Fassung (Vulkan/DX12/OpenGL), das Live-Spiel bleibt unveraendert.
 Original-Map 1:1 + komplettes Menue 1:1 + jetzt Grafik/Modelle.
 
 AUTO-UPDATE: Einfach die installierte Auralis-Rust.exe starten - sie laedt
-v0.6.0 selbst herunter und startet neu. Kein ZIP noetig.
+v0.7.0 selbst herunter und startet neu. Kein ZIP noetig.
 Nur bei Neuinstallation: ZIP entpacken, Auralis-Rust.exe doppelklicken
 (SmartScreen: "Weitere Informationen" -> "Trotzdem ausfuehren").
 
-NEU IN v0.6.0
+NEU IN v0.7.0
 - 19 PBR-Materialien (Diffuse + Normal + AO/Roughness/Metalness), alle
   Texturen selbst erzeugt (CC0): Gras, Pflaster, Ziegel, Stein, Bretter,
   Dachziegel, Metall, Rinde, Blaetter, Stoff, Leder, Sand, Schnee, Stroh,
@@ -40,3 +40,16 @@ Wert ist der ehrliche Vergleich.
 
 WENN WAS NICHT GEHT
 auralis-rust.log neben der EXE an Muse schicken. Fehler kommen als Fenster + Log.
+
+
+WELT-EDITOR (F4) v0.7.0
+Panels: links Werkzeuge/Bauplaene, rechts Inspektor/Objekte, unten Tasten-Hilfe.
+Werkzeuge 1 Auswahl, 2 Bauen, 3 Terrain (B heben/senken), 4 Weg (Klick Punkte, Enter fertig),
+5 Kollision, 6 Loeschen. Tab/Mausrad Bauplan (17: Baum bis Kollision), Klick in Panels waehlt.
+WASD fliegen, Space/Strg Hoehe, rechte Maus Blick, Klick in Welt anwenden.
+Auswahl: Pfeile verschieben, Bild hoch/runter Hoehe, R drehen, +/- Groesse,
+Strg+D kopieren, Entf loeschen, Strg+Z/Y Undo/Redo, G Snap, C Kollisionen zeigen.
+Entwurf wird nach jeder Aktion in auralis-editor-entwurf.txt gesichert und beim
+Editor-Start wiederhergestellt. F6 speichert Spielstand, F7 veroeffentlicht
+auralis-welt-publish.json (Objekte/Wege/Terrain).
+MENUE v0.7.0: Steinwand, Holzsaeulen, rotes Banner, Pergament-Panel, Goldrahmen.

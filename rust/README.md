@@ -1,4 +1,4 @@
-# Auralis Rust v0.7.0 – Schöne PBR-Texturen + richtige 3D-Modelle
+# Auralis Rust v0.8.0 – Schöne PBR-Texturen + richtige 3D-Modelle
 
 Native Rust-Fassung (wgpu/Vulkan, DX12/OpenGL-Fallback), Live-Spiel unverändert.
 Original-Map 1:1 (v0.4) + komplettes Menü 1:1 (v0.5) + jetzt Grafik/Modelle:
@@ -30,10 +30,10 @@ Original-Map 1:1 (v0.4) + komplettes Menü 1:1 (v0.5) + jetzt Grafik/Modelle:
   mehrteilige Modelle je Material. Benchmark: F2, Log an Muse schicken.
 
 Auto-Update: Start prüft GitHub-Release `rust-vX.Y.Z`, Asset `Auralis-Rust.exe`.
-Release: Tag `rust-v0.7.0`, Asset exakt `Auralis-Rust.exe`.
+Release: Tag `rust-v0.8.0`, Asset exakt `Auralis-Rust.exe`.
 
 
-WELT-EDITOR (F4) v0.7.0
+WELT-EDITOR (F4) v0.8.0
 Panels: links Werkzeuge/Bauplaene, rechts Inspektor/Objekte, unten Tasten-Hilfe.
 Werkzeuge 1 Auswahl, 2 Bauen, 3 Terrain (B heben/senken), 4 Weg (Klick Punkte, Enter fertig),
 5 Kollision, 6 Loeschen. Tab/Mausrad Bauplan (17: Baum bis Kollision), Klick in Panels waehlt.
@@ -43,4 +43,11 @@ Strg+D kopieren, Entf loeschen, Strg+Z/Y Undo/Redo, G Snap, C Kollisionen zeigen
 Entwurf wird nach jeder Aktion in auralis-editor-entwurf.txt gesichert und beim
 Editor-Start wiederhergestellt. F6 speichert Spielstand, F7 veroeffentlicht
 auralis-welt-publish.json (Objekte/Wege/Terrain).
-MENUE v0.7.0: Steinwand, Holzsaeulen, rotes Banner, Pergament-Panel, Goldrahmen.
+MENUE v0.8.0: Steinwand, Holzsaeulen, rotes Banner, Pergament-Panel, Goldrahmen.
+
+
+NEU v0.8.0 MODERNISIERUNG
+- Nahtloses Terrain-Splatmap-System: Gras/Erde/Sand/Fels/Schnee weich geblendet, Wege organisch ohne Overlay-Vierecke, Anti-Tiling.
+- Dichtes feines instanziertes Gras, ACES-Licht, Himmel/Wolken/Wasser/Nebel, Partikel.
+- Runde detaillierte Modelle, dunkles Glas-Gold-Menue/Editor/HUD, reichere Sounds.
+- F2 Benchmark-Log bitte an Muse schicken.

@@ -28,8 +28,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.1 Stufe 61 + Package 6.1.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.1 – Stufe 61"') && pkg.version === "6.1.0");
+check("Version v6.1.1 Stufe 61 + Package 6.1.1",
+  sponsors.includes('GAME_VERSION = "Auralis v6.1.1 – Stufe 61"') && pkg.version === "6.1.1");
 check("Editor v1.9.14 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra

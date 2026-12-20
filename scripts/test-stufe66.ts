@@ -83,7 +83,7 @@ check("buildGrenzenTunnel66: Grenzpfähle, Grenztore, Damm-Deko, Tunnelportale",
 
 // Schwarzer Boden / Terrain-Merge
 check("Terrain: ein gemergtes Mesh, frustumCulled=false, NaN-Schutz, Süddamm-Abdeckung",
-  engine.includes("mergeGeometries([geo, sGeo], false)")
+  engine.includes("mergeGeometries([geo, sGeo, pGeo], false)")
   && engine.includes('ground.name = "terrain"')
   && engine.includes("ground.frustumCulled = false;")
   && (engine.match(/Number\.isFinite\(hRaw\) \? hRaw : -3\.2/g) ?? []).length >= 2

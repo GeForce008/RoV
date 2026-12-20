@@ -12,7 +12,7 @@ const sponsors = read("../quellcode/src/game/sponsors.ts");
 const editorHtml = read("../editor.html");
 
 check("Editor v1.9.19", boot.includes('EDITOR_VERSION = "Editor v1.9.19"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.19"'));
-check("Spiel v6.9 Stufe 69", sponsors.includes("Auralis v6.9 – Stufe 69"));
+check("Spiel v7.0 Stufe 70", sponsors.includes("Auralis v7.0 – Stufe 70"));
 for (const m of ["buildFestland69", "Platz der Mitte", "Tunnelwächterin Edda", "tunnel-in-mitte", "tunnel-out-mitte", "Westgrenzland", "Mittelland"])
   check(`Stufe-69-Marker im Quellcode: ${m}`, engine.includes(m) || app.includes(m));
 for (const m of ["Welt-Editor v1.9.19", "Platz der Mitte", "buildFestland69"])

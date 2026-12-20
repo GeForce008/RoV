@@ -16,8 +16,8 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.9 Stufe 69 + Package 6.9.0, Editor v1.9.19 (Sync Stufe 69)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
+check("Version v7.0 Stufe 70 + Package 7.0.0, Editor v1.9.19 (Sync Stufe 69)",
+  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 check("Changelog Stufe 69 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 69 / v6.9") >= 0
@@ -97,7 +97,7 @@ check("sGeo 1293,75×1245 Zentrum -803,125 Translate -703,125 Segmente 633/317",
   && engine.includes("this.lowPower ? 317 : 633, this.lowPower ? 305 : 610")
   && engine.includes("sPos.getX(i) / WORLD_SCALE - 803.125")
   && engine.includes("sGeo.translate(-703.125 * WORLD_SCALE, 0, 1272.5 * WORLD_SCALE)")
-  && engine.includes("mergeGeometries([geo, sGeo], false)")
+  && engine.includes("mergeGeometries([geo, sGeo, pGeo], false)")
   && engine.includes("ground.frustumCulled = false;"));
 check("Straßen-Färbung ohne Sand-Schultern (damD<4,4 zweimal, kein damD<13)",
   (engine.match(/damD < 4\.4/g) ?? []).length === 2

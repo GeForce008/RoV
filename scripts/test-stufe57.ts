@@ -17,8 +17,8 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2 (Stufe-57-Inhalte erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2");
+check("Version v6.9 Stufe 69 + Package 6.9.0 (Stufe-57-Inhalte erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 check("Kronenstadt Auralia: POI/Viertel/Schrein/Gasthaus/Straßen (roh)",
   engine.includes('{ id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440')
@@ -34,7 +34,7 @@ check("buildCity57: Mauer R=86 roh, 4 Tore, Türme, Rathaus/Markt/Handwerk/Stall
   && engine.includes('this.bigBuilding(660, -494, 0, 20, 15')
   && engine.includes('this.bigBuilding(724, -470, 0, 16, 12')
   && engine.includes('suburb(30, -430') && engine.includes('suburb(560, -120')
-  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); this.buildSturmlande65(); this.buildGrenzenTunnel66(); }], // Stufe 54/55/57/58/60/61/62/63/64/65/66"));
+  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); this.buildSturmlande65(); this.buildGrenzenTunnel66(); this.buildFestland69(); }]"));
 check("Terrain: Auralia-Plateau + dryTowns Vorstadt/Auralia + Straßen trocken",
   engine.includes("const auraliaD = Math.hypot(x - 660, z + 440);")
   && engine.includes("[660, -440, 118, 4.05, 999, -999]")

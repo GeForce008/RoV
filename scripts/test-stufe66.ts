@@ -40,9 +40,9 @@ check("territoryAt: Sonnenbund/Mondlande/Sturmlande an klaren Grenzen",
   && territoryAt(W(-471), W(-70)).owner === "nachtwacht"
   && territoryAt(W(-1020), W(469)).owner === "nachtwacht"
   && territoryAt(W(-1020), W(471)).owner === "sturmklinge");
-check("Fraktionen beschreiben eine Map, Dämme, Tunnel, Frieden",
-  Object.values(FACTIONS).every((f) => /große Map|großen Map/.test(f.desc))
-  && state.includes("Westdamm") && state.includes("Süddamm"));
+check("Fraktionen beschreiben Festland, Straßen, Tunnel, Frieden (Stufe 69)",
+  Object.values(FACTIONS).every((f) => /Festland/.test(f.desc))
+  && state.includes("Weststraße") && state.includes("Südstraße"));
 
 // Frieden
 check("Alle GUARD_ZONES hostileTo leer (Wachen greifen niemanden an)",
@@ -77,7 +77,7 @@ check("ROAD_SEGMENTS enthalten West-/Süddamm",
 check("buildGrenzenTunnel66: Grenzpfähle, Grenztore, Damm-Deko, Tunnelportale",
   engine.includes("private buildGrenzenTunnel66()")
   && engine.includes("this.buildGrenzenTunnel66();")
-  && engine.includes("Grenze Westmeer") && engine.includes("Grenze Sturmmeer")
+  && engine.includes("Westgrenzland") && engine.includes("Südgrenzland")
   && engine.includes("causewayDecor(-600, -80, -280, -58)")
   && engine.includes("causewayDecor(-1020, 200, -1020, 750)"));
 
@@ -101,8 +101,8 @@ check("Weltkarte: Zoom bis 600 % (Knöpfe/Mausrad/Doppelklick/Pinch), Prozent, g
   && app.includes("pinchRef") && app.includes("600 %")
   && app.includes("Ganze Karte anzeigen") && app.includes("Auf mich zentrieren"));
 check("Karte/Minimap: Grenzlinien + Gebietsnamen, kein Abdunkeln fremder Länder",
-  app.includes("Sonnenbund-Land") && app.includes("Grenze Westmeer")
-  && app.includes("Grenze Sturmmeer") && app.includes("Westdamm") && app.includes("Süddamm")
+  app.includes("Sonnenbund-Land") && app.includes("Westgrenzland")
+  && app.includes("Südgrenzland") && app.includes("Weststraße") && app.includes("Südstraße")
   && !app.includes("Fremde Fraktions-Maps werden auf der"));
 check("POIS Tunnel statt Bahnhof",
   POIS.some((p) => p.id === "tiefenbahnhof" && p.name.includes("Tiefentunnel Grauwacht"))

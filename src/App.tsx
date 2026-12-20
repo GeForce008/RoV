@@ -2256,7 +2256,7 @@ export function App() {
       const view = range * 1.45;
       const minC = discoveryCellAt(data.x - view, data.z - view);
       const maxC = discoveryCellAt(data.x + view, data.z + view);
-      g.fillStyle = "rgba(6,8,12,0.9)";
+      g.fillStyle = "rgba(6,10,14,0.55)"; // Stufe 69: Gelände/Grenzen bleiben erkennbar
       for (let cx = minC.cx; cx <= maxC.cx; cx++) {
         for (let cz = minC.cz; cz <= maxC.cz; cz++) {
           if (known.has(discoveryCellKey(cx, cz))) continue;
@@ -2275,16 +2275,16 @@ export function App() {
         }
       }
     }
-    // Stufe 66 (Rainer): eine große Map – nichts abdunkeln, nur klare
-    // goldene Grenzlinien (Westmeer roh x=-470, Sturmmeer roh z=470
-    // westlich) + Gebietsnamen, damit man erkennt, wo ein anderes
-    // Fraktionsland beginnt. Wege sind offen, Frieden überall.
+    // Stufe 66/69 (Rainer): eine große Map, ein Festland – klare
+    // goldene Grenzlinien auf Land (roh x=-470, roh z=470 westlich),
+    // die sich in der Mitte (-470, 470) treffen, + Gebietsnamen.
+    // Wege sind offen, Frieden überall.
     {
       g.strokeStyle = "rgba(255,213,79,0.95)";
       g.lineWidth = 3;
       g.setLineDash([10, 7]);
       const [wx1, wy1] = P(-470 * WORLD_SCALE, -800 * WORLD_SCALE);
-      const [wx2, wy2] = P(-470 * WORLD_SCALE, 470 * WORLD_SCALE);
+      const [wx2, wy2] = P(-470 * WORLD_SCALE, 720 * WORLD_SCALE);
       g.beginPath(); g.moveTo(wx1, wy1); g.lineTo(wx2, wy2); g.stroke();
       const [sx1, sy1] = P(-1450 * WORLD_SCALE, 470 * WORLD_SCALE);
       const [sx2, sy2] = P(-470 * WORLD_SCALE, 470 * WORLD_SCALE);
@@ -2304,6 +2304,10 @@ export function App() {
       terrLabel("☀️ Sonnenbund-Land", 260, -420);
       terrLabel("🌙 Mondlande", -1010, -430);
       terrLabel("⚔️ Sturmlande", -1010, 1300);
+      terrLabel("🚩 Westgrenzland", -470, -300);
+      terrLabel("🚩 Südgrenzland", -760, 430);
+      terrLabel("🌾 Mittelland", -400, 330);
+      terrLabel("🕳️ Mitte · Unterstadt-Tunnel", -470, 545);
     }
     // Entfernungsringe (halbe / volle Reichweite)
     g.strokeStyle = "rgba(232,220,192,0.22)";
@@ -5278,6 +5282,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 69 / v6.9 – Länder zusammen: ein Festland, Unterstadt in der Mitte mit Tunnel",
+    punkte: [
+      "🗺️ Du hattest recht, Rainer: Auf der Karte waren es drei Inseln mit Meer dazwischen – „sind nicht zusammen!“. Jetzt ist das Meer zwischen Sonnenbund-Land, Mondlanden und Sturmlanden echtes Festland: Westgrenzland, Südgrenzland und Mittelland verbinden alle drei Länder zu einem Kontinent, mit Straßen, Bäumen, Rastplätzen und klaren Grenzlinien auf Land. In der Mitte, wo alle drei Grenzen zusammentreffen, steht der Platz der Mitte mit dem Tunnel in die Unterstadt (Tiefenstadt) – kostenlos zu Fuß, Ausgänge in alle drei Länder und zurück zur Mitte. Tunnelwächterin Edda und die Herolde aller Fraktionen begrüßen dich dort, neue Questkette „Mitte & Festland“.",
+      "🕳️ NPCs und Wachen greifen niemanden an, kein Zug mehr. Karte: Der Nebel verdeckt das Festland nicht mehr – Grenzen, Straßen zur Mitte und Länder-Namen stehen über dem Nebel, Weltkarte zoombar bis 600 %. Angeln ohne E: Biss mit Linksklick ziehen, Einholen mit gehaltenem Linksklick (Handy: Angel-Knopf).",
+      "Ehrlich: Fraktion 4 noch nicht gebaut, Mitspieler weiter simuliert, neue/geänderte NPC-Texte nicht eigens vertont (499 Sprachzeilen bleiben, Rest Browser-Stimme) – deine Sichtprüfung und FPS-Zahl im Spiel ersetzen kein Test hier.",
+    ],
+  },
+  {
     titel: "Stufe 68 / v6.8.2 – Editor: keine Kollisions-Atombombe, Haus-Kollision am Haus, Gebiete-Menü funktioniert",
     punkte: [
       "🧱 Ronnys Screenshots: Überall riesige transparente rote Kollisionskästen und Collider neben den Häusern. Ursachen gefunden und repariert: Die Kollisions-Anzeige war standardmäßig an, ohne Tiefentest, 240 m Umkreis – jetzt standardmäßig aus, im Ansicht-Menü (oder Werkzeug Kollision) dezent mit Tiefentest und nur 120 m. Und die Zuordnung ließ Häuser fremde Collider im Umkreis „stehlen“ (Zäune, Bäume, Nachbarn) – jetzt bekommt ein Haus nur noch Collider aus seinem eigenen Fußabdruck, exakt am Haus, mit Audit im Debug-Log (Häuser ohne Kollision, max. Abstand, übergroße Collider). Auswahlbox misst nur noch die Haus-Meshes statt Schild/Nameplate.",
@@ -5738,7 +5750,7 @@ function MenuScreen(props: {
           </nav>
         </div>
 
-        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 64">
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 69">
           <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
           <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
           <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
@@ -6641,7 +6653,7 @@ function Hud(props: {
               onPointerDown={(e) => {
                 e.preventDefault();
                 if (engine.fishingHud?.phase === "reel") engine.reelHeld = true;
-                else engine.interact();
+                else engine.fishingButtonPress(); // Stufe 69: kein E beim Angeln
                 if (engine.fishingHud?.phase === "bite") engine.reelHeld = true;
               }}
               onPointerUp={() => { engine.reelHeld = false; }}
@@ -16715,8 +16727,8 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow, service }: Pane
 // Stufe 17: Kartenbild aus echter Gelände-Abtastung (einmalig erzeugt,
 // danach gecacht) – Küsten, See, Fluss, Regionen und Wege wie in der Welt,
 // statt überlappender Farb-Ovale.
-// Stufe 65/66 (Rainer): Kartenbild der einen großen Map (roh
-// x −1450…980, z −800…1580) inkl. Sturmlande, Dämme und Grenzen.
+// Stufe 65/66/69 (Rainer): Kartenbild der einen großen Map (roh
+// x −1450…980, z −800…1580) inkl. Sturmlande, Festland und Grenzen.
 const terrainMapCache = new Map<string, string>();
 const terrainMapImgCache = new Map<string, HTMLImageElement>();
 /** Stufe 41/66: Terrain-Bild der einen großen Map als <img> für die Minimap. */
@@ -16818,7 +16830,7 @@ function fogMapImage(cells: string[], mapId: MapId): string {
   const g = canvas.getContext("2d");
   if (!g) return "";
   const known = new Set(cells);
-  g.fillStyle = "rgba(6,8,12,0.92)";
+  g.fillStyle = "rgba(6,10,14,0.58)"; // Stufe 69: Festland bleibt sichtbar, unerforscht nur abgedunkelt
   for (let cx = minCx; cx < maxCx; cx++) {
     for (let cz = minCz; cz < maxCz; cz++) {
       if (!known.has(discoveryCellKey(cx, cz))) g.fillRect((cx - minCx) * px, (cz - minCz) * px, px, px);
@@ -16888,8 +16900,9 @@ function terrainMapImage(mapId: MapId): string {
         if (z > 168 && x > 130) col = mix(col, [46, 112, 62], 0.65); // Yumara-Dschungel
         if (z < -240 && x > -330 && x < 350) col = mix(col, [168, 160, 82], 0.5); // Königssteppe
         if (x > 320 && z > -580 && z < 200) col = mix(col, [46, 122, 74], 0.55); // Smaragdlande
-        if (x < -520 && z < 620) col = mix(col, [96, 92, 128], 0.45); // Mondlande silber-violett
-        if (z >= 620) { // Stufe 65: Sturmlande rot-braun, Rotwald dunkelrot
+        // Stufe 69: Färbung nach Fraktionsgebiet auf dem Festland
+        if (x < -470 && z < 470) col = mix(col, [88, 92, 110], 0.5); // Mondlande + West-/Südgrenzland
+        if (x < -470 && z >= 470) { // Sturmlande rot-braun, Rotwald dunkelrot
           col = mix(col, [122, 90, 58], 0.5);
           const rotwaldD = Math.hypot(x + 900, z - 860);
           if (rotwaldD < 130) col = mix([96, 58, 40], col, Math.max(0, Math.min(1, (rotwaldD - 70) / 60)));
@@ -16918,15 +16931,19 @@ function terrainMapImage(mapId: MapId): string {
     g.lineTo(toPx(rx2 * WORLD_SCALE), toPy(rz2 * WORLD_SCALE));
     g.stroke();
   }
-  // Stufe 68 (Rainer: „welten aka fraktion sind nicht verbunden“):
-  // West- und Süddamm auf der Karte dick und gold umrandet zeichnen,
-  // damit die Landverbindung der drei Fraktionsländer sofort sichtbar
-  // ist (vorher nur dünne Straßenlinie + Gelände-Abtastung).
-  // Koordinaten roh, Karte ist Runtime (×WORLD_SCALE wie Straßen).
+  // Stufe 68/69 (Rainer: „welten aka fraktion sind nicht verbunden“ /
+  // „sind nicht zusammen!“): West-/Südstraße und Straßen zur Mitte
+  // auf der Karte dick und gold umrandet zeichnen, damit das eine
+  // Festland sofort sichtbar ist. Koordinaten roh, Karte Runtime.
   {
     const dams: [number, number][][] = [
-      [[-700, -80], [-590, -80], [-470, -70], [-290, -58], [-198, -32]],
-      [[-1020, 66], [-1020, 240], [-1020, 470], [-1020, 710], [-1020, 884]],
+      [[-700, -80], [-590, -80], [-470, -70], [-290, -58], [-198, -32]], // Weststraße
+      [[-1020, 66], [-1020, 240], [-1020, 470], [-1020, 710], [-1020, 884]], // Südstraße
+      [[-470, -70], [-470, 200], [-470, 470]],
+      [[-1020, 470], [-760, 470], [-470, 470]],
+      [[-258, 52], [-420, 150], [-470, 470]],
+      [[-800, 120], [-720, 320], [-470, 470]],
+      [[-470, 470], [-580, 620], [-700, 760]],
     ];
     for (const [width, style] of [[5.2, "rgba(58,42,20,0.95)"], [3.2, "rgba(255,213,79,0.98)"]] as const) {
       g.strokeStyle = style;
@@ -16950,7 +16967,8 @@ function terrainMapImage(mapId: MapId): string {
     else g.lineTo(toPx(x), toPy(z));
   });
   g.stroke();
-  // Stufe 66 (Rainer): klare Grenzen + Gebietsnamen auf der einen großen Map
+  // Stufe 66/69 (Rainer): klare Grenzen auf dem einen Festland;
+  // Länder-/Grenzland-/Mitte-Namen stehen als Overlay über dem Nebel.
   if (bounds.minX < -470 * WORLD_SCALE) {
     const bx = (x: number) => toPx(x * WORLD_SCALE);
     const bz = (z: number) => toPy(z * WORLD_SCALE);
@@ -16959,7 +16977,7 @@ function terrainMapImage(mapId: MapId): string {
     g.setLineDash([7, 5]);
     g.beginPath();
     g.moveTo(bx(-470), bz(-800));
-    g.lineTo(bx(-470), bz(470));
+    g.lineTo(bx(-470), bz(720));
     g.moveTo(bx(-1450), bz(470));
     g.lineTo(bx(-470), bz(470));
     g.stroke();
@@ -16973,13 +16991,8 @@ function terrainMapImage(mapId: MapId): string {
       g.fillStyle = "#ffe9b0";
       g.fillText(text, bx(x), bz(z));
     };
-    label("☀️ Sonnenbund-Land", 260, -420, 17);
-    label("🌙 Mondlande", -1010, -430, 17);
-    label("⚔️ Sturmlande", -1010, 1300, 17);
-    label("🚩 Grenze Westmeer", -470, -300, 11);
-    label("🚩 Grenze Sturmmeer", -760, 452, 11);
-    label("🛤️ Westdamm", -440, -120, 11);
-    label("🛤️ Süddamm", -960, 470, 11);
+    label("🛤️ Weststraße", -440, -120, 11);
+    label("🛤️ Südstraße", -960, 470, 11);
     label("🕳️ Tunnel Grauwacht", 0, 165, 11);
     label("🕳️ Tunnel Noctara", -1020, 118, 11);
     label("🕳️ Tunnel Klingenhafen", -1020, 1140, 11);
@@ -17062,9 +17075,9 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const pinchRef = useRef<{ dist: number; scale: number } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
-  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof"]); // Stufe 61
+  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof", "mitte"]); // Stufe 61/69
   const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss", "schattenkatakomben", "kristallminen", "archiv-der-leere", "wrackhoehle"]); // Stufe 61
-  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "schattenmoor", "kristallberge", "leerenruinen", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof"]); // Stufe 61
+  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "schattenmoor", "kristallberge", "leerenruinen", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof", "mitte", "westgrenzland", "suedgrenzland", "mittelland"]); // Stufe 61/69
   const showPoi = (id: string) => {
     const poi = POIS.find((pp) => pp.id === id);
     if (!poi || !onMap(poi.x, poi.z)) return false; // Stufe 66: eine große Map
@@ -17186,7 +17199,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 ["🏠 Wohnviertel", 17, 50, 24, 42, "rgba(42,107,94,0.55)"],
                 ["🛒 Markt & 🏦 Bank", 83, 50, 24, 42, "rgba(201,162,75,0.4)"],
                 ["🕊️ Friedensplatz", 50, 50, 30, 30, "rgba(127,231,210,0.3)"],
-                ["🕳️ Tunnelhalle · Grauwacht · 🌙 Noctara · ⚔️ Klingenhafen – alle kostenlos zu Fuß", 50, 90, 84, 13, "rgba(36,113,163,0.55)"],
+                ["🕳️ Tunnelhalle · Tunnel nach Grauwacht, Noctara, Klingenhafen & zur Mitte kostenlos", 50, 90, 84, 13, "rgba(36,113,163,0.55)"],
               ] as const).map(([label, lx, ly, w, h, bg]) => (
                 <div
                   key={label}
@@ -17216,6 +17229,47 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                   style={{ filter: "blur(2px)", ...cropStyle }}
                 />
               )}
+              {/* Stufe 69: Grenzen, Straßen zur Mitte und Länder-Namen
+                  ÜBER dem Nebel – das eine Festland ist sofort sichtbar,
+                  auch wo noch nicht erkundet. (Rohkoordinaten × WORLD_SCALE) */}
+              <svg
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                viewBox={`${bounds.minX} ${bounds.minZ} ${bw} ${bh}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {([
+                  [[-700, -80], [-590, -80], [-470, -70], [-290, -58], [-198, -32]],
+                  [[-1020, 66], [-1020, 240], [-1020, 470], [-1020, 710], [-1020, 884]],
+                  [[-470, -70], [-470, 200], [-470, 470]],
+                  [[-1020, 470], [-760, 470], [-470, 470]],
+                  [[-258, 52], [-420, 150], [-470, 470]],
+                  [[-800, 120], [-720, 320], [-470, 470]],
+                  [[-470, 470], [-580, 620], [-700, 760]],
+                ] as const).map((pts, i) => (
+                  <polyline key={i} points={pts.map(([x, z]) => `${x * WORLD_SCALE},${z * WORLD_SCALE}`).join(" ")} fill="none" stroke="rgba(255,213,79,0.9)" strokeWidth={7 * WORLD_SCALE} strokeLinejoin="round" />
+                ))}
+                <line x1={-470 * WORLD_SCALE} y1={-800 * WORLD_SCALE} x2={-470 * WORLD_SCALE} y2={720 * WORLD_SCALE} stroke="rgba(255,213,79,0.95)" strokeWidth={5 * WORLD_SCALE} strokeDasharray={`${26 * WORLD_SCALE} ${18 * WORLD_SCALE}`} />
+                <line x1={-1450 * WORLD_SCALE} y1={470 * WORLD_SCALE} x2={-470 * WORLD_SCALE} y2={470 * WORLD_SCALE} stroke="rgba(255,213,79,0.95)" strokeWidth={5 * WORLD_SCALE} strokeDasharray={`${26 * WORLD_SCALE} ${18 * WORLD_SCALE}`} />
+                <circle cx={-470 * WORLD_SCALE} cy={470 * WORLD_SCALE} r={26 * WORLD_SCALE} fill="rgba(127,231,210,0.35)" stroke="#7fe7d2" strokeWidth={6 * WORLD_SCALE} />
+              </svg>
+              {([
+                ["☀️ Sonnenbund-Land", 260, -420],
+                ["🌙 Mondlande", -1010, -430],
+                ["⚔️ Sturmlande", -1010, 1300],
+                ["🚩 Westgrenzland", -470, -300],
+                ["🚩 Südgrenzland", -760, 430],
+                ["🌾 Mittelland", -400, 330],
+                ["🕳️ Mitte · Unterstadt-Tunnel", -470, 545],
+              ] as const).map(([label, lx, lz]) => (
+                <div
+                  key={label}
+                  className="pointer-events-none absolute whitespace-nowrap rounded bg-black/55 px-1.5 py-0.5 text-[11px] font-bold text-[#ffe9b0]"
+                  style={{ ...toPct(lx * WORLD_SCALE, lz * WORLD_SCALE), transform: `translate(-50%,-50%) scale(${counter})` }}
+                >
+                  {label}
+                </div>
+              ))}
             </>
           )}
           {/* Stufe 53: Gebiete als große Territorien wie in New World –
@@ -17264,7 +17318,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                     return;
                   }
                   if (!onMap(poi.x, poi.z)) {
-                    addToast(`🕳️ ${poi.name} liegt nicht an der Oberfläche – Schnellreise geht nur auf der einen großen Map. Weg dorthin: Tunnel/Dämme.`, "#ffcc80");
+                    addToast(`🕳️ ${poi.name} liegt nicht an der Oberfläche – Schnellreise geht nur auf der einen großen Map. Weg dorthin: zu Fuß über das Festland oder durch den Tunnel.`, "#ffcc80");
                     return;
                   }
                   if (!unlocked) {
@@ -17576,7 +17630,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
-        <span className="w-full">🗺️ Eine große Map (Stufe 66/67): <b>{bounds.name}</b> ({bounds.owner}) mit Sonnenbund-Land, Mondlanden und Sturmlanden. Westdamm, Süddamm, Schwimmen und die Tunnel zur Tiefenstadt verbinden alles, Grenzen sind klar markiert, aber offen, Wachen greifen niemanden an. Karte zoomen bis 600 % (Knöpfe/Mausrad/Doppelklick/Pinch). Schnellreise auf der ganzen Map.</span>
+        <span className="w-full">🗺️ Ein Festland (Stufe 69): <b>{bounds.name}</b> ({bounds.owner}) mit Sonnenbund-Land, Mondlanden und Sturmlanden. Weststraße, Südstraße, Mittelland und die Tunnel zur Tiefenstadt (auch in der Mitte) verbinden alles, Grenzen sind klar markiert, aber offen, Wachen greifen niemanden an. Karte zoomen bis 600 % (Knöpfe/Mausrad/Doppelklick/Pinch). Schnellreise auf der ganzen Map.</span>
         {((story && !onMap(story.x, story.z)) || (tracked && !onMap(tracked.x, tracked.z))) && (
           <span className="w-full font-bold text-[#ffcc80]">🕳️ Dein Questziel liegt in der Tiefenstadt/Instanz – geh durch den Tunnel dorthin.</span>
         )}

@@ -53,6 +53,10 @@ const PLACES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Felsenwacht", x: -1220, z: 1080, r: 58 },
   { name: "Klingenlager", x: -1180, z: 820, r: 48 },
   { name: "Wrackdorf", x: -1140, z: 1400, r: 55 },
+  { name: "Platz der Mitte", x: -470, z: 470, r: 66 }, // Stufe 69
+  { name: "Westgrenzland", x: -470, z: -220, r: 150 },
+  { name: "Südgrenzland", x: -1020, z: 470, r: 150 },
+  { name: "Mittelland", x: -400, z: 330, r: 130 },
   { name: "Sturmsee", x: -900, z: 1320, r: 62 },
   { name: "Tiefenstadt", x: 1500, z: 2150, r: 260 },
 ];
@@ -104,7 +108,7 @@ const GENERAL = [
   "Reittiere kaufst du im Stall, nicht im Menü. Mit T steigst du auf und ab, Shift ist der Galopp.",
   "Füttere und bürste dein Reittier: Gut gepflegt läuft es bis zu neun Prozent schneller.",
   "Schwimmen geht auch: Einfach ins tiefe Wasser laufen, V taucht ab, Leertaste taucht wieder auf.",
-  "Alles eine große Map: Westdamm, Süddamm und der Tunnel zur Unterstadt verbinden die Länder – klare Grenzen, aber offen.",
+  "Alle Länder sind ein Festland: Weststraße, Südstraße, Mittelland und der Tunnel in der Mitte zur Unterstadt verbinden alles – klare Grenzen, aber offen.",
   "Fremde Fraktion in einer Siedlung? Kein Problem: Die Wachen greifen niemanden an, alle sind willkommen.",
   "Stadtwächter sind echte Kämpfer und tötbar – aber nach 90 Sekunden steht eine neue Wache am Posten. Lohnt sich selten.",
   "In Dörfern und Städten stehen keine Feinde. Die Kreaturen warten draußen in der Wildnis, wo sie hingehören.",
@@ -286,7 +290,7 @@ const ROLE_TIPS: [RegExp, string[]][] = [
     "Petri Heil! Schwimmer beobachten: Zucken heißt necken, Verschwinden heißt Biss – dann sofort ziehen!",
     "Beim Einholen Linksklick halten, aber loslassen, wenn der Fisch kämpft. Sonst reißt die Schnur.",
     "Krabben zwicken am Strand und knacken Fässer. Erlege sie draußen an der Küste, im Hafen ist es sicher.",
-    "Übers Westmeer führt der Westdamm bei Silberhain – oder du schwimmst einfach rüber. Alles eine große Map!",
+    "Die Weststraße führt bei Silberhain durchs Westgrenzland – ein Festland, du läufst einfach rüber!",
     "Der Leuchtturm zeigt den Weg im Sturm. Wer sein Licht sieht, ist fast zu Hause.",
     "Frischer Fisch gefällig? Am Kai fängst du ihn selbst, am Markt kaufst du ihn. Beides ehrlich.",
     "Sturm kommt schnell an der Küste. Wenn die Möwen schreien, such dir einen festen Stand.",
@@ -316,10 +320,10 @@ const ROLE_TIPS: [RegExp, string[]][] = [
   ]],
   [/tunnelwächter|tunnelhüter|tunnel/, [
     "Durch den Tunnel geht es zu Fuß in die Unterstadt – kostenlos, immer offen.",
-    "Grauwacht, Noctara und Klingenhafen sind über die Tunnel und die neutrale Tiefenstadt verbunden.",
-    "Eine große Map: Westdamm, Süddamm und Tunnel verbinden alle Länder.",
+    "Grauwacht, Noctara, Klingenhafen und die Mitte sind über die Tunnel und die neutrale Tiefenstadt verbunden.",
+    "Eine große Map: Weststraße, Südstraße und Tunnel verbinden alle Länder.",
     "Die Tiefenstadt gehört keiner Fraktion. Dort handeln und craften alle friedlich zusammen.",
-    "Jede Fraktion hat ihr eigenes Land mit klarer Grenze – alles auf einer großen Map, verbunden durch Dämme und Tunnel.",
+    "Jede Fraktion hat ihr eigenes Land mit klarer Grenze – alles ein Festland, verbunden durch Grenzland, Mittelland und Tunnel.",
     "Wer die Geschichte vom Fraktionsland hören will, fragt mich einfach – ich hüte den Tunnel und kenne sie alle.",
     "Am Tunnelplatz ist es sicher, Wachen stehen bereit – und greifen niemanden an, alle Fraktionen sind willkommen.",
     "Kein Ticket, kein Fahrpreis, keine Umwege. So einfach ist Reisen in Auralis: einfach durch den Tunnel gehen.",
@@ -359,7 +363,7 @@ const PLACE_TIPS: Record<string, string[]> = {
     "Gasthaus Zur Sturmähre, Lagerhaus und Werkbank stehen hier bereit. Respawn am Gasthaus nicht vergessen!",
   ],
   Segelhafen: [
-    "Segelhafen ist unser Hafen mit roten Segeln und Leuchtturm. Über das Sturmmeer führt der Süddamm – oder du schwimmst.",
+    "Segelhafen ist unser Hafen mit roten Segeln und Leuchtturm. Die Südstraße führt übers Südgrenzland in die Mondlande – ein Festland!",
     "Am Kai kannst du angeln, Sturmkrabben knacken die Fässer am Strand südlich vom Hafen.",
     "Die Sturmlaterne im Süden ist unser Leuchtturm. Von dort siehst du das ganze Sturmmeer.",
     "Unsere Wachen sind Level 20. Im Hafen bist du sicher, Piraten und Krabben stehen nur draußen.",
@@ -389,7 +393,7 @@ const PLACE_TIPS: Record<string, string[]> = {
   Noctara: [
     "Noctara ist die Hauptstadt der Nachtwacht: tausend Laternen, Markt, Handwerk +45 % und Wachen Level 35.",
     "Der Mondtunnel liegt südlich vor dem Südtor. Tunnelwächterin Nyra Mond hütet ihn – durch den Tunnel geht es kostenlos zu Fuß in die Tiefenstadt.",
-    "Übers Westmeer führt der Westdamm bei Silberhain ins Sonnenbund-Land – schwimmen geht auch, alles eine große Map.",
+    "Die Weststraße führt bei Silberhain durchs Westgrenzland ins Sonnenbund-Land – ein Festland, einfach rüberlaufen.",
   ],
   Grauwacht: [
     "Grauwacht ist die Hauptstadt des Sonnenbunds: Markt, Handwerksviertel, Gasthaus, Stall und die Gildenhalle.",
@@ -407,12 +411,12 @@ const PLACE_TIPS: Record<string, string[]> = {
 const PLACE_STORIES: Record<string, string[]> = {
   Sturmsee: [
     "Der Sturmsee ist der große See der Sturmlande – Angler aus allen Dörfern kommen an seine Ufer, und bei Sturm peitscht der Wind das Wasser gegen die Stege.",
-    "Südlich glitzert die Sturmlaterne über dem Sturmmeer, westlich geht es nach Wrackdorf. Über den Süddamm und durch den Tunnel bist du mit allen Ländern verbunden.",
+    "Südlich glitzert die Sturmlaterne über dem Sturmmeer, westlich geht es nach Wrackdorf. Über die Südstraße, das Mittelland und durch den Tunnel bist du mit allen Ländern verbunden.",
   ],
   Klingenhafen: [
     "Klingenhafen wurde von der Sturmklinge gegründet, als die Fraktionen das Land teilten. Rote Segel, Messing und Klingen – das ist unser Zeichen.",
     "Die Mauer steht seit der Teilung. Vier Tore, acht Türme und Wachen Level 35 – hier kommt kein Feind herein.",
-    "Früher segelten wir über das Sturmmeer. Heute verbinden uns Süddamm und Tunnel durch die Tiefenstadt mit den anderen Ländern.",
+    "Früher segelten wir über das Sturmmeer. Heute sind wir ein Festland – Südstraße, Mittelland und Tunnel verbinden uns mit den anderen Ländern.",
   ],
   Rotsegel: [
     "Rotsegel heißt so wegen der roten Segel unserer Fischerboote. Man sieht sie schon von der Straße aus leuchten.",
@@ -423,7 +427,7 @@ const PLACE_STORIES: Record<string, string[]> = {
     "Die Felder wurden gerodet, als die Sturmklinge hierher kam. Jeder Acker hat seinen Namen und seine Geschichte.",
   ],
   Segelhafen: [
-    "Segelhafen war einst der größte Hafen der Sturmlande. Heute ist er ruhig – Damm und Tunnel haben die Schiffe ersetzt.",
+    "Segelhafen war einst der größte Hafen der Sturmlande. Heute ist er ruhig – Festland und Tunnel haben die Schiffe ersetzt.",
     "Die Sturmlaterne südlich von hier hat schon manches Schiff im Sturm nach Hause gebracht.",
   ],
   Mühlenau: [

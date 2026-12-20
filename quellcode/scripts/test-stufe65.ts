@@ -19,8 +19,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2, Editor v1.9.18 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2"
+check("Version v6.9 Stufe 69 + Package 6.9.0, Editor v1.9.18 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 check("Changelog Stufe 65 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 65 / v6.5") >= 0
@@ -105,7 +105,7 @@ check("App: Kartenbild/Fog eine Map, Grenzlinien statt Abdunkeln (Stufe 66)",
   && app.includes("Grenzlinien"));
 check("Schrein/Stadt/Dungeon-Listen um Sturmlande ergänzt",
   app.includes('klingenhafen: "klingenhafen"') && app.includes('"wrackhoehle"')
-  && app.includes('"sturmbahnhof"]'));
+  && app.includes('"sturmbahnhof", "mitte"]')); // Stufe 69: Mitte in cityIds
 
 // Terrain / Wasser / Kegel / Grenze
 check("Rotsegel/Klingenhafen/Mühlenau trocken, Mondhafen-Becken nur z<340",

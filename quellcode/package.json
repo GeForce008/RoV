@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.8.2 – Stufe 68: Editor v1.9.18 Kollisions-Anzeige standardmäßig aus/dezent, Haus-Kollision strikt am Fußabdruck (Audit), Gebiete-Menü mit funktionierenden Dungeon-Sprüngen (Kamera-Klemmung instanzfähig). Gelände-Fix v6.8.1 bleibt.",
+  "description": "Auralis v6.9 – Stufe 69: Länder zusammen, ein Festland statt Meer (West-/Südgrenzland, Mittelland), Platz der Mitte mit Tunnel in die Unterstadt (vier Ausgänge, Edda), Karte/Nebel gefixt, Angeln ohne E. Gelände-Fix v6.8.1 und Editor v1.9.18 (Kollision/Gebiete) bleiben.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -68,9 +68,10 @@
     "test:stufe66": "bun ./scripts/test-stufe66.ts",
     "test:stufe67": "bun ./scripts/test-stufe67.ts",
     "test:stufe68": "bun ./scripts/test-stufe68.ts",
+    "test:stufe69": "bun scripts/test-stufe69.ts",
     "test:v681-terrain": "bun ./scripts/test-v681-terrain.ts",
     "test:v682-editor": "bun ./scripts/test-v682-editor.ts"
   },
   "type": "module",
-  "version": "6.8.2"
+  "version": "6.9.0"
 }

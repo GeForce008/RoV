@@ -15,17 +15,17 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2, Editor unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2"
+check("Version v6.9 Stufe 69 + Package 6.9.0, Editor unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
   && /EDITOR_VERSION = "Editor v1\.9\.\d+"/.test(boot));
 check("Changelog Stufe 68 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 68 / v6.8") >= 0
   && app.indexOf("Stufe 68 / v6.8") < app.indexOf("Stufe 67 / v6.7")
   && app.includes("Fraktion 4 noch nicht gebaut")
   && app.includes("Mitspieler weiter simuliert"));
-check("Lade-Tipp Stufe 68 oben (Welten verbunden, Gold-Dämme)",
-  sponsors.indexOf("Tipp Stufe 68:") >= 0
-  && sponsors.indexOf("Tipp Stufe 68:") < sponsors.indexOf("Tipp Stufe 67:"));
+check("Lade-Tipp Stufe 69 oben (Festland/Mitte), Stufe 67 darunter",
+  sponsors.indexOf("Tipp Stufe 69:") >= 0
+  && sponsors.indexOf("Tipp Stufe 69:") < sponsors.indexOf("Tipp Stufe 67:"));
 
 // Dämme 26 m breit (halbe Breite 13), Höhen unverändert trocken
 check("causeways: West-/Süddamm halbe Breite 13, Höhe 2,4/2,6",
@@ -39,25 +39,25 @@ check("causeways: West-/Süddamm halbe Breite 13, Höhe 2,4/2,6",
 const mainMaxZ = -225 + 1300 / 2;
 const sturmMinZ = 1047.5 - 1245 / 2;
 const sturmMaxZ = 1047.5 + 1245 / 2;
-const sturmMinX = -959.375 - 981.25 / 2;
-const sturmMaxX = -959.375 + 981.25 / 2;
+const sturmMinX = -803.125 - 1293.75 / 2;
+const sturmMaxX = -803.125 + 1293.75 / 2;
 check(`Exakte Naht roh z=${mainMaxZ} = Sturmlande-Minimum ${sturmMinZ}, Südende ${sturmMaxZ}, x ${sturmMinX}…${sturmMaxX}`,
   mainMaxZ === 425 && sturmMinZ === 425 && sturmMaxZ === 1670
-  && sturmMinX === -1450 && sturmMaxX === -468.75);
+  && sturmMinX === -1450 && sturmMaxX === -156.25);
 check("sGeo-Maße/Zentrum/Translate im Code (Runtime ×WORLD_SCALE)",
-  engine.includes("new THREE.PlaneGeometry(981.25 * WORLD_SCALE, 1245 * WORLD_SCALE")
-  && engine.includes("this.lowPower ? 240 : 480, this.lowPower ? 305 : 610")
-  && engine.includes("sPos.getX(i) / WORLD_SCALE - 959.375")
+  engine.includes("new THREE.PlaneGeometry(1293.75 * WORLD_SCALE, 1245 * WORLD_SCALE")
+  && engine.includes("this.lowPower ? 317 : 633, this.lowPower ? 305 : 610")
+  && engine.includes("sPos.getX(i) / WORLD_SCALE - 803.125")
   && engine.includes("sPos.getZ(i) / WORLD_SCALE + 1047.5")
-  && engine.includes("sGeo.translate(-859.375 * WORLD_SCALE, 0, 1272.5 * WORLD_SCALE)")
+  && engine.includes("sGeo.translate(-703.125 * WORLD_SCALE, 0, 1272.5 * WORLD_SCALE)")
   && !engine.includes("1340 * WORLD_SCALE")
   && engine.includes("mergeGeometries([geo, sGeo], false)")
   && engine.includes("ground.frustumCulled = false;"));
 check("Kein rz2<470-Skip mehr (Süddamm-Straße auch im Naht-Streifen)",
   !engine.includes("if (rz2 < 470) continue"));
-check("Damm-Färbung Haupt- + Sturmlande-Mesh (Erdstraße + Sand-Schultern)",
+check("Straßen-Färbung Haupt- + Sturmlande-Mesh (Erdstraße, keine Sand-Schultern Stufe 69)",
   (engine.match(/damD < 4\.4/g) ?? []).length === 2
-  && (engine.match(/damD < 13 && h < 3\.4/g) ?? []).length === 2
+  && (engine.match(/damD < 13 && h < 3\.4/g) ?? []).length === 0
   && engine.includes("distSeg(ox, oz, -620, -80, -260, -55)")
   && engine.includes("distSeg(ox, oz, -1020, 175, -1020, 775)"));
 

@@ -28,8 +28,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2");
+check("Version v6.9 Stufe 69 + Package 6.9.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0");
 check("Editor v1.9.18 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
@@ -44,10 +44,10 @@ check("mapIdAt/sameMap: eine Oberwelt-Map, Tiefenstadt eigen, Instanz erkannt (S
   && mapIdAt(4000, 2150) === "tiefenstadt" && mapIdAt(4000, 420) === "instanz"
   && sameMap(0, 0, W(100), W(100)) && sameMap(0, 0, W(-1020), W(-24))
   && !sameMap(4000, 2150, 0, 0) && sameMap(4000, 2150, 4100, 2200));
-check("Westmeer offen: Damm/Schwimmen/Tunnel, klare Grenze, Frieden (Stufe 66)",
+check("Westgrenzland offen: Festland/Tunnel, klare Grenze, Frieden (Stufe 66/69)",
   !engine.includes("blockedEast") && engine.includes("crossedWest")
   && engine.includes("buildGrenzenTunnel66")
-  && engine.includes("Grenze Westmeer")
+  && engine.includes("Westgrenzland")
   && engine.includes("buildMondlande61") && engine.includes("Bojen"));
 
 // Kein Schiff mehr, nur Zug durch die Tiefenstadt

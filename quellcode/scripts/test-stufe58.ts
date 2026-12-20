@@ -17,8 +17,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.4 Stufe 64 + Package 6.4.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
+check("Version v6.5 Stufe 65 + Package 6.5.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
 check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("POIs/Zonen/Straßen neue Stadtteile (roh)",
   engine.includes('{ id: "grauwacht-neustadt", name: "Neustadt von Grauwacht", x: 138, z: 94')

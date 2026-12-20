@@ -28,8 +28,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.4 Stufe 64 + Package 6.4.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
+check("Version v6.5 Stufe 65 + Package 6.5.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
@@ -154,7 +154,7 @@ check("Neue Kreaturen gespawnt (Silberhirsch/-krabbe, Mondbär, Schatteneber, Kr
 check("Weltkarte/Minimap nur aktuelle Map (bounds/crop/onMap/Tiefenstadt-Plan)",
   app.includes("MAP_DEFS[currentMap]") && app.includes("cropStyle")
   && app.includes("onMap(poi.x, poi.z)") && app.includes("Getrennte Maps (Stufe 6")
-  && app.includes("Tiefenstadt · neutral") && app.includes("Westmeer-Linie"));
+  && app.includes("Tiefenstadt · neutral") && app.includes("Bojenlinien"));
 check("Keine Map-Sprünge: Makler/Haus/Gasthaus/Respawn/PvP/Story/Kopfgeld",
   app.includes("Besichtigung nur auf derselben Map")
   && app.includes("Haus-Teleport nur auf derselben Map")

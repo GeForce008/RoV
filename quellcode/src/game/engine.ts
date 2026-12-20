@@ -127,6 +127,7 @@ UNDERGROUND_STATIONS,
 MAP_DEFS, MOND_TRAIN_PRICE, STURM_TRAIN_PRICE, SEA_BARRIER_X, GUARD_ZONES, guardZoneAt, mapIdAt, sameMap,
 type MapId, type FactionId
 } from "./state";
+import { npcTipsFor, npcStoriesFor, placeNameAt } from "./tips"; // Stufe 65
 
 /** Stufe 30: Welt 1,7x linear (780 m -> 1326 m, Fläche ~2,9x).
  *  Bau-Regime: Alle build*-Funktionen arbeiten weiter in den alten
@@ -1007,7 +1008,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   },
   maklerin: {
     start: {
-      text: "Willkommen im Maklerhaus von Grauwacht, {player}! Ich bin Maklerin Freya. Hier siehst du alle freien Häuser und Grundstücke mit Preis, Größe und Lage – auf der Karte markiert. Zur Besichtigung läufst du hin oder ich zoome dich direkt hin, und nach Kauf oder Abbruch bringe ich dich sauber hierher zurück.",
+      text: "Willkommen im Maklerhaus von {place}, {player}! Ich bin {name}. Hier siehst du alle freien Häuser und Grundstücke mit Preis, Größe und Lage – auf der Karte markiert. Zur Besichtigung läufst du hin oder ich zoome dich direkt hin, und nach Kauf oder Abbruch bringe ich dich sauber hierher zurück.",
       options: [
         { id: "makler", label: "Zeig mir die freien Häuser & Grundstücke.", panel: "makler" },
         { id: "ablauf", label: "Wie läuft eine Besichtigung ab?", next: "ablauf" },
@@ -1285,10 +1286,10 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   },
   wirtin: {
     start: {
-      text: "Willkommen in der Salzgischt, {player}! Fischsuppe, dunkles Bier und ein warmes Bett – die Seefahrer schwören drauf. Setz dich!",
+      text: "Willkommen in meinem Gasthaus hier in {place}, {player}! Ich bin {name}. Fischsuppe, dunkles Bier und ein warmes Bett – die Reisenden schwören drauf. Setz dich!",
       options: [
         { id: "heal", label: "Eine Fischsuppe, bitte. (Heilung)", action: "heal" },
-        { id: "buff", label: "Auf die Sturmklinge! (Segen)", action: "buff" },
+        { id: "buff", label: "Auf {place}! (Segen)", action: "buff" },
         { id: "geruecht", label: "Was erzählt man sich im Hafen?", next: "geruecht" },
         END,
       ],
@@ -1516,7 +1517,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   // ── Stufe 47 (Rainer): Dienst-NPCs in eigenen Häusern ──────────────
   barbierin: {
     start: {
-      text: "Willkommen im Barbierhaus, {player}! Ich bin Lotta. Setz dich vor den Spiegel – Frisur, Bart, Gesicht und Outfit ändern wir hier, dein Held bleibt sonst ganz der alte.",
+      text: "Willkommen im Barbierhaus von {place}, {player}! Ich bin {name}. Setz dich vor den Spiegel – Frisur, Bart, Gesicht und Outfit ändern wir hier, dein Held bleibt sonst ganz der alte.",
       options: [
         { id: "barbier", label: "🪞 Aussehen ändern. (Barbier)", panel: "barbier" },
         { id: "tipp", label: "Was steht mir?", next: "tipp" },
@@ -1530,7 +1531,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   },
   stallmeisterin: {
     start: {
-      text: "Willkommen im Stall von Grauwacht, {player}! Ich bin Frieda. Pferde, Kampfeber, Waldhirsch und Riesen-Grauwolf – und Reitrennen startest du auch hier bei mir, nicht im Menü.",
+      text: "Willkommen im Stall von {place}, {player}! Ich bin {name}. Pferde, Kampfeber, Waldhirsch und Riesen-Grauwolf – und Reitrennen startest du auch hier bei mir, nicht im Menü.",
       options: [
         { id: "stall", label: "🐴 Zeig mir die Reittiere & Rennen.", panel: "reittier" },
         { id: "rennen", label: "Wie laufen die Reitrennen?", next: "rennen" },
@@ -1544,7 +1545,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   },
   jaeger: {
     start: {
-      text: "Wulfhart, Jäger von Grauwacht. *lacht* Ja, ich verkaufe dir einen Wolfswelpen, eine Katze oder sogar einen Drachling – Begleiter gibt es bei mir im Jägerhaus, nicht im Menü. Sie folgen dir und helfen im Kampf.",
+      text: "{name}, Jäger von {place}. *lacht* Ja, ich verkaufe dir einen Wolfswelpen, eine Katze oder sogar einen Drachling – Begleiter gibt es bei mir im Jägerhaus, nicht im Menü. Sie folgen dir und helfen im Kampf.",
       options: [
         { id: "begleiter", label: "🐾 Zeig mir deine Begleiter.", panel: "begleiter" },
         { id: "witz", label: "Verkaufst du auch Jäger?", next: "witz" },
@@ -1558,7 +1559,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
   },
   lagerverwalterin: {
     start: {
-      text: "Willkommen im Lagerhaus von Grauwacht, {player}! Ich bin Greta. Spielermarkt, Aufträge, Karawanen und die regionalen Lagerhäuser – alles hier bei mir, nicht im Menü. Im Menü schaust du nur nach, was du hast.",
+      text: "Willkommen im Lagerhaus von {place}, {player}! Ich bin {name}. Spielermarkt, Aufträge, Karawanen und die regionalen Lagerhäuser – alles hier bei mir, nicht im Menü. Im Menü schaust du nur nach, was du hast.",
       options: [
         { id: "spielermarkt", label: "🧰 Spielermarkt & Lager öffnen.", panel: "spielermarkt" },
         { id: "lager", label: "Wie funktionieren die Lagerhäuser?", next: "lager" },
@@ -1566,7 +1567,7 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       ],
     },
     lager: {
-      text: "Jedes Lager ist getrennt, wie in den großen Handelsstädten: Ware in der Frostmark liegt nicht in Grauwacht bereit. Ein- und Auslagern geht hier bei mir am Lagerhaus.",
+      text: "Jedes Lager ist getrennt, wie in den großen Handelsstädten: Ware in einer anderen Stadt liegt hier in {place} nicht bereit. Ein- und Auslagern geht hier bei mir am Lagerhaus.",
       options: [BACK, END],
     },
   },
@@ -1880,6 +1881,9 @@ interface Npc {
   target: THREE.Vector3;
   waitUntil: number;
   lines: string[];
+  /** Stufe 65: eigener Tipp-/Satz-Zähler je NPC (Rotation statt immer gleich). */
+  tipIdx?: number;
+  lineIdx?: number;
   panel?: string;
   simulatedPlayer?: boolean;
   /** Schlüssel in NPC_DIALOGS. */
@@ -2789,7 +2793,7 @@ function terrainHeightRaw(x: number, z: number): number {
         }
       }
       // Mondhafen-Becken: südlich der Stadt fällt das Gelände ins Wasser
-      if (z > 212 && x > -710 && x < -570) mh = Math.min(mh, 2.2 - (z - 212) * 0.2);
+      if (z > 212 && z < 340 && x > -710 && x < -570) mh = Math.min(mh, 2.2 - (z - 212) * 0.2); // Stufe 65: nur Mondhafen, sonst Häuser in Rotsegel/Sturmlanden unter Wasser
       const blended = mh * f + -3.2 * (1 - f);
       h = Math.max(h, blended);
     }
@@ -2947,7 +2951,7 @@ function terrainHeightRaw(x: number, z: number): number {
   }
   // Stufe 60: Mondhafen-Becken nach den Stadt-Plateaus einsenken,
   // damit Kai/Steg wirklich über Wasser stehen (nicht über Land).
-  if (z > 212 && x > -730 && x < -550) {
+  if (z > 212 && z < 340 && x > -730 && x < -550) { // Stufe 65: Becken endet an der Map-Grenze
     const basin = Math.max(-3.0, 2.2 - (z - 212) * 0.2)
       + Math.max(0, Math.abs(x + 640) - 45) * 0.12;
     h = Math.min(h, basin);
@@ -6304,8 +6308,9 @@ export class Engine {
           return noise(p) * 0.55 + noise(p * 2.13 + 7.3) * 0.3 + noise(p * 4.41 + 13.7) * 0.15;
         }
         float waveH(vec2 p) {
-          return fbm(p * 0.34 + vec2(uTime * 0.045, uTime * 0.032)) * 1.25
-            + fbm(p * 1.05 - vec2(uTime * 0.065, uTime * 0.05)) * 0.42;
+          // Stufe 65 FPS: ein fbm + Sinus statt zwei fbm (3 Aufrufe/Pixel)
+          return fbm(p * 0.34 + vec2(uTime * 0.045, uTime * 0.032)) * 1.45
+            + sin(p.x * 1.05 + p.y * 0.8 - uTime * 0.65) * 0.14;
         }
         float rstep(float hi, float lo, float x) { return 1.0 - smoothstep(lo, hi, x); }
         void main() {
@@ -7340,7 +7345,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Mondlande, Sturmlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); }], // Stufe 54/55/57/58/60/61/62/63/64: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
+      ["Mondlande, Sturmlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); this.buildSturmlande65(); }], // Stufe 54/55/57/58/60/61/62/63/64/65: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
@@ -17557,7 +17562,11 @@ export class Engine {
     grassGeo.translate(0, 0.45, 0);
     const flowerGeo = new THREE.SphereGeometry(0.17, 7, 6);
     flowerGeo.translate(0, 0.5, 0);
+    // Stufe 65: Stamm + Krone an denselben Punkten (vorher getrennt
+    // gestreut = rote Kegel ohne Stamm, auch am Wasser). Seed zurücksetzen.
+    const treeSeed = seed;
     scatter(this.lowPower ? 260 : 620, trunkGeo, [0x5a4030], 0.85, 1.35, 0, true);
+    seed = treeSeed;
     scatter(this.lowPower ? 260 : 620, crownGeo, [0x7a4a2a, 0xa85a34, 0x8a3a26, 0x6a5a2e], 0.85, 1.35, 0, true);
     scatter(this.lowPower ? 150 : 360, pineGeo, [0x3d5a34, 0x4a6b3a, 0x35502e], 0.8, 1.3, 0, true);
     scatter(this.lowPower ? 300 : 720, bushGeo, [0x4a6b3a, 0x7a5a2e, 0x8a4a2e], 0.7, 1.3, 0, false);
@@ -17577,7 +17586,476 @@ export class Engine {
         this.torch(x, z, false);
       }
     }
-    this.scene.add(mergedMesh(deco, 0.9, 0));
+    this.addDecoChunked(deco); // Stufe 65 FPS: in Zellen statt ein Riesen-Mesh
+  }
+
+  /**
+   * Stufe 65 (Rainer): „Fraktion 3 mehr Deko, Leben, alles – viel voller.“
+   * Klingenhafen und alle Dörfer bekommen Markt-/Hafen-/Bauern-Deko,
+   * Gärten, Wäscheleinen, Laternenketten, Karren, Tiere, Vogelzüge und
+   * eine sichtbare Weltgrenze (Berg-Ring + Bojenlinie statt schwarzer
+   * Leere). Alles in 90-m-Chunks (roh, ≈153 m Runtime) gemerged, damit das Radius-Laden die
+   * Deko außerhalb des Umkreises abschalten kann (FPS).
+   */
+  private buildSturmlande65() {
+    let seed = 65065;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const deco: THREE.BufferGeometry[] = [];
+    const Y = (x: number, z: number) => terrainHeight(x, z);
+    const box = (w: number, h: number, d: number, x: number, dy: number, z: number, c: number, ry = 0) =>
+      deco.push(colored(new THREE.BoxGeometry(w, h, d), c, x, Y(x, z) + dy, z, 0, ry, 0));
+    const cyl = (r1: number, r2: number, h: number, x: number, dy: number, z: number, c: number, seg = 9) =>
+      deco.push(colored(new THREE.CylinderGeometry(r1, r2, h, seg), c, x, Y(x, z) + dy, z));
+    const sph = (r: number, x: number, dy: number, z: number, c: number, sy = 1) =>
+      deco.push(colored(new THREE.SphereGeometry(r, 9, 7), c, x, Y(x, z) + dy, z, 0, 0, 0, 1, sy, 1));
+    const cone = (r: number, h: number, x: number, dy: number, z: number, c: number, seg = 8) =>
+      deco.push(colored(new THREE.ConeGeometry(r, h, seg), c, x, Y(x, z) + dy, z));
+
+    const crate = (x: number, z: number, ry = 0) => {
+      box(1.05, 1.05, 1.05, x, 0.53, z, 0x8a6a44, ry);
+      box(1.14, 0.14, 1.14, x, 1.02, z, 0x6a543c, ry);
+      this.addCircleCollider(x, z, 0.75);
+    };
+    const barrel = (x: number, z: number) => {
+      cyl(0.42, 0.48, 1.05, x, 0.53, z, 0x7a5636, 10);
+      cyl(0.5, 0.5, 0.1, x, 0.82, z, 0x4a3a2a, 10);
+      this.addCircleCollider(x, z, 0.55);
+    };
+    const sack = (x: number, z: number, c = 0xc8b088) => sph(0.55, x, 0.42, z, c, 0.82);
+    const bench = (x: number, z: number, ry = 0) => {
+      box(2.2, 0.14, 0.55, x, 0.55, z, 0x6a543c, ry);
+      box(2.2, 0.5, 0.1, x - Math.sin(ry) * 0.28, 0.95, z - Math.cos(ry) * 0.28, 0x6a543c, ry);
+      for (const s of [-0.85, 0.85]) box(0.14, 0.55, 0.5, x + Math.cos(ry) * s, 0.27, z - Math.sin(ry) * s, 0x4a3520, ry);
+    };
+    const tableSet = (x: number, z: number, ry = 0) => {
+      box(1.9, 0.12, 1.05, x, 0.82, z, 0x7a5c3e, ry);
+      for (const [dx, dz] of [[-0.8, -0.4], [0.8, -0.4], [-0.8, 0.4], [0.8, 0.4]] as const)
+        box(0.12, 0.82, 0.12, x + dx, 0.41, z + dz, 0x4a3520, ry);
+      sph(0.16, x - 0.4, 1.02, z, 0xb84a32);
+      cyl(0.09, 0.11, 0.24, x + 0.45, 1.0, z + 0.15, 0xd8dee8, 7);
+      bench(x, z + 1.05, ry);
+      this.addBoxCollider(x, z, 2.0, 1.2, ry);
+    };
+    const cart = (x: number, z: number, ry = 0, load = 0xd8b878) => {
+      box(2.9, 0.5, 1.7, x, 1.0, z, 0x6a543c, ry);
+      box(2.5, 0.75, 1.35, x, 1.55, z, load, ry);
+      for (const s of [-1, 1]) {
+        const wx = x + Math.sin(ry) * 0.95 * s, wz = z + Math.cos(ry) * 0.95 * s;
+        deco.push(colored(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 12), 0x4a3520, wx, Y(wx, wz) + 0.72, wz, Math.PI / 2, ry, 0));
+      }
+      box(1.9, 0.12, 0.12, x + Math.cos(ry) * 2.2, 0.75, z - Math.sin(ry) * 2.2, 0x5a4632, ry);
+      this.addBoxCollider(x, z, 3.1, 2.0, ry);
+    };
+    const fence = (x1: number, z1: number, x2: number, z2: number) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const n = Math.max(2, Math.round(len / 2.6));
+      for (let i = 0; i <= n; i++) {
+        const x = x1 + (x2 - x1) * (i / n), z = z1 + (z2 - z1) * (i / n);
+        box(0.16, 1.15, 0.16, x, 0.57, z, 0x5a4632);
+      }
+      const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+      const ry = Math.atan2(x2 - x1, z2 - z1) + Math.PI / 2;
+      box(len, 0.1, 0.08, mx, 0.92, mz, 0x6a543c, ry);
+      box(len, 0.1, 0.08, mx, 0.5, mz, 0x6a543c, ry);
+    };
+    const lanternString = (x1: number, z1: number, x2: number, z2: number) => {
+      for (const [x, z] of [[x1, z1], [x2, z2]] as const) cyl(0.07, 0.09, 4.4, x, 2.2, z, 0x3a2c1e, 6);
+      const cols = [0xffb74d, 0xb84a32, 0xffd8a8, 0xc9a24b];
+      for (let i = 1; i < 9; i++) {
+        const t = i / 9;
+        const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
+        const sag = Math.sin(t * Math.PI) * -0.85;
+        sph(0.21, x, 4.25 + sag, z, cols[i % cols.length]!, 1.25);
+      }
+    };
+    const bunting = (x1: number, z1: number, x2: number, z2: number) => {
+      const cols = [0xb84a32, 0xc9a24b, 0xe8dcc0, 0x7a4a6a];
+      for (let i = 1; i < 11; i++) {
+        const t = i / 11;
+        const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
+        cone(0.34, 0.85, x, 3.9 - Math.sin(t * Math.PI) * 0.7, z, cols[i % cols.length]!, 4);
+      }
+    };
+    const flowerBox = (x: number, z: number, ry = 0) => {
+      box(1.7, 0.42, 0.55, x, 0.35, z, 0x5a4030, ry);
+      for (let i = 0; i < 6; i++) {
+        const fx = x + Math.cos(ry) * (-0.7 + i * 0.28), fz = z - Math.sin(ry) * (-0.7 + i * 0.28);
+        sph(0.17, fx, 0.68, fz, [0xb84a32, 0xd8b878, 0xe8e0f0, 0xc86a3a][i % 4]!);
+        sph(0.2, fx, 0.55, fz, 0x4a7a3c, 0.7);
+      }
+    };
+    const woodpile = (x: number, z: number, ry = 0) => {
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 5 - r; i++) {
+        const lx = x + Math.cos(ry) * (-1 + i * 0.52 + r * 0.26);
+        const lz = z - Math.sin(ry) * (-1 + i * 0.52 + r * 0.26);
+        deco.push(colored(new THREE.CylinderGeometry(0.24, 0.24, 1.7, 7), r % 2 ? 0x7a5c3e : 0x8a6a44, lx, Y(lx, lz) + 0.26 + r * 0.44, lz, Math.PI / 2, ry, 0));
+      }
+      this.addBoxCollider(x, z, 2.8, 1.9, ry);
+    };
+    const garden = (x: number, z: number, w = 9, d = 6) => {
+      box(w, 0.22, d, x, 0.11, z, 0x4a3428);
+      for (let i = 0; i < Math.floor(w * d * 0.55); i++) {
+        const gx = x + (rnd() - 0.5) * (w - 1), gz = z + (rnd() - 0.5) * (d - 1);
+        cone(0.3, 0.85, gx, 0.6, gz, [0x5a8a3c, 0x7aa84a, 0xb84a32, 0xd8b878][Math.floor(rnd() * 4)]!, 6);
+      }
+      fence(x - w / 2, z - d / 2, x + w / 2, z - d / 2);
+      fence(x - w / 2, z + d / 2, x - w / 4, z + d / 2);
+      fence(x + w / 4, z + d / 2, x + w / 2, z + d / 2);
+    };
+    const laundry = (x1: number, z1: number, x2: number, z2: number) => {
+      for (const [x, z] of [[x1, z1], [x2, z2]] as const) cyl(0.06, 0.08, 3.4, x, 1.7, z, 0x5a4632, 6);
+      const cols = [0xe8e0f0, 0xb84a32, 0x7aa8c8, 0xd8b878, 0xa8c8a0];
+      for (let i = 0; i < 5; i++) {
+        const t = 0.12 + i * 0.19;
+        const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
+        box(1.05, 1.25, 0.06, x, 2.55 - Math.sin(t * Math.PI) * 0.35, z, cols[i % cols.length]!, Math.atan2(x2 - x1, z2 - z1) + Math.PI / 2);
+      }
+    };
+    const signpost = (x: number, z: number, ry: number) => {
+      cyl(0.09, 0.11, 3.1, x, 1.55, z, 0x4a3520, 7);
+      box(1.9, 0.34, 0.08, x + Math.cos(ry) * 0.7, 2.75, z - Math.sin(ry) * 0.7, 0x8a6a44, ry);
+      box(1.6, 0.34, 0.08, x - Math.cos(ry + 0.7) * 0.6, 2.3, z + Math.sin(ry + 0.7) * 0.6, 0x7a5c3e, ry + 0.7);
+      cone(0.3, 0.6, x, 3.4, z, 0xb84a32, 6);
+    };
+    const campfire = (x: number, z: number) => {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        sph(0.3, x + Math.sin(a) * 0.95, 0.22, z + Math.cos(a) * 0.95, 0x6f625a, 0.75);
+      }
+      cone(0.55, 1.25, x, 0.75, z, 0xff8f3c, 7);
+      cone(0.32, 0.9, x, 0.85, z, 0xffd54f, 7);
+      bench(x, z + 2.1, 0); bench(x, z - 2.1, Math.PI);
+    };
+    const stallExtra = (x: number, z: number, ry: number, col: number) => {
+      for (const [dx, dz] of [[-1.7, -1], [1.7, -1], [-1.7, 1], [1.7, 1]] as const)
+        cyl(0.09, 0.09, 2.5, x + dx, 1.25, z + dz, 0x4a3520, 6);
+      box(4.0, 0.18, 2.6, x, 2.65, z, col, ry);
+      box(3.6, 0.85, 1.7, x, 0.55, z, 0x5a4030, ry);
+      for (let k = 0; k < 5; k++) sph(0.3, x - 1.3 + k * 0.65, 1.2, z, [0xd8c890, 0xb84a32, 0xc8b878, 0x8a9a5a, 0xe8e0f0][k]!);
+      this.registerFootprint(x, z, 4.4, 3.0, ry);
+      this.addBoxCollider(x, z, 3.8, 2.2, ry);
+    };
+
+    // ── Klingenhafen: Markt, Plätze, Wohnviertel viel voller ──
+    {
+      const cx = -1020, cz = 980;
+      stallExtra(cx - 30, cz - 30, Math.PI / 4, 0xc9a24b);
+      stallExtra(cx + 30, cz - 30, -Math.PI / 4, 0x7a4a6a);
+      stallExtra(cx - 30, cz + 30, -Math.PI / 4, 0x4a7a6a);
+      stallExtra(cx + 30, cz + 30, Math.PI / 4, 0xb84a32);
+      lanternString(cx - 22, cz - 22, cx + 22, cz - 22);
+      lanternString(cx - 22, cz + 22, cx + 22, cz + 22);
+      lanternString(cx - 22, cz - 22, cx - 22, cz + 22);
+      lanternString(cx + 22, cz - 22, cx + 22, cz + 22);
+      bunting(cx - 44, cz, cx - 8, cz);
+      bunting(cx + 8, cz, cx + 44, cz);
+      // Klingen-Denkmal am Platz (sicher neben dem Brunnen)
+      cyl(1.7, 2.1, 1.1, cx, 0.55, cz - 14, 0x8a7a68, 10);
+      box(0.5, 6.4, 0.16, cx, 4.2, cz - 14, 0xd8dee8);
+      cone(0.55, 1.7, cx, 8.2, cz - 14, 0xd8dee8, 4);
+      box(2.4, 0.35, 0.4, cx, 2.2, cz - 14, 0xc9a24b);
+      this.addCircleCollider(cx, cz - 14, 2.2);
+      for (const [dx, dz, ry] of [[-14, 8, 0.6], [14, 8, -0.6], [-14, -8, 2.4], [14, -8, -2.4], [0, 16, 0], [-38, 14, 1.2], [38, 14, -1.2]] as const)
+        bench(cx + dx, cz + dz, ry);
+      for (const [dx, dz] of [[-40, -24], [40, -24], [-40, 40], [40, 40], [-64, 20], [64, 20], [-64, -28], [64, -28]] as const) {
+        crate(cx + dx, cz + dz, rnd()); barrel(cx + dx + 1.6, cz + dz + 0.6); sack(cx + dx - 1.4, cz + dz + 1.1);
+      }
+      cart(cx - 48, cz + 52, 0.4, 0xb84a32);
+      cart(cx + 48, cz + 52, -0.4);
+      tableSet(cx - 18, cz + 44, 0.3);
+      tableSet(cx + 18, cz + 44, -0.3);
+      garden(cx - 66, cz + 78, 11, 7);
+      garden(cx + 66, cz + 78, 11, 7);
+      laundry(cx - 78, cz + 56, cx - 62, cz + 56);
+      laundry(cx + 62, cz - 56, cx + 78, cz - 56);
+      woodpile(cx - 66, cz - 14, 0.2);
+      woodpile(cx + 66, cz + 14, -0.2);
+      for (const [dx, dz] of [[-52, 0], [52, 0], [0, -52], [-24, 62], [24, 62]] as const) {
+        flowerBox(cx + dx, cz + dz, rnd() * 3);
+        this.torch(cx + dx + 3.5, cz + dz, false);
+        this.banner(cx + dx - 3.5, cz + dz, dx < 0 ? "#b84a32" : "#c9a24b", 0);
+      }
+      fence(cx - 58, cz + 70, cx - 34, cz + 70);
+      fence(cx + 34, cz + 70, cx + 58, cz + 70);
+    }
+
+    // ── Dörfer thematisch voller ──
+    const villageLife = (cx: number, cz: number, kind: string) => {
+      for (const [dx, dz] of [[-16, 10], [16, 10], [-16, -12], [16, -12], [0, 18]] as const) {
+        crate(cx + dx, cz + dz, rnd()); barrel(cx + dx + 1.7, cz + dz - 0.5);
+      }
+      bench(cx - 7, cz + 7, 0.7); bench(cx + 7, cz + 7, -0.7);
+      tableSet(cx + 11, cz - 6, rnd());
+      lanternString(cx - 13, cz + 4, cx + 13, cz + 4);
+      bunting(cx - 18, cz - 4, cx + 18, cz - 4);
+      flowerBox(cx - 10, cz - 14, 0.4); flowerBox(cx + 10, cz - 14, -0.4);
+      woodpile(cx - 20, cz + 2, 0.3);
+      laundry(cx + 14, cz + 16, cx + 26, cz + 16);
+      garden(cx - 24, cz + 18, 10, 6.5);
+      cart(cx + 22, cz - 10, rnd() * 2);
+      signpost(cx + 6, cz + 20, rnd() * 3);
+      this.torch(cx - 5, cz + 12, false);
+      this.torch(cx + 5, cz - 12, false);
+      if (kind === "fischer") {
+        // Netzgestelle, Trockenfisch, Boote an Land, Anker, Seile
+        for (const [dx, dz] of [[18, 18], [24, 12], [-24, -16]] as const) {
+          cyl(0.08, 0.08, 2.6, cx + dx - 2.2, 1.3, cz + dz, 0x4a3520, 6);
+          cyl(0.08, 0.08, 2.6, cx + dx + 2.2, 1.3, cz + dz, 0x4a3520, 6);
+          box(4.8, 0.1, 0.1, cx + dx, 2.5, cz + dz, 0x5a4632);
+          for (let i = 0; i < 6; i++) sph(0.2, cx + dx - 1.9 + i * 0.76, 2.05, cz + dz, 0x9ab8c8, 1.5);
+          box(4.4, 1.5, 0.05, cx + dx, 1.55, cz + dz + 0.3, 0x8a9a7a);
+        }
+        for (const [dx, dz, ry] of [[28, -4, 0.7], [-28, 8, -0.5]] as const) {
+          box(5.2, 0.9, 1.9, cx + dx, 0.75, cz + dz, 0x6a4a34, ry);
+          cone(0.95, 2.0, cx + dx + Math.cos(ry) * 3.2, 0.75, cz + dz - Math.sin(ry) * 3.2, 0x8a3226, 4);
+          cyl(0.07, 0.07, 3.6, cx + dx, 2.6, cz + dz, 0x4a3520, 6);
+          box(0.08, 2.2, 1.5, cx + dx + 0.8, 2.9, cz + dz, 0xb84a32, ry);
+          this.addBoxCollider(cx + dx, cz + dz, 5.4, 2.2, ry);
+        }
+        for (const [dx, dz] of [[12, 22], [-12, 22]] as const) {
+          deco.push(colored(new THREE.TorusGeometry(0.85, 0.16, 7, 14), 0xc8a878, cx + dx, Y(cx + dx, cz + dz) + 0.18, cz + dz, Math.PI / 2, 0, 0));
+          cyl(0.09, 0.09, 1.7, cx + dx + 2.4, 0.85, cz + dz, 0x3a3f44, 7);
+          box(1.3, 0.16, 0.16, cx + dx + 2.4, 0.25, cz + dz, 0x3a3f44);
+        }
+      } else if (kind === "bauer") {
+        for (const [dx, dz] of [[24, 20], [-26, -8], [8, -22]] as const) {
+          // Vogelscheuche
+          cyl(0.09, 0.09, 2.9, cx + dx, 1.45, cz + dz, 0x5a4632, 6);
+          box(2.1, 0.14, 0.14, cx + dx, 2.25, cz + dz, 0x5a4632, rnd());
+          sph(0.42, cx + dx, 2.95, cz + dz, 0xd8b878);
+          cone(0.75, 0.6, cx + dx, 3.4, cz + dz, 0x8a6a34, 8);
+          box(1.15, 1.3, 0.5, cx + dx, 1.75, cz + dz, 0x7a4a3a, rnd());
+        }
+        for (const [dx, dz] of [[-14, 24], [-11.5, 24], [20, -18]] as const) {
+          cyl(0.65, 0.75, 0.55, cx + dx, 0.3, cz + dz, 0xd8b878, 9);
+          cyl(0.55, 0.65, 0.55, cx + dx, 0.85, cz + dz, 0xc9a24b, 9);
+          cone(0.62, 0.55, cx + dx, 1.4, cz + dz, 0x8a6a34, 9);
+        }
+        for (const [dx, dz] of [[28, 6], [-28, 14]] as const) {
+          cone(1.7, 2.6, cx + dx, 1.3, cz + dz, 0xe0c888, 9);
+          this.addCircleCollider(cx + dx, cz + dz, 1.7);
+        }
+        fence(cx - 30, cz + 26, cx - 6, cz + 26);
+        fence(cx - 30, cz + 26, cx - 30, cz + 12);
+        fence(cx + 6, cz - 26, cx + 30, cz - 26);
+        for (let i = 0; i < 5; i++) sack(cx - 4 + i * 1.3, cz - 18, 0xd8c890);
+      } else if (kind === "hafen") {
+        // Kran, Kanonen, Anker, Fässer-Reihen
+        cyl(0.35, 0.45, 9.5, cx + 26, 4.75, cz + 14, 0x5a4632, 8);
+        box(8.5, 0.4, 0.4, cx + 29.5, 9.2, cz + 14, 0x6a543c, 0);
+        cyl(0.05, 0.05, 4.6, cx + 33, 6.8, cz + 14, 0x3a3f44, 5);
+        crate(cx + 33, cz + 14, 0.3);
+        this.addCircleCollider(cx + 26, cz + 14, 0.8);
+        for (const [dx, dz, ry] of [[30, -14, 1.2], [30, -20, 1.2]] as const) {
+          deco.push(colored(new THREE.CylinderGeometry(0.34, 0.44, 3.0, 10), 0x2e3236, cx + dx, Y(cx + dx, cz + dz) + 0.95, cz + dz, Math.PI / 2.4, ry, 0));
+          box(1.7, 0.65, 1.1, cx + dx, 0.35, cz + dz, 0x5a4632, ry);
+          for (let i = 0; i < 4; i++) sph(0.3, cx + dx - 1.6, 0.3 + (i > 2 ? 0.5 : 0), cz + dz - 0.4 + (i % 3) * 0.55, 0x23272b);
+        }
+        for (let i = 0; i < 6; i++) barrel(cx - 26 + i * 1.7, cz + 22);
+        for (let i = 0; i < 5; i++) crate(cx + 18 + (i % 3) * 1.5, cz + 24 + Math.floor(i / 3) * 1.5, rnd());
+      } else if (kind === "muehle") {
+        for (const [dx, dz] of [[18, 16], [21, 16], [-20, -14]] as const) {
+          cyl(1.05, 1.05, 0.42, cx + dx, 0.55, cz + dz, 0x9a958a, 14);
+          cyl(0.3, 0.3, 0.5, cx + dx, 0.58, cz + dz, 0x6f625a, 10);
+          this.addCircleCollider(cx + dx, cz + dz, 1.1);
+        }
+        for (let i = 0; i < 7; i++) sack(cx - 8 + i * 1.35, cz + 20, 0xe8dcc0);
+        cart(cx - 24, cz - 18, 0.8, 0xe8dcc0);
+        fence(cx - 28, cz + 24, cx + 2, cz + 24);
+      } else if (kind === "fels") {
+        for (const [dx, dz, ry] of [[20, 14, 0.4], [-22, 16, -0.6]] as const) {
+          box(2.6, 0.9, 1.5, cx + dx, 0.85, cz + dz, 0x4a3f36, ry);
+          sph(0.65, cx + dx - 0.6, 1.45, cz + dz, 0xd8dee8, 0.7);
+          sph(0.55, cx + dx + 0.55, 1.4, cz + dz + 0.2, 0x9aa8b8, 0.7);
+          for (const s of [-0.8, 0.8]) cyl(0.42, 0.42, 0.16, cx + dx + s, 0.42, cz + dz + 0.85, 0x2e3236, 10);
+          this.addBoxCollider(cx + dx, cz + dz, 2.8, 1.8, ry);
+        }
+        box(1.5, 0.75, 0.8, cx + 12, 0.65, cz - 16, 0x3a3f44);
+        box(1.9, 0.4, 0.55, cx + 12, 1.2, cz - 16, 0x565e66);
+        for (let i = 0; i < 7; i++) sph(0.5 + rnd() * 0.5, cx - 26 + rnd() * 8, 0.4, cz - 18 + rnd() * 7, 0x8a7a68, 0.8);
+        this.banner(cx - 14, cz - 20, "#8a3226", 0.4);
+        this.banner(cx + 14, cz - 20, "#c9a24b", -0.4);
+      } else if (kind === "wrack") {
+        for (const [dx, dz, ry] of [[22, 12, 0.9], [-24, -10, -0.7], [6, 24, 0.2]] as const) {
+          box(6.5, 0.5, 1.1, cx + dx, 0.55, cz + dz, 0x6a5a4a, ry);
+          box(4.5, 0.45, 0.9, cx + dx + 1, 1.05, cz + dz + 0.6, 0x7a6a56, ry + 0.35);
+          cyl(0.09, 0.12, 4.6, cx + dx - 1.5, 2.3, cz + dz, 0x5a4a3a, 6);
+          box(0.07, 2.4, 1.7, cx + dx - 0.6, 3.1, cz + dz, 0xc8bfae, ry);
+          this.addBoxCollider(cx + dx, cz + dz, 6.0, 1.8, ry);
+        }
+        for (let i = 0; i < 6; i++) crate(cx - 18 + (i % 3) * 1.6, cz + 20 + Math.floor(i / 3) * 1.6, rnd());
+        campfire(cx + 16, cz - 16);
+      } else if (kind === "lager") {
+        for (const [dx, dz] of [[14, 12], [20, 12], [-16, 14]] as const) {
+          cyl(0.09, 0.09, 2.2, cx + dx, 1.1, cz + dz, 0x4a3520, 6);
+          sph(0.55, cx + dx, 1.85, cz + dz, 0xc8a878, 1.15);
+          box(0.9, 0.16, 0.16, cx + dx, 2.15, cz + dz, 0x8a6a44);
+          this.addCircleCollider(cx + dx, cz + dz, 0.65);
+        }
+        for (const [dx, dz] of [[-12, -16], [12, -16]] as const) {
+          box(3.4, 0.16, 0.7, cx + dx, 1.5, cz + dz, 0x5a4632);
+          for (let i = 0; i < 5; i++) box(0.1, 1.9, 0.1, cx + dx - 1.4 + i * 0.7, 1.15, cz + dz, 0xd8dee8, 0.25);
+          box(3.4, 0.14, 0.6, cx + dx, 0.35, cz + dz, 0x5a4632);
+        }
+        for (const [dx, dz, ry] of [[24, -6, 0.5], [-24, -4, -0.5], [0, 24, 0]] as const) {
+          cone(2.6, 3.4, cx + dx, 1.7, cz + dz, 0x8a7a5a, 4);
+          box(1.1, 1.7, 0.1, cx + dx, 0.85, cz + dz + 1.85, 0x3a2c1e, ry);
+          this.addCircleCollider(cx + dx, cz + dz, 2.4);
+        }
+        campfire(cx, cz + 14);
+        campfire(cx - 20, cz + 22);
+      }
+    };
+    villageLife(-700, 760, "fischer");   // Rotsegel
+    villageLife(-800, 1080, "bauer");    // Sturmacker
+    villageLife(-640, 1180, "hafen");    // Segelhafen
+    villageLife(-1004, 1240, "muehle");  // Mühlenau
+    villageLife(-1220, 1080, "fels");    // Felsenwacht
+    villageLife(-1140, 1400, "wrack");   // Wrackdorf
+    villageLife(-1180, 820, "lager");    // Klingenlager
+
+    // ── Sturmbahnhof: Bahnsteig-Leben ──
+    {
+      const cx = -1020, cz = 1086;
+      for (const dx of [-26, -16, 16, 26]) bench(cx + dx, cz - 8, 0);
+      for (let i = 0; i < 8; i++) {
+        crate(cx - 30 + (i % 4) * 1.6, cz + 12 + Math.floor(i / 4) * 1.6, rnd());
+        sack(cx + 20 + i * 1.25, cz + 12, i % 2 ? 0xc8b088 : 0xb84a32);
+      }
+      cart(cx + 34, cz - 4, 1.2, 0xc9a24b);
+      lanternString(cx - 30, cz - 14, cx + 30, cz - 14);
+      bunting(cx - 30, cz + 16, cx + 30, cz + 16);
+      signpost(cx - 12, cz - 16, 0.4);
+      signpost(cx + 12, cz - 16, -0.4);
+      flowerBox(cx - 8, cz - 10, 0); flowerBox(cx + 8, cz - 10, 0);
+      this.districtSign(cx, cz - 20, "🚂 Sturmbahnhof Klingenhafen · Sturmzug nur über Schaffnerin Rhea Sturm (60 Gold)");
+    }
+
+    // ── Straßen, Wildnis, See, Ruinen: Rastplätze + Wegweiser ──
+    const restStops: [number, number][] = [
+      [-860, 880], [-920, 1040], [-720, 1100], [-960, 1160], [-1080, 940],
+      [-1150, 960], [-760, 1280], [-1060, 1330], [-700, 940], [-880, 1240],
+    ];
+    for (const [x, z] of restStops) {
+      campfire(x, z);
+      cart(x + 6, z + 3, rnd() * 3);
+      crate(x - 5, z - 3, rnd()); barrel(x - 6.5, z - 2);
+      signpost(x + 4, z - 5, rnd() * 3);
+      this.torch(x - 4, z + 5, false);
+    }
+    // Sturmsee-Ufer: Stege-Deko, Bänke, Schilf, Seerosen
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const x = -900 + Math.sin(a) * 46, z = 1320 + Math.cos(a) * 46;
+      if (Y(x, z) < 0.4) continue;
+      cone(0.32, 1.7, x, 0.8, z, 0x5a7a44, 5);
+      if (i % 5 === 0) bench(x, z, a);
+      if (i % 7 === 0) sph(0.42, -900 + Math.sin(a) * 36, 0.35, 1320 + Math.cos(a) * 36, 0xe8a8c8, 0.35);
+    }
+    // Wrackruinen + Sturmlaterne + Klingenberge Deko
+    campfire(-1230, 1450);
+    for (let i = 0; i < 9; i++) crate(-1285 + rnd() * 45, 1445 + rnd() * 55, rnd());
+    fence(-790, 1430, -730, 1430);
+    bench(-745, 1442, 2.6); bench(-775, 1442, -2.6);
+    lanternString(-782, 1478, -738, 1478);
+    signpost(-760, 1422, 0.2);
+    for (const [x, z] of [[-1260, 1180], [-1300, 1300], [-1200, 1240]] as const) {
+      campfire(x, z);
+      crate(x + 4, z + 2, rnd());
+      signpost(x - 4, z - 3, rnd() * 3);
+    }
+
+    // ── Weltgrenze sichtbar: Berg-Ring West/Süd + Bojen Ost/Nord ──
+    // (statt leerer schwarzer Fläche hinter der Map)
+    for (let z = 660; z <= 1560; z += 78) {
+      const x = -1442 + Math.sin(z * 0.02) * 14;
+      cone(46, 74, x, 30, z, 0x5f6a72, 7);
+      cone(17, 27, x, 62, z, 0xf2f6f8, 7);
+    }
+    for (let x = -1400; x <= -540; x += 82) {
+      const z = 1578 + Math.cos(x * 0.02) * 12;
+      cone(46, 72, x, 29, z, 0x5f6a72, 7);
+      cone(17, 26, x, 60, z, 0xf2f6f8, 7);
+    }
+    for (let z = 720; z <= 1500; z += 80) {
+      sph(0.85, -502, 0.55, z, 0xb84a32);
+      cyl(0.12, 0.12, 1.5, -502, 1.25, z, 0xe8dcc0, 6);
+      sph(0.3, -502, 2.1, z, 0xffd54f);
+    }
+    for (let x = -1360; x <= -600; x += 84) {
+      sph(0.85, x, 0.55, 648, 0xb84a32);
+      cyl(0.12, 0.12, 1.5, x, 1.25, 648, 0xe8dcc0, 6);
+      sph(0.3, x, 2.1, 648, 0xffd54f);
+    }
+    this.districtSign(-588, 760, "🌊 Sturmmeer – keine Überfahrt! Nur Zug durch die Tiefenstadt");
+    this.districtSign(-588, 1180, "🌊 Sturmmeer – keine Überfahrt! Nur Zug durch die Tiefenstadt");
+    this.districtSign(-1020, 700, "🌊 Sturmmeer – keine Überfahrt! Nur Zug durch die Tiefenstadt");
+
+    this.addDecoChunked(deco);
+
+    // ── Leben: Tiere in Dörfern/Feldern/Rotwald + Vogelzüge ──
+    const animals: ["reh" | "hase" | "fuchs" | "ziege" | "schaf" | "huhn", number, number][] = [
+      ["schaf", -812, 1108], ["schaf", -806, 1114], ["schaf", -818, 1112], ["huhn", -786, 1066], ["huhn", -782, 1070],
+      ["ziege", -728, 732], ["ziege", -722, 728], ["huhn", -676, 784], ["huhn", -672, 780], ["schaf", -724, 792],
+      ["schaf", -1028, 1268], ["schaf", -1022, 1274], ["huhn", -982, 1222], ["ziege", -976, 1258],
+      ["ziege", -1246, 1106], ["ziege", -1240, 1112], ["huhn", -1198, 1062],
+      ["huhn", -1164, 1424], ["ziege", -1116, 1376], ["schaf", -1122, 1430],
+      ["huhn", -662, 1208], ["huhn", -658, 1212], ["ziege", -614, 1156],
+      ["reh", -880, 830], ["reh", -930, 880], ["reh", -850, 940], ["fuchs", -900, 900], ["hase", -860, 870],
+      ["reh", -780, 1000], ["hase", -740, 1160], ["fuchs", -1080, 1200], ["reh", -1120, 1280], ["hase", -820, 1340],
+      ["reh", -700, 1300], ["fuchs", -680, 1420], ["hase", -1240, 940], ["reh", -1160, 1020],
+    ];
+    for (const [kind, x, z] of animals) if (Y(x, z) > 0.4) this.animal(kind, x, z);
+    for (const [x, z, coat] of [[-1062, 1052, 0x6b4a2a], [-1054, 1058, 0x3a2e26], [-648, 1148, 0x8a6a4a], [-816, 1048, 0x5a3a2a]] as const) {
+      const horse = this.makeHorse(coat, 0x2b1d12, 0xb84a32, 0.98, "pferd");
+      horse.group.position.set(x, Y(x, z), z);
+      horse.group.rotation.y = rnd() * Math.PI * 2;
+      this.scene.add(horse.group);
+      this.addCircleCollider(x, z, 1.1);
+    }
+    const flocks: [number, number, number, number, number][] = [
+      [-640, 1180, 34, 30, 0xf5f2ea], [-1020, 980, 40, 36, 0xe8e2d4],
+      [-900, 1320, 36, 28, 0xd8dee2], [-700, 760, 30, 26, 0xf5f2ea],
+      [-760, 1460, 32, 34, 0xe8e2d4],
+    ];
+    for (const [cx, cz, r, h, color] of flocks) {
+      const n = this.lowPower ? 4 : 8;
+      for (let i = 0; i < n; i++) {
+        const g = new THREE.Group();
+        g.add(mergedMesh([
+          colored(new THREE.SphereGeometry(0.22, 9, 7), color, 0, 0, 0, 0, 0, 0, 0.8, 0.75, 1.6),
+          colored(new THREE.ConeGeometry(0.07, 0.3, 6), 0xc9a24b, 0, 0.02, 0.42, Math.PI / 2, 0, 0),
+          colored(new THREE.BoxGeometry(0.3, 0.03, 0.34), color, 0, 0, -0.42),
+        ], 0.9, 0));
+        const wingGeo = new THREE.BoxGeometry(1.05, 0.03, 0.34);
+        wingGeo.translate(0.55, 0, 0);
+        const wingR = new THREE.Mesh(wingGeo, mat(color, 0.9));
+        const wingL = new THREE.Mesh(wingGeo, mat(color, 0.9));
+        wingL.rotation.y = Math.PI;
+        g.add(wingL, wingR);
+        this.scene.add(g);
+        this.birds.push({
+          group: g, cx, cz, r: r + (rnd() - 0.5) * 12,
+          h: h + rnd() * 8, speed: 0.13 + rnd() * 0.09,
+          phase: rnd() * Math.PI * 2, wingL, wingR,
+        });
+      }
+    }
+  }
+
+  /** Stufe 65 FPS: Deko in 90-m-Zellen roh (≈153 m Runtime) mergen (Radius-Laden greift). */
+  private addDecoChunked(deco: THREE.BufferGeometry[]) {
+    const cells = new Map<string, THREE.BufferGeometry[]>();
+    for (const geo of deco) {
+      geo.computeBoundingBox();
+      const c = geo.boundingBox!.getCenter(new THREE.Vector3());
+      const key = `${Math.floor(c.x / 90)},${Math.floor(c.z / 90)}`;
+      const list = cells.get(key);
+      if (list) list.push(geo); else cells.set(key, [geo]);
+    }
+    for (const list of cells.values()) {
+      if (list.length > 0) this.scene.add(mergedMesh(list, 0.9, 0));
+    }
   }
 
   private buildMondlande62() {
@@ -25139,6 +25617,33 @@ export class Engine {
       this.spawnOld("schamane", x, z, { name: "Sturmhexe", level: 23, hpMult: 2.8, dmgMult: 1.5, xpMult: 2.9, questTag: "sturmhexe" });
     for (const [x, z] of [[-760, 1380], [-736, 1356], [-784, 1404]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Klippenspinne", level: 21, hpMult: 2.6, dmgMult: 1.45, xpMult: 2.7, questTag: "klippenspinne" });
+    // ── Stufe 65 (Rainer): viel mehr Kreaturen in den Sturmlanden,
+    // alle draußen vor den Siedlungen, Level je Gebiet. Repo-Port:
+    // 10 Punkte trocken/außerhalb Safe-Zonen korrigiert (Sweep Stufe 65).
+    for (const [x, z] of [[-750, 720], [-760, 740], [-680, 670], [-860, 780], [-640, 700]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Rotwolf", level: 9, hpMult: 1.5, dmgMult: 1.05, xpMult: 1.5, questTag: "rotwolf" });
+    for (const [x, z] of [[-600, 860], [-580, 920], [-610, 980], [-590, 1040], [-620, 1100]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Sturmkrabbe", level: 13, hpMult: 1.9, dmgMult: 1.15, xpMult: 1.9, questTag: "sturmkrabbe" });
+    for (const [x, z] of [[-980, 810], [-840, 800], [-950, 880], [-820, 960], [-910, 1030]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Rotwolf", level: 16, hpMult: 2.1, dmgMult: 1.25, xpMult: 2.1, questTag: "rotwolf" });
+    for (const [x, z] of [[-700, 1000], [-680, 1140], [-710, 1200], [-860, 1180], [-940, 1220]] as [number, number][])
+      this.spawnOld("eber", x, z, { name: "Klippeneber", level: 16, hpMult: 2.2, dmgMult: 1.3, xpMult: 2.2, questTag: "klippeneber" });
+    for (const [x, z] of [[-920, 1120], [-960, 1080], [-880, 1160], [-1020, 1180]] as [number, number][])
+      this.spawnOld("baer", x, z, { name: "Sturmbär", level: 19, hpMult: 2.5, dmgMult: 1.4, xpMult: 2.5, questTag: "sturmbaer" });
+    for (const [x, z] of [[-860, 1280], [-960, 1280], [-840, 1380], [-960, 1380], [-900, 1420]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Klippenspinne", level: 20, hpMult: 2.5, dmgMult: 1.4, xpMult: 2.6, questTag: "klippenspinne" });
+    for (const [x, z] of [[-1080, 880], [-1120, 920], [-1040, 860], [-1140, 1000]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Segelpirat", level: 22, hpMult: 2.7, dmgMult: 1.45, xpMult: 2.7, questTag: "segelpirat" });
+    for (const [x, z] of [[-1240, 960], [-1280, 1020], [-1200, 1180], [-1260, 1120]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Klippenspinne", level: 25, hpMult: 3.0, dmgMult: 1.5, xpMult: 3.0, questTag: "klippenspinne" });
+    for (const [x, z] of [[-1180, 1320], [-1220, 1360], [-1100, 1480], [-1200, 1500]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Wrackgeist", level: 27, hpMult: 3.2, dmgMult: 1.6, xpMult: 3.2, questTag: "wrackgeist" });
+    for (const [x, z] of [[-1040, 1360], [-1120, 1260], [-700, 1360]] as [number, number][])
+      this.spawnOld("schamane", x, z, { name: "Sturmhexe", level: 24, hpMult: 2.9, dmgMult: 1.55, xpMult: 3.0, questTag: "sturmhexe" });
+    for (const [x, z] of [[-660, 1480], [-820, 1500], [-620, 1380]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Sturmkrabbe", level: 22, hpMult: 2.7, dmgMult: 1.45, xpMult: 2.7, questTag: "sturmkrabbe" });
+    for (const [x, z] of [[-1340, 900], [-1320, 1000], [-1360, 1160]] as [number, number][])
+      this.spawnOld("golem", x, z, { name: "Klingengolem", level: 29, hpMult: 3.4, dmgMult: 1.65, xpMult: 3.5, questTag: "klingengolem" });
     this.spawnOld("elite", -760, 1500, { name: "Wächter der Sturmlaterne", level: 26, hpMult: 2.4, dmgMult: 1.55, xpMult: 3.0 });
     this.spawnOld("boss", -1330, 1540, { name: "Vharra, Herrin der Sturmlande", level: 35, hpMult: 2.1, dmgMult: 1.75, xpMult: 3.0, worldBossId: "vharra", questTag: "vharra" });
     this.buildInns();
@@ -25171,7 +25676,25 @@ export class Engine {
     }
   }
 
-  private currentDialog: { npc: Npc; node: string } | null = null;
+  private currentDialog: { npc: Npc; node: string; mode?: "node" | "tipp" | "ort"; text?: string; startText?: string } | null = null;
+
+  /** Stufe 65: eigener nächster Tipp genau dieses NPCs (Rotation). */
+  private nextNpcTip(npc: Npc): string {
+    const tips = npcTipsFor({ name: npc.name, role: npc.role, x: npc.home.x, z: npc.home.z });
+    const idx = npc.tipIdx ?? 0;
+    npc.tipIdx = idx + 1;
+    return tips[idx % Math.max(1, tips.length)] ?? "Pass auf dich auf da draußen!";
+  }
+  /** Stufe 65: eigener Satz / Ortsgeschichte dieses NPCs (Rotation). */
+  private nextNpcLine(npc: Npc): string {
+    const own = npc.lines.filter((l) => !l.startsWith("Tipp vom Dorf:"));
+    const stories = npcStoriesFor({ name: npc.name, role: npc.role, x: npc.home.x, z: npc.home.z });
+    const pool = [...own, ...stories];
+    if (pool.length === 0) return `Schön, dass du hier in ${placeNameAt(npc.home.x, npc.home.z)} bist, {player}. Ich bin ${npc.name}.`;
+    const idx = npc.lineIdx ?? 0;
+    npc.lineIdx = idx + 1;
+    return pool[idx % pool.length]!;
+  }
   /** Stufe 47: Zeitpunkt des letzten Nähe-Spruchs (global, kein Chor). */
   private lastGreetAt = -999;
 
@@ -25180,7 +25703,10 @@ export class Engine {
     // Rainer: Tote Wachen reden nicht – Dialog bleibt zu, bis die
     // neue Wache nach dem Respawn wieder am Posten steht.
     if (npc.guard && npc.guard.deadUntil > this.now) return;
-    this.currentDialog = { npc, node: "start" };
+    // Stufe 65: Bewohner ohne eigenen Dialogbaum sagen ihren EIGENEN
+    // Satz (rotierend) statt immer denselben sim-Gruß für alle.
+    const generic = !NPC_DIALOGS[npc.dialogKey] || npc.dialogKey === "sim" || npc.dialogKey === "bewohner" || npc.dialogKey === "mirasilber";
+    this.currentDialog = { npc, node: "start", mode: "node", startText: generic ? this.nextNpcLine(npc) : undefined };
     // NPC dreht sich zum Spieler
     const dir = this.player.position.clone().sub(npc.group.position);
     npc.group.rotation.y = Math.atan2(dir.x, dir.z);
@@ -25193,13 +25719,46 @@ export class Engine {
     const cur = this.currentDialog;
     if (!cur) return;
     const tree = NPC_DIALOGS[cur.npc.dialogKey] ?? NPC_DIALOGS.sim!;
-    const node = tree[cur.node] ?? tree.start!;
+    const baseNode = tree[cur.node] ?? tree.start!;
+    const generic = !NPC_DIALOGS[cur.npc.dialogKey] || cur.npc.dialogKey === "sim" || cur.npc.dialogKey === "bewohner" || cur.npc.dialogKey === "mirasilber";
+    // Stufe 65: dynamische Knoten (eigener Tipp / Ortsgeschichte) und
+    // Bewohner-Start mit eigenem Satz; jeder NPC bekommt eine Tipp-Option.
+    const node: DialogNode = cur.mode === "tipp"
+      ? { text: cur.text ?? "", options: [
+          { id: "__tipp", label: "💡 Noch ein Tipp, bitte." },
+          { id: "__ort", label: "🗨️ Erzähl mir was von hier." },
+          { id: "back", label: "Zurück …", next: "start" }, END,
+        ] }
+      : cur.mode === "ort"
+        ? { text: cur.text ?? "", options: [
+            { id: "__ort", label: "🗨️ Erzähl noch was." },
+            { id: "__tipp", label: "💡 Hast du einen Tipp für mich?" },
+            { id: "back", label: "Zurück …", next: "start" }, END,
+          ] }
+        : generic && cur.node === "start"
+          ? { text: cur.startText ?? baseNode.text, options: [
+              ...(cur.npc.panel && cur.npc.panel !== "quests"
+                ? [{ id: "__panel", label: cur.npc.panel === "markt" ? "🛒 Markt & Lager öffnen." : cur.npc.panel === "crafting" ? "🔨 Hier craften." : cur.npc.panel === "reittier" ? "🐴 Reittiere & Rennen." : cur.npc.panel === "barbier" ? "🪞 Aussehen ändern." : cur.npc.panel === "makler" ? "⚖️ Häuser & Grundstücke." : cur.npc.panel === "begleiter" ? "🐾 Begleiter ansehen." : "Öffnen." }]
+                : []),
+              { id: "__tipp", label: "💡 Hast du einen Tipp für mich?" },
+              { id: "__ort", label: "🗨️ Erzähl mir was von hier." },
+              END,
+            ] }
+          : cur.node === "start" && !baseNode.options.some((o) => o.id === "tipp" || o.id === "__tipp")
+            ? { text: baseNode.text, options: [
+                ...baseNode.options.filter((o) => o.id !== "end"),
+                { id: "__tipp", label: "💡 Hast du einen Tipp für mich?" },
+                ...baseNode.options.filter((o) => o.id === "end"),
+              ] }
+            : baseNode;
     const fill = (s: string) =>
-      s.replaceAll("{name}", cur.npc.name).replaceAll("{player}", this.state.name);
+      s.replaceAll("{name}", cur.npc.name)
+        .replaceAll("{player}", this.state.name)
+        .replaceAll("{place}", placeNameAt(cur.npc.home.x, cur.npc.home.z)); // Stufe 65: richtiger Ort statt immer Grauwacht
     // Stufe 19: Quest ausschließlich beim NPC annehmen/abgeben (E-Dialog).
     // Questlog (J) ist reine Übersicht ohne Annehmen/Abgeben. Questtext +
     // Belohnungsvorschau + Annehmen/Ablehnen bzw. Belohnung abholen.
-    const qm = cur.node === "start" ? questMarkersFor(this.state).get(cur.npc.name) : undefined;
+    const qm = cur.node === "start" && (!cur.mode || cur.mode === "node") ? questMarkersFor(this.state).get(cur.npc.name) : undefined;
     const rewardPreview = qm
       ? [
           `${qm.xp} XP`, `${qm.gold} Gold`,
@@ -25244,7 +25803,7 @@ export class Engine {
       voiceSkip,
       voiceQuest: qm ? { giver: qm.giver, title: qm.title, desc: qm.desc, greeting: fill(node.text) } : undefined,
       text: levelHint + questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
-      options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: o.label }))],
+      options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: fill(o.label) }))],
     });
     this.hooks.chat(cur.npc.name, fill(node.text), "NPC");
   }
@@ -25360,9 +25919,35 @@ export class Engine {
       if (qm && optionId === "__quest_claim" && qm.state === "ready") this.claimQuestAtNpc(qm);
       return;
     }
+    // Stufe 65: dynamische Tipp-/Orts-Optionen (auch alte "tipp"-Knoten
+    // rotieren jetzt durch den eigenen Pool statt immer denselben Satz).
+    if (optionId === "__tipp" || optionId === "tipp") {
+      this.sound("talk");
+      cur.mode = "tipp";
+      cur.text = this.nextNpcTip(cur.npc);
+      this.showDialogNode();
+      return;
+    }
+    if (optionId === "__ort" || optionId === "wohin") {
+      this.sound("talk");
+      cur.mode = "ort";
+      cur.text = this.nextNpcLine(cur.npc);
+      this.showDialogNode();
+      return;
+    }
+    if (optionId === "back" && cur.mode && cur.mode !== "node") {
+      this.sound("talk");
+      cur.mode = "node";
+      cur.node = "start";
+      this.showDialogNode();
+      return;
+    }
+    if (optionId === "end") { this.closeDialog(); return; }
     const tree = NPC_DIALOGS[cur.npc.dialogKey] ?? NPC_DIALOGS.sim!;
     const node = tree[cur.node] ?? tree.start!;
-    const opt = node.options.find((o) => o.id === optionId);
+    const opt = optionId === "__panel" && cur.npc.panel
+      ? { id: "__panel", label: "", panel: cur.npc.panel }
+      : node.options.find((o) => o.id === optionId);
     if (!opt) return;
     this.sound("talk");
     if (opt.action === "end" || (!opt.next && !opt.panel && !opt.action)) {
@@ -26978,6 +27563,78 @@ export class Engine {
     sturm("Leuchtturmwärter Bram Laterne", "🗼 Sturmlaterne", -748, 1452, 0x8a6a3a, [
       "Ich hüte die Sturmlaterne, den Leuchtturm der Sturmklinge. Ihr Licht warnt vor den Klippen – und unter ihr liegt das Archiv des Sturms, eine Expedition für Mutige.",
     ], ["Das Licht brennt immer!", "Vorsicht, Klippen!", "Der Sturm kommt!"], false);
+    // ── Stufe 65 (Rainer): Fraktion 3 viel voller – viele neue Bewohner
+    // mit eigenen Sätzen (jeder gibt eigene Tipps, siehe tips.ts).
+    const life65: [string, string, number, number, number, string, string, boolean, boolean][] = [
+      // Klingenhafen: Markt, Familien, Handwerk, Hafenleute
+      ["Marktfrau Jette Klinge", "🛒 Marktfrau · Klingenhafen", -1008, 952, 0xb84a32, "Frisches Brot, Sturmäpfel und Klingenöl! Der Klingenmarkt brummt jeden Tag, Reisender.", "Frisch und ehrlich!", true, false],
+      ["Kind Nilo Klingenhafen", "🧒 Kind von Klingenhafen", -1032, 1004, 0x4a7a9a, "Ich werde mal Kapitän! Mit rotem Segel, wie Mara! Bis zum Tor darf ich schon allein.", "Ich werde mal Kapitän!", false, false],
+      ["Kind Lina Klingenhafen", "🧒 Kind von Klingenhafen", -1006, 1012, 0xe85d9e, "Am Klingenplatz spielen wir Fangen um den Brunnen. Die Wachen passen auf, dass keiner ins Wasser fällt.", "Fangen am Brunnen!", true, false],
+      ["Musikant Fenn Sturm", "🎻 Musikant · Klingenhafen", -1044, 964, 0x7a4a6a, "Ein Lied für ein paar Münzen? Die Ballade von der Sturmlaterne kann ich am besten.", "Ein Lied gefällig?", false, false],
+      ["Schmiedelehrling Odo Klinge", "🔨 Schmiedelehrling · Klingenhafen", -1064, 940, 0x5a4632, "Meister Bram lässt mich schon Klingen schleifen. +45 % an unserer Schmiede, das spürt man an der Qualität!", "Die Esse glüht!", false, false],
+      ["Gärtnerin Sella Sturm", "🌻 Gärtnerin · Klingenhafen", -1072, 1036, 0x4a7a52, "Auch hinter der Mauer wachsen Sturmrosen. Die Gärten machen Klingenhafen lebendig, nicht nur die Klingen.", "Sturmrosen blühen!", true, false],
+      ["Matrose Piet Klingenhafen", "⚓ Matrose · Klingenhafen", -968, 1016, 0x2a5a6a, "Früher segelten wir über das Sturmmeer. Heute fährt der Zug – sicherer, aber weniger salzig.", "Salz in der Luft!", false, false],
+      ["Bäckerin Hanna Sturm", "🍞 Bäckerin · Klingenhafen", -1052, 996, 0xc8a878, "Sturmbrot frisch aus dem Ofen! Wer gut isst, kämpft gut – das sagt auch die Wirtin.", "Frisches Sturmbrot!", true, false],
+      ["Waffenknecht Rurik Klinge", "⚔️ Waffenknecht · Klingenhafen", -996, 928, 0x5a2a20, "Ich pflege die Klingen der Wache. Alle Wachen hier sind Level 35 – so bleibt die Stadt sicher.", "Klingen blank!", false, false],
+      ["Mutter Alba Klingenhafen", "🏠 Bewohnerin · Klingenhafen", -1078, 1008, 0xa87a5a, "Unsere Kinder spielen am Platz, die Händler rufen, die Schmiede hämmert – Klingenhafen lebt, Reisender.", "Die Stadt lebt!", true, false],
+      ["Vater Corin Klingenhafen", "🏠 Bewohner · Klingenhafen", -1074, 1014, 0x6a5a3a, "Ich arbeite am Lagerhaus und wohne gleich um die Ecke. Kurze Wege, gutes Leben.", "Kurze Wege hier!", false, false],
+      ["Alchemielehrling Yuna Sturm", "⚗️ Alchemielehrling · Klingenhafen", -988, 920, 0x4a6a8a, "Tränke brauen ist wie Kochen, nur dass es öfter knallt. Heiltrank auf H, merk dir das!", "Es brodelt schon!", true, false],
+      ["Fischerin Lina Sturmsee", "🎣 Fischerin · Sturmsee", -868, 1288, 0x2471a3, "Am Sturmsee beißen Seebarsch und Karpfen. Fängst du welche für den Markt von Klingenhafen? Angelplatz am Ufer, Taste E.", "Petri Heil am Sturmsee!", true, true],
+      ["Holzfällerin Runa Rotwald", "🪓 Holzfällerin · Rotwald", -916, 884, 0x7a4a2a, "Rotwölfe stören unsere Holzfäller im Rotwald! Erlege welche draußen zwischen den roten Bäumen, dann arbeiten wir wieder sicher.", "Der Rotwald ruft!", true, true],
+      // Rotsegel
+      ["Netzflickerin Oda Rot", "🧶 Netzflickerin · Rotsegel", -684, 748, 0x8a6a7a, "Jedes Netz hat seine Geschichte und sein Loch. Ich flicke beides, bis es wieder Fische hält.", "Netze wie neu!", true, false],
+      ["Kind Finn Rotsegel", "🧒 Kind von Rotsegel", -712, 744, 0x4a9a7a, "Am Teich darf ich angeln, aber nur mit Papa. Die Fische zucken erst am Schwimmer, dann verschwinden sie!", "Ich angle am Teich!", false, false],
+      ["Bootsbauer Tam Rot", "⛵ Bootsbauer · Rotsegel", -668, 772, 0x6a4a34, "Rote Segel nähe ich selbst. Übers Meer darf trotzdem niemand – aber schön aussehen tut es.", "Rote Segel, ehrliche Arbeit!", false, false],
+      ["Fischhändlerin Runa Rot", "🐟 Fischhändlerin · Rotsegel", -688, 736, 0x2a6a8a, "Frischer Barsch vom Teich, Makrele von der Küste! Am Markt gibt es alles, was das Wasser hergibt.", "Frischer Fisch!", true, false],
+      ["Opa Henning Rotsegel", "👴 Ältester · Rotsegel", -716, 776, 0x8a8a7a, "Ich habe Rotsegel wachsen sehen, vom Zeltlager zum Dorf. Die Wachen Level 10 halten alles sicher.", "Früher war hier nur Strand.", false, false],
+      ["Ziegenhirtin Mira Rotsegel", "🐐 Ziegenhirtin · Rotsegel", -732, 736, 0x5a7a4a, "Meine Ziegen fressen alles, sogar Netze, wenn man nicht aufpasst. Dafür geben sie die beste Milch.", "Ziegen sind stur!", true, false],
+      // Sturmacker
+      ["Imkerin Alba Sturmacker", "🐝 Imkerin · Sturmacker", -784, 1052, 0xc9a24b, "Meine Bienen lieben die Kornblumen. Nur die Sturmbären westlich des Dorfs plündern die Stöcke.", "Honig, frisch geschleudert!", true, false],
+      ["Kind Odo Sturmacker", "🧒 Kind von Sturmacker", -792, 1096, 0x7a9a4a, "Die Vogelscheuche heißt Bram wie unser Schulze. Sie erschreckt Vögel, aber keine Eber.", "Die Scheuche heißt Bram!", false, false],
+      ["Knecht Fenn Sturmacker", "🌾 Knecht · Sturmacker", -820, 1044, 0x6a6a4a, "Erntezeit heißt früh aufstehen. Wer hilft, isst mit – so ist das auf dem Land.", "Die Ernte wartet nicht!", false, false],
+      ["Magd Sanna Sturmacker", "🌾 Magd · Sturmacker", -776, 1112, 0xa87a6a, "Ich melke, füttere und jäte. Abends sitzt das ganze Dorf am Feuer vor dem Gasthaus.", "Abends ans Feuer!", true, false],
+      ["Schmiedin Jette Sturmacker", "🔨 Schmiedin · Sturmacker", -812, 1116, 0x4a3a2a, "Pflüge, Sensen, Hufeisen – an meiner Werkbank wird alles wieder scharf. Bonus gibt es hier auch.", "Scharf wie eine Klinge!", true, false],
+      ["Hirtenjunge Piet Sturmacker", "🐑 Hirtenjunge · Sturmacker", -836, 1088, 0x4a7a6a, "Ich hüte die Schafe westlich vom Dorf. Wölfe bleiben draußen, unsere Wachen sind Level 15.", "Schafe zählen macht müde!", false, false],
+      // Segelhafen
+      ["Seilmacherin Oda Segel", "🧶 Seilmacherin · Segelhafen", -624, 1164, 0x8a7a5a, "Ein gutes Seil hält ein Schiff im Sturm. Ich drehe sie aus Hanf und Geduld.", "Seile wie Stahl!", true, false],
+      ["Kind Mara Segelhafen", "🧒 Kind von Segelhafen", -652, 1196, 0xe85d9e, "Von der Kaimauer sehe ich die Bojen im Sturmmeer. Dahinter ist fremdes Land, sagt die Hafenmeisterin.", "Die Bojen leuchten!", true, false],
+      ["Kranführer Bram Segel", "⚓ Kranführer · Segelhafen", -612, 1192, 0x5a5a4a, "Kisten, Fässer, Säcke – mein Kran hebt alles. Nur Helden hebe ich nicht, die laufen selbst.", "Alles nach oben!", false, false],
+      ["Fischräucherer Tam Segel", "🐟 Fischräucherer · Segelhafen", -668, 1204, 0x6a4a3a, "Geräucherter Seebarsch hält sich wochenlang. Reisende kaufen ihn für den Weg in die Berge.", "Rauch und Salz!", false, false],
+      ["Matrosin Yuna Segel", "⚓ Matrosin · Segelhafen", -628, 1212, 0x2a5a7a, "Ich kenne jede Klippe vor Segelhafen. Die Sturmlaterne im Süden zeigt den sicheren Weg.", "Klippen kenne ich alle!", true, false],
+      ["Wirtshauskind Lina Segelhafen", "🧒 Kind von Segelhafen", -660, 1156, 0xd88ab8, "Im Sturmanker gibt es Fischsuppe und Geschichten. Die Seefahrer erzählen die besten.", "Fischsuppe ist die beste!", true, false],
+      // Mühlenau
+      ["Müllerin Stella Mühlenau", "🌾 Müllerin · Mühlenau", -1016, 1224, 0xc8b088, "Unsere Windmühlen mahlen Korn für die ganzen Sturmlande. Bei Sturm drehen sie am schnellsten.", "Die Mühlen drehen sich!", true, false],
+      ["Kind Corin Mühlenau", "🧒 Kind von Mühlenau", -992, 1256, 0x6a9a5a, "Von der Mühle sehe ich den Sturmsee glitzern. Angler kommen aus allen Dörfern an seine Ufer.", "Der See glitzert!", false, false],
+      ["Bäcker Odo Mühlenau", "🍞 Bäcker · Mühlenau", -1024, 1252, 0xb89868, "Mehl von hier, Brot von mir. Wer gut isst, kämpft gut – Buff inklusive, sagt die Wirtin.", "Frisches Brot!", false, false],
+      ["Gärtnerin Ilse Mühlenau", "🌻 Gärtnerin · Mühlenau", -976, 1232, 0x4a8a52, "In meinen Gärten wachsen Sturmrosen und Kräuter. Sammeln mit E geht draußen, hier ist es Deko.", "Gärten machen Freude!", true, false],
+      ["Fuhrmann Fenn Mühlenau", "🐴 Fuhrmann · Mühlenau", -1036, 1236, 0x6a5a42, "Mehlsäcke nach Klingenhafen, Korn zurück – meine Karre kennt jeden Stein auf der Straße.", "Die Karre rollt!", false, false],
+      ["Anglerin Runa Mühlenau", "🎣 Anglerin · Mühlenau", -964, 1264, 0x2471a3, "Am Sturmsee südlich beißen Karpfen wie verrückt. Schwimmer beobachten und beim Verschwinden ziehen!", "Petri Heil!", true, false],
+      // Felsenwacht
+      ["Bergfrau Edda Fels", "⛏️ Bergfrau · Felsenwacht", -1204, 1064, 0x6a5a6a, "Silberadern glitzern in den Klingenbergen, aber Klingengolems bewachen die Minen. Hilfst du uns draußen?", "Silber aus dem Berg!", true, true],
+      ["Kind Jette Felsenwacht", "🧒 Kind von Felsenwacht", -1232, 1096, 0xd88a6a, "Von der Klippe sehe ich bis Klingenhafen. Mama sagt, ich soll nicht zu nah an den Rand.", "Bis Klingenhafen sehe ich!", true, false],
+      ["Schmiedelehrling Tam Fels", "🔨 Schmiedelehrling · Felsenwacht", -1208, 1100, 0x4a3a2a, "Unsere Klippenschmiede gibt +30 %. Hier werden aus Silber die besten Klingen der Sturmlande.", "Die Esse glüht!", false, false],
+      ["Ziegenhirt Odo Fels", "🐐 Ziegenhirt · Felsenwacht", -1248, 1056, 0x5a6a4a, "Meine Ziegen klettern, wo kein Held hinkommt. Nur vor den Klippenspinnen habe ich Respekt.", "Ziegen klettern alles!", false, false],
+      ["Wirtshausmagd Sella Fels", "🍺 Magd · Felsenwacht", -1228, 1060, 0x8a5a6a, "Bergleute essen doppelt und erzählen dreifach. Setz dich ans Feuer, Reisender.", "Ans Feuer mit dir!", true, false],
+      ["Steinmetz Bram Fels", "🪨 Steinmetz · Felsenwacht", -1196, 1092, 0x7a7268, "Mauern, Brunnen, Grabsteine – Stein lügt nie und hält ewig. Wie unsere Wachen Level 30.", "Stein hält ewig!", false, false],
+      // Wrackdorf
+      ["Bergungsfrau Oda Wrack", "🏴 Bergungsfrau · Wrackdorf", -1124, 1384, 0x6a5a4a, "Das Meer gibt, wir bergen: Treibholz, Segel, Fässer. In den Ruinen spuken aber Wrackgeister.", "Bergen, was das Meer gibt!", true, false],
+      ["Kind Finn Wrackdorf", "🧒 Kind von Wrackdorf", -1152, 1416, 0x5a8a9a, "Jedes Haus hier hat Wrackholz im Dach. Meins hat sogar ein Bullauge als Fenster!", "Ein Bullauge als Fenster!", false, false],
+      ["Netzfischer Henning Wrack", "🎣 Fischer · Wrackdorf", -1116, 1412, 0x2a5a6a, "Vor den Ruinen fische ich nicht mehr. Die Geister dort werfen mit kaltem Wasser und schlimmeren Dingen.", "Nicht vor den Ruinen!", false, false],
+      ["Händlerin Lina Wrack", "🛒 Händlerin · Wrackdorf", -1160, 1388, 0xa87a4a, "Geborgene Schätze, ehrliche Preise! Was das Sturmmeer hergibt, findest du an meinem Stand.", "Schätze vom Meer!", true, false],
+      ["Oma Sella Wrackdorf", "👵 Älteste · Wrackdorf", -1132, 1428, 0x8a7a8a, "Vharra herrscht über die Trümmer im Süden. Kein Held sollte allein dorthin – nimm eine Gruppe mit.", "Vharra ist kein Spaß.", true, false],
+      // Klingenlager + Sturmbahnhof + Sturmlaterne
+      ["Übungsmeister Korvin Lager", "⚔️ Übungsmeister · Klingenlager", -1168, 808, 0x5a2a20, "An den Attrappen üben unsere Rekruten Blocken und Ausweichen. Rechte Maustaste und Leertaste, merk dir das!", "Blocken, ausweichen, siegen!", false, false],
+      ["Rekrutin Yuna Lager", "⚔️ Rekrutin · Klingenlager", -1192, 832, 0x8a4a3a, "Ich werde mal Stadtwache in Klingenhafen, Level 35! Bis dahin übe ich jeden Tag am Lager.", "Ich werde Wache!", true, false],
+      ["Koch Bram Lager", "🍳 Koch · Klingenlager", -1172, 840, 0xc8a878, "Eintopf für dreißig Rekruten, jeden Tag. Wer gut isst, kämpft gut – auch im Übungslager.", "Eintopf ist fertig!", false, false],
+      ["Gepäckträger Piet Bahnhof", "🧳 Gepäckträger · Sturmbahnhof", -1000, 1076, 0x6a5a3a, "Koffer, Kisten, Säcke – ich trage alles zum Zug. Fahren geht aber nur über Schaffnerin Rhea.", "Gepäck gefällig?", false, false],
+      ["Reisende Alba Bahnhof", "🧳 Reisende · Sturmbahnhof", -1040, 1076, 0x7a6a8a, "Ich fahre in die Tiefenstadt zum Markt der vier Banner. Neutral und friedlich, so muss Handel sein.", "Auf in die Tiefenstadt!", true, false],
+      ["Kind Tam Sturmbahnhof", "🧒 Kind vom Sturmbahnhof", -1012, 1096, 0x6ab88a, "Der Zug ist riesig und laut und toll! Schaffnerin Rhea kennt alle Geschichten vom Fraktionsland.", "Der Zug kommt!", false, false],
+      ["Laternenfrau Fia Sturm", "🗼 Laternenfrau · Sturmlaterne", -772, 1444, 0xc9a24b, "Ich helfe Bram mit dem Licht der Sturmlaterne. Klippenspinnen nisten unten an den Felsen – pass auf.", "Das Licht brennt immer!", true, false],
+      ["Eremit Odo Sturmlaterne", "🧙 Eremit · Sturmlaterne", -740, 1476, 0x5a5a6a, "Unter der Laterne liegt das Archiv des Sturms, eine Expedition für Mutige. Am Ende wartet ein Teleporter zurück.", "Das Archiv wartet unten.", false, false],
+    ];
+    for (const [name, role, x, z, cloth, line, greet, female, quest] of life65) {
+      sturm(name, role, x, z, cloth, [line], [greet], female, quest);
+    }
   }
 
   // ── Eingabe ───────────────────────────────────────────────────────────────
@@ -39395,7 +40052,7 @@ export class Engine {
     // sofort komplett geladen. Editor und Instanzen: alles an.
     if (this.now >= this.staticCullAt && this.radiusCull.length > 0) {
       this.staticCullAt = this.now + 0.12;
-      const inInstance = px > INSTANCE_X || pz > 1000; // Stufe 55: Nord/Ost sind Oberwelt, Instanzen x~4000
+      const inInstance = px > INSTANCE_X; // Stufe 65: Sturmlande sind Oberwelt (Runtime z bis ~2686), Instanzen nur x~4000 – vorher Radius-Laden dort aus (FPS)
       if (this.editorActive || inInstance) {
         for (const c of this.radiusCull) {
           if (c.detached && c.parent) { c.parent.add(c.obj); c.detached = false; }
@@ -40363,6 +41020,20 @@ export class Engine {
         if (score < best) {
           best = score;
           zone = poi.name;
+        }
+      }
+      if (best >= 1) {
+        // Stufe 65: kein falscher Ort mehr – nächster Ort derselben Map
+        // oder ehrliche Wildnis der eigenen Map statt „Wildnis von Auralis“.
+        let nd = 280 * WORLD_SCALE;
+        for (const poi of POIS) {
+          if (!sameMap(p.x, p.z, poi.x, poi.z)) continue;
+          const dd = Math.hypot(p.x - poi.x, p.z - poi.z);
+          if (dd < nd) { nd = dd; zone = poi.name; }
+        }
+        if (nd >= 280 * WORLD_SCALE) {
+          zone = p.x < SEA_BARRIER_X && p.z >= W(620) ? "Wildnis der Sturmlande"
+            : p.x < SEA_BARRIER_X ? "Wildnis der Mondlande" : "Wildnis von Auralis";
         }
       }
       if (

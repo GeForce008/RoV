@@ -25,8 +25,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.4 Stufe 64 + Package 6.4.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
+check("Version v6.5 Stufe 65 + Package 6.5.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
@@ -148,7 +148,7 @@ check("Instanz-Position resettet auf eigene Hauptstadt (Stufe 64)", reset.pos.x 
 check("Karten-Grenze deckt Mondlande, Zellen-Ursprung alt (Spielstände heil)",
   MAP_BOUND_MIN_X === -1450 * 1.7 && MAP_MIN_X === -340 * 1.7
   && discoveryCellsAround(-1020 * WORLD_SCALE, -24 * WORLD_SCALE, 95).length > 0
-  && app.includes("2430 * WORLD_SCALE") && app.includes("1450 * WORLD_SCALE"));
+  && app.includes("function terrainMapImage(mapId: MapId)") && app.includes("MAP_DEFS[mapId"));
 
 check("Changelog Stufe 60 erhalten, Stufe 61 oben (ehrlich)",
   app.includes('titel: "Stufe 60 / v6.0 – Fraktion 2: Mondlande der Nachtwacht"')

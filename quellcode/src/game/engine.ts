@@ -154,6 +154,24 @@ let worldScaled = false;
 const SHADER_WARMUP_VERSION = "stufe42-v1";
 const SHADER_WARMUP_MARKER_KEY = "auralis-shader-warm-v1";
 
+/** Stufe 70 (Rainer): kleine PvP-Zonen unten rechts auf der Karte –
+ * drei Inseln im Südostmeer wie die kleinen PvP-Gebiete in New World.
+ * Betreten flaggt PvP, Eroberungskreis in der Mitte, Rivalen simuliert.
+ * Rohkoordinaten wie POIS_RAW; PVP_ZONES ist die Laufzeit-Version (x1,7). */
+export const PVP_ZONES_RAW = [
+  { id: "pvp-blutbucht", name: "⚔️ PvP-Zone Blutbucht", x: 420, z: 560, r: 64, color: 0xd8433a },
+  { id: "pvp-knochenriff", name: "⚔️ PvP-Zone Knochenriff", x: 665, z: 905, r: 70, color: 0xe08a2e },
+  { id: "pvp-sturmklippen", name: "⚔️ PvP-Zone Sturmklippen", x: 430, z: 1250, r: 64, color: 0x9a5fd0 },
+] as const;
+export const PVP_ZONES = PVP_ZONES_RAW.map((zn) => ({ ...zn, x: W(zn.x), z: W(zn.z), r: zn.r * WORLD_SCALE }));
+export function pvpZoneAt(x: number, z: number) {
+  // Sicheres PvP-Lager (roh 420/505) ist eine friedliche Tasche am
+  // Nordrand der Blutbucht – dort wird nicht geflaggt.
+  if (Math.hypot(x - W(420), z - W(505)) < W(20)) return null;
+  for (const zn of PVP_ZONES) if (Math.hypot(x - zn.x, z - zn.z) < zn.r) return zn;
+  return null;
+}
+
 const POIS_RAW = [
   { id: "stadt", name: "Grauwacht (Stadt)", x: 0, z: 72, icon: "🏰" },
   { id: "wald", name: "Grünwald", x: -72, z: 6, icon: "🌲" },
@@ -188,7 +206,7 @@ const POIS_RAW = [
   { id: "tempelruinen", name: "Tempelruinen von Yumara", x: 200, z: 246, icon: "🗿" },
   { id: "sonnentempel", name: "Sonnentempel (Expedition)", x: 196, z: 252, icon: "☀️" },
   { id: "sonnenarena", name: "Arena des Sonnenjaguars", x: 278, z: 262, icon: "🐆" },
-  { id: "tiefenbahnhof", name: "Tiefentunnel Grauwacht · Tunnel in die Tiefenstadt", x: -28, z: 118, icon: "🕳️" },
+  { id: "tiefenbahnhof", name: "⬇ EINGANG UNTERSTADT · Tiefentunnel Grauwacht (hier rein, E)", x: -28, z: 126, icon: "⬇️" },
   // Stufe 53 (Rainer): Gebiete größer und besser aufgeteilt wie New World –
   // die bisher leeren Zwischenräume sind jetzt eigene Teilgebiete mit
   // Namen, Levelbereich und Entdeckungs-XP statt namenloser Wildnis.
@@ -243,7 +261,7 @@ const POIS_RAW = [
   { id: "silberkueste", name: "Silberküste", x: -700, z: 60, icon: "🌊" },
   // Stufe 66/67 (Rainer): eine große Map, Tunnel durch die
   // Tiefenstadt, Fraktion 2 im eigenen Stil weiter ausgebaut.
-  { id: "mondbahnhof", name: "Mondtunnel Noctara · Tunnel in die Tiefenstadt", x: -1020, z: 66, icon: "🕳️" },
+  { id: "mondbahnhof", name: "⬇ EINGANG UNTERSTADT · Mondtunnel Noctara (hier rein, E)", x: -1020, z: 84, icon: "⬇️" },
   { id: "kristalldorf", name: "Dorf Kristalldorf", x: -1220, z: -180, icon: "💎" },
   { id: "silberhain", name: "Fischerdorf Silberhain", x: -700, z: -80, icon: "🐟" },
   { id: "schattenkatakomben", name: "Katakomben des Schattenmoors (Expedition)", x: -1120, z: 70, icon: "🌑" },
@@ -260,7 +278,7 @@ const POIS_RAW = [
   { id: "sternenfeld-teich", name: "Sternenfeld-Teich (Angeln)", x: -952, z: -488, icon: "🎣" },
   // Stufe 64 (Rainer): Fraktion 3 fertig – Sturmlande der Sturmklinge
   { id: "klingenhafen", name: "Klingenhafen (Hauptstadt der Sturmklinge)", x: -1020, z: 980, icon: "⚔️" },
-  { id: "sturmbahnhof", name: "Sturmtunnel Klingenhafen · Tunnel in die Tiefenstadt", x: -1020, z: 1086, icon: "🕳️" },
+  { id: "sturmbahnhof", name: "⬇ EINGANG UNTERSTADT · Sturmtunnel Klingenhafen (hier rein, E)", x: -992, z: 1086, icon: "⬇️" },
   { id: "rotsegel", name: "Fischerdorf Rotsegel", x: -700, z: 760, icon: "⛵" },
   { id: "sturmacker", name: "Bauerndorf Sturmacker", x: -800, z: 1080, icon: "🌾" },
   { id: "segelhafen", name: "Segelhafen (Hafen der Sturmklinge)", x: -640, z: 1180, icon: "⚓" },
@@ -276,10 +294,15 @@ const POIS_RAW = [
   { id: "sturmkueste", name: "Sturmküste", x: -640, z: 900, icon: "🌊" },
   { id: "wrackhoehle", name: "Wrackhöhle (Expedition)", x: -1260, z: 1460, icon: "🦑" },
   // Stufe 69 (Rainer: „Länder zusammen, Unterstadt Mitte Tunnel“)
-  { id: "mitte", name: "Mitte · Dreiländereck · Tunnel in die Unterstadt", x: -470, z: 470, icon: "🕳️" },
+  { id: "mitte", name: "⬇ EINGANG UNTERSTADT · Mitte / Dreiländereck (hier rein, E)", x: -470, z: 452, icon: "⬇️" },
   { id: "westgrenzland", name: "Westgrenzland", x: -470, z: -220, icon: "🚩" },
   { id: "suedgrenzland", name: "Südgrenzland", x: -1020, z: 470, icon: "🚩" },
   { id: "mittelland", name: "Mittelland", x: -400, z: 330, icon: "🌾" },
+  // Stufe 70 (Rainer): PvP-Zonen unten rechts (Südostmeer-Inseln)
+  { id: "pvp-blutbucht", name: "⚔️ PvP-Zone Blutbucht", x: 420, z: 560, icon: "⚔️" },
+  { id: "pvp-knochenriff", name: "⚔️ PvP-Zone Knochenriff", x: 665, z: 905, icon: "☠️" },
+  { id: "pvp-sturmklippen", name: "⚔️ PvP-Zone Sturmklippen", x: 430, z: 1250, icon: "⚡" },
+  { id: "pvp-lager", name: "PvP-Lager Blutbucht (sicher, Schiff zurück)", x: 420, z: 505, icon: "⛵" },
 ] as const;
 
 /**
@@ -328,6 +351,8 @@ const ZONE_RADIUS_RAW: Record<string, number> = {
   tiefenstadt: 260,
   // Stufe 69: Mitte + Grenzland/Mittelland
   mitte: 66, westgrenzland: 150, suedgrenzland: 150, mittelland: 130,
+  // Stufe 70: kleine PvP-Zonen unten rechts + sicheres Lager
+  "pvp-blutbucht": 78, "pvp-knochenriff": 84, "pvp-sturmklippen": 78, "pvp-lager": 30,
 };
 export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
   Object.entries(ZONE_RADIUS_RAW).map(([k, v]) => [k, v * WORLD_SCALE]),
@@ -2289,6 +2314,7 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Felsenwacht", x: -1220, z: 1080, r: 50 },
   { name: "Wrackdorf", x: -1140, z: 1400, r: 50 },
   { name: "Platz der Mitte", x: -470, z: 470, r: 42 }, // Stufe 69: Dreiländereck feindfrei
+  { name: "PvP-Lager Blutbucht", x: 420, z: 505, r: 20 }, // Stufe 70: sicheres Lager vor der PvP-Zone
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
@@ -3369,6 +3395,40 @@ function terrainHeightRaw(x: number, z: number): number {
       h = 3.0 * (1 - sm) + h * sm;
     }
   }
+  // Stufe 70 (Rainer): PvP-Inseln unten rechts im Südostmeer – drei
+  // kleine Zonen (Blutbucht, Knochenriff, Sturmklippen) mit Strand,
+  // ebenem Kampfplateau und Sandbrücken dazwischen. Wasser bleibt
+  // bündig am Strand (Meeresspiegel -0,55). Rohkoordinaten.
+  if (x > 280 && x < 820 && z > 420 && z < 1440) {
+    for (const zn of PVP_ZONES_RAW) {
+      const d = Math.hypot(x - zn.x, z - zn.z);
+      if (d >= zn.r + 34) continue;
+      let ih: number;
+      if (d < zn.r - 16) ih = 2.7 + Math.sin(x * 0.05) * Math.cos(z * 0.045) * 0.35;
+      else if (d < zn.r + 12) {
+        const t = (d - (zn.r - 16)) / 28;
+        const sm = t * t * (3 - 2 * t);
+        ih = 2.7 * (1 - sm) + (-2.2) * sm;
+      } else ih = -2.2 - Math.min(1.2, (d - zn.r - 12) * 0.05);
+      // Eroberungsplatz in der Mitte eben
+      if (d < 20) {
+        const t = Math.max(0, (d - 12) / 8);
+        const sm = t * t * (3 - 2 * t);
+        ih = 2.8 * (1 - sm) + ih * sm;
+      }
+      h = Math.max(h, ih);
+    }
+    // Sandbrücken zwischen den Inseln (zu Fuß, schmal = Engpass)
+    for (const [x1, z1, x2, z2] of [[455, 612, 628, 848], [628, 962, 466, 1196]] as const) {
+      const dx = x2 - x1; const dz = z2 - z1;
+      const tt = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(x - (x1 + dx * tt), z - (z1 + dz * tt));
+      if (d >= 22) continue;
+      const w = d <= 7 ? 1 : 1 - smooth01((d - 7) / 15);
+      const target = Math.max(h, 1.7 - Math.max(0, d - 7) * 0.18);
+      h = h * (1 - w) + target * w;
+    }
+  }
   return h;
 }
 
@@ -4334,6 +4394,8 @@ export class Engine {
   outpostHud: { score: number; enemyScore: number; points: string } | null = null;
   duelHud = "";
   arenaHud = "";
+  /** Stufe 70 HUD: kleine PvP-Zonen unten rechts (Eroberung). */
+  pvpZoneHud = "";
   /** Stufe 7 HUD: Schwimmen/Tauchen + Angel-Minispiel. */
   swimming = false;
   diving = false;
@@ -5060,6 +5122,11 @@ export class Engine {
     points: { name: string; x: number; z: number; owner: "neutral" | "player" | "enemy"; progress: number; mesh: THREE.Mesh }[];
   } | null = null;
   private pvpSpawnTimer = 0;
+  /** Stufe 70: aktuelle PvP-Zone + Eroberungsfortschritt je Zone. */
+  private pvpZoneId = "";
+  private pvpCapture: Record<string, number> = {};
+  private pvpCaptureCd: Record<string, number> = {};
+  private pvpZoneTickAt = 0;
   /** Verzögerte Aktionen über die Spielschleife (statt Timer, die Browser drosseln). */
   private scheduled: { at: number; fn: () => void }[] = [];
   private schedule(delaySeconds: number, fn: () => void) {
@@ -5674,7 +5741,7 @@ export class Engine {
   exitTunnelToSurface(dest: "grauwacht" | "noctara" | "klingenhafen" | "mitte") {
     if (!this.inUndergroundCity || this.transitioning) return;
     const targets = {
-      grauwacht: { x: W(UNDERGROUND_CITY.stationX + 7), z: W(UNDERGROUND_CITY.stationZ - 6.2), n: "Grauwacht (Sonnenbund-Land)" },
+      grauwacht: { x: W(UNDERGROUND_CITY.stationX + 5), z: W(UNDERGROUND_CITY.stationZ), n: "Grauwacht (Sonnenbund-Land) · vor dem Eingang zur Unterstadt" },
       noctara: { x: W(-1020), z: W(58), n: "Mondtunnel Noctara (Mondlande)" },
       klingenhafen: { x: W(-1020), z: W(1078), n: "Sturmtunnel Klingenhafen (Sturmlande)" },
       mitte: { x: W(-470), z: W(488), n: "Mitte · Dreiländereck (alle drei Länder, ein Festland)" },
@@ -7464,7 +7531,54 @@ export class Engine {
       // liegt relativ bei (-703,125, +1272,5), Laufzeit ×1,7.
       // Dann EIN Mesh mit exakter Naht bei roh z=425.
       sGeo.translate(-703.125 * WORLD_SCALE, 0, 1272.5 * WORLD_SCALE);
-      const merged = mergeGeometries([geo, sGeo], false);
+      // Stufe 70 (Rainer): PvP-Inseln unten rechts – eigenes Gelände
+      // nur über dem Inselbereich (roh x 300…800, z 425…1425), in das
+      // Haupt-Mesh gemerged (gleiche Attribute aShore/aGround wie
+      // Haupt-/Sturmlande-Mesh, sonst scheitert das Mergen).
+      // Vorher war dort gar kein Terrain-Mesh (nur Wasser).
+      const pGeo = new THREE.PlaneGeometry(500 * WORLD_SCALE, 1000 * WORLD_SCALE,
+        this.lowPower ? 80 : 160, this.lowPower ? 160 : 320);
+      pGeo.rotateX(-Math.PI / 2);
+      const pPos = pGeo.attributes.position as THREE.BufferAttribute;
+      const pCols = new Float32Array(pPos.count * 3);
+      const pShore = new Float32Array(pPos.count * 2);
+      const pGroundArr = new Float32Array(pPos.count * 4);
+      const cGrassP = new THREE.Color(0x5a7038); const cDryP = new THREE.Color(0x8a7a44);
+      const cSandP = new THREE.Color(0xc2a878); const cRockP = new THREE.Color(0x6f625a);
+      const cRedP = new THREE.Color(0x7a4a34); const cDirtP = new THREE.Color(0x6b5636);
+      const cTiefP = new THREE.Color(0x4c5a4e); const tmpP = new THREE.Color();
+      for (let i = 0; i < pPos.count; i++) {
+        const ox = pPos.getX(i) / WORLD_SCALE + 550; // Zentrum roh (550, 925)
+        const oz = pPos.getZ(i) / WORLD_SCALE + 925;
+        const hRaw = terrainHeightRaw(ox, oz);
+        const h = Number.isFinite(hRaw) ? hRaw : -3.2;
+        pPos.setY(i, h);
+        const n = Math.sin(ox * 0.03) * Math.cos(oz * 0.027) * 0.5 + 0.5;
+        tmpP.copy(cGrassP).lerp(cDryP, n).lerp(cRedP, 0.22);
+        if (h < -0.55) tmpP.copy(cSandP).lerp(cTiefP, Math.min(1, (-h - 0.55) / 2.4));
+        else if (h < 1.15) tmpP.lerp(cSandP, 0.8);
+        else if (h > 8) tmpP.lerp(cRockP, Math.min(1, (h - 8) / 6));
+        for (const [x1, z1, x2, z2] of [[455, 612, 628, 848], [628, 962, 466, 1196]] as const) {
+          if (distSeg(ox, oz, x1, z1, x2, z2) < 4.2) tmpP.lerp(cDirtP, 0.75);
+        }
+        // Ufer-Blend wie Haupt-Mesh (Shader liest aShore/aGround)
+        let shoreD = Infinity;
+        for (const zn of PVP_ZONES_RAW) shoreD = Math.min(shoreD, Math.abs(Math.hypot(ox - zn.x, oz - zn.z) - zn.r));
+        let shore = smooth01((11 - shoreD) / 11) * smooth01((1.9 - h) / 1.7);
+        if (h < 0.45 && shoreD < 13) shore = Math.max(shore, smooth01((0.45 - h) / 1.15) * 0.97);
+        if (h < 0.9) shore = Math.max(shore, smooth01((0.9 - h) / 1.4) * 0.9);
+        pShore[i * 2] = Math.max(0, Math.min(1, shore));
+        pShore[i * 2 + 1] = h < -0.55 ? 0.85 : shoreD < 10 ? smooth01((0.35 - h) / 0.95) : 0;
+        pGroundArr[i * 4] = smooth01((0.9 - h) / 1.3) * smooth01((13 - shoreD) / 13);
+        pGroundArr[i * 4 + 1] = smooth01((h - 11) / 8);
+        pCols[i * 3] = tmpP.r; pCols[i * 3 + 1] = tmpP.g; pCols[i * 3 + 2] = tmpP.b;
+      }
+      pGeo.setAttribute("color", new THREE.BufferAttribute(pCols, 3));
+      pGeo.setAttribute("aShore", new THREE.BufferAttribute(pShore, 2));
+      pGeo.setAttribute("aGround", new THREE.BufferAttribute(pGroundArr, 4));
+      pGeo.computeVertexNormals();
+      pGeo.translate(650 * WORLD_SCALE, 0, 1150 * WORLD_SCALE); // Zentrum roh (550,925) relativ zu (-100,-225)
+      const merged = mergeGeometries([geo, sGeo, pGeo], false);
       const ground = new THREE.Mesh(merged ?? geo, groundMat);
       ground.name = "terrain"; // Stufe 66: EIN Gelände-Mesh für alle Länder
       ground.position.set(-100 * WORLD_SCALE, 0, -225 * WORLD_SCALE);
@@ -7539,6 +7653,7 @@ export class Engine {
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
       ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
       ["Tiefentunnel Grauwacht", 91, () => this.buildTiefentunnel()],
+      ["PvP-Zonen unten rechts (Stufe 70)", 91, () => this.buildPvpZones70()], // nach Skalierung: Laufzeit-Koordinaten
       ["Mauern, Palisaden & Orts-Stil", 93, () => this.buildStage32()],
       ["Deko-Paket", 95, () => this.buildDecorPack()],
       ["Himmel", 96, () => this.buildSky()],
@@ -10749,6 +10864,40 @@ export class Engine {
     for (const px of [-12, 0, 12]) {
       sg.push(colored(new THREE.SphereGeometry(0.3, 10, 8), 0xffca7a, sx + px, sy + 7.4, sz - 5.4));
     }
+    // Stufe 70 (Rainer): EINGANG UNTERSTADT groß und mittig am
+    // Tunnelplatz – Steinfassade um die Öffnung im Westen, dunkle
+    // Öffnung, leuchtende Treppenstufen, Gold-/Türkis-Bogen, Säulen
+    // und Kristalle, drei Bodenpfeile von Osten zur Öffnung. Vorher
+    // war nur ein Schild über einem flachen Dach zu sehen („wo ist
+    // hier der eingang zum unterstatt?“). Keine Punktlichter (FPS).
+    {
+      const ex = sx - 14.6;
+      sbox(2.2, 12.5, 17, ex - 1.2, sy + 6.2, sz, 0x6b6257);
+      sbox(1.2, 10.8, 15, ex, sy + 5.6, sz, 0x7d7264);
+      sbox(0.8, 8.6, 10.5, ex + 0.8, sy + 4.4, sz, 0x0d1512); // dunkle Öffnung
+      sbox(0.6, 7.0, 8.6, ex + 1.15, sy + 3.6, sz, 0x05090a);
+      for (let i = 0; i < 4; i++) sbox(1.1, 0.32, 10 - i * 0.8, ex + 2.2 - i * 0.55, sy + 0.55 + i * 0.55, sz, 0x2ee6c8); // leuchtende Treppe rein
+      sp.push(colored(new THREE.TorusGeometry(5.9, 0.42, 8, 24, Math.PI), 0xd8ab4e, ex + 1.4, sy + 4.9, sz, 0, Math.PI / 2, 0));
+      sp.push(colored(new THREE.TorusGeometry(6.7, 0.3, 8, 24, Math.PI), 0x2ee6c8, ex + 1.35, sy + 4.9, sz, 0, Math.PI / 2, 0));
+      for (const sgn of [-1, 1]) {
+        sp.push(colored(new THREE.CylinderGeometry(0.95, 1.1, 9.6, 10), 0x8a7d68, ex + 1.2, sy + 4.8, sz + sgn * 6.4));
+        sbox(2.6, 0.8, 2.6, ex + 1.2, sy + 9.9, sz + sgn * 6.4, 0xd8ab4e);
+        sg.push(colored(new THREE.OctahedronGeometry(0.85), 0x2ee6c8, ex + 1.2, sy + 11.3, sz + sgn * 6.4));
+        sp.push(colored(new THREE.CylinderGeometry(0.4, 0.55, 8.2, 8), 0x2ee6c8, ex + 2.6, sy + 4.1, sz + sgn * 8.6)); // Leuchtsäule
+        sg.push(colored(new THREE.OctahedronGeometry(0.7), 0xffd76a, ex + 2.6, sy + 8.9, sz + sgn * 8.6));
+        this.addCircleCollider(ex + 1.2, sz + sgn * 6.4, 1.15);
+      }
+      sg.push(colored(new THREE.OctahedronGeometry(1.25), 0xffd76a, ex + 0.6, sy + 13.4, sz));
+      sbox(8.5, 0.5, 12, ex + 5.6, sy + 0.25, sz, 0x5c5348); // breite Treppe/Rampe
+      // Drei Bodenpfeile von Osten zur Öffnung (Spitze zeigt rein/westwärts)
+      for (let i = 0; i < 3; i++) {
+        const pfeil = new THREE.ConeGeometry(1.5, 3.4, 4);
+        pfeil.rotateZ(Math.PI / 2); pfeil.scale(1, 0.22, 1);
+        sp.push(colored(pfeil, i === 1 ? 0xd8ab4e : 0x2ee6c8, ex + 9.5 + i * 3.6, sy + 0.85, sz));
+      }
+      this.addFloor(ex + 5.6, sz, 8.5, 12, 0, sy + 0.55);
+    }
+    signAt("⬇⬇ EINGANG UNTERSTADT – HIER REIN (E) ⬇⬇", sx - 12.4, sy + 13.6, sz, Math.PI / 2, 19, 1.7, "#7fe7d2");
     const stationMesh = mergedMesh(sp, 0.9);
     this.scene.add(stationMesh);
     const stationGlow = new THREE.Mesh(
@@ -10756,12 +10905,12 @@ export class Engine {
       new THREE.MeshBasicMaterial({ vertexColors: true }),
     );
     this.scene.add(stationGlow);
-    signAt("🕳️ Tiefentunnel · zu Fuß in die neutrale Tiefenstadt", sx + 2, sy + 10.6, sz - 5.4, 0, 19, 1.5, "#7fe7d2");
+    signAt("🕳️ Tiefentunnel Grauwacht · kostenlos zu Fuß in die Tiefenstadt", sx + 2, sy + 10.6, sz - 5.4, 0, 19, 1.5, "#7fe7d2");
     signAt("🕊️ Tiefenstadt: kein Kampf · alle Berufe · Bank · Markt", sx + 2, sy + 3.4, sz - 10.6, 0, 15, 1.15);
     this.interactables.push({
-      pos: new THREE.Vector3(sx - 12, 0, sz),
-      label: "🕳️ Tunnel zur Unterstadt betreten (kostenlos)",
-      radius: 9,
+      pos: new THREE.Vector3(sx - 8, 0, sz),
+      label: "⬇ EINGANG UNTERSTADT – hier rein (E, kostenlos) – Tiefentunnel Grauwacht",
+      radius: 11,
       action: () => this.enterTunnelToUnderground("Grauwacht"),
     });
     this.torch(sx - 14, sz - 8, true);
@@ -16662,20 +16811,37 @@ export class Engine {
       this.bigBuilding(bx - 24, bz - 8, 0, 15, 11, 0xe2dcf0, 0x3a2a5a, "🌙🕳️ Mondtunnel Noctara", "rathaus", 7.2);
       this.house(bx + 24, bz - 8, 0, 10, 8.5, wallC, 0x4a3a6a);
       this.house(bx + 24, bz + 16, Math.PI, 9.5, 8, 0xe6e0f2, 0x2a4a6a);
-      const sign = wallSign("🌙🕳️ Tunnel: Tiefenstadt (neutral) · kostenlos zu Fuß – Weststraße & Südstraße verbinden die Länder", "#d8c8ff", 16, 1.25);
-      sign.position.set(bx, by + 6.2, bz - 2);
+      // Stufe 70 (Rainer): Eingang unübersehbar – großes Schild zur
+      // Platzseite (Norden), Bodenpfeile + Leuchtring zum Portal im
+      // Süden, keine Punktlichter.
+      const sign = wallSign("⬇⬇ EINGANG UNTERSTADT – HIER REIN (E) ⬇⬇", "#7fe7d2", 17, 1.6);
+      sign.position.set(bx, by + 13.2, bz + 22);
+      sign.rotation.y = Math.PI;
       this.scene.add(sign);
       const sign2 = wallSign("🕊️ Frieden: Die Wachen von Noctara greifen niemanden an – alle Fraktionen willkommen!", "#ef9a9a", 13, 1.1);
       sign2.position.set(bx, by + 4.7, bz - 2);
+      sign2.rotation.y = Math.PI;
       this.scene.add(sign2);
+      {
+        const teile70: THREE.BufferGeometry[] = [];
+        for (let i = 0; i < 3; i++) {
+          const pfeil70 = new THREE.ConeGeometry(1.4, 3.2, 4);
+          pfeil70.rotateX(Math.PI / 2); pfeil70.scale(1, 0.22, 1); // Spitze nach Süden zum Portal
+          teile70.push(colored(pfeil70, i === 1 ? 0xd8ab4e : 0x2ee6c8, bx, by + 1.05, bz + 9 + i * 3.6));
+        }
+        const ring70 = new THREE.TorusGeometry(4.8, 0.26, 8, 32); ring70.rotateX(Math.PI / 2);
+        teile70.push(colored(ring70, 0x2ee6c8, bx, by + 1.0, bz + 19));
+        const mark70 = new THREE.Mesh(mergeGeometries(teile70, false)!, new THREE.MeshBasicMaterial({ vertexColors: true }));
+        this.scene.add(mark70);
+      }
       this.districtSign(bx + 7, bz - 4, "🌙🕳️ Mondtunnel Noctara");
       this.banner(bx - 10, bz - 4, "#3a2a5a", 0);
       this.banner(bx + 10, bz - 4, "#8a9ac8", 0);
       for (const dx of [-28, -14, 14, 28]) this.torch(bx + dx, bz - 2, true);
       this.interactables.push({
-        pos: new THREE.Vector3(bx, 0, bz + 18),
-        label: "🌙🕳️ Tunnel zur Unterstadt betreten (kostenlos)",
-        radius: 8,
+        pos: new THREE.Vector3(bx, 0, bz + 16),
+        label: "⬇ EINGANG UNTERSTADT – hier rein (E, kostenlos) – Mondtunnel Noctara",
+        radius: 11,
         action: () => this.enterTunnelToUnderground("Noctara"),
       });
     }
@@ -18161,6 +18327,172 @@ export class Engine {
    *   Tunnelhalle der Tiefenstadt zurück an die Oberfläche.
    *   Stufe 67: Zug komplett entfernt, Tunnel ist der Weg.
    */
+
+  /** Stufe 70 (Rainer): kleine PvP-Zonen unten rechts – drei Inseln
+   * (Blutbucht, Knochenriff, Sturmklippen) mit roter Zonengrenze,
+   * Eroberungskreis, Banner, Mauern/Türmen als Deckung, sicherem
+   * Lager und Schiff ab Salzhafen. Läuft NACH scaleWorldPositions
+   * (Laufzeit-Koordinaten, Zonenradius x1,7), keine Punktlichter. */
+  private buildPvpZones70() {
+    const S = WORLD_SCALE;
+    for (const zn of PVP_ZONES) {
+      const gy = terrainHeight(zn.x, zn.z);
+      const g = new THREE.Group(); g.position.set(zn.x, gy, zn.z);
+      const teile: THREE.BufferGeometry[] = [];
+      const bau = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number) => { teile.push(colored(geo, c, x, y, z)); };
+      // Rote Zonengrenze (flacher Ring am Inselrand)
+      const grenze = new THREE.RingGeometry(zn.r - 2.7, zn.r, 64); grenze.rotateX(-Math.PI / 2);
+      bau(grenze, 0xd8433a, 0, 1.4, 0);
+      // Eroberungskreis in der Mitte
+      const kreis = new THREE.RingGeometry(9.6, 11, 40); kreis.rotateX(-Math.PI / 2);
+      bau(kreis, 0xffd76a, 0, 0.45, 0);
+      const scheibe = new THREE.CircleGeometry(9.6, 40); scheibe.rotateX(-Math.PI / 2);
+      bau(scheibe, 0x8a2a22, 0, 0.4, 0);
+      // Banner-Mast + Eroberungsbanner
+      bau(new THREE.CylinderGeometry(0.28, 0.4, 11, 8), 0x4a3826, 0, 5.5, 0);
+      bau(new THREE.BoxGeometry(4.6, 2.6, 0.25), zn.color, 0, 9.2, 0);
+      bau(new THREE.OctahedronGeometry(0.9), 0xffd76a, 0, 11.6, 0);
+      // Mauern + Türme als Deckung (Abstände skaliert, Größen gleich)
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + 0.4;
+        const wx = Math.sin(a) * 26 * S; const wz = Math.cos(a) * 26 * S;
+        const mauer = new THREE.BoxGeometry(9, 3.2, 1.6); mauer.rotateY(a);
+        bau(mauer, 0x6b6257, wx, 1.6, wz);
+        this.addBoxCollider(zn.x + wx, zn.z + wz, 9, 1.6, a, undefined, 3.2);
+        const ta = a + Math.PI / 4;
+        const tx = Math.sin(ta) * 38 * S; const tz = Math.cos(ta) * 38 * S;
+        bau(new THREE.CylinderGeometry(2.6, 3.1, 9, 10), 0x7d7264, tx, 4.5, tz);
+        bau(new THREE.ConeGeometry(3.4, 3, 10), zn.color, tx, 10.5, tz);
+        this.addCircleCollider(zn.x + tx, zn.z + tz, 3.2);
+      }
+      // Zelte, Kisten, Fässer, Kristalle (Leben in der Zone)
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.35 + 0.8; const d = (17 + (k % 3) * 9) * S;
+        const zx = Math.sin(a) * d; const zz = Math.cos(a) * d;
+        bau(new THREE.ConeGeometry(3.1, 3.6, 6), k % 2 ? 0x7a3b2a : 0x4a5a3a, zx, 1.8, zz);
+        bau(new THREE.BoxGeometry(1.5, 1.5, 1.5), 0x8a6a44, zx + 3.4, 0.75, zz + 1.2);
+        bau(new THREE.CylinderGeometry(0.7, 0.7, 1.5, 10), 0x6b4a2e, zx - 3.2, 0.75, zz - 0.8);
+      }
+      for (let k = 0; k < 6; k++) {
+        const a = k * 1.05 + 0.3;
+        bau(new THREE.OctahedronGeometry(0.8), 0xd8433a, Math.sin(a) * 12.5 * S, 1.1, Math.cos(a) * 12.5 * S);
+      }
+      const mesh = mergedMesh(teile, 0.85);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      g.add(mesh);
+      const sign = wallSign(zn.name + " · Eroberungskreis in der Mitte", "#ff9a8a", 17, 1.5);
+      sign.position.set(0, 14.5, 0); g.add(sign);
+      const signBack = wallSign(zn.name + " · Eroberungskreis in der Mitte", "#ff9a8a", 17, 1.5);
+      signBack.position.set(0, 14.5, 0); signBack.rotation.y = Math.PI; g.add(signBack);
+      this.scene.add(g);
+    }
+    // Sicheres PvP-Lager (keine Kämpfe) + Schiff zurück nach Salzhafen
+    const lx = W(420); const lz = W(505); const ly = terrainHeight(lx, lz);
+    const lager = new THREE.Group(); lager.position.set(lx, ly, lz);
+    const lteile: THREE.BufferGeometry[] = [];
+    const lbau = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number) => { lteile.push(colored(geo, c, x, y, z)); };
+    for (let k = 0; k < 3; k++) lbau(new THREE.ConeGeometry(3.4, 4, 6), 0x3f6b4a, (k - 1) * 9, 2, -4);
+    lbau(new THREE.BoxGeometry(7, 0.5, 5), 0x8a6a44, 0, 0.25, 5); // Steg
+    lbau(new THREE.BoxGeometry(5.5, 1.6, 2.6), 0x5c3f28, 0, 0.9, 9.5); // Boot
+    lbau(new THREE.CylinderGeometry(0.22, 0.3, 6.5, 8), 0x4a3826, 0, 4.2, 9.5);
+    lbau(new THREE.BoxGeometry(3.2, 2.2, 0.2), 0xe8dcc0, 0, 5.4, 9.5);
+    const lmesh = mergedMesh(lteile, 0.85);
+    lmesh.castShadow = true; lmesh.receiveShadow = true; lager.add(lmesh);
+    const lsign = wallSign("⛵ PvP-Lager Blutbucht (sicher) · Schiff zurück nach Salzhafen", "#7fe7d2", 17, 1.5);
+    lsign.position.set(0, 9.5, 0); lager.add(lsign);
+    const lsignBack = wallSign("⛵ PvP-Lager Blutbucht (sicher) · Schiff zurück nach Salzhafen", "#7fe7d2", 17, 1.5);
+    lsignBack.position.set(0, 9.5, 0); lsignBack.rotation.y = Math.PI; lager.add(lsignBack);
+    this.scene.add(lager);
+    this.interactables.push({ pos: new THREE.Vector3(lx, ly, lz + 4), radius: 10, label: "⛵ Schiff zurück nach Salzhafen (25 Gold, E)", action: () => this.pvpBoat(false) });
+    // Schiff ab Salzhafen zu den PvP-Zonen
+    const bx2 = W(-185); const bz2 = W(128);
+    const schiffSign = wallSign("⚔️ Schiff zu den PvP-Zonen unten rechts (Blutbucht, Knochenriff, Sturmklippen)", "#ff9a8a", 18, 1.6);
+    schiffSign.position.set(bx2, terrainHeight(bx2, bz2) + 7.5, bz2); this.scene.add(schiffSign);
+    const schiffSignBack = wallSign("⚔️ Schiff zu den PvP-Zonen unten rechts (Blutbucht, Knochenriff, Sturmklippen)", "#ff9a8a", 18, 1.6);
+    schiffSignBack.position.set(bx2, terrainHeight(bx2, bz2) + 7.5, bz2); schiffSignBack.rotation.y = Math.PI; this.scene.add(schiffSignBack);
+    this.interactables.push({ pos: new THREE.Vector3(bx2, 0, bz2), radius: 11, label: "⚔️ Schiff zu den PvP-Zonen unten rechts (25 Gold, E)", action: () => this.pvpBoat(true) });
+  }
+
+  /** Stufe 70: Schiff Salzhafen <-> PvP-Lager (25 Gold, wie Fähren). */
+  private pvpBoat(toPvp: boolean) {
+    const s = this.state;
+    if (this.inDungeon || this.inRaid || this.inUndergroundCity || this.inHouseInstance || this.arenaState || this.duelState || this.outpost || this.warActive) {
+      this.hooks.toast("⚔️ Das Schiff fährt hier nicht – erst Dungeon/Raid/Arena verlassen.", "#ef9a9a"); return;
+    }
+    if (s.gold < 25) { this.hooks.toast("⛵ Die Überfahrt kostet 25 Gold – nicht genug Gold.", "#ef9a9a"); this.sound("ui"); return; }
+    s.gold -= 25; s.goldSpent += 25;
+    this.sound("splash");
+    if (toPvp) {
+      this.teleportTo(W(420), W(508), "PvP-Lager Blutbucht");
+      this.hooks.toast("⛵ Ankunft im sicheren PvP-Lager. Südlich beginnt die PvP-Zone Blutbucht – Betreten flaggt PvP! Sandbrücken führen zu Knochenriff und Sturmklippen.", "#ff9a8a");
+      this.hooks.chat("System", "⚔️ PvP-Zonen unten rechts: Blutbucht, Knochenriff, Sturmklippen. Halte den Eroberungskreis in der Mitte!", "System");
+    } else {
+      this.teleportTo(W(-180), W(124), "Salzhafen");
+      this.hooks.toast("⛵ Zurück in Salzhafen.", "#7fe7d2");
+    }
+  }
+
+  /** Stufe 70: PvP-Zonen-Logik – Flaggen beim Betreten, Rivalen
+   * (simuliert) am Zonenrand, Eroberungskreis mit Fortschritt. */
+  private updatePvpZones70(dt: number) {
+    const s = this.state; const p = this.player.position;
+    const zn = pvpZoneAt(p.x, p.z);
+    if (!zn) {
+      if (this.pvpZoneId) {
+        this.pvpZoneId = ""; this.pvpZoneHud = "";
+        for (const e of this.enemies.filter((en) => en.questTag === "pvpzone")) this.scene.remove(e.group);
+        this.enemies = this.enemies.filter((en) => en.questTag !== "pvpzone");
+        this.hooks.toast("🕊️ PvP-Zone verlassen. PvP kannst du im Menü wieder ausschalten.", "#7fe7d2");
+      }
+      return;
+    }
+    if (this.pvpZoneId !== zn.id) {
+      this.pvpZoneId = zn.id;
+      if (!s.pvp) { s.pvp = true; }
+      this.hooks.toast(`⚔️ ${zn.name} betreten – du bist für PvP geflaggt! Halte den Eroberungskreis in der Mitte.`, "#ff9a8a");
+      this.hooks.chat("System", `⚔️ ${zn.name}: Rivalen (simuliert) verteidigen den Eroberungskreis.`, "System");
+      this.sound("horn");
+    }
+    // Rivalen am Zonenrand nachspawnen (max. 3, alle 4 s geprüft)
+    if (this.now >= this.pvpZoneTickAt) {
+      this.pvpZoneTickAt = this.now + 4;
+      const alive = this.enemies.filter((e) => e.questTag === "pvpzone" && e.state !== "dead").length;
+      for (let i = alive; i < 3; i++) {
+        const rf = this.rivalFaction();
+        const a = Math.random() * Math.PI * 2;
+        const ex = zn.x + Math.sin(a) * (zn.r - 24); const ez = zn.z + Math.cos(a) * (zn.r - 24);
+        this.makeEnemy("rivale", ex, ez, {
+          name: `${rf.name}-Rivale`, level: Math.max(5, s.level), questTag: "pvpzone", pvpMode: "open", factionName: rf.name,
+        });
+      }
+    }
+    // Eroberung: im Kreis stehen, kein Rivale im Kreis
+    const inCircle = Math.hypot(p.x - zn.x, p.z - zn.z) < 11;
+    const rivalInCircle = this.enemies.some((e) => e.questTag === "pvpzone" && e.state !== "dead" && Math.hypot(e.group.position.x - zn.x, e.group.position.z - zn.z) < 13);
+    const cd = this.pvpCaptureCd[zn.id] ?? 0;
+    let prog = this.pvpCapture[zn.id] ?? 0;
+    if (inCircle && !rivalInCircle && this.now >= cd) prog = Math.min(100, prog + dt * 7.5);
+    else if (!inCircle) prog = Math.max(0, prog - dt * 4);
+    this.pvpCapture[zn.id] = prog;
+    if (prog >= 100 && this.now >= cd) {
+      this.pvpCapture[zn.id] = 0;
+      this.pvpCaptureCd[zn.id] = this.now + 240;
+      s.pvpZoneControl[zn.id] = s.faction;
+      s.pvpZoneCaptures++;
+      this.grantPvpRewards({ rating: 30, honor: 18, gold: 150, tokens: 90, season: 35 });
+      s.factionRep += 60;
+      this.addGuildWarScore(12);
+      this.hooks.toast(`🏆 ${zn.name} erobert für ${FACTIONS[s.faction].name}! +150 Gold, +90 Ehrenmarken, +30 Wertung.`, "#ffd76a");
+      this.hooks.chat("System", `🏆 ${s.name} erobert ${zn.name} für ${FACTIONS[s.faction].name}!`, "System");
+      this.sound("levelup");
+    }
+    const halter = s.pvpZoneControl[zn.id];
+    const halterText = halter ? (FACTIONS[halter as FactionId]?.name ?? halter) : "niemand";
+    this.pvpZoneHud = this.now < cd
+      ? `${zn.name} · Halter: ${halterText} · nächste Eroberung in ${Math.ceil(cd - this.now)} s`
+      : `${zn.name} · Halter: ${halterText} · Eroberung ${Math.floor(prog)} %${inCircle ? (rivalInCircle ? " (Rivale im Kreis!)" : " …") : " – in den Kreis in der Mitte!"}`;
+  }
+
   private buildGrenzenTunnel66() {
     const deco: THREE.BufferGeometry[] = [];
     const Y = (x: number, z: number) => terrainHeight(x, z);
@@ -18274,6 +18606,26 @@ export class Engine {
         this.torch(...(L(-4.6, 1.6) as [number, number]), false);
         this.torch(...(L(4.6, 1.6) as [number, number]), false);
       }
+      if (buildVisual) {
+        // Stufe 70 (Rainer): Eingang unübersehbar – Leuchtring vor der
+        // Öffnung, drei Bodenpfeile zur Öffnung, Kristall-Säulen.
+        // Keine Punktlichter (FPS, Licht-Pool bleibt).
+        const cos70 = Math.cos(rot), sin70 = Math.sin(rot);
+        const L70 = (lx: number, lz: number): [number, number] => [x + lx * cos70 + lz * sin70, z - lx * sin70 + lz * cos70];
+        const [rx70, rz70] = L70(0, 3.4);
+        deco.push(colored(new THREE.TorusGeometry(3.9, 0.22, 8, 28), 0x2ee6c8, rx70, gy + 0.4, rz70, Math.PI / 2, 0, 0));
+        for (let i = 0; i < 3; i++) {
+          const [px70, pz70] = L70(0, 6.4 + i * 3.2);
+          const pfeil70 = new THREE.ConeGeometry(1.25, 3.0, 4);
+          pfeil70.rotateX(-Math.PI / 2); pfeil70.scale(1, 0.22, 1); // Spitze zur Öffnung (lokal -z)
+          deco.push(colored(pfeil70, i === 1 ? 0xd8ab4e : 0x2ee6c8, px70, gy + 0.45, pz70, 0, rot, 0));
+        }
+        for (const sgn of [-1, 1]) {
+          const [kx70, kz70] = L70(sgn * 4.8, 3.2);
+          deco.push(colored(new THREE.CylinderGeometry(0.35, 0.5, 5.6, 8), 0x2ee6c8, kx70, gy + 2.8, kz70));
+          deco.push(colored(new THREE.OctahedronGeometry(0.75), 0xffd76a, kx70, gy + 6.2, kz70));
+        }
+      }
       const sign = wallSign(signText, "#7fe7d2", 15, 1.25);
       sign.position.set(x, gy + 8.6, z);
       sign.rotation.y = rot;
@@ -18288,9 +18640,9 @@ export class Engine {
     // Oberwelt → Unterstadt: Grauwacht (Tiefentunnel-Portal) und
     // Noctara (Mondtunnel-Portal) haben ihre eigenen Eingänge in den
     // Stadt-Bauten; hier nur das Sturmtunnel-Portal östlich am Platz.
-    tunnelPortal(-986, 1086, Math.PI / 2,
-      "🕳️ Tunnel zur Unterstadt (Tiefenstadt) · kostenlos, zu Fuß",
-      "🕳️ Tunnel zur Unterstadt betreten (kostenlos)",
+    tunnelPortal(-986, 1086, -Math.PI / 2,
+      "⬇⬇ EINGANG UNTERSTADT – HIER REIN (E) ⬇⬇",
+      "⬇ EINGANG UNTERSTADT – hier rein (E, kostenlos) – Klingenhafen",
       () => this.enterTunnelToUnderground("Sturmtunnel Klingenhafen"));
 
     // ── Stufe 69: Platz der Mitte (Dreiländereck) ──
@@ -18333,25 +18685,25 @@ export class Engine {
       this.scene.add(mitteBack);
     }
     tunnelPortal(-470, 448, 0,
-      "🕳️ Tunnel in die Unterstadt (Tiefenstadt) · Mitte · kostenlos, zu Fuß",
-      "🕳️ Tunnel in die Unterstadt betreten (Mitte, kostenlos)",
+      "⬇⬇ EINGANG UNTERSTADT – HIER REIN (E) ⬇⬇",
+      "⬇ EINGANG UNTERSTADT – hier rein (E, kostenlos) – Mitte",
       () => this.enterTunnelToUnderground("Tunnel der Mitte (Dreiländereck)"));
 
     // Unterstadt → Oberwelt (Tunnelhalle, vier Ausgänge: drei Länder + Mitte)
     const CX = UNDERGROUND_CITY.x, CZ = UNDERGROUND_CITY.z;
-    tunnelPortal(CX - 93, CZ + 196, 0,
+    tunnelPortal(CX - 93, CZ + 196, Math.PI,
       "🕳️ Tunnel nach Grauwacht (Sonnenbund-Land) · kostenlos",
       "🕳️ Tunnel nach Grauwacht betreten (kostenlos)",
       () => this.exitTunnelToSurface("grauwacht"));
-    tunnelPortal(CX - 31, CZ + 202, 0,
+    tunnelPortal(CX - 31, CZ + 202, Math.PI,
       "🕳️ Tunnel nach Noctara (Mondlande) · kostenlos",
       "🕳️ Tunnel nach Noctara betreten (kostenlos)",
       () => this.exitTunnelToSurface("noctara"));
-    tunnelPortal(CX + 31, CZ + 202, 0,
+    tunnelPortal(CX + 31, CZ + 202, Math.PI,
       "🕳️ Tunnel zur Mitte (Dreiländereck) · kostenlos",
       "🕳️ Tunnel zur Mitte betreten (kostenlos)",
       () => this.exitTunnelToSurface("mitte"));
-    tunnelPortal(CX + 93, CZ + 196, 0,
+    tunnelPortal(CX + 93, CZ + 196, Math.PI,
       "🕳️ Tunnel nach Klingenhafen (Sturmlande) · kostenlos",
       "🕳️ Tunnel nach Klingenhafen betreten (kostenlos)",
       () => this.exitTunnelToSurface("klingenhafen"));
@@ -24446,13 +24798,15 @@ export class Engine {
     const jawW = (opts.faceShape === 1 ? 1.05 : opts.faceShape === 2 ? 0.98 : opts.faceShape === 3 ? 0.78 : 0.88) * (opts.female ? 0.92 : 1);
     const faceH = opts.faceShape === 3 ? 1.16 : opts.faceShape === 2 ? 1.02 : 1.1;
     const eyeColor = EYE_COLORS[opts.eyeColor ?? 0] ?? EYE_COLORS[0]!;
-    const steel = 0x9aa5ad;
-    const steelDark = 0x6a747c;
+    const steel = 0xb9c4cd; // Stufe 70: hellerer, edlerer Stahl
+    const steelDark = 0x7d8891;
     const armored = opts.armor ?? true;
     const chestColor = armored ? steel : opts.cloth;
-    const skinDark = new THREE.Color(opts.skin).multiplyScalar(0.82).getHex();
-    const skinLight = new THREE.Color(opts.skin).lerp(new THREE.Color(0xffffff), 0.14).getHex();
-    const lipColor = opts.female ? 0xa85a5a : 0x8a5a4a;
+    const skinDark = new THREE.Color(opts.skin).multiplyScalar(0.88).getHex();
+    const skinLight = new THREE.Color(opts.skin).lerp(new THREE.Color(0xffe8d0), 0.22).getHex();
+    const cheekColor = new THREE.Color(opts.skin).lerp(new THREE.Color(0xd98a7a), opts.female ? 0.42 : 0.26).getHex();
+    const hairLight = new THREE.Color(opts.hairColor).lerp(new THREE.Color(0xffe0b0), 0.28).getHex();
+    const lipColor = opts.female ? 0xb85a62 : 0x9a5f52;
     const profession = (opts.profession ?? "").toLowerCase();
     const parts: THREE.BufferGeometry[] = [
       // Menschlicher Rumpf: verjüngte Taille, gerundete Brust/Schultern
@@ -24472,11 +24826,16 @@ export class Engine {
       colored(new THREE.BoxGeometry(0.09, 0.5, 0.06), opts.trim, 0, 1.42, 0.25),
       colored(new THREE.TorusGeometry(torsoW * 0.56, 0.045, 8, 18), opts.trim, 0, 1.66, 0.01, Math.PI / 2, 0, 0, 1, 0.72, 1),
       colored(new THREE.SphereGeometry(0.075, 8, 8), 0xc9a24b, 0, 1.52, 0.27),
-      // Wappenrock (Tabard) mit Saum und Emblem-Scheibe
-      colored(new THREE.BoxGeometry(torsoW * 0.62, 0.72, 0.035), opts.trim, 0, 1.12, 0.26, 0.06, 0, 0),
-      colored(new THREE.BoxGeometry(torsoW * 0.66, 0.06, 0.04), 0xc9a24b, 0, 0.78, 0.28, 0.06, 0, 0),
-      colored(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 14), 0xc9a24b, 0, 1.32, 0.29, Math.PI / 2, 0, 0),
-      colored(new THREE.OctahedronGeometry(0.045), opts.cloth, 0, 1.32, 0.31),
+      // Stufe 70: Wappenrock aus Stoff mit Zierrand statt flacher
+      // Goldplatte – schmaler, spitz zulaufend, Brustplatte bleibt sichtbar
+      colored(new THREE.BoxGeometry(torsoW * 0.5, 0.74, 0.035), opts.cloth, 0, 1.14, 0.255, 0.05, 0, 0),
+      colored(new THREE.BoxGeometry(0.045, 0.74, 0.045), opts.trim, -torsoW * 0.27, 1.14, 0.26, 0.05, 0, 0.045),
+      colored(new THREE.BoxGeometry(0.045, 0.74, 0.045), opts.trim, torsoW * 0.27, 1.14, 0.26, 0.05, 0, -0.045),
+      colored(new THREE.BoxGeometry(0.07, 0.74, 0.045), opts.trim, 0, 1.14, 0.265, 0.05, 0, 0),
+      colored(new THREE.ConeGeometry(torsoW * 0.38, 0.3, 4), opts.cloth, 0, 0.64, 0.27, Math.PI, Math.PI / 4, 0, 1, 1, 0.14),
+      colored(new THREE.CylinderGeometry(0.11, 0.11, 0.035, 18), 0xc9a24b, 0, 1.34, 0.29, Math.PI / 2, 0, 0),
+      colored(new THREE.TorusGeometry(0.11, 0.018, 7, 20), opts.trim, 0, 1.34, 0.305),
+      colored(new THREE.OctahedronGeometry(0.062), opts.cloth, 0, 1.34, 0.315, 0, 0, 0, 0.75, 1.25, 0.45),
       // Gürtel mit Schnalle + Taschen
       colored(new THREE.CylinderGeometry(torsoW * 0.46, torsoW * 0.48, 0.16, 14), 0x3a2817, 0, 0.94, 0, 0, 0, 0, 1, 1, 0.72),
       colored(new THREE.BoxGeometry(0.16, 0.12, 0.05), 0xc9a24b, 0, 0.94, 0.22),
@@ -24495,7 +24854,8 @@ export class Engine {
       colored(new THREE.TorusGeometry(torsoW * 0.58, 0.032, 6, 18), armored ? steel : opts.cloth, 0, 0.76, 0, Math.PI / 2, 0, 0, 1, 0.74, 1),
       colored(new THREE.BoxGeometry(0.2, 0.3, 0.05), chestColor, -torsoW * 0.52, 0.72, 0.12, 0.15, 0.3, 0.12),
       colored(new THREE.BoxGeometry(0.2, 0.3, 0.05), chestColor, torsoW * 0.52, 0.72, 0.12, 0.15, -0.3, -0.12),
-      colored(new THREE.CylinderGeometry(0.34, 0.48, 0.44, 9), opts.cloth, 0, 0.7, 0),
+      colored(new THREE.CylinderGeometry(0.3, 0.4, 0.34, 12), opts.cloth, 0, 0.74, 0, 0, 0, 0, 1, 1, 0.82),
+      colored(new THREE.TorusGeometry(0.4, 0.03, 7, 18), opts.trim, 0, 0.58, 0, Math.PI / 2, 0, 0, 1, 0.82, 1),
       // Kopf/Gesicht (Stufe 63): ovaler Schädel, Stirn, Schläfen,
       // Wangenknochen, schmal zulaufender Kiefer und Kinn statt Kugel
       colored(new THREE.SphereGeometry(0.245, 20, 16), opts.skin, 0, 2.01, -0.01, 0, 0, 0, faceW, faceH, 0.97),
@@ -24517,16 +24877,19 @@ export class Engine {
       // Kinn geformt (Männer kantiger, Frauen runder/kleiner)
       colored(new THREE.SphereGeometry(opts.female ? 0.055 : 0.065, 10, 8), opts.skin, 0, 1.725, 0.14, 0, 0, 0, opts.female ? 1 : 1.25, 0.78, 0.9),
       // Augenhöhlen leicht vertieft, mandelförmige Augen (nicht vorstehend)
-      colored(new THREE.SphereGeometry(0.052, 10, 8), skinDark, -0.088 * faceW, 2.035, 0.205, 0, 0, 0, 1.25, 0.72, 0.55),
-      colored(new THREE.SphereGeometry(0.052, 10, 8), skinDark, 0.088 * faceW, 2.035, 0.205, 0, 0, 0, 1.25, 0.72, 0.55),
-      colored(new THREE.SphereGeometry(0.04, 10, 8), 0xf5f0e6, -0.088 * faceW, 2.035, 0.222, 0, 0, 0, 1.3, 0.68, 0.55),
-      colored(new THREE.SphereGeometry(0.04, 10, 8), 0xf5f0e6, 0.088 * faceW, 2.035, 0.222, 0, 0, 0, 1.3, 0.68, 0.55),
-      colored(new THREE.SphereGeometry(0.021, 8, 7), eyeColor, -0.088 * faceW, 2.035, 0.244),
-      colored(new THREE.SphereGeometry(0.021, 8, 7), eyeColor, 0.088 * faceW, 2.035, 0.244),
-      colored(new THREE.SphereGeometry(0.01, 6, 5), 0x0a0a0a, -0.088 * faceW, 2.035, 0.26),
-      colored(new THREE.SphereGeometry(0.01, 6, 5), 0x0a0a0a, 0.088 * faceW, 2.035, 0.26),
-      colored(new THREE.SphereGeometry(0.006, 5, 4), 0xffffff, -0.08 * faceW, 2.048, 0.268),
-      colored(new THREE.SphereGeometry(0.006, 5, 4), 0xffffff, 0.096 * faceW, 2.048, 0.268),
+      colored(new THREE.SphereGeometry(0.052, 10, 8), skinDark, -0.088 * faceW, 2.035, 0.2, 0, 0, 0, 1.25, 0.72, 0.5),
+      colored(new THREE.SphereGeometry(0.052, 10, 8), skinDark, 0.088 * faceW, 2.035, 0.2, 0, 0, 0, 1.25, 0.72, 0.5),
+      colored(new THREE.SphereGeometry(0.046, 12, 9), 0xfffaf0, -0.088 * faceW, 2.035, 0.224, 0, 0, 0, 1.35, 0.74, 0.55),
+      colored(new THREE.SphereGeometry(0.046, 12, 9), 0xfffaf0, 0.088 * faceW, 2.035, 0.224, 0, 0, 0, 1.35, 0.74, 0.55),
+      colored(new THREE.SphereGeometry(0.027, 10, 8), eyeColor, -0.088 * faceW, 2.035, 0.248, 0, 0, 0, 1, 1.08, 0.6),
+      colored(new THREE.SphereGeometry(0.027, 10, 8), eyeColor, 0.088 * faceW, 2.035, 0.248, 0, 0, 0, 1, 1.08, 0.6),
+      colored(new THREE.SphereGeometry(0.013, 8, 6), 0x0a0a0a, -0.088 * faceW, 2.035, 0.264),
+      colored(new THREE.SphereGeometry(0.013, 8, 6), 0x0a0a0a, 0.088 * faceW, 2.035, 0.264),
+      colored(new THREE.SphereGeometry(0.008, 6, 5), 0xffffff, -0.079 * faceW, 2.05, 0.272),
+      colored(new THREE.SphereGeometry(0.008, 6, 5), 0xffffff, 0.097 * faceW, 2.05, 0.272),
+      // Stufe 70: warme Wangen statt Masken-Gesicht
+      colored(new THREE.SphereGeometry(0.048, 10, 8), cheekColor, -0.145 * faceW, 1.905, 0.185, 0, -0.3, 0.1, 1.25, 0.55, 0.35),
+      colored(new THREE.SphereGeometry(0.048, 10, 8), cheekColor, 0.145 * faceW, 1.905, 0.185, 0, 0.3, -0.1, 1.25, 0.55, 0.35),
       // Oberlid + Wimpernlinie fein, Unterlid angedeutet
       colored(new THREE.BoxGeometry(0.095, 0.014, 0.02), skinDark, -0.088 * faceW, 2.068, 0.235, 0.3, 0, 0.06),
       colored(new THREE.BoxGeometry(0.095, 0.014, 0.02), skinDark, 0.088 * faceW, 2.068, 0.235, 0.3, 0, -0.06),
@@ -24549,9 +24912,9 @@ export class Engine {
       colored(new THREE.SphereGeometry(0.011, 6, 5), 0x2a1a12, 0.024, 1.89, 0.262),
       // Mund: feine Lippen mit Mundlinie und Winkeln, nicht übertrieben
       colored(new THREE.BoxGeometry(0.075, 0.009, 0.014), 0x5a3428, 0, 1.832, 0.228),
-      colored(new THREE.SphereGeometry(0.042, 9, 6), lipColor, -0.02, 1.842, 0.222, 0, 0, 0.12, 1.05, 0.38, 0.5),
-      colored(new THREE.SphereGeometry(0.042, 9, 6), lipColor, 0.02, 1.842, 0.222, 0, 0, -0.12, 1.05, 0.38, 0.5),
-      colored(new THREE.SphereGeometry(0.04, 9, 6), lipColor, 0, 1.818, 0.226, 0, 0, 0, 1.15, 0.45, 0.55),
+      colored(new THREE.SphereGeometry(0.046, 10, 7), lipColor, -0.021, 1.844, 0.224, 0, 0, 0.14, 1.1, 0.42, 0.55),
+      colored(new THREE.SphereGeometry(0.046, 10, 7), lipColor, 0.021, 1.844, 0.224, 0, 0, -0.14, 1.1, 0.42, 0.55),
+      colored(new THREE.SphereGeometry(0.044, 10, 7), lipColor, 0, 1.817, 0.228, 0, 0, 0, 1.2, 0.5, 0.6),
       colored(new THREE.SphereGeometry(0.012, 6, 5), skinDark, -0.052, 1.832, 0.218),
       colored(new THREE.SphereGeometry(0.012, 6, 5), skinDark, 0.052, 1.832, 0.218),
       // Ohren eng am Kopf mit Innenohr
@@ -24633,14 +24996,18 @@ export class Engine {
       parts.push(colored(new THREE.ConeGeometry(0.42, 0.78, 10), opts.cloth, 0, 2.16, -0.03));
       parts.push(colored(new THREE.TorusGeometry(0.3, 0.07, 7, 14), opts.trim, 0, 2.02, 0.06, 0.5, 0, 0));
     } else if (opts.hairStyle === 0) {
-      // Kurzhaar mit Volumen: Kappe, Seiten, Nacken und einzelne Strähnen
-      parts.push(colored(new THREE.SphereGeometry(0.285, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), opts.hairColor, 0, 2.05, -0.015, 0, 0, 0, faceW, 1.04, 0.98));
-      parts.push(colored(new THREE.BoxGeometry(0.5, 0.16, 0.1), opts.hairColor, 0, 2.13, 0.22));
-      parts.push(colored(new THREE.SphereGeometry(0.24, 12, 9), opts.hairColor, 0, 2.0, -0.14, 0, 0, 0, 1.05, 0.95, 0.75));
+      // Stufe 70: Kurzhaar wie eine Frisur, nicht wie ein Helm –
+      // geschwungener Pony, Seitenscheitel, Glanzsträhnen, taper Seiten
+      parts.push(colored(new THREE.SphereGeometry(0.282, 18, 13, 0, Math.PI * 2, 0, Math.PI * 0.54), opts.hairColor, 0, 2.07, -0.03, -0.08, 0, 0, faceW, 1.05, 0.99));
+      parts.push(colored(new THREE.SphereGeometry(0.235, 14, 10), opts.hairColor, 0, 2.02, -0.15, 0, 0, 0, 1.02, 0.92, 0.72));
+      for (let i = 0; i < 5; i++) {
+        const fx = -0.16 + i * 0.08;
+        parts.push(colored(new THREE.CylinderGeometry(0.042, 0.014, 0.3, 7), i % 2 ? hairLight : opts.hairColor,
+          fx, 2.2 - Math.abs(i - 2) * 0.012, 0.19, 0.72, 0, -0.38 + i * 0.1));
+      }
       for (const sx of [-1, 1]) {
-        parts.push(colored(new THREE.BoxGeometry(0.07, 0.3, 0.2), opts.hairColor, sx * 0.26, 1.98, 0.02));
-        parts.push(colored(new THREE.CylinderGeometry(0.035, 0.012, 0.3, 6), opts.hairColor, sx * 0.16, 2.2, 0.18, 0.5, 0, sx * 0.35));
-        parts.push(colored(new THREE.CylinderGeometry(0.03, 0.01, 0.26, 6), opts.hairColor, sx * 0.05, 2.24, 0.16, 0.65, 0, sx * 0.15));
+        parts.push(colored(new THREE.CylinderGeometry(0.055, 0.032, 0.3, 8), opts.hairColor, sx * 0.255, 2.0, 0.0, 0, 0, sx * 0.08, 0.75, 1, 1.5));
+        parts.push(colored(new THREE.CylinderGeometry(0.03, 0.01, 0.24, 6), hairLight, sx * 0.13, 2.27, 0.1, 0.55, 0, sx * 0.3));
       }
     } else if (opts.hairStyle === 1) {
       // Irokese aus einzelnen Spitzen + rasierte Seiten
@@ -24653,7 +25020,9 @@ export class Engine {
     } else if (opts.hairStyle === 2) {
       // Langhaar mit Strähnen, Zopf und Haarband
       parts.push(colored(new THREE.SphereGeometry(0.29, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), opts.hairColor, 0, 2.04, -0.02, 0, 0, 0, faceW, 1.04, 0.98));
-      parts.push(colored(new THREE.BoxGeometry(0.46, 0.95, 0.17), opts.hairColor, 0, 1.6, -0.25));
+      parts.push(colored(new THREE.SphereGeometry(0.3, 16, 12), opts.hairColor, 0, 1.62, -0.24, 0, 0, 0, 0.92, 1.65, 0.55));
+      parts.push(colored(new THREE.CylinderGeometry(0.035, 0.014, 0.8, 7), hairLight, -0.12, 1.72, -0.36, 0.08, 0, 0.06));
+      parts.push(colored(new THREE.CylinderGeometry(0.035, 0.014, 0.8, 7), hairLight, 0.12, 1.72, -0.36, 0.08, 0, -0.06));
       for (const sx of [-1, 1]) {
         parts.push(colored(new THREE.CylinderGeometry(0.075, 0.045, 0.85, 8), opts.hairColor, sx * 0.27, 1.7, 0.1, 0.06, 0, sx * 0.08));
         parts.push(colored(new THREE.CylinderGeometry(0.06, 0.035, 0.7, 7), opts.hairColor, sx * 0.2, 1.72, -0.24, -0.05, 0, sx * 0.05));
@@ -24664,20 +25033,23 @@ export class Engine {
       }
       parts.push(colored(new THREE.TorusGeometry(0.28, 0.032, 7, 16), opts.trim, 0, 2.16, 0, Math.PI / 2.25, 0, 0));
     } else {
-      // Glatze mit vollem Bart
-      parts.push(colored(new THREE.BoxGeometry(0.38, 0.46, 0.16), opts.hairColor, 0, 1.74, 0.19));
-      parts.push(colored(new THREE.ConeGeometry(0.17, 0.42, 8), opts.hairColor, 0, 1.5, 0.2, Math.PI, 0, 0));
-      parts.push(colored(new THREE.BoxGeometry(0.3, 0.07, 0.06), opts.hairColor, 0, 1.9, 0.26));
+      // Stufe 70: Glatze mit gepflegtem, gerundetem Bart – Mund bleibt frei
+      parts.push(colored(new THREE.SphereGeometry(0.19, 14, 10), opts.hairColor, 0, 1.72, 0.13, 0.15, 0, 0, 1.02, 1.05, 0.78));
+      parts.push(colored(new THREE.ConeGeometry(0.145, 0.42, 10), opts.hairColor, 0, 1.48, 0.17, Math.PI, 0, 0, 1, 1, 0.72));
+      parts.push(colored(new THREE.SphereGeometry(0.055, 9, 7), opts.hairColor, -0.055, 1.875, 0.25, 0, 0, 0.35, 1.35, 0.45, 0.55));
+      parts.push(colored(new THREE.SphereGeometry(0.055, 9, 7), opts.hairColor, 0.055, 1.875, 0.25, 0, 0, -0.35, 1.35, 0.45, 0.55));
     }
     if (opts.beard === 1) {
-      parts.push(colored(new THREE.BoxGeometry(0.34, 0.2, 0.14), opts.hairColor, 0, 1.78, 0.17));
+      parts.push(colored(new THREE.SphereGeometry(0.17, 14, 10), opts.hairColor, 0, 1.76, 0.12, 0.12, 0, 0, 1.05, 0.72, 0.78));
     } else if (opts.beard === 2) {
-      parts.push(colored(new THREE.BoxGeometry(0.38, 0.42, 0.16), opts.hairColor, 0, 1.7, 0.18));
-      parts.push(colored(new THREE.ConeGeometry(0.16, 0.4, 8), opts.hairColor, 0, 1.46, 0.19, Math.PI, 0, 0));
-      parts.push(colored(new THREE.BoxGeometry(0.28, 0.06, 0.06), opts.hairColor, 0, 1.9, 0.26));
+      parts.push(colored(new THREE.SphereGeometry(0.19, 14, 10), opts.hairColor, 0, 1.7, 0.13, 0.15, 0, 0, 1.02, 1.05, 0.78));
+      parts.push(colored(new THREE.ConeGeometry(0.145, 0.4, 10), opts.hairColor, 0, 1.47, 0.17, Math.PI, 0, 0, 1, 1, 0.72));
+      parts.push(colored(new THREE.SphereGeometry(0.052, 9, 7), opts.hairColor, -0.052, 1.875, 0.25, 0, 0, 0.35, 1.35, 0.45, 0.55));
+      parts.push(colored(new THREE.SphereGeometry(0.052, 9, 7), opts.hairColor, 0.052, 1.875, 0.25, 0, 0, -0.35, 1.35, 0.45, 0.55));
     } else if (opts.beard === 3) {
-      parts.push(colored(new THREE.ConeGeometry(0.1, 0.34, 7), opts.hairColor, 0, 1.64, 0.2, Math.PI, 0, 0));
-      parts.push(colored(new THREE.BoxGeometry(0.24, 0.05, 0.05), opts.hairColor, 0, 1.9, 0.26));
+      parts.push(colored(new THREE.ConeGeometry(0.09, 0.32, 9), opts.hairColor, 0, 1.63, 0.19, Math.PI, 0, 0, 1, 1, 0.7));
+      parts.push(colored(new THREE.SphereGeometry(0.045, 9, 7), opts.hairColor, -0.048, 1.875, 0.25, 0, 0, 0.35, 1.3, 0.42, 0.5));
+      parts.push(colored(new THREE.SphereGeometry(0.045, 9, 7), opts.hairColor, 0.048, 1.875, 0.25, 0, 0, -0.35, 1.3, 0.42, 0.5));
     }
     if (opts.marking === 1) {
       parts.push(colored(new THREE.BoxGeometry(0.025, 0.22, 0.02), 0xd8a090, -0.16, 1.96, 0.22, 0, 0, 0.35));
@@ -24722,7 +25094,7 @@ export class Engine {
       parts.push(colored(new THREE.ConeGeometry(0.11, 0.72, 7), 0xd8cfc0, -0.3, 2.32, 0, 0, 0, 0.55));
       parts.push(colored(new THREE.ConeGeometry(0.11, 0.72, 7), 0xd8cfc0, 0.3, 2.32, 0, 0, 0, -0.55));
     }
-    body.add(mergedMesh(parts, 0.8, 0.08));
+    body.add(mergedMesh(parts, 0.6, 0.18)); // Stufe 70: Haut/Haar/Rüstung mit Glanz statt matt
     const mkArm = (side: 1 | -1) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * (torsoW / 2 + 0.13), 1.6, 0);
@@ -24731,9 +25103,9 @@ export class Engine {
         colored(new THREE.CylinderGeometry(0.135, 0.095, 0.52, 12), opts.cloth, 0, -0.26, 0),
         colored(new THREE.SphereGeometry(0.14, 11, 9), opts.cloth, 0, -0.22, 0.03, 0, 0, 0, 1, 1.25, 1),
         // Schulterplatte (Pauldrons) geschichtet mit Rand und Nieten
-        colored(new THREE.SphereGeometry(0.23, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), armored ? steel : opts.cloth, side * 0.03, 0.05, 0),
-        colored(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), armored ? steelDark : opts.trim, side * 0.05, -0.06, 0),
-        colored(new THREE.TorusGeometry(0.21, 0.035, 7, 14), opts.trim, side * 0.03, -0.03, 0, Math.PI / 2, 0, 0),
+        colored(new THREE.SphereGeometry(0.205, 16, 11, 0, Math.PI * 2, 0, Math.PI * 0.62), armored ? steel : opts.cloth, side * 0.03, 0.06, 0, 0, 0, side * -0.12, 1, 0.92, 1),
+        colored(new THREE.SphereGeometry(0.18, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.5), armored ? steelDark : opts.trim, side * 0.05, -0.05, 0),
+        colored(new THREE.TorusGeometry(0.19, 0.026, 7, 16), opts.trim, side * 0.03, -0.02, 0, Math.PI / 2, 0, 0),
         colored(new THREE.SphereGeometry(0.028, 6, 5), 0xc9a24b, side * 0.03, 0.24, 0),
         // Ellenbogen-Kachel (Couter)
         colored(new THREE.SphereGeometry(0.105, 10, 8), armored ? steel : opts.cloth, 0, -0.52, -0.02),
@@ -26951,7 +27323,7 @@ export class Engine {
       const CZ = UNDERGROUND_CITY.z;
       const cityY = 0.12;
       // Tunnelwächterin am Tiefentunnel Grauwacht (Questgeberin der Kette)
-      mk("Tunnelwächterin Mila", "🕳️ Tiefentunnel · Tunnel in die Tiefenstadt", -24, 111.5, 0x2a4a4a, 0x7fe7d2, [
+      mk("Tunnelwächterin Mila", "⬇ EINGANG UNTERSTADT · Tiefentunnel Grauwacht", -33, 124, 0x2a4a4a, 0x7fe7d2, [
         "Willkommen am Tiefentunnel von Grauwacht! Von hier gehst du kostenlos zu Fuß durch den Tunnel in die neutrale Tiefenstadt unter der Mitte – 480 × 480 Meter, über viermal so groß wie Grauwacht. Dort ist kein Kampf: Alle Fraktionen sind friedlich, alle Berufe an einem Ort.",
         "Und merk dir: Alle drei Länder sind ein Festland. Weststraße, Südstraße und Mittelland verbinden sie zu Fuß, die Grenzen sind klar markiert, aber offen – und die Wachen greifen niemanden an. In der Tunnelhalle der Tiefenstadt führen die Tunnel kostenlos zurück nach Grauwacht, Noctara, Klingenhafen und zur Mitte. Frag mich gern nach der Geschichte vom Fraktionsland.",
       ], "quests", false, true, "tunnel_mila", ["Durch den Tunnel in die Unterstadt!", "Tiefenstadt, Frieden für alle!", "Frag mich nach der Geschichte vom Fraktionsland!"]);
@@ -39313,6 +39685,7 @@ export class Engine {
 
   /** Offenes PvP an/aus: Rivalen der anderen Fraktionen streifen durch die Welt. */
   setPvpEnabled(enabled: boolean) {
+    if (!enabled && this.pvpZoneId) { this.hooks.toast("⚔️ In einer PvP-Zone kannst du PvP nicht ausschalten – erst die Zone verlassen.", "#ef9a9a"); return; }
     if (enabled && this.inUndergroundCity) { this.hooks.toast("🕊️ In der neutralen Tiefenstadt gibt es kein PvP – alle Fraktionen sind hier friedlich.", "#7fe7d2"); return; }
     if (enabled && this.inDungeon) { this.hooks.toast("Offenes PvP geht nur außerhalb von Expeditionen.", "#ef9a9a"); return; }
     if (!enabled && (this.arenaState || this.duelState || this.outpost || this.warActive)) {
@@ -39333,6 +39706,7 @@ export class Engine {
 
   private spawnOpenPvpRivals() {
     // Stufe 13: Während Arena/Duell/Rush/Krieg keine offenen Rivalen nachspawnen.
+    if (this.pvpZoneId) return; // Stufe 70: Zone spawnt ihre eigenen Rivalen
     if (!this.state.pvp || this.inDungeon || this.menuMode || this.inUndergroundCity) return;
     if (this.arenaState || this.duelState || this.outpost || this.warActive) return;
     const existing = this.enemies.filter((e) => e.pvpMode === "open" && e.state !== "dead").length;
@@ -41237,6 +41611,7 @@ export class Engine {
       this.pvpSpawnTimer = 20;
       this.spawnOpenPvpRivals();
     }
+    this.updatePvpZones70(dt); // Stufe 70: kleine PvP-Zonen unten rechts
     this.prof('npcs', () => this.updateNpcs(dt));
     this.updateCompanion(dt);
     this.updateWorldEvents(dt);

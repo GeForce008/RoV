@@ -9,10 +9,14 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.9 – Stufe 69";
+export const GAME_VERSION = "Auralis v7.0 – Stufe 70";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
+  "Tipp Stufe 70: Eingang zur Unterstadt, Rainer – in Grauwacht steht er jetzt groß und mittig am Tunnelplatz: Schild „EINGANG UNTERSTADT – HIER REIN (E)“, Bodenpfeile zeigen zur dunklen Öffnung, Tunnelwächterin Mila steht direkt daneben. Alle vier Eingänge (Grauwacht, Noctara, Mitte, Klingenhafen) und die Ausgänge in der Tunnelhalle sind mit Schild, Pfeilen und Leuchtring markiert – kostenlos, kein Zug.",
+  "Tipp Stufe 70: Kleine PvP-Zonen unten rechts wie in New World – Blutbucht, Knochenriff und Sturmklippen sind drei Inseln im Südostmeer (rote Kreise auf der Weltkarte, M). Schiff ab Salzhafen für 25 Gold ins sichere Lager, Sandbrücken verbinden die Inseln. Betreten flaggt PvP, halte den Eroberungskreis in der Mitte gegen Rivalen (simuliert) für Gold, Ehrenmarken und Wertung.",
+  "Tipp Stufe 70: Charakter schöner, Rainer – richtiges Gesicht mit Augenweiß, Iris und Glanz, warme Wangen, vollere Lippen, Haar mit Strähnen statt Helm-Kante, gerundeter Bart mit Schnurrbart, Wappenrock mit Emblem statt Goldplatte, kleinere Schulterplatten. Gilt für dich, alle NPCs und Begleiter.",
+  "Tipp Stufe 70: FPS – nur die nächsten Lichter leuchten wirklich (Licht-Pool, höchstens 4 Punktlichter), Schatten und Auflösung sind gedeckelt, und die neue Eingangs-/PvP-Deko kommt ohne Zusatzlichter aus. Deine FPS-Zahl auf deinem PC entscheidet, ob es reicht.",
   "Tipp v6.8.2: Editor ohne rote Kollisions-„Atombombe“ (Anzeige standardmäßig aus, Ansicht-Menü schaltet sie dezent ein), Haus-Kollision sitzt exakt am Haus, und oben im neuen Menü „Gebiete“ springt die Kamera wirklich in jeden Dungeon, an jeden Eingang und zurück in die Oberwelt.",
   "Tipp Stufe 69: Länder zusammen, Rainer – das Meer zwischen Sonnenbund-Land, Mondlanden und Sturmlanden ist jetzt echtes Festland (Westgrenzland, Südgrenzland, Mittelland). Auf der Weltkarte (M) siehst du einen Kontinent statt drei Inseln. In der Mitte, wo alle drei Grenzen zusammentreffen, steht der Platz der Mitte mit dem Tunnel in die Unterstadt – kostenlos zu Fuß, Ausgänge in alle Länder und zurück zur Mitte.",
   "Tipp Stufe 67: Zug komplett raus, wie Rainer gesagt hat – keine Züge, keine Schaffner, keine Fahrpreise mehr. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (Tiefentunnel Grauwacht, Mondtunnel Noctara, Sturmtunnel Klingenhafen), an der Oberfläche ist alles ein Festland.",

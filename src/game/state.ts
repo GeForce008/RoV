@@ -221,6 +221,10 @@ export interface GameState {
   outpostWins: number;
   outpostLosses: number;
   pvpRating: number;
+  /** Stufe 70: Halter-Fraktion je kleiner PvP-Zone (Zonen-ID -> Fraktion). */
+  pvpZoneControl: Record<string, string>;
+  /** Stufe 70: Eroberungen der kleinen PvP-Zonen unten rechts. */
+  pvpZoneCaptures: number;
   playSeconds: number;
   buffSeconds: number;
   /** Stufe 27: Kamin-Buff (Restsekunden), getrennt vom Mahlzeit-Buff (buffSeconds). */
@@ -4913,7 +4917,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   // Tunnel & Unterstadt (Stufe 67: Zug komplett entfernt)
   { id: "sq_zug1", chain: "tunnel-unterstadt", chainName: "Tunnel & Unterstadt", giver: "Tunnelwächterin Nyra Mond", title: "Der Tunnel durch die Tiefenstadt", desc: "Ich hüte den Mondtunnel: Mondtunnel Noctara ↔ Tiefenstadt, kostenlos zu Fuß – sprich mich an, ich erzähle dir die Geschichte vom Fraktionsland der Nachtwacht und lasse dich durch den Tunnel gehen. Von der Tiefenstadt geht es weiter nach Grauwacht, Klingenhafen und zur Mitte. Sieh dir einmal die Tunnelhalle der neutralen Tiefenstadt an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
-  { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Tunnelwächterin Mila", title: "Der Tunnel in die Tiefenstadt", desc: "Vom Tiefentunnel in Grauwacht (Südwest, am Hafenweg) gehst du zu Fuß in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Tunnelwächterin Mila steht am Portal: Sprich sie an (E), sie erzählt dir die Geschichte vom Fraktionsland und lässt dich durch den Tunnel gehen – kostenlos. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
+  { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Tunnelwächterin Mila", title: "Der Tunnel in die Tiefenstadt", desc: "Der große Eingang zur Unterstadt steht mittig am Tunnelplatz in Grauwacht (Südwest, am Hafenweg): Schild „EINGANG UNTERSTADT – HIER REIN (E)“, Bodenpfeile zeigen zur Öffnung, Tunnelwächterin Mila steht direkt daneben. Sprich sie an (E) oder geh durch den Tunnel in die neutrale Tiefenstadt – kostenlos, ohne Zug. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -34 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
   { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 4000, z: 2150, recommendedLevel: 5 },
   { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – von der Tunnelhalle im Süden läufst du durch die riesige Stadt nach Norden.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
@@ -5303,6 +5307,8 @@ export function createCharacter(init: {
     outpostWins: 0,
     outpostLosses: 0,
     pvpRating: 1000,
+    pvpZoneControl: {},
+    pvpZoneCaptures: 0,
     playSeconds: 0,
     buffSeconds: 0,
     fireplaceBuffSeconds: 0,
@@ -5530,6 +5536,9 @@ export function normalizeState(raw: unknown): GameState | null {
   s.outpostWins ??= 0;
   s.outpostLosses ??= 0;
   s.pvpRating ??= 1000;
+  // Stufe 70: kleine PvP-Zonen – alte Spielstände bekommen leere Werte.
+  if (!s.pvpZoneControl || typeof s.pvpZoneControl !== "object") s.pvpZoneControl = {};
+  s.pvpZoneCaptures = Math.max(0, Math.floor(s.pvpZoneCaptures ?? 0));
   s.shrines ??= ["stadt"];
   s.innRespawn ??= "";
   s.houseMarked ??= false;

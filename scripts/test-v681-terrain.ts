@@ -15,8 +15,8 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Versionen Spiel v6.9 Stufe 69 (Gelände-Fix v6.8.1 erhalten) + Package 6.9.0 + Editor v1.9.19",
-  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
+check("Versionen Spiel v7.0 Stufe 70 (Gelände-Fix v6.8.1 erhalten) + Package 7.0.0 + Editor v1.9.19",
+  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 check("Spatial-Buckets für Städte/Straßen/Farb-Straßen/Bauplätze/Dämme/Teiche",
   engine.includes("TERRAIN_DRYTOWN_BUCKETS") && engine.includes("TERRAIN_ROADSEG_BUCKETS")
@@ -44,8 +44,8 @@ for (let i = 0; i < 200000; i++) {
   const ox = -1500 + rnd() * 2800, oz = -900 + rnd() * 2600;
   const v = terrainHeight(ox * 1.7, oz * 1.7); n++; h1 += v; h2 += v * v;
 }
-check(`Höhen-Snapshot Stufe 69 Festland (n=${n} sum=${h1.toFixed(6)} sq=${h2.toFixed(6)})`,
-  n === 704754 && h1.toFixed(6) === "-931796.109680" && h2.toFixed(6) === "20070416.539940"
+check(`Höhen-Snapshot Stufe 70 Festland+PvP-Inseln (n=${n} sum=${h1.toFixed(6)} sq=${h2.toFixed(6)})`,
+  n === 704754 && h1.toFixed(6) === "-920158.435929" && h2.toFixed(6) === "20052653.992092"
   && min.toFixed(4) === "-35.9483" && max.toFixed(4) === "63.4154");
 
 // Zeit: alle Gelände-Vertices (Haupt 1321×625 + Sturmlande 481×611),

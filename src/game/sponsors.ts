@@ -9,11 +9,11 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.8.1 – Stufe 68";
+export const GAME_VERSION = "Auralis v6.8.2 – Stufe 68";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
-  "Tipp v6.8.1: Gelände & Wasser lädt jetzt viel schneller – Spiel und Editor bauen die Welt mit Spatial-Buckets statt Millionen Einzelprüfungen. Gleiche Welt, gleiche Höhen, gleiche Texturen, nur ohne die lange Wartezeit am Anfang.",
+  "Tipp v6.8.2: Editor ohne rote Kollisions-„Atombombe“ (Anzeige standardmäßig aus, Ansicht-Menü schaltet sie dezent ein), Haus-Kollision sitzt exakt am Haus, und oben im neuen Menü „Gebiete“ springt die Kamera wirklich in jeden Dungeon, an jeden Eingang und zurück in die Oberwelt.",
   "Tipp Stufe 68: Die Fraktionswelten sind jetzt richtig verbunden, Rainer – der Süddamm zwischen Mondlanden und Sturmlanden hatte eine unsichtbare Lücke im Gelände (105 Meter, Grenztor über Wasser). Jetzt ist der Damm durchgehend sichtbar und breiter, genau wie der Westdamm zwischen Sonnenbund-Land und Mondlanden. Auf der Weltkarte (M) siehst du beide Dämme dick in Gold.",
   "Tipp Stufe 67: Zug komplett raus, wie Rainer gesagt hat – keine Züge, keine Schaffner, keine Fahrpreise mehr. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (Tiefentunnel Grauwacht, Mondtunnel Noctara, Sturmtunnel Klingenhafen), an der Oberfläche verbinden Westdamm und Süddamm alles.",
   "Tipp Stufe 66: Alles eine große Map! Westdamm (Silberhain ↔ Windhöhe) und Süddamm (Noctara ↔ Klingenhafen) verbinden die Länder zu Fuß, klare Grenzlinien mit Grenztoren markieren die Fraktionsländer – offen und friedlich.",

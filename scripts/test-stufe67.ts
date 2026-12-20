@@ -17,8 +17,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2, Editor unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2"
+check("Version v6.9 Stufe 69 + Package 6.9.0, Editor unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
   && /EDITOR_VERSION = "Editor v1\.9\.\d+"/.test(boot));
 check("Changelog Stufe 68 oben, Stufe 67 darunter, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 68 / v6.8") >= 0
@@ -45,7 +45,7 @@ check("Tunnelwächter + Tunnelplätze + Tunnelhalle vorhanden",
   && engine.includes("Sturmtunnel Klingenhafen") && engine.includes("Tunnelhalle"));
 check("Tunnel kostenlos: enter/exitTunnel ohne Goldprüfung",
   engine.includes("enterTunnelToUnderground(fromLabel: string)")
-  && engine.includes('exitTunnelToSurface(dest: "grauwacht" | "noctara" | "klingenhafen")')
+  && engine.includes('exitTunnelToSurface(dest: "grauwacht" | "noctara" | "klingenhafen" | "mitte")')
   && !/enterTunnelToUnderground[\s\S]{0,900}state\.gold/.test(engine));
 check("Dialoge tunnel-in/out statt train-*",
   engine.includes('"tunnel-in-grauwacht"') && engine.includes('"tunnel-out-klingenhafen"')
@@ -66,9 +66,9 @@ check("Alle Questgeber existieren als NPCs (Sweep, Meister aus Tabelle)",
     engine.includes(`"${g}"`) || state.includes(`master: "${g}"`)));
 
 // Tipps
-check("NPC-Tipps: Tunnel/Dämme statt Zug/Schaffner/Bahnhof",
+check("NPC-Tipps: Tunnel/Festland statt Zug/Schaffner/Bahnhof (Stufe 69)",
   !/Schaffner|Bahnhof|per Zug|Mondzug|Sturmzug/.test(tips)
-  && tips.includes("Tunnel") && tips.includes("Westdamm"));
+  && tips.includes("Tunnel") && tips.includes("Weststraße"));
 const milaTips = npcTipsFor({ name: "Tunnelwächterin Mila", role: "🕳️ Tiefentunnel", x: W(-24), z: W(111) });
 check("Tunnelwächterin-Tipps vorhanden, Ort richtig",
   milaTips.length >= 8 && placeNameAt(W(-1020), W(66)) === "Mondtunnel Noctara"

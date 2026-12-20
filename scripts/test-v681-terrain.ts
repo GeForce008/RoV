@@ -15,8 +15,8 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Versionen Spiel v6.8.2 Stufe 68 + Package 6.8.2 + Editor v1.9.18",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2"
+check("Versionen Spiel v6.9 Stufe 69 (Gelände-Fix v6.8.1 erhalten) + Package 6.9.0 + Editor v1.9.18",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 check("Spatial-Buckets für Städte/Straßen/Farb-Straßen/Bauplätze/Dämme/Teiche",
   engine.includes("TERRAIN_DRYTOWN_BUCKETS") && engine.includes("TERRAIN_ROADSEG_BUCKETS")
@@ -28,9 +28,9 @@ check("Konstanten einmalig statt pro Vertex (keine Listen in terrainHeightRaw)",
 check("Fluss-BBox-Cap + Farb-Cache",
   engine.includes("if (x < -90 || x > 20 || z < -60 || z > 160) return 99;")
   && engine.includes("cCache") && engine.includes("cRotwald"));
-check("Keine Auto-Qualität/WebGPU, Segmentdichte unverändert (1320×624 + 480×610)",
+check("Keine Auto-Qualität/WebGPU, Segmentdichte (1320×624 + 633×610 Stufe 69 Mittelland)",
   !engine.includes("autoQuality") && engine.includes("this.lowPower ? 660 : 1320")
-  && engine.includes("this.lowPower ? 240 : 480"));
+  && engine.includes("this.lowPower ? 317 : 633"));
 
 // Höhen-Snapshot exakt wie vor dem Fix (Raster + Stichproben, Rohkoordinaten
 // über terrainHeight mit Faktor 1,7 wie im Vorher-Snapshot gemessen).
@@ -44,8 +44,8 @@ for (let i = 0; i < 200000; i++) {
   const ox = -1500 + rnd() * 2800, oz = -900 + rnd() * 2600;
   const v = terrainHeight(ox * 1.7, oz * 1.7); n++; h1 += v; h2 += v * v;
 }
-check(`Höhen exakt gleich (n=${n} sum=${h1.toFixed(6)} sq=${h2.toFixed(6)})`,
-  n === 704754 && h1.toFixed(6) === "-1051574.473210" && h2.toFixed(6) === "20024237.037141"
+check(`Höhen-Snapshot Stufe 69 Festland (n=${n} sum=${h1.toFixed(6)} sq=${h2.toFixed(6)})`,
+  n === 704754 && h1.toFixed(6) === "-931796.109680" && h2.toFixed(6) === "20070416.539940"
   && min.toFixed(4) === "-35.9483" && max.toFixed(4) === "63.4154");
 
 // Zeit: alle Gelände-Vertices (Haupt 1321×625 + Sturmlande 481×611),
@@ -54,10 +54,10 @@ const t0 = performance.now(); let sum = 0; let vn = 0;
 for (let j = 0; j <= 624; j++) { const oz = -875 + (1300 * j) / 624;
   for (let i = 0; i <= 1320; i++) { sum += terrainHeight(-1475 + (2750 * i) / 1320, oz); vn++; } }
 for (let j = 0; j <= 610; j++) { const oz = 425 + (1245 * j) / 610;
-  for (let i = 0; i <= 480; i++) { sum += terrainHeight(-1450 + (981.25 * i) / 480, oz); vn++; } }
+  for (let i = 0; i <= 633; i++) { sum += terrainHeight(-1450 + (1293.75 * i) / 633, oz); vn++; } } // Stufe 69: Mittelland
 const ms = performance.now() - t0;
 check(`Gelände-Vertices ${vn} in ${ms.toFixed(0)} ms (Ziel < 20000 ms, vorher ~39700 ms hier / 78953 ms bei Ronny)`,
-  vn === 1119516 && ms < 20000 && Math.abs(sum - 3631415.9) < 1);
+  vn === 1212999 && ms < 20000 && Math.abs(sum - 4131757.7) < 1);
 
 if (fails) { console.error(`${fails} FAIL`); process.exit(1); }
 console.log("ALL PASSED");

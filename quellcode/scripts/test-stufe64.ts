@@ -22,8 +22,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2, Editor v1.9.18 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2"
+check("Version v6.9 Stufe 69 + Package 6.9.0, Editor v1.9.18 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 check("Keine Sponsoren, Intro/Entwickler bleiben, Changelog Stufe 64 oben ehrlich",
   !app.includes("function PartnersScreen") && !sponsors.includes("SPONSOR_SLOTS")
@@ -42,9 +42,9 @@ check("Sturmlande auf einer Map: mapIdAt, Heimat, Spawn Klingenhafen (Stufe 66)"
   && MAP_DEFS.sturmlande.name.includes("Sturmlande")
   && engine.includes("private buildSturmlande64()")
   && engine.includes("sturmTerrainMesh"));
-check("Sturmmeer/Westmeer offen: Süddamm, Schwimmen, Tunnel, Grenze (Stufe 66)",
+check("Süd-/Westgrenzland offen: Festland, Tunnel, Grenze (Stufe 66/69)",
   engine.includes("buildGrenzenTunnel66")
-  && engine.includes("Grenze Sturmmeer")
+  && engine.includes("Südgrenzland")
   && engine.includes("explainNoShipSturm")
   && engine.includes("BORDER_Z"));
 check("Terrain: Klingenhafen trocken, Sturmsee Becken, Höhen-Memo ohne Kollision",

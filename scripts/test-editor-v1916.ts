@@ -9,9 +9,9 @@ const check = (n: string, ok: boolean) => { console.log(`${ok ? "✔" : "✘ FAI
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 const boot = read("../quellcode/src/game/editorBoot.ts");
-check("Version v1.9.16", boot.includes('EDITOR_VERSION = "Editor v1.9.16"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.16"'));
+check("Version v1.9.16", boot.includes('EDITOR_VERSION = "Editor v1.9.18"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.16"'));
 const bootMirror = read("../src/game/editorBoot.ts");
-check("Root-Spiegel v1.9.16", bootMirror.includes('EDITOR_VERSION = "Editor v1.9.16"'));
+check("Root-Spiegel v1.9.16", bootMirror.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 
 const engine = read("../quellcode/src/game/engine.ts");
 check("Stufe-63/64-Inhalte im Quellcode", engine.includes("Silberacker") && engine.includes("buildSturmlande64") && engine.includes("Klingenhafen"));

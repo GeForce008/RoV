@@ -25,8 +25,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.8.2 Stufe 68 + Package 6.8.2",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2");
+check("Version v6.9 Stufe 69 + Package 6.9.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0");
 check("Editor v1.9.18 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
@@ -104,9 +104,9 @@ check("Noctara/Mondhafen/Silberdorf/Sternenau/Schattenlager trocken",
 check("Straßen der Mondlande trocken (Mitte der Hauptstraßen)",
   trocken(-720, 150) && trocken(-900, 40) && trocken(-980, -170)
   && trocken(-1040, -330) && trocken(-1100, 10));
-check("Mondsee-Becken + Mondhafen-Kai + Westmeer sind Wasser",
+check("Mondsee-Becken + Mondhafen-Kai Wasser, Westgrenzland Festland trocken (Stufe 69)",
   terrainHeight(-900, -300) < 1.0 && terrainHeight(-900, -300) > -2
-  && terrainHeight(-640, 244) < -0.55 && terrainHeight(-500, 0) < -0.55
+  && terrainHeight(-640, 244) < -0.55 && terrainHeight(-500, 0) > 0.42
   && terrainHeight(-1450, -40) < -0.55);
 const wasserNah = (x: number, z: number, linie: number) => {
   for (let r = 0; r <= 6; r += 0.5)

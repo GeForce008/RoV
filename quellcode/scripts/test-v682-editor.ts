@@ -18,7 +18,7 @@ const sponsors = read("../src/game/sponsors.ts");
 
 // Versionen
 check("Editor v1.9.18", boot.includes('EDITOR_VERSION = "Editor v1.9.18"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.18"'));
-check("Spiel v6.8.2", sponsors.includes("Auralis v6.8.2 – Stufe 68"));
+check("Spiel v6.9 Stufe 69 (Kollisions-Fix v6.8.2 erhalten)", sponsors.includes("Auralis v6.9 – Stufe 69"));
 
 // 1) Anzeige
 check("Collider-Anzeige Standard AUS", engine.includes("private editorShowColliders = false"));

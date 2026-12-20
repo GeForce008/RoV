@@ -8,8 +8,8 @@ const sponsors = read("../src/game/sponsors.ts");
 const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
-check("Versionen v6.8 / Editor v1.9.15",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8') && boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
+check("Versionen v6.8 / Editor v1.9.16",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8') && boot.includes('EDITOR_VERSION = "Editor v1.9.16"'));
 check("Koordinaten-API Spieler+Kamera+Blick+Zone",
   engine.includes("getCoordinates()") && engine.includes("camX: Math.round(c.x)"));
 check("HUD zeigt Koordinaten immer", app.includes("📍 X {k.x} · Y {k.y} · Z {k.z}"));

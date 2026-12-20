@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-20 – Editor v1.9.16 Sync auf Spiel v6.8 / Stufe 68 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `1a4faef` (Spiel v6.8/Stufe 68, Editor v1.9.15 auf Stufe 62). Ronny ausdrücklich: „Ja, Repo-Code ausführen und Editor auf Stufe 68 synchronisieren“. Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.
+- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Stufe 63 (4 Bauerndörfer Silberacker/Lichterau/Moorhof/Sternenfeld, Unterstadt voll), Stufe 64 (Sturmlande/Klingenhafen, Dörfer, Dungeons), Stufe 65 (Fraktion 3 voller, 262 NPC-Tipps), Stufe 66 (eine große Map, Dämme/Grenzen/Frieden, Karten-Zoom 600 %), Stufe 67 (Zug raus, Tunnel/Tunnelwächter) und Stufe 68 (Welten verbunden, Süddamm lückenlos, Dämme 26 m) sind jetzt auch im Editor sichtbar/editierbar. Kollisionen/stabile IDs/`editorDeleted` kommen aus dem aktuellen Quellcode mit. `EDITOR_VERSION` v1.9.16 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48–65- und Koord-Perf-Tests auf v1.9.16 gehoben, neuer Test `scripts/test-editor-v1916.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v6.8, `quellcode/package.json`, `welt-overrides.json` und Audio nicht angefasst (SHA256 vor/nach gleich). Lokale Testkopie Editor v1.10.0 NICHT veröffentlicht. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel, kein WebGPU, keine Auto-Qualität.
+- Prüfung: Typecheck, Editor v1.9.16, Editor-Boot, Löschungen (quellcode, 1144), Stufe 63/64/65/66/67/68, Koord-Perf, Bauplan-Fenster, Cloud-Test grün, Schutz-Check `index.html` 17/17 (Audio 499 extern ?v=68, Cloud einmal). Root-`test-loeschungen` weiter bekannter Alt-Pfadfehler. Sichtprüfung Ronny offen (Editor öffnen, v1.9.16 sehen, Klingenhafen/Sturmlande, Bauerndörfer, Tunnelplätze und Süddamm ansehen).
+
 ## 2026-12-20 – Spiel v6.8 / Stufe 68 (Muse, Rainer: „wie welten aka fraktion sind nicht verbunden, verbiende die“ + „Ja, trotz Warnung Repo-Build und Tests ausführen und Stufe 68 live bringen“)
 
 - Basis: main `ffdb59f` (Spiel v6.7/Stufe 67+66, Editor v1.9.15). Spiel-Stufe, KEINE Editor-Version. `editor.html`, `EDITOR_VERSION`, `welt-overrides.json`, `rust/**`, Launcher und Voice-Audio-Dateien unverändert (SHA256 vor/nach gleich). Backup-Branch `backup/stufe-67`, Staging-Branch `stufe-68`, danach PR + Merge auf `main`.

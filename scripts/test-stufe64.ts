@@ -2,7 +2,7 @@
 // Sturmklinge als eigene Map im Süden, Klingenhafen + 7 Orte,
 // 20 Quests, 3 Dungeons, Weltboss Vharra, Sturmzug nur per
 // Schaffner durch die neutrale Tiefenstadt, Sturmmeer-Sperre.
-// Basis: main 0807a9f (Spiel v6.2.1, Editor v1.9.15). Nur Spiel,
+// Basis: main 0807a9f (Spiel v6.2.1, Editor v1.9.16). Nur Spiel,
 // Editor + welt-overrides.json + rust/** unverändert.
 import { readFileSync } from "node:fs";
 import { DUNGEONS, SAFE_ZONES, terrainHeight } from "../quellcode/src/game/engine";
@@ -22,9 +22,9 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8 Stufe 68 + Package 6.8.0, Editor v1.9.15 unverändert",
+check("Version v6.8 Stufe 68 + Package 6.8.0, Editor v1.9.16 unverändert",
   sponsors.includes('GAME_VERSION = "Auralis v6.8 – Stufe 68"') && pkg.version === "6.8.0"
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.16"'));
 check("Keine Sponsoren, Intro/Entwickler bleiben, Changelog Stufe 64 oben ehrlich",
   !app.includes("function PartnersScreen") && !sponsors.includes("SPONSOR_SLOTS")
   && sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"')

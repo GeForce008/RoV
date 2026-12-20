@@ -4,7 +4,7 @@
 // per Namens-Hash versetzt und bei jedem Ansprechen weiterdrehend.
 // Früher fielen hunderte Bewohner auf denselben einen „sim“-Tipp zurück.
 
-// Repo-Port Stufe 65: Die Welt ist hier 1,7× skaliert (WORLD_SCALE in
+// Repo-Port Stufe 65/67: Die Welt ist hier 1,7× skaliert (WORLD_SCALE in
 // state.ts). PLACES unten bleiben Rohkoordinaten der Muse-Welt und
 // werden beim Laden skaliert; Aufrufe kommen mit Runtime-Positionen
 // (npc.home). Tiefenstadt ist Instanz: x=4000 statt 1500, nie skaliert.
@@ -43,9 +43,9 @@ const PLACES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Moorhof", x: -1084, z: 132, r: 50 },
   { name: "Sternenfeld", x: -1004, z: -452, r: 52 },
   { name: "Schattenlager", x: -1180, z: 40, r: 45 },
-  { name: "Mondbahnhof Noctara", x: -1020, z: 66, r: 45 },
+  { name: "Mondtunnel Noctara", x: -1020, z: 66, r: 45 },
   { name: "Klingenhafen", x: -1020, z: 980, r: 120 },
-  { name: "Sturmbahnhof Klingenhafen", x: -1020, z: 1086, r: 45 },
+  { name: "Sturmtunnel Klingenhafen", x: -1020, z: 1086, r: 45 },
   { name: "Rotsegel", x: -700, z: 760, r: 58 },
   { name: "Sturmacker", x: -800, z: 1080, r: 55 },
   { name: "Segelhafen", x: -640, z: 1180, r: 62 },
@@ -53,6 +53,7 @@ const PLACES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Felsenwacht", x: -1220, z: 1080, r: 58 },
   { name: "Klingenlager", x: -1180, z: 820, r: 48 },
   { name: "Wrackdorf", x: -1140, z: 1400, r: 55 },
+  { name: "Sturmsee", x: -900, z: 1320, r: 62 },
   { name: "Tiefenstadt", x: 1500, z: 2150, r: 260 },
 ];
 
@@ -74,7 +75,7 @@ export function placeNameAt(x: number, z: number): string {
     }
   }
   if (best) return best;
-  if (x < -470 * WORLD_SCALE && z >= 620 * WORLD_SCALE) return "den Sturmlanden";
+  if (x < -470 * WORLD_SCALE && z >= 470 * WORLD_SCALE) return "den Sturmlanden";
   if (x < -470 * WORLD_SCALE) return "den Mondlanden";
   if (x > 2000) return "der Tiefenstadt";
   return "Auralis";
@@ -85,7 +86,7 @@ const GENERAL = [
   "Aktiviere jeden Schrein, den du findest, mit E. Schnellreise kostet 10 Gold und spart dir Stunden Lauferei.",
   "Mit E sprichst du Leute an, sammelst Kräuter und öffnest Türen. Das goldene ! über dem Kopf heißt: Quest wartet!",
   "Das Questlog öffnest du mit J – aber annehmen und abgeben geht nur hier bei uns NPCs, nicht im Menü.",
-  "Die Minimap zoomst du mit + und −. Die große Karte mit M zeigt nur deine eigene Fraktions-Map.",
+  "Die Minimap zoomst du mit + und −. Die große Karte mit M zeigt die ganze eine Map und zoomt bis 600 %.",
   "Aufgedeckte Karte bleibt aufgedeckt: Laufe einfach los, der Nebel auf der Karte lichtet sich um dich herum.",
   "Orte und Dungeons erscheinen auf der Karte erst, wenn du sie entdeckst – dafür gibt es sogar XP.",
   "Im Gasthaus setzt du mit E an der Tür deinen Respawn. Nach dem Tod wachst du dort auf statt am Anfang der Welt.",
@@ -103,8 +104,8 @@ const GENERAL = [
   "Reittiere kaufst du im Stall, nicht im Menü. Mit T steigst du auf und ab, Shift ist der Galopp.",
   "Füttere und bürste dein Reittier: Gut gepflegt läuft es bis zu neun Prozent schneller.",
   "Schwimmen geht auch: Einfach ins tiefe Wasser laufen, V taucht ab, Leertaste taucht wieder auf.",
-  "Zwischen den Fraktions-Maps schwimmt aber niemand – die Meere sind unüberquerbar, nur der Zug durch die Tiefenstadt verbindet uns.",
-  "Fremde Fraktion in einer Siedlung? Die Wachen warnen acht Sekunden, dann greifen sie an. Alle mit demselben Level je Ort.",
+  "Alles eine große Map: Westdamm, Süddamm und der Tunnel zur Unterstadt verbinden die Länder – klare Grenzen, aber offen.",
+  "Fremde Fraktion in einer Siedlung? Kein Problem: Die Wachen greifen niemanden an, alle sind willkommen.",
   "Stadtwächter sind echte Kämpfer und tötbar – aber nach 90 Sekunden steht eine neue Wache am Posten. Lohnt sich selten.",
   "In Dörfern und Städten stehen keine Feinde. Die Kreaturen warten draußen in der Wildnis, wo sie hingehören.",
   "Am Ende eines Dungeons steht ein Teleporter zurück zum Eingang. Du musst nie den ganzen Weg zurücklaufen.",
@@ -149,10 +150,10 @@ const QUEST_TRAVEL = [
   "Besuchs-Quests sind leicht verdientes Gold: Einfach hingehen, umsehen, zurückkommen und Belohnung holen.",
   "Sammel-Quests gehen schneller, wenn du die Knoten auf der Minimap beachtest – kleine Quadrate sind Kräuter, Holz und Erz.",
   "Für Kill-Quests zählen nur die Kreaturen draußen. Im Dorf findest du keine, da ist es sicher.",
-  "Der Zug fährt nur über den Schaffner-NPC: Ansprechen, Fahrt wählen, Geschichte hören, los geht es.",
-  "Grauwacht und Tiefenstadt sind kostenlos verbunden. In die Mondlande und Sturmlande kostet der Zug 60 Gold.",
+  "In die Unterstadt geht es kostenlos zu Fuß durch den Tunnel – Tiefentunnel Grauwacht, Mondtunnel Noctara oder Sturmtunnel Klingenhafen.",
+  "Alle Tunnel sind kostenlos: Grauwacht, Noctara und Klingenhafen sind über die neutrale Tiefenstadt verbunden.",
   "Die Tiefenstadt ist neutral: Alle Fraktionen handeln, craften und wohnen dort friedlich zusammen.",
-  "Schnellreise per Schrein geht nur auf deiner eigenen Map. In fremdes Fraktionsland teleportiert dich kein Schrein.",
+  "Schnellreise per Schrein geht auf der ganzen großen Map – entdeckte Schreine in allen Fraktionsländern zählen.",
   "Straßen sind sicherer als Wildnis und du findest an ihnen Laternen, Wegweiser und manchmal Karawanen.",
   "Wegweiser an Kreuzungen nennen dir die nächsten Orte. Lies sie, statt im Kreis zu laufen.",
   "Wer weit reist, sollte vorher im Gasthaus den Respawn setzen. Sterben ist dann nur ein kleiner Umweg.",
@@ -214,11 +215,11 @@ const ROLE_TIPS: [RegExp, string[]][] = [
     "Im Gasthaus gibt es den besten Kuchen. Aber nur, wenn die Wirtin gute Laune hat.",
     "Ich werde mal Kapitän! Oder Schmied. Oder beides. Geht das?",
     "Versteck dich nie im Heuhaufen, wenn die Bauern ernten. Glaub mir einfach.",
-    "Der Zug ist riesig und laut und toll. Der Schaffner kennt alle Geschichten vom Land.",
+    "Der Tunnel ist riesig und dunkel und toll. Die Tunnelwächterin kennt alle Geschichten vom Land.",
     "Wenn du einen Schrein findest, leuchtet er. Alle Schreine zusammen sind wie eine Schatzkarte.",
   ]],
   [/wache|hauptmann|wächter|außenposten/, [
-    "Fremde Fraktionen warnen wir acht Sekunden. Wer dann noch in der Siedlung steht, wird angegriffen – so ist das Gesetz.",
+    "Alle Fraktionen sind willkommen. Wir Wachen greifen niemanden an – so ist das Gesetz des Friedens.",
     "Alle Wachen einer Siedlung haben dasselbe Level. Im Anfangsgebiet 10, in der Hauptstadt 35. Fair und ehrlich.",
     "Tote Wachen fallen um und bleiben liegen, bis nach 90 Sekunden Ersatz kommt. Reden kann man mit Toten nicht.",
     "In der Siedlung bist du sicher: Feinde kommen nicht herein. Draußen vor den Toren beginnt die Wildnis.",
@@ -285,7 +286,7 @@ const ROLE_TIPS: [RegExp, string[]][] = [
     "Petri Heil! Schwimmer beobachten: Zucken heißt necken, Verschwinden heißt Biss – dann sofort ziehen!",
     "Beim Einholen Linksklick halten, aber loslassen, wenn der Fisch kämpft. Sonst reißt die Schnur.",
     "Krabben zwicken am Strand und knacken Fässer. Erlege sie draußen an der Küste, im Hafen ist es sicher.",
-    "Übers Meer fährt kein Schiff zwischen den Fraktions-Maps. Der Zug durch die Tiefenstadt ist der einzige Weg.",
+    "Übers Westmeer führt der Westdamm bei Silberhain – oder du schwimmst einfach rüber. Alles eine große Map!",
     "Der Leuchtturm zeigt den Weg im Sturm. Wer sein Licht sieht, ist fast zu Hause.",
     "Frischer Fisch gefällig? Am Kai fängst du ihn selbst, am Markt kaufst du ihn. Beides ehrlich.",
     "Sturm kommt schnell an der Küste. Wenn die Möwen schreien, such dir einen festen Stand.",
@@ -313,15 +314,15 @@ const ROLE_TIPS: [RegExp, string[]][] = [
     "Sicher verwahrt, keine Sorge: Was im Lager liegt, geht nicht verloren, auch wenn du draußen fällst.",
     "Bankgeschäfte macht man vor Ort, nicht im Vorbeireiten. Nimm dir die Minute, es lohnt sich.",
   ]],
-  [/schaffner|zug|bahn/, [
-    "Alle einsteigen, bitte! Fahren geht nur über mich: Ansprechen, Fahrt wählen, los geht es.",
-    "Grauwacht und Tiefenstadt sind kostenlos verbunden. Mondzug und Sturmzug kosten je 60 Gold.",
-    "Kein Schiff, kein Schwimmen zwischen den Fraktions-Maps – nur der Zug durch die neutrale Tiefenstadt.",
+  [/tunnelwächter|tunnelhüter|tunnel/, [
+    "Durch den Tunnel geht es zu Fuß in die Unterstadt – kostenlos, immer offen.",
+    "Grauwacht, Noctara und Klingenhafen sind über die Tunnel und die neutrale Tiefenstadt verbunden.",
+    "Eine große Map: Westdamm, Süddamm und Tunnel verbinden alle Länder.",
     "Die Tiefenstadt gehört keiner Fraktion. Dort handeln und craften alle friedlich zusammen.",
-    "Jede Fraktion hat ihr eigenes Land und ihre eigene Map. Der Zug ist die einzige Verbindung.",
-    "Pünktlich wie ein Uhrwerk fahren wir. Wer die Geschichte vom Fraktionsland hören will, fragt mich einfach.",
-    "Am Bahnhof ist es sicher, Wachen stehen bereit. Fremde Fraktionen werden in den Siedlungen aber angegriffen.",
-    "Ein Ticket, eine Fahrt, keine Umwege. So einfach ist Reisen in Auralis, wenn man den Schaffner kennt.",
+    "Jede Fraktion hat ihr eigenes Land mit klarer Grenze – alles auf einer großen Map, verbunden durch Dämme und Tunnel.",
+    "Wer die Geschichte vom Fraktionsland hören will, fragt mich einfach – ich hüte den Tunnel und kenne sie alle.",
+    "Am Tunnelplatz ist es sicher, Wachen stehen bereit – und greifen niemanden an, alle Fraktionen sind willkommen.",
+    "Kein Ticket, kein Fahrpreis, keine Umwege. So einfach ist Reisen in Auralis: einfach durch den Tunnel gehen.",
   ]],
   [/schulz|bürgermeister|älteste|dorfvorstand|hofschulz/, [
     "Unser Dorf lebt von Feldern, Handwerk und Zusammenhalt. Wer hilft, gehört dazu – Quest oder nicht.",
@@ -330,7 +331,7 @@ const ROLE_TIPS: [RegExp, string[]][] = [
     "Sprich mit den Leuten: Bauern, Fischer, Händler – jeder hat eine Aufgabe oder einen guten Tipp für dich.",
     "Der Dorfplatz ist das Herz: Brunnen, Anschlagbrett, Marktstände. Hier erfährst du alles Wichtige.",
     "Wir wachsen Schritt für Schritt: neue Häuser, neue Felder, neue Familien. Auralis wird jeden Tag größer.",
-    "Fremde Fraktionen warnen unsere Wachen acht Sekunden. Danach wird es ernst – bleib lieber friedlich.",
+    "Alle Fraktionen sind hier willkommen: Unsere Wachen greifen niemanden an und begrüßen Gäste freundlich.",
     "Ein Dorf braucht Helden für draußen und Hände für drinnen. Beides wird hier belohnt.",
   ]],
 ];
@@ -338,9 +339,9 @@ const ROLE_TIPS: [RegExp, string[]][] = [
 const PLACE_TIPS: Record<string, string[]> = {
   Klingenhafen: [
     "Klingenhafen ist die Hauptstadt der Sturmklinge: Markt, Handwerk +45 %, Gasthaus, Stall, Barbier und Makler – alles hinter der Mauer.",
-    "Unsere Wachen hier sind Level 35. Fremde Fraktionen werden gewarnt und dann angegriffen, also bleib friedlich.",
+    "Unsere Wachen hier sind Level 35. Alle Fraktionen sind willkommen, wir Wachen greifen niemanden an, also bleib friedlich.",
     "Vom Klingenplatz aus findest du alles: Schmiede und Markt im Osten und Westen, Gasthaus und Lager im Süden.",
-    "Der Sturmbahnhof liegt südlich vor der Stadt. Nur über Schaffnerin Rhea Sturm geht es in die Tiefenstadt, 60 Gold.",
+    "Der Sturmtunnel liegt südlich vor der Stadt. Tunnelwächterin Rhea Sturm hütet ihn – durch den Tunnel geht es kostenlos zu Fuß in die Tiefenstadt.",
     "Rotwölfe machen die Straße nach Rotsegel unsicher, Segelpiraten lagern vor den Toren. Arbeit für Helden!",
     "Holz aus dem Rotwald kauft der Klingenmarkt immer. Sammeln mit E an den markierten Bäumen.",
   ],
@@ -358,7 +359,7 @@ const PLACE_TIPS: Record<string, string[]> = {
     "Gasthaus Zur Sturmähre, Lagerhaus und Werkbank stehen hier bereit. Respawn am Gasthaus nicht vergessen!",
   ],
   Segelhafen: [
-    "Segelhafen ist unser Hafen mit roten Segeln und Leuchtturm. Aber merk dir: Übers Meer fährt kein Schiff zwischen den Maps.",
+    "Segelhafen ist unser Hafen mit roten Segeln und Leuchtturm. Über das Sturmmeer führt der Süddamm – oder du schwimmst.",
     "Am Kai kannst du angeln, Sturmkrabben knacken die Fässer am Strand südlich vom Hafen.",
     "Die Sturmlaterne im Süden ist unser Leuchtturm. Von dort siehst du das ganze Sturmmeer.",
     "Unsere Wachen sind Level 20. Im Hafen bist du sicher, Piraten und Krabben stehen nur draußen.",
@@ -387,35 +388,31 @@ const PLACE_TIPS: Record<string, string[]> = {
   ],
   Noctara: [
     "Noctara ist die Hauptstadt der Nachtwacht: tausend Laternen, Markt, Handwerk +45 % und Wachen Level 35.",
-    "Der Mondbahnhof liegt südlich vor dem Südtor. Nur über den Schaffner geht es in die Tiefenstadt, 60 Gold.",
-    "Übers Westmeer fährt kein Schiff und niemand schwimmt hinüber. Der Zug ist der einzige Weg nach Map 1.",
+    "Der Mondtunnel liegt südlich vor dem Südtor. Tunnelwächterin Nyra Mond hütet ihn – durch den Tunnel geht es kostenlos zu Fuß in die Tiefenstadt.",
+    "Übers Westmeer führt der Westdamm bei Silberhain ins Sonnenbund-Land – schwimmen geht auch, alles eine große Map.",
   ],
   Grauwacht: [
     "Grauwacht ist die Hauptstadt des Sonnenbunds: Markt, Handwerksviertel, Gasthaus, Stall und die Gildenhalle.",
     "Im Handwerksviertel geben die Stationen +40 %, in der Stadt +35 %. Craften lohnt sich hier richtig.",
-    "Der Tiefenbahnhof südlich der Stadt fährt kostenlos in die neutrale Tiefenstadt – nur über die Schaffnerin.",
-  ],
-  "den Sturmlanden": [
-    "Die Sturmlande sind das Land der Sturmklinge: Rotwald, Sturmsee, Klingenberge und die Sturmlaterne über den Klippen.",
-    "Zwischen den Dörfern ist es wild – Rotwölfe, Klippeneber und Segelpiraten bleiben draußen vor den Toren, die Wachen halten die Orte sicher.",
-  ],
-  "den Mondlanden": [
-    "Die Mondlande sind das Land der Nachtwacht: Silberbirken, Mondsee und Noctara, die Stadt der tausend Laternen.",
-    "Nur der Zug durch die Tiefenstadt verbindet die Mondlande mit den anderen Fraktions-Maps – übers Westmeer kommt niemand.",
+    "Der Tiefentunnel südlich der Stadt: kostenlos zu Fuß in die neutrale Tiefenstadt.",
   ],
   Tiefenstadt: [
     "Die Tiefenstadt ist neutral: Alle Fraktionen handeln, craften und wohnen hier friedlich zusammen. Kein Kampf!",
     "In den Meisterhallen geben die Stationen +50 % – der beste Bonus in ganz Auralis. Die Häuser sind begehbar.",
-    "Markt, Bank und Lager gibt es nur vor Ort. Der Hauptbahnhof verbindet alle drei Fraktionsländer per Zug.",
+    "Markt, Bank und Lager gibt es nur vor Ort. Die Tunnelhalle verbindet alle drei Fraktionsländer über die Tunnel.",
     "Der 20er-Raid Das Tiefenherz startet hier unten. Mitspieler sind simuliert, die Bosse sind es nicht.",
   ],
 };
 
 const PLACE_STORIES: Record<string, string[]> = {
+  Sturmsee: [
+    "Der Sturmsee ist der große See der Sturmlande – Angler aus allen Dörfern kommen an seine Ufer, und bei Sturm peitscht der Wind das Wasser gegen die Stege.",
+    "Südlich glitzert die Sturmlaterne über dem Sturmmeer, westlich geht es nach Wrackdorf. Über den Süddamm und durch den Tunnel bist du mit allen Ländern verbunden.",
+  ],
   Klingenhafen: [
     "Klingenhafen wurde von der Sturmklinge gegründet, als die Fraktionen das Land teilten. Rote Segel, Messing und Klingen – das ist unser Zeichen.",
     "Die Mauer steht seit der Teilung. Vier Tore, acht Türme und Wachen Level 35 – hier kommt kein Feind herein.",
-    "Früher segelten wir über das Sturmmeer. Heute verbindet uns nur der Zug durch die Tiefenstadt mit den anderen Ländern.",
+    "Früher segelten wir über das Sturmmeer. Heute verbinden uns Süddamm und Tunnel durch die Tiefenstadt mit den anderen Ländern.",
   ],
   Rotsegel: [
     "Rotsegel heißt so wegen der roten Segel unserer Fischerboote. Man sieht sie schon von der Straße aus leuchten.",
@@ -426,7 +423,7 @@ const PLACE_STORIES: Record<string, string[]> = {
     "Die Felder wurden gerodet, als die Sturmklinge hierher kam. Jeder Acker hat seinen Namen und seine Geschichte.",
   ],
   Segelhafen: [
-    "Segelhafen war einst der größte Hafen der Sturmlande. Heute ist er ruhig – der Zug hat die Schiffe ersetzt.",
+    "Segelhafen war einst der größte Hafen der Sturmlande. Heute ist er ruhig – Damm und Tunnel haben die Schiffe ersetzt.",
     "Die Sturmlaterne südlich von hier hat schon manches Schiff im Sturm nach Hause gebracht.",
   ],
   Mühlenau: [
@@ -446,20 +443,12 @@ const PLACE_STORIES: Record<string, string[]> = {
     "Die Nachtwacht entstand aus den Archivaren von Karath. Ihr Eid: Nur wer die Dunkelheit kennt, kann sie besiegen.",
   ],
   Grauwacht: [
-    "Grauwacht ist die Hauptstadt des Sonnenbunds auf Map 1 – Mauern, Markt und die Gildenhalle.",
-    "Von hier führt die Tiefenbahn in die neutrale Tiefenstadt und der Weg in alle Gebiete von Auralis.",
-  ],
-  "den Sturmlanden": [
-    "Die Sturmlande sind das Land der Sturmklinge: Rotwald, Sturmsee, Klingenberge und die Sturmlaterne über den Klippen.",
-    "Zwischen den Dörfern ist es wild – Rotwölfe, Klippeneber und Segelpiraten bleiben draußen vor den Toren, die Wachen halten die Orte sicher.",
-  ],
-  "den Mondlanden": [
-    "Die Mondlande sind das Land der Nachtwacht: Silberbirken, Mondsee und Noctara, die Stadt der tausend Laternen.",
-    "Nur der Zug durch die Tiefenstadt verbindet die Mondlande mit den anderen Fraktions-Maps – übers Westmeer kommt niemand.",
+    "Grauwacht ist die Hauptstadt des Sonnenbunds – Mauern, Markt und die Gildenhalle.",
+    "Von hier führt der Tiefentunnel in die neutrale Tiefenstadt und der Weg in alle Gebiete von Auralis.",
   ],
   Tiefenstadt: [
     "Die Tiefenstadt unter dem Berg gehört keiner Fraktion. Hier gilt Frieden für alle vier Banner.",
-    "Meisterhallen, Markt der vier Banner, Wohnviertel und Hauptbahnhof – die größte Stadt von Auralis liegt unter der Erde.",
+    "Meisterhallen, Markt der vier Banner, Wohnviertel und Tunnelhalle – die größte Stadt von Auralis liegt unter der Erde.",
   ],
 };
 

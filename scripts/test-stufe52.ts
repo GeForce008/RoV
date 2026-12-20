@@ -13,7 +13,7 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.7 Stufe 67 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"'));
+check("Version v6.8 Stufe 68 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.8 – Stufe 68"'));
 check("Editor v1.9.7 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Engine: buildLandscape52 vorhanden + aufgerufen",
   engine.includes("private buildLandscape52()") && engine.includes("this.buildLandscape52()"));

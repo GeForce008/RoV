@@ -87,7 +87,7 @@ check("Terrain: ein gemergtes Mesh, frustumCulled=false, NaN-Schutz, Süddamm-Ab
   && engine.includes('ground.name = "terrain"')
   && engine.includes("ground.frustumCulled = false;")
   && (engine.match(/Number\.isFinite\(hRaw\) \? hRaw : -3\.2/g) ?? []).length >= 2
-  && engine.includes("1340 * WORLD_SCALE"));
+  && engine.includes("1245 * WORLD_SCALE"));
 check("Klingenhafen-Boden trocken (Rainer-Screenshot X -1871/Z 1542 Runtime)",
   terrainHeight(-1871 / WORLD_SCALE, 1542 / WORLD_SCALE) > 0.5 && terrainHeight(-1020, 980) > 0.5);
 

@@ -5272,6 +5272,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 68 / v6.8 – Welten verbunden: West- und Süddamm durchgehend und breiter",
+    punkte: [
+      "🛤️ Du hattest recht, Rainer: Die Fraktionswelten waren nicht richtig verbunden. Im Süddamm zwischen Mondlanden und Sturmlanden fehlte sichtbares Gelände, das Grenztor schwebte über Wasser. Jetzt ist der Süddamm durchgehend sichtbar und breiter (26 Meter), genau wie der Westdamm zwischen Sonnenbund-Land und Mondlanden – beide mit breiter Erdstraße, Sand-Schultern, Laternen und Grenztoren, auf der Weltkarte dick in Gold eingezeichnet. Das Gelände ist jetzt ein lückenloses Mesh mit exakter Naht, keine doppelte Überlappung und keine Lücke mehr.",
+      "🗺️ Alles zu Fuß über die Dämme, Schwimmen überall, klare Grenzen, NPCs und Wachen greifen niemanden an, Tunnel in die Unterstadt kostenlos, kein Zug mehr (Stufe 67/66 bleibt).",
+      "Ehrlich: Fraktion 4 noch nicht gebaut, Mitspieler weiter simuliert, neue/geänderte NPC-Texte nicht eigens vertont (499 Sprachzeilen bleiben, Rest Browser-Stimme) – deine Sichtprüfung und FPS-Zahl im Spiel ersetzen kein Test hier. Editor unverändert, Sponsoren bleiben weg.",
+    ],
+  },
+  {
     titel: "Stufe 67 / v6.7 – Zug ganz raus, Tunnel kostenlos, eine große Map",
     punkte: [
       "🕳️ Wie du gesagt hast, Rainer: Der Zug ist komplett entfernt – keine Züge, keine Schaffner, keine Bahnhöfe, keine Gleise und keine Fahrpreise mehr. Mila, Bram, Nyra und Rhea sind jetzt Tunnelwächter, die Plätze heißen Tiefentunnel Grauwacht, Mondtunnel Noctara und Sturmtunnel Klingenhafen, unten liegt die Tunnelhalle der Tiefenstadt. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (E am Portal oder im Gespräch), Ausgänge führen zurück nach Grauwacht, Noctara und Klingenhafen. Auch die innerstädtische Bahn in der Tiefenstadt ist raus.",
@@ -16887,6 +16895,29 @@ function terrainMapImage(mapId: MapId): string {
     g.moveTo(toPx(rx1 * WORLD_SCALE), toPy(rz1 * WORLD_SCALE));
     g.lineTo(toPx(rx2 * WORLD_SCALE), toPy(rz2 * WORLD_SCALE));
     g.stroke();
+  }
+  // Stufe 68 (Rainer: „welten aka fraktion sind nicht verbunden“):
+  // West- und Süddamm auf der Karte dick und gold umrandet zeichnen,
+  // damit die Landverbindung der drei Fraktionsländer sofort sichtbar
+  // ist (vorher nur dünne Straßenlinie + Gelände-Abtastung).
+  // Koordinaten roh, Karte ist Runtime (×WORLD_SCALE wie Straßen).
+  {
+    const dams: [number, number][][] = [
+      [[-700, -80], [-590, -80], [-470, -70], [-290, -58], [-198, -32]],
+      [[-1020, 66], [-1020, 240], [-1020, 470], [-1020, 710], [-1020, 884]],
+    ];
+    for (const [width, style] of [[5.2, "rgba(58,42,20,0.95)"], [3.2, "rgba(255,213,79,0.98)"]] as const) {
+      g.strokeStyle = style;
+      g.lineWidth = width;
+      for (const dam of dams) {
+        g.beginPath();
+        dam.forEach(([x, z], i) => {
+          if (i === 0) g.moveTo(toPx(x * WORLD_SCALE), toPy(z * WORLD_SCALE));
+          else g.lineTo(toPx(x * WORLD_SCALE), toPy(z * WORLD_SCALE));
+        });
+        g.stroke();
+      }
+    }
   }
   // Silberfluss (RIVER_PATH ist bereits Runtime)
   g.strokeStyle = "rgba(77,179,201,0.95)";

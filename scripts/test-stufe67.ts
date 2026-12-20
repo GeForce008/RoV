@@ -17,12 +17,12 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.7 Stufe 67 + Package 6.7.0, Editor unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0"
+check("Version v6.8 Stufe 68 + Package 6.8.0, Editor unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8 – Stufe 68"') && pkg.version === "6.8.0"
   && /EDITOR_VERSION = "Editor v1\.9\.\d+"/.test(boot));
-check("Changelog Stufe 67 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
-  app.indexOf("Stufe 67 / v6.7") >= 0
-  && app.indexOf("Stufe 67 / v6.7") < app.indexOf("Stufe 65 / v6.5")
+check("Changelog Stufe 68 oben, Stufe 67 darunter, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
+  app.indexOf("Stufe 68 / v6.8") >= 0
+  && app.indexOf("Stufe 68 / v6.8") < app.indexOf("Stufe 67 / v6.7")
   && app.includes("Fraktion 4 noch nicht gebaut")
   && app.includes("Mitspieler weiter simuliert")
   && !app.includes("function PartnersScreen"));

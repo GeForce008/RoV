@@ -9,10 +9,11 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.7 – Stufe 67";
+export const GAME_VERSION = "Auralis v6.8 – Stufe 68";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
+  "Tipp Stufe 68: Die Fraktionswelten sind jetzt richtig verbunden, Rainer – der Süddamm zwischen Mondlanden und Sturmlanden hatte eine unsichtbare Lücke im Gelände (105 Meter, Grenztor über Wasser). Jetzt ist der Damm durchgehend sichtbar und breiter, genau wie der Westdamm zwischen Sonnenbund-Land und Mondlanden. Auf der Weltkarte (M) siehst du beide Dämme dick in Gold.",
   "Tipp Stufe 67: Zug komplett raus, wie Rainer gesagt hat – keine Züge, keine Schaffner, keine Fahrpreise mehr. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (Tiefentunnel Grauwacht, Mondtunnel Noctara, Sturmtunnel Klingenhafen), an der Oberfläche verbinden Westdamm und Süddamm alles.",
   "Tipp Stufe 66: Alles eine große Map! Westdamm (Silberhain ↔ Windhöhe) und Süddamm (Noctara ↔ Klingenhafen) verbinden die Länder zu Fuß, klare Grenzlinien mit Grenztoren markieren die Fraktionsländer – offen und friedlich.",
   "Tipp Stufe 66: Weltkarte (M) rein-/rauszoomen – +/− Knöpfe rechts, Mausrad, Doppelklick oder Zwei-Finger-Pinch bis 600 %, ⛶ zeigt die ganze Karte, ◎ zentriert auf dich.",

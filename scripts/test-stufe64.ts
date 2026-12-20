@@ -22,8 +22,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.4 Stufe 64 + Package 6.4.0, Editor v1.9.15 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0"
+check("Version v6.5 Stufe 65 + Package 6.5.0, Editor v1.9.15 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Keine Sponsoren, Intro/Entwickler bleiben, Changelog Stufe 64 oben ehrlich",
   !app.includes("function PartnersScreen") && !sponsors.includes("SPONSOR_SLOTS")

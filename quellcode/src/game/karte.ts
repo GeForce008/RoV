@@ -15,6 +15,24 @@ export const MAP_MAX_Z = 340 * 1.7;
 /** Echte West-/Nordgrenze der Spielfläche (Rohkoordinaten × 1,7). */
 export const MAP_BOUND_MIN_X = -1450 * 1.7; // Stufe 60: Mondlande
 export const MAP_BOUND_MIN_Z = -800 * 1.7;
+/** Stufe 65: Südgrenze der Sturmlande (Fraktion 3, roh z bis 1580).
+ *  Vorher endete die Karte bei roh z=340 – in den Sturmlanden deckte
+ *  die Karte nichts auf und Zellen wurden beim Laden verworfen. */
+export const MAP_BOUND_MAX_Z = 1580 * 1.7;
+
+/**
+ * Spielfläche als Vereinigung der drei Fraktions-Maps (Runtime-Meter).
+ * Kein Gesamt-Rechteck: Die leere Südost-Fläche (x > -470 roh,
+ * z > 340 roh) und das Sturmmeer-Band (z 340..620 roh) zählen nicht.
+ */
+export function isInPlayableArea(x: number, z: number): boolean {
+  const rx = x / 1.7;
+  const rz = z / 1.7;
+  if (rx >= -470 && rx <= 980 && rz >= -800 && rz <= 340) return true; // Auralis
+  if (rx >= -1450 && rx < -470 && rz >= -800 && rz <= 340) return true; // Mondlande
+  if (rx >= -1450 && rx < -470 && rz >= 620 && rz <= 1580) return true; // Sturmlande
+  return false;
+}
 
 /** Kantenlänge einer Entdeckungszelle in Metern. */
 export const DISCOVERY_CELL = 34;
@@ -55,7 +73,7 @@ export function discoveryCellsAround(x: number, z: number, radius = DISCOVERY_RA
     for (let cz = min.cz; cz <= max.cz; cz++) {
       const centerX = MAP_MIN_X + (cx + 0.5) * DISCOVERY_CELL;
       const centerZ = MAP_MIN_Z + (cz + 0.5) * DISCOVERY_CELL;
-      if (centerX < MAP_BOUND_MIN_X || centerX > MAP_MAX_X || centerZ < MAP_BOUND_MIN_Z || centerZ > MAP_MAX_Z) continue;
+      if (!isInPlayableArea(centerX, centerZ)) continue; // Stufe 65: inkl. Sturmlande
       if (Math.hypot(centerX - x, centerZ - z) <= radius) out.push(discoveryCellKey(cx, cz));
     }
   }
@@ -87,7 +105,7 @@ export function seedDiscoveryCells(points: readonly { x: number; z: number }[]):
 export function sanitizeDiscoveryCells(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
   const maxCx = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
-  const maxCz = Math.ceil((MAP_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL);
+  const maxCz = Math.ceil((MAP_BOUND_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL); // Stufe 65
   const minCx = Math.floor((MAP_BOUND_MIN_X - MAP_MIN_X) / DISCOVERY_CELL);
   const minCz = Math.floor((MAP_BOUND_MIN_Z - MAP_MIN_Z) / DISCOVERY_CELL);
   const out = new Set<string>();
@@ -96,7 +114,10 @@ export function sanitizeDiscoveryCells(list: unknown): string[] {
     const [a, b] = item.split(":");
     const cx = Number(a);
     const cz = Number(b);
-    if (Number.isInteger(cx) && Number.isInteger(cz) && cx >= minCx && cz >= minCz && cx < maxCx && cz < maxCz) {
+    const center = Number.isInteger(cx) && Number.isInteger(cz)
+      ? { x: MAP_MIN_X + (cx + 0.5) * DISCOVERY_CELL, z: MAP_MIN_Z + (cz + 0.5) * DISCOVERY_CELL }
+      : null;
+    if (center && cx >= minCx && cz >= minCz && cx < maxCx && cz < maxCz && isInPlayableArea(center.x, center.z)) {
       out.add(discoveryCellKey(cx, cz));
     }
   }

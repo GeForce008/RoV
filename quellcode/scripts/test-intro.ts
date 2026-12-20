@@ -8,7 +8,7 @@ const css = read("../src/theme.css");
 const pkg = JSON.parse(read("../package.json"));
 let fails = 0;
 const check = (n: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${n}`); if (!ok) fails++; };
-check("Version v6.4 Stufe 64 + Package 6.4.0", sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
+check("Version v6.5 Stufe 65 + Package 6.5.0", sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
 check("Entwickler-Label exakt boses & GeForce008", sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"'));
 check("Produktion auf beide Entwickler angeglichen", sponsors.includes('PRODUCTION_LABEL = "Produktion von boses & GeForce008"') && !sponsors.includes('"Produktion von Boses"'));
 check("Start ist Intro (Editor startet weiter direkt)", app.includes('IS_EDITOR_APP ? "playing" : "intro"'));

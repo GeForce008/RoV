@@ -9,10 +9,15 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.4 – Stufe 64";
+export const GAME_VERSION = "Auralis v6.5 – Stufe 65";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
+  "Tipp Stufe 65: Jeder NPC hat jetzt eigene Tipps – über 250 verschiedene, passend zu Beruf und Ort. Sprich jemanden an und wähle „Hast du einen Tipp für mich?“ – „Noch ein Tipp“ geht immer weiter, nie zweimal derselbe hintereinander.",
+  "Tipp Stufe 65: Die Sturmlande sind viel voller – 57 neue Bewohner, Marktstände, Laternenketten, Gärten, Wäscheleinen, Rastplätze an den Straßen, mehr Tiere, Vögel, 14 neue Quests und über 40 neue Kreaturen draußen vor den Dörfern.",
+  "Tipp Stufe 65: Karte und Minimap zeigen die Sturmlande jetzt richtig – Land, Sturmsee, Rotwald und aufgedeckte Gebiete statt leerer Wasserfläche. Häuser in Rotsegel stehen wieder trocken, rote Kegel im Wasser sind weg.",
+  "Tipp Stufe 65: NPCs nennen jetzt den richtigen Ort und ihren eigenen Namen – der Lagerverwalter in Mühlenau sagt Mühlenau, nicht Grauwacht. An der Weltgrenze stehen Berge und Bojen, und wer draußen landet, wird in die nächste Hauptstadt zurückgeholt.",
+  "Tipp Stufe 65: FPS-Verbesserungen – Deko wird in Zellen nur noch in deiner Nähe gezeichnet, Fackellichter nur bis 70 Meter, Wasser-Shader schlanker.",
   "Tipp Stufe 64: Fraktion 3 ist fertig – die Sturmlande der Sturmklinge, eigene Map im Süden mit Hauptstadt Klingenhafen, Rotsegel, Sturmacker, Segelhafen, Mühlenau, Felsenwacht und Wrackdorf, rot und messingfarben mit Leuchttürmen.",
   "Tipp Stufe 64: In die Sturmlande geht es nur per Sturmzug durch die neutrale Tiefenstadt (60 Gold, nur über Schaffner Bram bzw. Rhea Sturm). Kein Schiff, kein Schwimmen zwischen den Fraktions-Maps!",
   "Tipp Stufe 64: 20 neue Quests, Sturmsee und Angel-Teiche, Rotwald, Klingenberge, Wrackruinen mit Weltboss Vharra und drei eigene Dungeons warten in den Sturmlanden. Wachen: Rotsegel Level 10, Klingenhafen 35.",

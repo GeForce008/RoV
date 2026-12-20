@@ -20,8 +20,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.4 Stufe 64 (Stufe-55-Länder erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
+check("Version v6.5 Stufe 65 (Stufe-55-Länder erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
@@ -72,7 +72,7 @@ check("Weltgrenzen lassen Nord/Ost zu (Clamp + Spielstand)",
   && state.includes("980 * WORLD_SCALE") && state.includes("-810 * WORLD_SCALE"));
 check("Radius-Laden umfasst Mond/Nord/Ost, Instanzen bleiben an",
   engine.includes("x > -2450 && x < 1750 && z > -1450 && z < 2750")
-  && engine.includes("px > INSTANCE_X || pz > 1000")
+  && engine.includes("const inInstance = px > INSTANCE_X; // Stufe 65")
   && engine.includes("radiusDetail"));
 check("Bau-Funktionen vor Vegetation/Skalierung, Tore mit Level",
   engine.includes("private buildNorth54()") && engine.includes("private buildEast55()")
@@ -84,7 +84,7 @@ check("Gegner + NPCs Nord/Ost (spawnOld roh, Wachen-Fraktion)",
   && engine.includes("Grenzwächterin Alva") && engine.includes("Waldhüterin Liora")
   && engine.includes("GUARD_ZONES.find((z) => key.includes(z.place.toLowerCase()))")); // Stufe 62: Wachen-Level je Siedlung
 check("Karte/Minimap/Fog neue Ausdehnung, negative Zellen ok",
-  app.includes("2430 * WORLD_SCALE") && app.includes("1140 * WORLD_SCALE")
+  app.includes("function terrainMapImage(mapId: MapId)") && app.includes("MAP_DEFS[mapId")
   && MAP_BOUND_MIN_X === -1450 * 1.7 && MAP_BOUND_MIN_Z === -800 * 1.7 && MAP_MAX_X === 980 * 1.7
   && discoveryCellsAround(560 * 1.7, -120 * 1.7).length > 0
   && sanitizeDiscoveryCells(["0:0", "-2:-23", "999:999"]).includes("-2:-23"));

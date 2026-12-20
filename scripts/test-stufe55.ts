@@ -20,8 +20,8 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.5 Stufe 65 (Stufe-55-Länder erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
+check("Version v6.7 Stufe 67 (Stufe-55-Länder erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
@@ -66,10 +66,10 @@ check("Instanzen x=4000, Schwelle 2000, Ostlande darunter",
   && UNDERGROUND_CITY.x === 4000
   && WAREHOUSES.some((w) => w.id === "tiefenstadt" && w.x === 4150)
   && 975 * WORLD_SCALE < 2000);
-check("Weltgrenzen lassen Nord/Ost zu (Clamp + Spielstand)",
-  engine.includes("-800 * WORLD_SCALE, 1560 * WORLD_SCALE")
-  && engine.includes("975 * WORLD_SCALE")
-  && state.includes("980 * WORLD_SCALE") && state.includes("-810 * WORLD_SCALE"));
+check("Weltgrenzen lassen Nord/Ost zu (Clamp + Spielstand, eine Map Stufe 66)",
+  engine.includes("W(-800), W(1560)")
+  && engine.includes("W(975)")
+  && state.includes("980 * WORLD_SCALE"));
 check("Radius-Laden umfasst Mond/Nord/Ost, Instanzen bleiben an",
   engine.includes("x > -2450 && x < 1750 && z > -1450 && z < 2750")
   && engine.includes("const inInstance = px > INSTANCE_X; // Stufe 65")

@@ -13,7 +13,7 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.5 Stufe 65 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"'));
+check("Version v6.7 Stufe 67 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"'));
 check("Editor v1.9.7 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Engine: buildLandscape52 vorhanden + aufgerufen",
   engine.includes("private buildLandscape52()") && engine.includes("this.buildLandscape52()"));
@@ -40,7 +40,7 @@ check("Engine: sattere Wiesen-/Blattfarben + mehr Wolken",
   engine.includes("Wiesen-Mosaik") && engine.includes("dunkler Grund + helle Blattspitzen")
   && engine.includes("Wolken (Stufe 52"));
 check("Engine: Tiefenstadt Stufe 51 erhalten",
-  engine.includes("buildUndergroundCity()") && engine.includes("buildTiefenbahnhof()")
+  engine.includes("buildUndergroundCity()") && engine.includes("buildTiefentunnel()")
   && engine.includes('id: "tiefenherz"'));
 check("App: Changelog Stufe 52 oben, Stufe 51 erhalten",
   app.indexOf("Stufe 52 / v5.2 – Landschaft") >= 0

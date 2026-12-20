@@ -1357,10 +1357,10 @@ export function App() {
     const eng = engineRef.current;
     if (!eng) return;
     const here = eng.getMapData();
-    // Stufe 61 (Rainer): Besichtigung nur auf derselben Map – kein
-    // Makler-Sprung zwischen den Fraktions-Maps.
+    // Stufe 61/66: Besichtigung nur auf derselben Ebene (Oberfläche/
+    // Tiefenstadt) – kein Makler-Sprung dazwischen, Tunnel zu Fuß.
     if (!sameMap(here.x, here.z, v.x, v.z)) {
-      addToast(`🏠 ${v.name} liegt auf einer anderen Fraktions-Map. Besichtigung geht nur auf deiner aktuellen Map – fahre per Zug durch die neutrale Tiefenstadt dorthin und sprich dort mit der Maklerin.`, "#ef9a9a");
+      addToast(`🏠 ${v.name} liegt nicht auf derselben Ebene (Oberfläche/Tiefenstadt). Besichtigung geht nur von derselben Ebene – geh zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche und sprich dort mit der Maklerin.`, "#ef9a9a");
       return;
     }
     const full: Viewing = { ...v, returnX: here.x, returnZ: here.z };
@@ -2213,8 +2213,7 @@ export function App() {
     const P = (x: number, z: number): [number, number] => [px(x, z), pz(z, x)];
     const inside = (x: number, y: number, m = 10) =>
       x > m && x < W - m && y > m && y < W - m;
-    // Stufe 61: Minimap zeigt nur Marker der aktuellen Map – nichts
-    // vom Rand aus über das Westmeer auf die andere Fraktions-Map.
+    // Stufe 66: Minimap zeigt die eine große Map (Oberwelt).
     const onMap = (x: number, z: number) => sameMap(data.x, data.z, x, z);
     g.clearRect(0, 0, W, W);
     g.save();
@@ -2227,7 +2226,7 @@ export function App() {
     g.fillStyle = "rgba(18,74,99,0.98)";
     g.fillRect(0, 0, W, W);
     {
-      // Stufe 65: Gelände der aktuellen Map (Sturmlande waren leer)
+      // Stufe 66: Gelände der einen großen Map
       const curMapId: MapId = data.mapId === "instanz" || data.mapId === "tiefenstadt" ? "auralis" : data.mapId;
       const img = terrainMapCanvasImage(curMapId);
       if (img && img.complete && img.naturalWidth > 0) {
@@ -2276,34 +2275,35 @@ export function App() {
         }
       }
     }
-    // Stufe 61/65 (Rainer): Fremde Fraktions-Maps werden auf der
-    // Minimap nicht gezeigt – dunkel überlagert, rote Bojenlinien
-    // (Westmeer x=roh −470, Sturmmeer z=roh 470) dazwischen.
+    // Stufe 66 (Rainer): eine große Map – nichts abdunkeln, nur klare
+    // goldene Grenzlinien (Westmeer roh x=-470, Sturmmeer roh z=470
+    // westlich) + Gebietsnamen, damit man erkennt, wo ein anderes
+    // Fraktionsland beginnt. Wege sind offen, Frieden überall.
     {
-      const curMapId2: MapId = data.mapId === "instanz" || data.mapId === "tiefenstadt" ? "auralis" : data.mapId;
-      g.fillStyle = "rgba(4,6,10,0.96)";
-      for (const otherId of ["auralis", "mondlande", "sturmlande"] as MapId[]) {
-        if (otherId === curMapId2) continue;
-        const ob = MAP_DEFS[otherId];
-        const corners: [number, number][] = [
-          P(ob.minX, ob.minZ), P(ob.maxX, ob.minZ),
-          P(ob.maxX, ob.maxZ), P(ob.minX, ob.maxZ),
-        ];
-        g.beginPath();
-        corners.forEach(([qx, qy], idx) => { if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy); });
-        g.closePath();
-        g.fill();
-      }
-      g.strokeStyle = "rgba(239,83,80,0.95)";
+      g.strokeStyle = "rgba(255,213,79,0.95)";
       g.lineWidth = 3;
       g.setLineDash([10, 7]);
       const [wx1, wy1] = P(-470 * WORLD_SCALE, -800 * WORLD_SCALE);
-      const [wx2, wy2] = P(-470 * WORLD_SCALE, 1580 * WORLD_SCALE);
+      const [wx2, wy2] = P(-470 * WORLD_SCALE, 470 * WORLD_SCALE);
       g.beginPath(); g.moveTo(wx1, wy1); g.lineTo(wx2, wy2); g.stroke();
       const [sx1, sy1] = P(-1450 * WORLD_SCALE, 470 * WORLD_SCALE);
       const [sx2, sy2] = P(-470 * WORLD_SCALE, 470 * WORLD_SCALE);
       g.beginPath(); g.moveTo(sx1, sy1); g.lineTo(sx2, sy2); g.stroke();
       g.setLineDash([]);
+      g.font = "bold 17px Georgia, serif";
+      g.textAlign = "center";
+      const terrLabel = (text: string, x: number, z: number) => {
+        const [lx, ly] = P(x * WORLD_SCALE, z * WORLD_SCALE);
+        if (!inside(lx, ly, 30)) return;
+        g.lineWidth = 4;
+        g.strokeStyle = "rgba(0,0,0,0.8)";
+        g.strokeText(text, lx, ly);
+        g.fillStyle = "#ffe9b0";
+        g.fillText(text, lx, ly);
+      };
+      terrLabel("☀️ Sonnenbund-Land", 260, -420);
+      terrLabel("🌙 Mondlande", -1010, -430);
+      terrLabel("⚔️ Sturmlande", -1010, 1300);
     }
     // Entfernungsringe (halbe / volle Reichweite)
     g.strokeStyle = "rgba(232,220,192,0.22)";
@@ -3687,7 +3687,7 @@ export function App() {
                         // Stufe 61: Hinzoomen nur auf derselben Map
                         const here = engine.getMapData();
                         if (!sameMap(here.x, here.z, viewing.x, viewing.z)) {
-                          addToast("🏠 Diese Besichtigung liegt auf einer anderen Fraktions-Map – kein Sprung dorthin. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                          addToast("🏠 Diese Besichtigung liegt nicht auf derselben Ebene – kein Sprung dorthin. Geh zu Fuß durch den Tunnel in die Tiefenstadt oder zurück an die Oberfläche.", "#ef9a9a");
                           return;
                         }
                         engine.clearModes();
@@ -5065,7 +5065,7 @@ function CreditsModal({ onClose }: { onClose: () => void }) {
           </div>
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
             <div className="text-[11px] text-[#9db3a8]">Welt</div>
-            <div className="font-bold">Grauwacht, Mondlande &amp; Tiefenstadt</div>
+            <div className="font-bold">Eine große Map: Grauwacht, Mondlande, Sturmlande &amp; Tiefenstadt</div>
           </div>
           <div className="rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2">
             <div className="text-[11px] text-[#9db3a8]">Waffen</div>
@@ -5271,6 +5271,16 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 67 / v6.7 – Zug ganz raus, Tunnel kostenlos, eine große Map",
+    punkte: [
+      "🕳️ Wie du gesagt hast, Rainer: Der Zug ist komplett entfernt – keine Züge, keine Schaffner, keine Bahnhöfe, keine Gleise und keine Fahrpreise mehr. Mila, Bram, Nyra und Rhea sind jetzt Tunnelwächter, die Plätze heißen Tiefentunnel Grauwacht, Mondtunnel Noctara und Sturmtunnel Klingenhafen, unten liegt die Tunnelhalle der Tiefenstadt. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (E am Portal oder im Gespräch), Ausgänge führen zurück nach Grauwacht, Noctara und Klingenhafen. Auch die innerstädtische Bahn in der Tiefenstadt ist raus.",
+      "🗺️ Dazu aus Stufe 66: Fraktion 1, 2 und 3 zusammen auf einer ganz großen Map, jede spawnt in ihrem Gebiet. Westdamm (Silberhain ↔ Windhöhe) und Süddamm (Noctara ↔ Klingenhafen) verbinden die Länder zu Fuß, schwimmen geht überall, Grenzen sind klar sichtbar (Grenzpfähle, Grenztore, Schilder, Kartenlinien), aber offen – du kannst von Fraktion 1 zu Fraktion 3 gehen, ohne dass NPCs oder Wachen angreifen. Gäste werden in fremden Siedlungen begrüßt statt gewarnt.",
+      "🔍 Weltkarte rein- und rauszoombar bis 600 %: Knöpfe, Mausrad, Doppelklick und Zwei-Finger-Pinch, dazu Prozentanzeige, ganze Karte und Zentrieren. Minimap und Weltkarte zeigen die eine große Map mit Gebietsnamen (Sonnenbund-Land, Mondlande, Sturmlande), Dämmen und Tunneln – nichts wird mehr abgedunkelt.",
+      "🖤 Schwarzer Boden in den Sturmlanden/Klingenhafen gefixt: Das Sturmlande-Gelände ist jetzt Teil des einen Haupt-Terrain-Meshes (kein getrenntes Mesh mehr, kein Frustum-Culling, NaN-Schutz), der Süddamm hat durchgehend Gelände.",
+      "Ehrlich: Fraktion 4 noch nicht gebaut, Mitspieler weiter simuliert, neue/geänderte NPC-Texte nicht eigens vertont (499 Sprachzeilen bleiben, Rest Browser-Stimme) – deine Sichtprüfung und FPS-Zahl im Spiel ersetzen kein Test hier. Editor unverändert, Sponsoren bleiben weg.",
+    ],
+  },
   {
     titel: "Stufe 65 / v6.5 – Fraktion 3 viel voller, NPC-Tipps einzeln, Karte/Wasser/FPS gefixt",
     punkte: [
@@ -11136,7 +11146,7 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
         Endboss mit Warnzonen, Phasen und unterbrechbaren Zaubern. Du betrittst sie durch die Portale
         in der Welt oder hier über den Dungeonfinder – jeweils in eine eigene Dimension mit Ladebildschirm.
         Stufe 61: Betreten geht nur von der Map, auf der der Eingang liegt (kein Sprung über die
-        Fraktions-Maps, Weg per Zug durch die neutrale Tiefenstadt).
+        Oberfläche/Tiefenstadt, Weg zu Fuß durch den Tunnel).
         Deine Gruppe (Tank, Heilerin, DPS) ist <span className="font-bold text-[#a8e6ff]">simuliert</span>,
         bis das Multiplayer-Backend echte Spieler bringt. Tod im Dungeon: Respawn am Checkpoint.
         Stufe 5: <b style={{ color: currentMutation().color }}>Mutiert ({currentMutation().name})</b> ist die
@@ -11211,7 +11221,7 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
               )}
               {queue === 0 && s.level >= raidMinLevel(raid) && !raidHere && (
                 <div className="mt-3 rounded-lg border border-amber-900 bg-amber-950/50 px-3 py-2.5 text-sm font-bold text-amber-200" role="status">
-                  🗺️ Dieser Raid startet auf einer anderen Map{raidMap ? ` (${raidMap.name} · ${raidMap.owner})` : ""} – fahre per Zug durch die neutrale Tiefenstadt dorthin. Kein Raidfinder-Sprung über die Fraktions-Maps.
+                  🗺️ Dieser Raid startet nicht auf dieser Ebene{raidMap ? ` (${raidMap.name} · ${raidMap.owner})` : ""} – geh zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche. Kein Raidfinder-Sprung zwischen Oberfläche und Tiefenstadt.
                 </div>
               )}
               {queue === 0 && s.level >= raidMinLevel(raid) && raidHere && (
@@ -11287,7 +11297,7 @@ function ExpeditionsPanel({ s, engine, close, refresh }: PanelProps) {
               </div>
               {!dungeonHere && (
                 <div className="mt-2 rounded-lg border border-amber-900 bg-amber-950/50 px-3 py-2 text-sm font-bold text-amber-200" role="status">
-                  🗺️ Eingang liegt auf einer anderen Map{dungeonMap ? ` (${dungeonMap.name} · ${dungeonMap.owner})` : ""} – per Zug durch die neutrale Tiefenstadt dorthin fahren.
+                  🗺️ Eingang liegt nicht auf dieser Ebene{dungeonMap ? ` (${dungeonMap.name} · ${dungeonMap.owner})` : ""} – zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche.
                 </div>
               )}
               <button
@@ -14656,7 +14666,7 @@ function EndgamePanel(props: PanelProps) {
               <div className="text-sm font-bold" style={{ color: d.accent }}>{d.name} · Mutiert</div>
               <div className="text-[11px] text-[#9db3a8]">
                 {d.region}{mutMap ? ` · Map: ${mutMap.name}` : ""} · Endboss {d.endBoss} · Mutiert abgeschlossen: {s.mutatedClearsById[d.id] ?? 0}×
-                {!mutHere ? " · 🗺️ andere Map – Zug durch die Tiefenstadt" : ""}
+                {!mutHere ? " · 🗺️ andere Ebene – Tunnel in die Tiefenstadt" : ""}
               </div>
             </div>
             <button
@@ -15325,9 +15335,9 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 className="btn-gold min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
                 onClick={() => {
                   if (teleportBlocked()) return;
-                  // Stufe 61: Haus-Teleport nur auf derselben Map
+                  // Stufe 61/66: Haus-Teleport nur auf derselben Ebene
                   if (!sameMap(engine.getMapData().x, engine.getMapData().z, active.x, active.z)) {
-                    addToast("🏠 Dein Haus liegt auf einer anderen Fraktions-Map – Teleport geht nur auf deiner aktuellen Map. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                    addToast("🏠 Dein Haus liegt nicht auf derselben Ebene – Teleport geht nur von derselben Ebene. Geh zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche.", "#ef9a9a");
                     return;
                   }
                   s.houseTeleportAt = Date.now();
@@ -15345,9 +15355,9 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                 className="btn-dark min-h-11 rounded-md px-2 text-sm font-bold disabled:opacity-45"
                 onClick={() => {
                   if (!myInn || teleportBlocked()) return;
-                  // Stufe 61: Gasthaus-Teleport nur auf derselben Map
+                  // Stufe 61/66: Gasthaus-Teleport nur auf derselben Ebene
                   if (!sameMap(engine.getMapData().x, engine.getMapData().z, myInn.x, myInn.z)) {
-                    addToast("🛏️ Dein Gasthaus liegt auf einer anderen Fraktions-Map – Teleport geht nur auf deiner aktuellen Map. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                    addToast("🛏️ Dein Gasthaus liegt nicht auf derselben Ebene – Teleport geht nur von derselben Ebene. Geh zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche.", "#ef9a9a");
                     return;
                   }
                   s.innTeleportAt = Date.now();
@@ -15379,7 +15389,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
               onClick={() => {
                 if (!myInn || teleportBlocked()) return;
                 if (!sameMap(engine.getMapData().x, engine.getMapData().z, myInn.x, myInn.z)) {
-                  addToast("🛏️ Dein Gasthaus liegt auf einer anderen Fraktions-Map – Teleport geht nur auf deiner aktuellen Map. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                  addToast("🛏️ Dein Gasthaus liegt nicht auf derselben Ebene – Teleport geht nur von derselben Ebene. Geh zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche.", "#ef9a9a");
                   return;
                 }
                 s.innTeleportAt = Date.now();
@@ -15547,7 +15557,7 @@ function HousePanel({ s, engine, addToast, refresh, saveNow, close }: PanelProps
                   onClick={() => {
                     // Stufe 61: „Vor die Tür“ nur auf derselben Map
                     if (!sameMap(engine.getMapData().x, engine.getMapData().z, house.x, house.z)) {
-                      addToast("🏠 Dieses Haus liegt auf einer anderen Fraktions-Map – kein Sprung dorthin. Fahre per Zug durch die neutrale Tiefenstadt.", "#ef9a9a");
+                      addToast("🏠 Dieses Haus liegt nicht auf derselben Ebene – kein Sprung dorthin. Geh zu Fuß durch den Tunnel in die neutrale Tiefenstadt oder zurück an die Oberfläche.", "#ef9a9a");
                       return;
                     }
                     close(); engine.teleportTo(house.x, house.z, house.name);
@@ -16675,12 +16685,11 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow, service }: Pane
 // Stufe 17: Kartenbild aus echter Gelände-Abtastung (einmalig erzeugt,
 // danach gecacht) – Küsten, See, Fluss, Regionen und Wege wie in der Welt,
 // statt überlappender Farb-Ovale.
-// Stufe 65 (Rainer): Kartenbild JE Fraktions-Map. Vorher deckte das
-// Bild nur roh z −800…340 ab – in den Sturmlanden (roh z 620…1580)
-// lag es komplett außerhalb und die Karte zeigte nur Wasser-Leere.
+// Stufe 65/66 (Rainer): Kartenbild der einen großen Map (roh
+// x −1450…980, z −800…1580) inkl. Sturmlande, Dämme und Grenzen.
 const terrainMapCache = new Map<string, string>();
 const terrainMapImgCache = new Map<string, HTMLImageElement>();
-/** Stufe 41/65: Terrain-Bild der aktuellen Map als <img> für die Minimap. */
+/** Stufe 41/66: Terrain-Bild der einen großen Map als <img> für die Minimap. */
 function terrainMapCanvasImage(mapId: MapId): HTMLImageElement | null {
   const hit = terrainMapImgCache.get(mapId);
   if (hit) return hit;
@@ -16764,9 +16773,8 @@ function discoverySet(cells: string[]): Set<string> {
   discoverySetCache = { ref: cells, len: cells.length, set };
   return set;
 }
-/** Stufe 41: Fog-Overlay für die große Karte (dunkel = unerforscht).
- *  Stufe 65: genau die Bounds dieser Map – vorher endete das Bild bei
- *  roh z=340 und die Sturmlande blieben leer/schwarz. */
+/** Stufe 41/66: Fog-Overlay für die große Karte (dunkel = unerforscht),
+ *  genau die Bounds der einen großen Map inkl. Sturmlande. */
 function fogMapImage(cells: string[], mapId: MapId): string {
   const bounds = MAP_DEFS[mapId === "tiefenstadt" ? "auralis" : mapId];
   const minCx = Math.floor((bounds.minX - MAP_MIN_X) / DISCOVERY_CELL);
@@ -16889,6 +16897,40 @@ function terrainMapImage(mapId: MapId): string {
     else g.lineTo(toPx(x), toPy(z));
   });
   g.stroke();
+  // Stufe 66 (Rainer): klare Grenzen + Gebietsnamen auf der einen großen Map
+  if (bounds.minX < -470 * WORLD_SCALE) {
+    const bx = (x: number) => toPx(x * WORLD_SCALE);
+    const bz = (z: number) => toPy(z * WORLD_SCALE);
+    g.strokeStyle = "rgba(255,213,79,0.95)";
+    g.lineWidth = 2;
+    g.setLineDash([7, 5]);
+    g.beginPath();
+    g.moveTo(bx(-470), bz(-800));
+    g.lineTo(bx(-470), bz(470));
+    g.moveTo(bx(-1450), bz(470));
+    g.lineTo(bx(-470), bz(470));
+    g.stroke();
+    g.setLineDash([]);
+    const label = (text: string, x: number, z: number, size = 15) => {
+      g.font = `bold ${size}px Georgia, serif`;
+      g.textAlign = "center";
+      g.lineWidth = 4;
+      g.strokeStyle = "rgba(0,0,0,0.75)";
+      g.strokeText(text, bx(x), bz(z));
+      g.fillStyle = "#ffe9b0";
+      g.fillText(text, bx(x), bz(z));
+    };
+    label("☀️ Sonnenbund-Land", 260, -420, 17);
+    label("🌙 Mondlande", -1010, -430, 17);
+    label("⚔️ Sturmlande", -1010, 1300, 17);
+    label("🚩 Grenze Westmeer", -470, -300, 11);
+    label("🚩 Grenze Sturmmeer", -760, 452, 11);
+    label("🛤️ Westdamm", -440, -120, 11);
+    label("🛤️ Süddamm", -960, 470, 11);
+    label("🕳️ Tunnel Grauwacht", 0, 165, 11);
+    label("🕳️ Tunnel Noctara", -1020, 118, 11);
+    label("🕳️ Tunnel Klingenhafen", -1020, 1140, 11);
+  }
   const url = canvas.toDataURL("image/png");
   terrainMapCache.set(mapId, url);
   return url;
@@ -16918,7 +16960,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const dragRef = useRef<{ id: number; startX: number; startY: number; ox: number; oy: number; moved: number } | null>(null);
   const suppressClick = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  // Stufe 65: Gelände-/Fog-Bild wird unten je aktueller Map erzeugt.
+  // Stufe 66: Gelände-/Fog-Bild der einen großen Map (unten erzeugt).
   const discoveredPoi = (id: string) => (s.discoveredPois ?? []).includes(id);
   // Live-Map: Positionen alle 0,6 s frisch von der Engine holen
   useEffect(() => {
@@ -16926,10 +16968,9 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     return () => window.clearInterval(id);
   }, []);
   const live = engine.getMapData();
-  // Stufe 61 (Rainer): KEINE geteilte Weltkarte mehr. Jede Fraktion
-  // sieht nur ihre eigene Map, die Tiefenstadt hat eine extra Map.
-  // In einer Instanz (Dungeon/Raid/Haus/Gildenhalle) zeigt die Karte
-  // die Map des Eingangs – nie die fremde Fraktions-Map.
+  // Stufe 66 (Rainer): EINE große Map für alle Fraktionen, die
+  // Tiefenstadt hat ihren Stadtplan. In einer Instanz (Dungeon/Raid/
+  // Haus/Gildenhalle) zeigt die Karte den Eingang an der Oberfläche.
   const refX = live.mapId === "instanz" && live.instanceEntrance ? live.instanceEntrance.x : live.x;
   const refZ = live.mapId === "instanz" && live.instanceEntrance ? live.instanceEntrance.z : live.z;
   const currentMap: MapId = live.mapId === "instanz"
@@ -16938,7 +16979,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const bounds = MAP_DEFS[currentMap];
   const bw = bounds.maxX - bounds.minX;
   const bh = bounds.maxZ - bounds.minZ;
-  // Stufe 65: Gelände-/Fog-Bild genau dieser Map (Sturmlande waren leer)
+  // Stufe 66: Gelände-/Fog-Bild der einen großen Map
   const mapImage = useMemo(() => terrainMapImage(currentMap), [currentMap]);
   const fogImage = useMemo(
     () => fogMapImage(s.discoveredCells ?? [], currentMap),
@@ -16950,7 +16991,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     left: `${((x - bounds.minX) / bw) * 100}%`,
     top: `${((z - bounds.minZ) / bh) * 100}%`,
   });
-  // Stufe 65: Bild ist exakt diese Map – einfach vollflächig anzeigen.
+  // Stufe 66: Bild ist exakt die eine große Map – vollflächig.
   const cropStyle: React.CSSProperties = {
     width: "100%",
     height: "100%",
@@ -16958,14 +16999,22 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     top: "0%",
     maxWidth: "none",
   };
-  const zoom = (next: number) => setScale(Math.max(1, Math.min(3.4, next)));
+  // Stufe 66 (Rainer): Karte rein-/rauszoomen – Knöpfe, Mausrad,
+  // Doppelklick und Zwei-Finger-Pinch, bis 6× für die eine große Map.
+  const zoom = (next: number) => {
+    const clamped = Math.max(1, Math.min(6, next));
+    setScale(clamped);
+    if (clamped <= 1) setOffset({ x: 0, y: 0 });
+  };
+  const pinchRef = useRef<{ dist: number; scale: number } | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
   const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof"]); // Stufe 61
   const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss", "schattenkatakomben", "kristallminen", "archiv-der-leere", "wrackhoehle"]); // Stufe 61
   const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "schattenmoor", "kristallberge", "leerenruinen", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof"]); // Stufe 61
   const showPoi = (id: string) => {
     const poi = POIS.find((pp) => pp.id === id);
-    if (!poi || !onMap(poi.x, poi.z)) return false; // Stufe 61: nur aktuelle Map
+    if (!poi || !onMap(poi.x, poi.z)) return false; // Stufe 66: eine große Map
     if (filter === "alle") return true;
     if (filter === "staedte") return cityIds.has(id);
     if (filter === "dungeons") return dungeonIds.has(id);
@@ -16983,19 +17032,19 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     setScale(nextScale);
     if (el) {
       setOffset({
-        x: -(((refX - bounds.minX) / bw) - 0.5) * el.clientWidth * nextScale, // Stufe 61
+        x: -(((refX - bounds.minX) / bw) - 0.5) * el.clientWidth * nextScale,
         y: -(((refZ - bounds.minZ) / bh) - 0.5) * el.clientHeight * nextScale,
       });
     }
   };
   const story = STORY_QUESTS.find((q) => !s.storyProgress[q.id]?.claimed);
   const tracked = trackedTarget(s);
-  const questNpcs = live.npcs.filter((n) => n.markerState && onMap(n.x, n.z)); // Stufe 61
+  const questNpcs = live.npcs.filter((n) => n.markerState && onMap(n.x, n.z));
   // Stufe 47: Alle Dienst-NPCs auf der Karte (Händler, Stall, Jäger,
   // Barbier, Makler, Handwerks-Meister) – Dienste gibt es in der Welt.
   const merchants = live.npcs.filter((n) =>
     ["markt", "reittier", "begleiter", "barbier", "makler", "crafting"].includes(n.panel)
-    && onMap(n.x, n.z)); // Stufe 61
+    && onMap(n.x, n.z));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Filter-Chips: Karte bleibt aufgeräumt, jede Kategorie einzeln */}
@@ -17020,12 +17069,30 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         ref={containerRef}
         className="relative min-h-0 flex-1 touch-none overflow-hidden rounded-xl border border-[#3a4a42] bg-[#1d5f73]"
         role="application"
-        aria-label="Live-Weltkarte von Auralis. Ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Orte antippen für Schnellreise."
-        onWheel={(e) => zoom(scale + (e.deltaY < 0 ? 0.25 : -0.25))}
+        aria-label="Live-Weltkarte von Auralis, eine große Map. Ziehen zum Verschieben, Mausrad, Doppelklick oder Pinch zum Zoomen bis 600 Prozent, Orte antippen für Schnellreise."
+        onWheel={(e) => zoom(scale * (e.deltaY < 0 ? 1.18 : 0.85))}
+        onDoubleClick={() => zoom(scale >= 5.9 ? 1 : scale * 1.8)}
         onPointerDown={(e) => {
+          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointersRef.current.size === 2) {
+            const [a, b] = [...pointersRef.current.values()];
+            pinchRef.current = { dist: Math.hypot(a!.x - b!.x, a!.y - b!.y), scale };
+            dragRef.current = null;
+            return;
+          }
           dragRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, ox: offset.x, oy: offset.y, moved: 0 };
         }}
         onPointerMove={(e) => {
+          if (pointersRef.current.has(e.pointerId)) {
+            pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          }
+          if (pinchRef.current && pointersRef.current.size === 2) {
+            const [a, b] = [...pointersRef.current.values()];
+            const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+            if (pinchRef.current.dist > 0) zoom(pinchRef.current.scale * (dist / pinchRef.current.dist));
+            suppressClick.current = true;
+            return;
+          }
           const d = dragRef.current;
           if (!d || d.id !== e.pointerId) return;
           const dx = e.clientX - d.startX;
@@ -17033,26 +17100,32 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
           d.moved = Math.max(d.moved, Math.hypot(dx, dy));
           if (d.moved > 6) {
             suppressClick.current = true;
-            const limit = 520 * (scale - 1) + 80;
+            const limit = 900 * (scale - 1) + 80;
             setOffset({
               x: Math.max(-limit, Math.min(limit, d.ox + dx)),
               y: Math.max(-limit, Math.min(limit, d.oy + dy)),
             });
           }
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          pointersRef.current.delete(e.pointerId);
+          if (pointersRef.current.size < 2) pinchRef.current = null;
           dragRef.current = null;
           window.setTimeout(() => { suppressClick.current = false; }, 60);
         }}
-        onPointerCancel={() => { dragRef.current = null; }}
+        onPointerCancel={(e) => {
+          pointersRef.current.delete(e.pointerId);
+          pinchRef.current = null;
+          dragRef.current = null;
+        }}
       >
         <div
           className="absolute inset-0"
           style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`, transformOrigin: "center" }}
         >
           {currentMap === "tiefenstadt" ? (
-            /* Stufe 61: Die neutrale Unterstadt hat eine eigene extra
-               Map – schematischer Stadtplan mit Vierteln + Bahnhof. */
+            /* Stufe 66/67: Die neutrale Unterstadt hat einen eigenen
+               Stadtplan mit Vierteln + Tunnelhalle. */
             <div className="absolute inset-0 bg-[#10222a]" aria-hidden="true">
               <div className="absolute rounded-lg border-4 border-[#7fe7d2] bg-[#22332c]" style={{ left: "4%", top: "4%", width: "92%", height: "92%" }} />
               {([
@@ -17060,7 +17133,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 ["🏠 Wohnviertel", 17, 50, 24, 42, "rgba(42,107,94,0.55)"],
                 ["🛒 Markt & 🏦 Bank", 83, 50, 24, 42, "rgba(201,162,75,0.4)"],
                 ["🕊️ Friedensplatz", 50, 50, 30, 30, "rgba(127,231,210,0.3)"],
-                ["🚂 Hauptbahnhof · Grauwacht kostenlos · 🌙 Mondlande 60 Gold", 50, 90, 84, 13, "rgba(36,113,163,0.55)"],
+                ["🕳️ Tunnelhalle · Grauwacht · 🌙 Noctara · ⚔️ Klingenhafen – alle kostenlos zu Fuß", 50, 90, 84, 13, "rgba(36,113,163,0.55)"],
               ] as const).map(([label, lx, ly, w, h, bg]) => (
                 <div
                   key={label}
@@ -17080,8 +17153,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 className="absolute"
                 style={{ imageRendering: "auto", ...cropStyle }}
               />
-              {/* Stufe 41: unerforschte Gebiete dunkel – Stufe 61: nur
-                  Ausschnitt dieser Map (Quest-!/? darüber) */}
+              {/* Stufe 41/66: unerforschte Gebiete dunkel (Quest-!/? darüber) */}
               {fogImage && (
                 <img
                   src={fogImage}
@@ -17104,7 +17176,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2"
                 style={{
                   ...toPct(region.x, region.z),
-                  width: `${(region.r * 2 / bw) * 100}%`, // Stufe 61: nur diese Map
+                  width: `${(region.r * 2 / bw) * 100}%`,
                   height: `${(region.r * 2 / bh) * 100}%`,
                   borderColor: FACTIONS[holder].color,
                   background: `${FACTIONS[holder].color}24`,
@@ -17139,7 +17211,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                     return;
                   }
                   if (!onMap(poi.x, poi.z)) {
-                    addToast(`🚂 ${poi.name} liegt auf einer anderen Fraktions-Map – Schnellreise geht nur auf deiner aktuellen Map. Weg dorthin: Zug durch die neutrale Tiefenstadt.`, "#ffcc80");
+                    addToast(`🕳️ ${poi.name} liegt nicht an der Oberfläche – Schnellreise geht nur auf der einen großen Map. Weg dorthin: Tunnel/Dämme.`, "#ffcc80");
                     return;
                   }
                   if (!unlocked) {
@@ -17412,17 +17484,20 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
           <button type="button" aria-label="Karte herauszoomen" className="btn-dark flex h-11 w-11 items-center justify-center rounded-full" onClick={() => zoom(scale - 0.4)}>
             <Minus size={19} />
           </button>
+          <span className="plate-soft flex h-8 items-center justify-center rounded-full px-2 text-xs font-black text-[#ffe082]" aria-label={`Karten-Zoom ${Math.round(scale * 100)} Prozent`}>
+            {Math.round(scale * 100)} %
+          </span>
           <button
             type="button"
-            aria-label="Kartenansicht zurücksetzen"
-            className="btn-dark flex h-11 w-11 items-center justify-center rounded-full text-xs font-bold"
+            aria-label="Ganze Karte anzeigen"
+            className="btn-dark flex h-11 w-11 items-center justify-center rounded-full text-base"
             onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}
           >
-            1:1
+            ⛶
           </button>
         </div>
         <div className="plate-soft pointer-events-none absolute left-3 top-3 z-10 rounded-full px-3 py-1 text-xs font-bold text-[#ffe082]">
-          Ziehen = verschieben · Mausrad = zoomen · M/Esc = schließen
+          Ziehen = verschieben · Mausrad/Doppelklick/Pinch = zoomen (bis 600 %) · M/Esc = schließen
         </div>
         <div className="plate-soft pointer-events-none absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full text-sm font-black text-[#ffd54f]" aria-hidden="true">
           N
@@ -17448,9 +17523,9 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
-        <span className="w-full">🗺️ Getrennte Maps (Stufe 64): Du siehst nur deine aktuelle Map – <b>{bounds.name}</b> ({bounds.owner}). Die anderen Fraktions-Maps werden nicht gezeigt und sind nicht zu erschwimmen: Einziger Weg ist der Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt kostenlos, Mondlande und Sturmlande je 60 Gold, nur über den Schaffner). Schnellreise nur innerhalb dieser Map.</span>
+        <span className="w-full">🗺️ Eine große Map (Stufe 66/67): <b>{bounds.name}</b> ({bounds.owner}) mit Sonnenbund-Land, Mondlanden und Sturmlanden. Westdamm, Süddamm, Schwimmen und die Tunnel zur Tiefenstadt verbinden alles, Grenzen sind klar markiert, aber offen, Wachen greifen niemanden an. Karte zoomen bis 600 % (Knöpfe/Mausrad/Doppelklick/Pinch). Schnellreise auf der ganzen Map.</span>
         {((story && !onMap(story.x, story.z)) || (tracked && !onMap(tracked.x, tracked.z))) && (
-          <span className="w-full font-bold text-[#ffcc80]">🚂 Dein Questziel liegt auf einer anderen Map – fahre per Zug durch die neutrale Tiefenstadt dorthin.</span>
+          <span className="w-full font-bold text-[#ffcc80]">🕳️ Dein Questziel liegt in der Tiefenstadt/Instanz – geh durch den Tunnel dorthin.</span>
         )}
       </div>
     </div>

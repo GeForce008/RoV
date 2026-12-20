@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { SAFE_ZONES, enemyFreeAt, terrainHeight } from "../quellcode/src/game/engine";
 import {
-  GUARD_ZONES, SIDE_QUESTS, WORLD_SCALE, createCharacter, guardZoneAt,
+  GUARD_ZONES, SIDE_QUESTS, WORLD_SCALE, createCharacter, settlementZoneAt,
   normalizeState,
 } from "../quellcode/src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -20,8 +20,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.5 Stufe 65 + Package 6.5.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
+check("Version v6.7 Stufe 67 + Package 6.7.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Entwickler/Produktion boses & GeForce008 erhalten",
   sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"')
@@ -59,23 +59,18 @@ check("Level: Anfangsgebiet 10, Noctara/Kristalldorf 35, Auralia 40, steigend",
   && lvl("Silberdorf") === 15 && lvl("Mondhafen") === 20 && lvl("Salzhafen") === 20
   && lvl("Sternenau") === 30 && lvl("Noctara") === 35 && lvl("Kristalldorf") === 35
   && lvl("Kronenstadt Auralia") === 40);
-check("Guard-Zonen beidseitig, Tiefenstadt neutral",
-  guardZoneAt(W(-1020), W(-24), "sonnenbund")?.level === 35
-  && guardZoneAt(0, W(72), "nachtwacht")?.level === 10
-  && guardZoneAt(0, W(72), "sonnenbund") === null
-  && guardZoneAt(4000, 2150, "nachtwacht") === null);
-check("Kein Schaden aus der Luft (kein territoryShotAt/Wachposten-Schuss)",
+check("Siedlungs-Zonen beidseitig, Tiefenstadt neutral, Frieden (Stufe 66)",
+  settlementZoneAt(W(-1020), W(-24))?.level === 35
+  && settlementZoneAt(0, W(72))?.level === 10
+  && GUARD_ZONES.every((z) => z.hostileTo.length === 0)
+  && settlementZoneAt(4000, 2150) === null);
+check("Kein Schaden aus der Luft, Wachen greifen Spieler nie an (Stufe 66)",
   !engine.includes("territoryShotAt")
   && !engine.includes("Schuss vom nächsten Wachposten")
-  && engine.includes("guardAttackAnnounced")
-  && engine.includes("hostilePlayer")
-  && engine.includes("Sichtbarer Schuss aus der Hand des Wächters"));
-check("Wächter kommen her, warnen 8 s, greifen selbst an (Nahkampf+Schuss)",
-  engine.includes("this.territoryWarnUntil = this.now + 8")
-  && engine.includes("Die Stadtwächter (Level ${zone.level}) kommen auf dich zu")
-  && engine.includes("this.hurtPlayer(guard.dmg")
-  && engine.includes("factionGuard: true, level: guard.level")
-  && engine.includes("this.hurtPlayer(pr.dmg, pos.clone().sub(pr.vel), pr.level)"));
+  && engine.includes("const hostilePlayer = false;"));
+check("Wächter begrüßen Gäste friedlich (Stufe 66)",
+  engine.includes("Willkommen in ${zone.place}")
+  && engine.includes("gre­ifen niemanden an") || engine.includes("greifen niemanden an"));
 check("Level sichtbar über dem Kopf, alle Wächter einer Siedlung identisch",
   engine.includes("`${role} · Lv. ${guardInfo.level}`")
   && engine.includes("GUARD_ZONES.find((z) => key.includes(z.place.toLowerCase()))")
@@ -118,7 +113,7 @@ check(`Neue Gegner-Spawns draußen+trocken (${pts.length} Punkte)`,
   && pts.every(([x, z]) => x < -470 && terrainHeight(x, z) > 0.4 && !enemyFreeAt(W(x), W(z)))); // >0,4 = trockener Sand über Meereshöhe
 check("Siedlungen weiter feindfrei (Safe-Zonen Mondlande)",
   ["Noctara", "Mondhafen", "Silberdorf", "Sternenau", "Schattenlager",
-   "Kristalldorf", "Silberhain", "Mondbahnhof Noctara"]
+   "Kristalldorf", "Silberhain", "Mondtunnel Noctara"]
     .every((n) => SAFE_ZONES.some((z) => z.name === n)));
 
 // Spielstand bleibt heil

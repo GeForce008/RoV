@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import { DUNGEONS, SAFE_ZONES, terrainHeight } from "../quellcode/src/game/engine";
 import {
   FISHING_SPOTS, GUARD_ZONES, MAP_DEFS, SERVICE_NPCS, SIDE_QUESTS,
-  STATIONS, STURM_TRAIN_PRICE, WAREHOUSES, WORLD_SCALE,
-  createCharacter, factionHomeMap, factionSpawn, guardZoneAt, mapIdAt,
+  STATIONS, WAREHOUSES, WORLD_SCALE,
+  createCharacter, factionHomeMap, factionSpawn, mapIdAt, settlementZoneAt,
   normalizeState,
 } from "../quellcode/src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -22,8 +22,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.5 Stufe 65 + Package 6.5.0, Editor v1.9.15 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0"
+check("Version v6.7 Stufe 67 + Package 6.7.0, Editor v1.9.15 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Keine Sponsoren, Intro/Entwickler bleiben, Changelog Stufe 64 oben ehrlich",
   !app.includes("function PartnersScreen") && !sponsors.includes("SPONSOR_SLOTS")
@@ -33,20 +33,20 @@ check("Keine Sponsoren, Intro/Entwickler bleiben, Changelog Stufe 64 oben ehrlic
   && app.includes("Mitspieler weiter simuliert"));
 
 // Eigene Map Sturmlande
-check("Sturmlande eigene Map: mapIdAt, Heimat, Spawn Klingenhafen, Bounds",
-  mapIdAt(W(-1020), W(980)) === "sturmlande"
-  && mapIdAt(W(-1020), W(-40)) === "mondlande"
+check("Sturmlande auf einer Map: mapIdAt, Heimat, Spawn Klingenhafen (Stufe 66)",
+  mapIdAt(W(-1020), W(980)) === "auralis"
+  && mapIdAt(W(-1020), W(-40)) === "auralis"
   && mapIdAt(0, W(72)) === "auralis"
-  && factionHomeMap("sturmklinge") === "sturmlande"
+  && factionHomeMap("sturmklinge") === "auralis"
   && factionSpawn("sturmklinge").city === "Klingenhafen"
   && MAP_DEFS.sturmlande.name.includes("Sturmlande")
   && engine.includes("private buildSturmlande64()")
   && engine.includes("sturmTerrainMesh"));
-check("Sturmmeer-/Westmeer-Sperre, Weltgrenze Süden, kein Schwimmen",
-  engine.includes("Sturmmeer-Sperre bei roh z = 470")
-  && engine.includes("1560 * WORLD_SCALE")
+check("Sturmmeer/Westmeer offen: Süddamm, Schwimmen, Tunnel, Grenze (Stufe 66)",
+  engine.includes("buildGrenzenTunnel66")
+  && engine.includes("Grenze Sturmmeer")
   && engine.includes("explainNoShipSturm")
-  && engine.includes("SEA_BARRIER_X"));
+  && engine.includes("BORDER_Z"));
 check("Terrain: Klingenhafen trocken, Sturmsee Becken, Höhen-Memo ohne Kollision",
   terrainHeight(-1020, 980) > 2 && terrainHeight(-900, 1320) < 1.0
   && terrainHeight(-700, 760) > 0.9
@@ -54,7 +54,7 @@ check("Terrain: Klingenhafen trocken, Sturmsee Becken, Höhen-Memo ohne Kollisio
 
 // Orte, Dienste, Stationen
 const orte = ["Klingenhafen", "Rotsegel", "Sturmacker", "Segelhafen",
-  "Mühlenau", "Felsenwacht", "Wrackdorf", "Klingenlager", "Sturmbahnhof Klingenhafen"];
+  "Mühlenau", "Felsenwacht", "Wrackdorf", "Klingenlager", "Sturmtunnel Klingenhafen"];
 check("9 Sturmlande-Orte als Safe-Zonen (feindfrei drinnen)",
   orte.every((n) => SAFE_ZONES.some((z) => z.name === n)));
 check("Klingenhafen Dienste (Stall/Barbier/Makler/Lager/Markt) + Lagerhäuser",
@@ -78,24 +78,23 @@ check("36 Guard-Zonen, 96 Zusatzwachen, Sturmlande-Level 10–35 steigend",
   && GUARD_ZONES.reduce((a, z) => a + z.guards, 0) === 96
   && lvl("Rotsegel") === 10 && lvl("Sturmacker") === 15 && lvl("Mühlenau") === 18
   && lvl("Segelhafen") === 20 && lvl("Klingenlager") === 25
-  && lvl("Sturmbahnhof Klingenhafen") === 25 && lvl("Felsenwacht") === 30
+  && lvl("Sturmtunnel Klingenhafen") === 25 && lvl("Felsenwacht") === 30
   && lvl("Wrackdorf") === 30 && lvl("Klingenhafen") === 35);
-check("Wachen feindlich gegen Fremde, eigene Fraktion + Tiefenstadt sicher",
-  guardZoneAt(W(-1020), W(980), "sonnenbund")?.level === 35
-  && guardZoneAt(W(-1020), W(980), "nachtwacht")?.level === 35
-  && guardZoneAt(W(-1020), W(980), "sturmklinge") === null
-  && guardZoneAt(4000, 2150, "sturmklinge") === null
-  && guardZoneAt(0, W(72), "sturmklinge")?.level === 10);
+check("Wachen friedlich, Tiefenstadt neutral (Stufe 66)",
+  settlementZoneAt(W(-1020), W(980))?.level === 35
+  && settlementZoneAt(4000, 2150) === null
+  && settlementZoneAt(0, W(72))?.level === 10
+  && GUARD_ZONES.every((z) => z.hostileTo.length === 0));
 
 // Quests, Dungeons, Weltboss
 const q64 = SIDE_QUESTS.filter((q) => q.id.startsWith("sq64_"));
 check("20 neue Quests Stufe 64, IDs eindeutig, Ziele in Sturmlanden skaliert",
   q64.length === 20
   && new Set(SIDE_QUESTS.map((q) => q.id)).size === SIDE_QUESTS.length
-  && q64.every((q) => mapIdAt(q.x, q.z) === "sturmlande" || q.kind === "visit"));
+  && q64.every((q) => mapIdAt(q.x, q.z) === "auralis" || q.kind === "visit"));
 check("Questgeber Stufe 64 als NPCs, Mara/Edda/Rhea je einmal, Kill-Ziele gespawnt",
   [...new Set(q64.map((q) => q.giver))].every((g) => engine.includes(`"${g}"`))
-  && (engine.match(/mk\("Schaffnerin Rhea Sturm"/g) ?? []).length === 1
+  && (engine.match(/mk\("Tunnelwächterin Rhea Sturm"/g) ?? []).length === 1
   && (engine.match(/"Kapitänin Mara Sturm"/g) ?? []).length >= 1
   && ["rotwolf", "sturmkrabbe", "klippeneber", "segelpirat", "wrackgeist", "sturmbaer"]
     .every((t) => engine.includes(`questTag: "${t}"`)));
@@ -103,22 +102,19 @@ check("3 Sturmlande-Dungeons (12 gesamt), Eingänge auf Sturmlande-Map, Zentren 
   DUNGEONS.length === 12
   && ["wrackhoehle", "klingenminen", "sturmarchiv"].every((id) => {
     const d = DUNGEONS.find((x) => x.id === id)!;
-    return mapIdAt(d.entrance.x, d.entrance.z) === "sturmlande" && d.center.x === 4000;
+    return mapIdAt(d.entrance.x, d.entrance.z) === "auralis" && d.center.x === 4000;
   })
   && engine.includes('id === "wrackhoehle"') && engine.includes('id === "sturmarchiv"'));
 check("Weltboss Vharra in den Wrackruinen",
   engine.includes('worldBossId: "vharra"') && engine.includes("Vharra, Herrin der Sturmlande"));
 
 // Sturmzug nur per Schaffner
-check("Sturmzug 60 Gold, nur per Schaffner Bram/Rhea mit Geschichte",
-  STURM_TRAIN_PRICE === 60
-  && engine.includes("schaffnerin_sturm: {")
-  && engine.includes('action: "train-sturmlande"')
-  && engine.includes('action: "train-tiefenstadt-sturm"')
-  && engine.includes("rideTrainToSturmlande()") && engine.includes("rideTrainToTiefenstadtFromSturm()")
-  && !engine.includes("action: () => this.rideTrainToSturmlande()")
-  && !engine.includes("action: () => this.rideTrainToTiefenstadtFromSturm()")
-  && engine.includes("Abfahrt nur bei Schaffnerin Rhea Sturm"));
+check("Sturmtunnel kostenlos zu Fuß, Tunnelwächterin Rhea mit Geschichte (Stufe 67)",
+  engine.includes("tunnel_rhea: {")
+  && engine.includes('action: "tunnel-out-klingenhafen"')
+  && engine.includes('action: "tunnel-in-klingenhafen"')
+  && engine.includes("enterTunnelToUnderground")
+  && !engine.includes("STURM_TRAIN_PRICE"));
 
 // Spielstände
 const init = {
@@ -127,13 +123,13 @@ const init = {
 } as Parameters<typeof createCharacter>[0];
 const c = createCharacter(init);
 check("Neuer Sturmklinge-Charakter startet Klingenhafen + Schrein",
-  mapIdAt(c.pos.x, c.pos.z) === "sturmlande" && c.shrines.includes("klingenhafen"));
+  mapIdAt(c.pos.x, c.pos.z) === "auralis" && c.pos.z > 470 * WORLD_SCALE && c.shrines.includes("klingenhafen"));
 const alt = normalizeState({ ...c, pos: { x: W(-1020), z: W(980) } } as never);
 check("Spielstand in Sturmlanden bleibt (kein Reset nach Grauwacht)",
-  mapIdAt(alt.pos.x, alt.pos.z) === "sturmlande");
+  mapIdAt(alt.pos.x, alt.pos.z) === "auralis" && alt.pos.z > 470 * WORLD_SCALE);
 const kaputt = normalizeState({ ...c, pos: { x: 99999, z: 99999 } } as never);
 check("Verletzter Spielstand landet in eigener Hauptstadt",
-  mapIdAt(kaputt.pos.x, kaputt.pos.z) === "sturmlande");
+  mapIdAt(kaputt.pos.x, kaputt.pos.z) === "auralis" && kaputt.pos.z > 470 * WORLD_SCALE);
 
 console.log(fails === 0 ? "\nStufe 64: alle Checks bestanden" : `\n${fails} Stufe-64-Check(s) fehlgeschlagen`);
 process.exit(fails === 0 ? 0 : 1);

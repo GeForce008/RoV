@@ -784,7 +784,7 @@ export const FACTIONS: Record<
     name: "Sonnenbund",
     color: "#c9a24b",
     motto: "Licht über Auralis",
-    desc: "Ordensritter und Siedler des Sonnenbund-Lands mit Hauptstadt Grauwacht. Sie glauben an Recht, Mauern und ein geeintes Reich. Alles eine große Map: In die Mondlande der Nachtwacht geht es über den Westdamm bei Silberhain oder durch den Tunnel in die neutrale Tiefenstadt – klare Grenzen, aber offen und friedlich.",
+    desc: "Ordensritter und Siedler des Sonnenbund-Lands mit Hauptstadt Grauwacht. Sie glauben an Recht, Mauern und ein geeintes Reich. Alle Länder sind ein Festland: In die Mondlande der Nachtwacht geht es über die Weststraße bei Silberhain, übers Mittelland zur Mitte oder durch den Tunnel in die neutrale Tiefenstadt – klare Grenzen, aber offen und friedlich.",
     history: "Nach dem Fall von Karath führte Hochmeisterin Selene die ersten Siedler an die Südküste und gründete Grauwacht. Der Sonnenbund schwor, die Verderbnis hinter Mauern und Gesetzen zu halten – und Auralis unter einem Banner zu einen.",
     capital: "Grauwacht",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -793,7 +793,7 @@ export const FACTIONS: Record<
     name: "Nachtwacht",
     color: "#7a5fd0",
     motto: "Wir wachen, wenn andere schlafen",
-    desc: "Gelehrte und Schattenläufer der Mondlande – ihre Heimat im Westen der einen großen Map, silber-violett mit Laternen, Mondwald und Kristallen. Hauptstadt Noctara, Dörfer wie Silberdorf, Kristalldorf und Silberhain, eigene Dungeons. Klare Grenze am Westmeer, Frieden: Wachen greifen niemanden an, Wege führen über den Westdamm und den Tunnel zur Tiefenstadt.",
+    desc: "Gelehrte und Schattenläufer der Mondlande – ihre Heimat im Westen des einen Festlands, silber-violett mit Laternen, Mondwald und Kristallen. Hauptstadt Noctara, Dörfer wie Silberdorf, Kristalldorf und Silberhain, eigene Dungeons. Klare Grenze auf dem Festland (Westgrenzland), Frieden: Wachen greifen niemanden an, Wege führen über die Weststraße, übers Mittelland zur Mitte und durch den Tunnel in die neutrale Tiefenstadt.",
     history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten. Sie segelten über das Westmeer und gründeten in den Mondlanden Noctara, die Stadt der tausend Laternen. Nur wer die Dunkelheit kennt, kann sie besiegen – so lautet ihr Eid bis heute.",
     capital: "Noctara (Mondlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -802,7 +802,7 @@ export const FACTIONS: Record<
     name: "Sturmklinge",
     color: "#b84a32",
     motto: "Freiheit wird erkämpft",
-    desc: "Seefahrer, Söldner und Freibeuter der Sturmlande – ihre Heimat im Süden der einen großen Map, rot und messingfarben mit Leuchttürmen, Rotwald, Sturmsee und Klingenhafen als Hauptstadt. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Klare Grenze am Sturmmeer, Frieden: Wachen greifen niemanden an, Wege führen über den Süddamm und den Tunnel zur Tiefenstadt.",
+    desc: "Seefahrer, Söldner und Freibeuter der Sturmlande – ihre Heimat im Süden des einen Festlands, rot und messingfarben mit Leuchttürmen, Rotwald, Sturmsee und Klingenhafen als Hauptstadt. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Klare Grenze auf dem Festland (Südgrenzland), Frieden: Wachen greifen niemanden an, Wege führen über die Südstraße, übers Mittelland zur Mitte und durch den Tunnel in die neutrale Tiefenstadt.",
     history: "Als der Sonnenbund Steuern auf jeden Hafen legte, hissten die Kapitäne der Südküste die Sturmklinge. Seitdem kämpfen freie Kompanien gegen jeden, der Auralis beherrschen will – auch gegen die Leere.",
     capital: "Klingenhafen (Sturmlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -1807,7 +1807,7 @@ export const FURNITURE: Record<string, { name: string; icon: string; comfort: nu
  * größte Stadt von Auralis, mindestens viermal so groß wie Grauwacht
  * (480 × 480 m gegenüber ca. 116 m Durchmesser in Grauwacht). Sie liegt
  * als eigene Dimension weit außerhalb der Oberwelt (wie Haus/Gildenhalle)
- * und ist nur per Tunnel zu Fuß erreichbar (Grauwacht, Noctara, Klingenhafen).
+ * und ist nur per Tunnel zu Fuß erreichbar (Grauwacht, Noctara, Klingenhafen, Mitte).
  * Kein Kampf, alle Fraktionen gemeinsam, alle Berufe an einem Ort.
  */
 export const UNDERGROUND_CITY = {
@@ -1825,29 +1825,29 @@ export const UNDERGROUND_CITY = {
 } as const;
 
 /**
- * Stufe 66 (Rainer): ALLES EINE GROSSE MAP. Die getrennten
- * Fraktions-Maps (Stufe 61/64) sind aufgehoben: Sonnenbund-Land
- * (Grauwacht …), Mondlande (Nachtwacht, Noctara …) und Sturmlande
- * (Sturmklinge, Klingenhafen …) liegen auf EINER Weltkarte und sind
- * zu Fuß verbunden – Westdamm über das Westmeer, Süddamm über das
- * Sturmmeer, Schwimmen überall erlaubt. Dazu der Tunnel zur
- * neutralen Unterstadt (Tiefenstadt) an allen drei Tunnelplätzen.
- * KLARE GRENZEN statt Sperren: Die Fraktionsgrenzen sind sichtbar
- * markiert (Grenzpfähle, Grenztore, Schilder, Linien auf Karte und
- * Minimap: Westmeer roh x = -470, Sturmmeer roh z = 470 westlich),
- * aber offen – und NPCs/Wachen greifen niemanden an (Frieden).
- * "mondlande"/"sturmlande" bleiben als Gebiets-Definitionen für
- * Beschriftungen erhalten; die Oberwelt ist immer Map "auralis".
+ * Stufe 66/69 (Rainer): ALLES EINE GROSSE MAP, EIN FESTLAND. Die
+ * getrennten Fraktions-Maps (Stufe 61/64) sind aufgehoben:
+ * Sonnenbund-Land (Grauwacht …), Mondlande (Nachtwacht, Noctara …)
+ * und Sturmlande (Sturmklinge, Klingenhafen …) liegen auf EINER
+ * Weltkarte und sind zu Fuß verbunden – Westland, Südland und
+ * Mittelland sind echtes Festland (Stufe 69, kein Meer mehr
+ * dazwischen), dazu der Tunnel zur neutralen Unterstadt
+ * (Tiefenstadt) an vier Tunnelplätzen, einer davon in der Mitte
+ * am Dreiländereck. KLARE GRENZEN statt Sperren: Die
+ * Fraktionsgrenzen sind sichtbar markiert (Grenzpfähle, Grenztore,
+ * Schilder, Linien auf Karte und Minimap: roh x = -470, roh z = 470
+ * westlich), aber offen – NPCs/Wachen greifen niemanden an.
+ * "mondlande"/"sturmlande" bleiben Gebiets-Definitionen für
+ * Beschriftungen; die Oberwelt ist immer Map "auralis".
  * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE),
  * Tiefenstadt ist Instanz (x~4000, nie skaliert).
  * Stufe 67 (Rainer): Zugsystem komplett entfernt – kein Zug, keine
- * Schaffner, keine Fahrpreise. Wege: Westdamm, Süddamm und die
- * kostenlosen Tunnel in die neutrale Tiefenstadt.
+ * Schaffner, keine Fahrpreise.
  */
 export type MapId = "auralis" | "mondlande" | "sturmlande" | "tiefenstadt";
-/** Klare Fraktionsgrenze Westmeer (Sonnenbund ↔ Nachtwacht), offen (Laufzeit). */
+/** Klare Fraktionsgrenze auf Festland (Sonnenbund ↔ Nachtwacht), offen (Laufzeit). */
 export const SEA_BARRIER_X = -470 * WORLD_SCALE;
-/** Klare Fraktionsgrenze Sturmmeer (Nachtwacht ↔ Sturmklinge), offen (Laufzeit). */
+/** Klare Fraktionsgrenze auf Festland (Nachtwacht ↔ Sturmklinge), offen (Laufzeit). */
 export const BORDER_Z = 470 * WORLD_SCALE;
 export interface MapDef {
   id: MapId;
@@ -1858,7 +1858,7 @@ export interface MapDef {
 }
 export const MAP_DEFS: Record<MapId, MapDef> = {
   // Stufe 66: EINE große Map – ganze Oberwelt auf einer Karte.
-  auralis: { id: "auralis", name: "Auralis – eine große Map", owner: "Alle Fraktionen · klare Grenzen · Frieden", minX: -1450 * WORLD_SCALE, maxX: 980 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
+  auralis: { id: "auralis", name: "Auralis – ein Festland", owner: "Alle Fraktionen zusammen · klare Grenzen · Mitte mit Unterstadt-Tunnel · Frieden", minX: -1450 * WORLD_SCALE, maxX: 980 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
   // Gebiets-Definitionen (Beschriftung/Grenzen), keine eigenen Maps mehr.
   mondlande: { id: "mondlande", name: "Mondlande", owner: "Fraktion 2 · Nachtwacht", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 470 * WORLD_SCALE },
   sturmlande: { id: "sturmlande", name: "Sturmlande", owner: "Fraktion 3 · Sturmklinge", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: 470 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
@@ -2167,7 +2167,7 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
  * Stufe 66/67 (Rainer): Alle Fraktionen auf EINER großen Map.
  * Sonnenbund (Grauwacht), Nachtwacht (Mondlande, Noctara) und
  * Sturmklinge (Sturmlande, Klingenhafen) spawnen in ihrem Gebiet,
- * Grenzen sind klar markiert, aber offen: Westdamm, Süddamm,
+ * Grenzen sind klar markiert, aber offen: Weststraße, Südstraße,
  * Schwimmen und die kostenlosen Tunnel in die neutrale
  * Tiefenstadt verbinden alles. Kein Zug mehr (Stufe 67), NPCs und
  * Wachen greifen niemanden an. Nur Fraktion 4 ist noch nicht gebaut.
@@ -2837,7 +2837,7 @@ const REGIONS_RAW: RegionDef[] = [
   // Ostlande östlich der bisherigen Welt (ca. 640 × 740 m neues Land roh).
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 38, r: 345, settlement: "Smaragdwacht & Kronenstadt Auralia", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen, Kronenstadt Auralia und Bergkette am fernen Ostrand" }, // Stufe 57
   // Stufe 60/61 (Rainer): Fraktion 2 – die Mondlande, eigene Map der
-  // Nachtwacht im Westen (ca. 840 × 960 m). Seit Stufe 66 auf der einen großen Map (Westdamm/Tunnel)
+  // Nachtwacht im Westen (ca. 840 × 960 m). Seit Stufe 66 auf der einen großen Map (Weststraße/Tunnel)
   // durch die neutrale Tiefenstadt erreichbar, nicht übers Meer.
   { id: "silberkueste", name: "Silberküste (Mondlande)", x: -720, z: 110, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt Mondhafen", r: 190, levelMin: 1, levelMax: 12, settlement: "Mondhafen, Silberdorf & Silberhain", biome: "Silberne Küste, Mondhafen, Silberdorf, Silberhain und lichte Mondwiesen" },
   { id: "noctara", name: "Noctara & Mondwald (Mondlande)", x: -990, z: -80, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Mondmarkt & Archive", r: 230, levelMin: 1, levelMax: 16, settlement: "Hauptstadt Noctara", biome: "Hauptstadt Noctara, dunkler Mondwald und Mondblumen-Lichtungen" },
@@ -2962,13 +2962,13 @@ const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
   { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, r: 120, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
   { id: "koenigssteppe", name: "Königssteppe (Nordlande)", levelMin: 24, levelMax: 32, x: 30, z: -430, r: 270, hint: "Durchs Nordtor hinter der Nordwildnis in die weite Königssteppe zur Feste Königsblick." },
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", levelMin: 28, levelMax: 36, x: 560, z: -120, r: 300, hint: "Durchs Osttor östlich des Sandmeers (oder über Aschenwacht/Nebelmoor) in die Smaragdlande nach Smaragdwacht." },
-  // Stufe 60/66: Mondlande – Heimat der Nachtwacht auf der einen großen Map (Westdamm/Tunnel)
-  { id: "silberkueste", name: "Silberküste & Mondhafen (Mondlande)", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Mondlande der Nachtwacht auf der einen großen Map: über den Westdamm bei Silberhain, schwimmend übers Westmeer oder durch den Tunnel (Mondtunnel Noctara → neutrale Tiefenstadt → Grauwacht), alles kostenlos und friedlich." },
+  // Stufe 60/66/69: Mondlande – Heimat der Nachtwacht auf dem einen Festland (Weststraße/Tunnel)
+  { id: "silberkueste", name: "Silberküste & Mondhafen (Mondlande)", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Mondlande der Nachtwacht auf dem einen Festland: über die Weststraße bei Silberhain durchs Westgrenzland, übers Mittelland und die Mitte oder durch den Tunnel (Mondtunnel Noctara → neutrale Tiefenstadt → Grauwacht), alles kostenlos und friedlich." },
   { id: "noctara", name: "Noctara & Mondwald (Mondlande)", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Von Mondhafen über Silberdorf nach Westen in die Hauptstadt Noctara (Mondtunnel südlich vor dem Südtor). Alle Fraktionen sind willkommen – die Wachen greifen niemanden an." },
   { id: "sternenlande", name: "Sternenlande & Mondsee", levelMin: 12, levelMax: 26, x: -1030, z: -430, r: 300, hint: "Von Noctara nach Nordwesten: Mondsee, Sternenau und die Mondspitze." },
   { id: "schattenlande", name: "Schattenlande & Leerenruinen", levelMin: 16, levelMax: 36, x: -1230, z: -120, r: 330, hint: "Schattenmoor, Kristallberge und Weltboss Selunara in den Leerenruinen im fernen Nordwesten." },
-  // Stufe 64/66: Sturmlande – Heimat der Sturmklinge auf der einen großen Map (Süddamm/Tunnel)
-  { id: "rotkueste", name: "Rotküste & Rotsegel", levelMin: 1, levelMax: 12, x: -720, z: 800, r: 190, hint: "Sturmlande der Sturmklinge auf der einen großen Map: über den Süddamm von Noctara nach Klingenhafen, schwimmend übers Sturmmeer oder durch den Tunnel (Sturmtunnel Klingenhafen → neutrale Tiefenstadt), alles kostenlos und friedlich." },
+  // Stufe 64/66/69: Sturmlande – Heimat der Sturmklinge auf dem einen Festland (Südstraße/Tunnel)
+  { id: "rotkueste", name: "Rotküste & Rotsegel", levelMin: 1, levelMax: 12, x: -720, z: 800, r: 190, hint: "Sturmlande der Sturmklinge auf dem einen Festland: über die Südstraße durchs Südgrenzland, übers Mittelland und die Mitte oder durch den Tunnel (Sturmtunnel Klingenhafen → neutrale Tiefenstadt), alles kostenlos und friedlich." },
   { id: "klingenhafen", name: "Klingenhafen & Rotwald", levelMin: 1, levelMax: 23, x: -990, z: 1000, r: 230, hint: "Von Rotsegel nach Westen in die Hauptstadt Klingenhafen (Sturmtunnel südlich vor dem Südtor). Alle Fraktionen sind willkommen – die Wachen greifen niemanden an." },
   { id: "sturmsee", name: "Sturmsee & Mühlenau", levelMin: 12, levelMax: 26, x: -950, z: 1280, r: 300, hint: "Von Klingenhafen nach Süden: Sturmsee, Segelhafen, Mühlenau und die Wrackruinen." },
   { id: "klingenberge", name: "Klingenberge & Wrackruinen", levelMin: 16, levelMax: 36, x: -1230, z: 1200, r: 330, hint: "Felsenwacht, Klingenminen und Weltboss Vharra in den Wrackruinen im fernen Südwesten." },
@@ -4784,7 +4784,7 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_silber3", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Fischerin Alba Silber", title: "Holz für die Fischerboote", desc: "Für neue Boote in Silberhain brauche ich Holz: Sammle 10× Holz an den markierten Bäumen im Silberhain-Wald (Taste E).", kind: "gather", target: "holz", count: 10, xp: 420, gold: 340, x: -740, z: -60, recommendedLevel: 10 },
   { id: "sq_silber4", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Dorfälteste Mira Silber", title: "Mondbären im Mondwald", desc: "Mondbären sind aus dem Mondwald an die Silberküste gewandert und plündern die Vorräte. Erlege 5 von ihnen westlich von Silberdorf.", kind: "kill", target: "mondbaer", count: 5, xp: 620, gold: 520, gearQuality: 0.55, rewardTitle: "Freund der Silberküste", x: -880, z: 90, recommendedLevel: 12 },
   // Hafenleben Mondhafen
-  { id: "sq_mondhafen1", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Der Weg über das Westmeer", desc: "Merke dir, Reisender: Alles ist eine große Map. Über das Westmeer führt der Westdamm bei Silberhain, und der Mondtunnel südlich vor Noctara geht kostenlos in die Unterstadt. Sieh dir den Mondtunnel an.", kind: "visit", target: "mondbahnhof", count: 1, xp: 300, gold: 200, x: -1020, z: 66, recommendedLevel: 8 },
+  { id: "sq_mondhafen1", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Der Weg übers Festland", desc: "Merke dir, Reisender: Alle Länder sind ein Festland. Die Weststraße führt bei Silberhain durchs Westgrenzland, und der Mondtunnel südlich vor Noctara geht kostenlos in die Unterstadt. Sieh dir den Mondtunnel an.", kind: "visit", target: "mondbahnhof", count: 1, xp: 420, gold: 340, x: -1020, z: 66, recommendedLevel: 8 },
   { id: "sq_mondhafen2", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Strandräuber am Kai", desc: "Strandräuber lauern westlich von Mondhafen auf unsere Fischer. Vertreibe 8 von ihnen – im Hafen selbst halten die Wachen alles feindfrei.", kind: "kill", target: "strandpirat-mond", count: 8, xp: 480, gold: 400, x: -720, z: 210, recommendedLevel: 10 },
   { id: "sq_mondhafen3", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Lagerverwalter Bram Mond", title: "Ware für den Mondmarkt", desc: "Stelle 5 Gegenstände an der Werkbank in Mondhafen oder Noctara her – der Mondmarkt zahlt für Handgemachtes aus den Mondlanden.", kind: "craft", target: "any", count: 5, xp: 560, gold: 520, x: -640, z: 190, recommendedLevel: 11 },
   // Sternenau & Mondsee
@@ -4883,7 +4883,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq64_felsen2", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Bergmann Odo Fels", title: "Silber aus den Klingenbergen", desc: "Baue 10× Silbererz an den Silberadern der Klingenberge ab (Taste E) – unsere Klippenschmiede macht daraus Klingen für die Sturmklinge.", kind: "gather", target: "silbererz", count: 10, xp: 1500, gold: 1300, x: -1300, z: 1240, recommendedLevel: 24 },
   { id: "sq64_felsen3", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Bäuerin Ilse Fels", title: "Geister in den Wrackruinen", desc: "Wrackgeister spuken in den Wrackruinen im Süden. Vernichte 8 von ihnen draußen bei den Ruinen – im Dorf halten die Wachen (Level 30) alles feindfrei.", kind: "kill", target: "wrackgeist", count: 8, xp: 1900, gold: 1600, x: -1260, z: 1480, recommendedLevel: 26 },
   { id: "sq64_felsen4", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Hofschulzin Fenja Fels", title: "Piraten am Klingenlager", desc: "Segelpiraten haben sich am Klingenlager nördlich der Felsenwacht festgesetzt. Vertreibe 9 von ihnen.", kind: "kill", target: "segelpirat", count: 9, xp: 2400, gold: 2050, gearQuality: 0.72, rewardTitle: "Freund der Felsenwacht", x: -1180, z: 820, recommendedLevel: 28 },
-  { id: "sq64_segel1", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Der Hafen Segelhafen", desc: "An der Ostküste liegt Segelhafen, unser Hafen mit roten Segeln und Leuchtturm. Reise dorthin – über den Süddamm, schwimmend oder durch den Tunnel in die Tiefenstadt.", kind: "visit", target: "segelhafen", count: 1, xp: 950, gold: 780, x: -640, z: 1180, recommendedLevel: 16 },
+  { id: "sq64_segel1", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Der Hafen Segelhafen", desc: "An der Ostküste liegt Segelhafen, unser Hafen mit roten Segeln und Leuchtturm. Reise dorthin – über die Südstraße, schwimmend oder durch den Tunnel in die Tiefenstadt.", kind: "visit", target: "segelhafen", count: 1, xp: 950, gold: 780, x: -640, z: 1180, recommendedLevel: 16 },
   { id: "sq64_segel2", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Fischerin Runa Segel", title: "Fisch vom Kai", desc: "Fange 3 Fische am Kai von Segelhafen (Angelplatz am Steg, Taste E, Schwimmer beobachten).", kind: "gather", target: "fisch", count: 3, xp: 1200, gold: 1000, x: -640, z: 1236, recommendedLevel: 18 },
   { id: "sq64_segel3", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Krabben am Kai", desc: "Sturmkrabben knacken unsere Fässer am Strand südlich von Segelhafen. Erlege 8 von ihnen draußen an der Küste.", kind: "kill", target: "sturmkrabbe", count: 8, xp: 1450, gold: 1200, x: -600, z: 1260, recommendedLevel: 20 },
   { id: "sq64_segel4", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Kapitän Corvin Segel", title: "Die Sturmlaterne", desc: "Reise zur Sturmlaterne, unserem Leuchtturm im Süden der Sturmlande, und sieh dir das Sturmmeer von oben an.", kind: "visit", target: "sturmlaterne", count: 1, xp: 1850, gold: 1550, gearQuality: 0.7, rewardTitle: "Freund von Segelhafen", x: -760, z: 1460, recommendedLevel: 22 },
@@ -4904,15 +4904,21 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq65_laterne1", chain: "sturmlaterne", chainName: "Sturmlaterne · Leuchtturm", giver: "Leuchtturmwärter Bram Laterne", title: "Spinnen unter der Laterne", desc: "Klippenspinnen nisten unter der Sturmlaterne und klettern nachts am Turm hoch. Erlege 8 von ihnen draußen an den Klippen.", kind: "kill", target: "klippenspinne", count: 8, xp: 2200, gold: 1850, x: -760, z: 1404, recommendedLevel: 24 },
   { id: "sq65_klingen5", chain: "klingenhafen", chainName: "Klingenhafen · Hauptstadt der Sturmklinge", giver: "Hauptmann Korvin Sturm", title: "Hexen über den Straßen", desc: "Sturmhexen treiben sich auf den Straßen südlich von Klingenhafen herum und verfluchen unsere Karawanen. Vertreibe 6 von ihnen.", kind: "kill", target: "sturmhexe", count: 6, xp: 2400, gold: 2050, tokens: 40, gearQuality: 0.76, rewardTitle: "Klingenwächter", x: -1040, z: 1360, recommendedLevel: 25 },
   ]),
+  // Stufe 69: Mitte/Festland-Quests – Edda und Rhea hatten einen
+  // Quest-Knopf im Dialog, aber keine Quest. Laufzeit-Koordinaten
+  // (Oberwelt roh × WORLD_SCALE, Tiefenstadt x=4000 nie skaliert).
+  { id: "sq_mitte1", chain: "mitte-festland", chainName: "Mitte & Festland", giver: "Tunnelwächterin Rhea Sturm", title: "Zur Mitte von Auralis", desc: "Die Länder sind ein Festland, Reisender! Reise von Klingenhafen über Rotsegel und das Mittelland zum Platz der Mitte, wo sich alle drei Grenzen treffen. Dort hütet Tunnelwächterin Edda den Tunnel in die Unterstadt – Frieden, keine Wache greift dich an.", kind: "visit", target: "mitte", count: 1, xp: 600, gold: 450, x: -470 * WORLD_SCALE, z: 470 * WORLD_SCALE, recommendedLevel: 8 },
+  { id: "sq_mitte2", chain: "mitte-festland", chainName: "Mitte & Festland", giver: "Tunnelwächterin Edda", title: "Die Unterstadt unter der Mitte", desc: "Willkommen in der Mitte! Unter uns liegt die neutrale Unterstadt, die Tiefenstadt. Geh durch meinen Tunnel hinunter – kostenlos zu Fuß – und sieh dir die Tunnelhalle an. Von dort führen Tunnel zurück zur Mitte, nach Grauwacht, Noctara und Klingenhafen.", kind: "visit", target: "tiefenstadt", count: 1, xp: 650, gold: 500, x: 4000, z: 2355, recommendedLevel: 8 },
+  { id: "sq_mitte3", chain: "mitte-festland", chainName: "Mitte & Festland", giver: "Tunnelwächterin Edda", title: "Durchs Westgrenzland", desc: "Ein Festland, drei Länder, klare Grenzen: Reise von der Mitte durchs Mittelland und Westgrenzland, wo die Grenzpfähle die Mondlande vom Sonnenbund-Land trennen. Die Wege sind offen – niemand greift dich an.", kind: "visit", target: "westgrenzland", count: 1, xp: 700, gold: 550, gearQuality: 0.55, rewardTitle: "Wanderer des Festlands", x: -470 * WORLD_SCALE, z: -220 * WORLD_SCALE, recommendedLevel: 10 },
   // Tunnel & Unterstadt (Stufe 67: Zug komplett entfernt)
-  { id: "sq_zug1", chain: "tunnel-unterstadt", chainName: "Tunnel & Unterstadt", giver: "Tunnelwächterin Nyra Mond", title: "Der Tunnel durch die Tiefenstadt", desc: "Ich hüte den Mondtunnel: Mondtunnel Noctara ↔ Tiefenstadt, kostenlos zu Fuß – sprich mich an, ich erzähle dir die Geschichte vom Fraktionsland der Nachtwacht und lasse dich durch den Tunnel gehen. Von der Tiefenstadt geht es weiter nach Grauwacht oder Klingenhafen. Sieh dir einmal die Tunnelhalle der neutralen Tiefenstadt an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
+  { id: "sq_zug1", chain: "tunnel-unterstadt", chainName: "Tunnel & Unterstadt", giver: "Tunnelwächterin Nyra Mond", title: "Der Tunnel durch die Tiefenstadt", desc: "Ich hüte den Mondtunnel: Mondtunnel Noctara ↔ Tiefenstadt, kostenlos zu Fuß – sprich mich an, ich erzähle dir die Geschichte vom Fraktionsland der Nachtwacht und lasse dich durch den Tunnel gehen. Von der Tiefenstadt geht es weiter nach Grauwacht, Klingenhafen und zur Mitte. Sieh dir einmal die Tunnelhalle der neutralen Tiefenstadt an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
   { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Tunnelwächterin Mila", title: "Der Tunnel in die Tiefenstadt", desc: "Vom Tiefentunnel in Grauwacht (Südwest, am Hafenweg) gehst du zu Fuß in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Tunnelwächterin Mila steht am Portal: Sprich sie an (E), sie erzählt dir die Geschichte vom Fraktionsland und lässt dich durch den Tunnel gehen – kostenlos. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
   { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 4000, z: 2150, recommendedLevel: 5 },
   { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – von der Tunnelhalle im Süden läufst du durch die riesige Stadt nach Norden.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 4150, z: 2215, recommendedLevel: 7 },
-  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – draußen bleiben normale Feinde aus Städten/Dörfern draußen, aber fremde Stadtwächter mit Level greifen dich an (Stufe 62).", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
+  { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – draußen bleiben normale Feinde aus Städten/Dörfern draußen, und die Wachen greifen niemanden an (Stufe 62).", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
   { id: "sq_herz1", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Friedenshüterin Alba", title: "Das Herz unter der Stadt", desc: "Unter dem Friedensplatz schlägt etwas Altes: Das Tiefenherz. Die Botschaften aller Fraktionen hören es nachts. Besuche die Botschaften am Friedensplatz und höre dir an, was die Botschafter sagen.", kind: "visit", target: "tiefenstadt-botschaften", count: 1, xp: 900, gold: 800, tokens: 100, x: 4000, z: 2150, recommendedLevel: 30 },
   { id: "sq_herz2", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Arkanmeisterin Yuna", title: "Siegel der vier Banner", desc: "Das Tor zum Tiefenherz öffnet sich nur mit den Siegeln der vier Banner. Stelle 5 Gegenstände in den Meisterhallen her – die Meister aller Fraktionen schmieden die Siegel gemeinsam.", kind: "craft", target: "any", count: 5, xp: 1100, gold: 1000, tokens: 140, x: 4180, z: 1980, recommendedLevel: 34 },
   { id: "sq_herz3", chain: "tiefenherz", chainName: "Endgame · Das Tiefenherz", giver: "Bankierin Odessa", title: "Wächter des Tiefenherzens", desc: "Die Bank verwahrt die alten Pläne der Tiefe. Bereite dich vor: Stelle 3 weitere Gegenstände her (Tränke, Ausrüstung – was du für den Raid brauchst) und lege Wertsachen in der Bank ab. Der Raid „Das Tiefenherz“ ist für 20 Spieler (empfohlen Lv. 40).", kind: "craft", target: "any", count: 3, xp: 1200, gold: 1200, tokens: 160, x: 4150, z: 2215, recommendedLevel: 36 },
@@ -5081,8 +5087,8 @@ export const VIEWPOINTS_RAW: ViewpointDef[] = [
   { id: "aussicht_mondsee", name: "Mondsee-Ufer", desc: "Der Mondsee spiegelt den Himmel, Sternenau liegt im Nordwesten.", x: -900, z: -256 }, // Stufe 60
   { id: "aussicht_mondspitze", name: "Mondspitze", desc: "Vom Wachturm siehst du über die ganzen Mondlande bis zu den Leerenruinen.", x: -760, z: -520 }, // Stufe 60
   { id: "aussicht_kristalldorf", name: "Kristalldorf", desc: "Violette Kristalle glitzern über den Dächern des Bergdorfs der Nachtwacht.", x: -1220, z: -196 }, // Stufe 61
-  { id: "aussicht_silberhain", name: "Silberhain", desc: "Silberne Birken, Fischerboote und das unüberquerbare Westmeer.", x: -700, z: -96 }, // Stufe 61
-  { id: "aussicht_mondbahnhof", name: "Mondtunnel Noctara", desc: "Der Tunnel in die neutrale Tiefenstadt liegt vor den Toren von Noctara – kostenlos zu Fuß, wie Westdamm und Süddamm.", x: -1020, z: 66 },
+  { id: "aussicht_silberhain", name: "Silberhain", desc: "Silberne Birken, Fischerboote und die Weststraße durchs Westgrenzland – ein Festland.", x: -700, z: -96 }, // Stufe 61
+  { id: "aussicht_mondbahnhof", name: "Mondtunnel Noctara", desc: "Der Tunnel in die neutrale Tiefenstadt liegt vor den Toren von Noctara – kostenlos zu Fuß, wie Weststraße, Südstraße und der Tunnel in der Mitte.", x: -1020, z: 66 },
 ];
 
 export const VIEWPOINTS: ViewpointDef[] = scaleXZ(VIEWPOINTS_RAW);

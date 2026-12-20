@@ -23,7 +23,7 @@ export const MAP_BOUND_MAX_Z = 1580 * 1.7;
 /**
  * Stufe 66: Spielfläche ist die EINE große Map (Runtime-Meter):
  * roh x -1450…980, z -800…1580 – Sonnenbund-Land, Mondlande und
- * Sturmlande zusammen, Dämme und Meere inklusive (klare Grenzen,
+ * Sturmlande zusammen, Festland und Meere inklusive (klare Grenzen,
  * aber offen). Karte/Minimap decken überall auf.
  */
 export function isInPlayableArea(x: number, z: number): boolean {

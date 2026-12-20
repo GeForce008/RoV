@@ -8,17 +8,17 @@
 // v1.9.11). Nur Spiel, Editor + welt-overrides.json unverändert.
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const state = read("../src/game/state.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
-const pkg = JSON.parse(read("../package.json")) as { version: string };
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const state = read("../quellcode/src/game/state.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
+const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.2.1 Stufe 62 + Package 6.2.1 (Stufe-57-Inhalte erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 + Package 6.4.0 (Stufe-57-Inhalte erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Kronenstadt Auralia: POI/Viertel/Schrein/Gasthaus/Straßen (roh)",
   engine.includes('{ id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440')
@@ -34,7 +34,7 @@ check("buildCity57: Mauer R=86 roh, 4 Tore, Türme, Rathaus/Markt/Handwerk/Stall
   && engine.includes('this.bigBuilding(660, -494, 0, 20, 15')
   && engine.includes('this.bigBuilding(724, -470, 0, 16, 12')
   && engine.includes('suburb(30, -430') && engine.includes('suburb(560, -120')
-  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande62(); }], // Stufe 54/55/57/58/60/61/62"));
+  && engine.includes("this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); }], // Stufe 54/55/57/58/60/61/62/63/64"));
 check("Terrain: Auralia-Plateau + dryTowns Vorstadt/Auralia + Straßen trocken",
   engine.includes("const auraliaD = Math.hypot(x - 660, z + 440);")
   && engine.includes("[660, -440, 118, 4.05, 999, -999]")
@@ -76,7 +76,7 @@ check("31 neue Quests (Auralia 10 + Stadtleben 6/5/5/5), Questgeber in Städten"
   && state.includes('rewardTitle: "Ehrenbürger von Auralia"'));
 check("Dienste/Stationen/Lager Auralia (+45 %), Stall-Liste, Region größer",
   state.includes('place: "Auralia · Handwerkerviertel", x: 596, z: -462, bonus: 0.45')
-  && state.includes('id: "stall-auralia"') && state.includes('"stall-auralia", "stall-noctara"]')
+  && state.includes('id: "stall-auralia"') && state.includes('"stall-auralia", "stall-noctara", "stall-klingenhafen"]')
   && state.includes('id: "auralia", name: "Lagerhaus Auralia"')
   && state.includes('settlement: "Smaragdwacht & Kronenstadt Auralia"'));
 check("NPCs/Bewohner Auralia + Stadtleben, Dialoge, Besuchs-Quests",

@@ -794,7 +794,7 @@ export const FACTIONS: Record<
     color: "#7a5fd0",
     motto: "Wir wachen, wenn andere schlafen",
     desc: "Gelehrte und Schattenläufer der Mondlande – ihre eigene Map im fernen Westen, silber-violett mit Laternen, Mondwald und Kristallen. Hauptstadt Noctara, Dörfer wie Silberdorf, Kristalldorf und Silberhain, eigene Dungeons. Erreichbar nur per Zug durch die neutrale Tiefenstadt; fremde Fraktionen werden von den Wachen angegriffen.",
-    history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten und über das Westmeer segelten. In den Mondlanden gründeten sie Noctara und sammeln dort verbotenes Wissen über die Leere – Fremde sind in ihrer Hauptstadt nicht willkommen.",
+    history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten. Sie segelten über das Westmeer und gründeten in den Mondlanden Noctara, die Stadt der tausend Laternen. Nur wer die Dunkelheit kennt, kann sie besiegen – so lautet ihr Eid bis heute.",
     capital: "Noctara (Mondlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
   },
@@ -802,9 +802,9 @@ export const FACTIONS: Record<
     name: "Sturmklinge",
     color: "#b84a32",
     motto: "Freiheit wird erkämpft",
-    desc: "Seefahrer, Söldner und Freibeuter von Salzhafen. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Ihre eigene Map folgt als nächste Fraktions-Map; bis dahin teilen sie sich Map 1 mit dem Sonnenbund.",
+    desc: "Seefahrer, Söldner und Freibeuter der Sturmlande – ihre eigene Map im Süden, rot und messingfarben mit Leuchttürmen, Rotwald, Sturmsee und Klingenhafen als Hauptstadt. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Erreichbar nur per Zug durch die neutrale Tiefenstadt; fremde Fraktionen werden von den Wachen angegriffen.",
     history: "Als der Sonnenbund Steuern auf jeden Hafen legte, hissten die Kapitäne der Südküste die Sturmklinge. Seitdem kämpfen freie Kompanien gegen jeden, der Auralis beherrschen will – auch gegen die Leere.",
-    capital: "Salzhafen (eigene Map folgt)",
+    capital: "Klingenhafen (Sturmlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
   },
 };
@@ -1373,6 +1373,19 @@ export const FISHING_SPOTS_RAW: FishingSpot[] = [
   { id: "smaragdsee", name: "Smaragdsee (Smaragdlande)", region: "see", x: 700, z: 74, reqLevel: 55, tier: 4, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" }, // Stufe 55
   { id: "mondsee", name: "Mondsee (Mondlande)", region: "see", x: -900, z: -256, reqLevel: 20, tier: 3, loot: "Hecht, Karpfen, Mondfisch (nachts)" }, // Stufe 60
   { id: "mondhafen-kai", name: "Kai von Mondhafen (Mondlande)", region: "hafen", x: -640, z: 244, reqLevel: 35, tier: 3, loot: "Seebarsch, Makrele, Mondfisch, Schätze" }, // Stufe 60
+  // Stufe 63 (Rainer): mehr Teiche zum Fischen in den Mondlanden –
+  // Dorfteiche bei den neuen Bauerndörfern + Mondwald/Moor/Silberdorf.
+  { id: "silberacker-teich", name: "Silberacker-Teich", region: "see", x: -688, z: 8, reqLevel: 5, tier: 2, loot: "Barsch, Silberfisch, Karpfen" },
+  { id: "silberdorf-teich", name: "Silberdorf-Teich", region: "see", x: -848, z: 164, reqLevel: 10, tier: 2, loot: "Karpfen, Barsch, Forelle" },
+  { id: "lichterau-teich", name: "Lichterau-Teich", region: "see", x: -1048, z: -240, reqLevel: 25, tier: 3, loot: "Forelle, Hecht, Karpfen" },
+  { id: "mondwald-teich", name: "Mondwald-Teich", region: "see", x: -884, z: -184, reqLevel: 40, tier: 3, loot: "Hecht, Mondfisch (nachts), Karpfen" },
+  { id: "moorhof-teich", name: "Moorhof-Teich", region: "moor", x: -1128, z: 164, reqLevel: 55, tier: 4, loot: "Moor-Aal, Hecht, Mondfisch (nachts), Schätze" },
+  { id: "sternenfeld-teich", name: "Sternenfeld-Teich", region: "see", x: -952, z: -476, reqLevel: 75, tier: 4, loot: "Hecht, Goldkarpfen, Mondfisch, Schätze" },
+  // Stufe 64: Sturmlande (Fraktion 3 · Sturmklinge)
+  { id: "sturmsee", name: "Sturmsee (Sturmlande)", region: "see", x: -900, z: 1276, reqLevel: 20, tier: 3, loot: "Hecht, Karpfen, Seebarsch" },
+  { id: "segelhafen-kai", name: "Kai von Segelhafen", region: "hafen", x: -640, z: 1236, reqLevel: 35, tier: 3, loot: "Makrele, Seebarsch, Thunfisch" },
+  { id: "rotsegel-teich", name: "Rotsegel-Teich", region: "see", x: -652, z: 724, reqLevel: 5, tier: 2, loot: "Barsch, Silberfisch, Karpfen" },
+  { id: "sturmacker-teich", name: "Sturmacker-Teich", region: "see", x: -848, z: 1128, reqLevel: 25, tier: 3, loot: "Forelle, Hecht, Karpfen" },
 ];
 export const FISHING_SPOTS: FishingSpot[] = scaleXZ(FISHING_SPOTS_RAW);
 export const FISHING_MAX_LEVEL = 200;
@@ -1826,11 +1839,13 @@ export const UNDERGROUND_CITY = {
  * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE),
  * Tiefenstadt ist Instanz (x~4000, nie skaliert).
  */
-export type MapId = "auralis" | "mondlande" | "tiefenstadt";
+export type MapId = "auralis" | "mondlande" | "sturmlande" | "tiefenstadt";
 /** Harte Westmeer-Grenze zwischen Map 1 und den Mondlanden (Laufzeit). */
 export const SEA_BARRIER_X = -470 * WORLD_SCALE;
 /** Fahrpreis Tiefenstadt ↔ Mondlande (Grauwacht ↔ Tiefenstadt bleibt frei). */
 export const MOND_TRAIN_PRICE = 60;
+/** Fahrpreis Tiefenstadt ↔ Sturmlande (Stufe 64, Fraktion 3). */
+export const STURM_TRAIN_PRICE = 60;
 export interface MapDef {
   id: MapId;
   name: string;
@@ -1841,6 +1856,9 @@ export interface MapDef {
 export const MAP_DEFS: Record<MapId, MapDef> = {
   auralis: { id: "auralis", name: "Auralis", owner: "Fraktion 1 · Sonnenbund", minX: -470 * WORLD_SCALE, maxX: 980 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 340 * WORLD_SCALE },
   mondlande: { id: "mondlande", name: "Mondlande", owner: "Fraktion 2 · Nachtwacht", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 340 * WORLD_SCALE },
+  // Stufe 64 (Rainer): Fraktion 3 fertig – Sturmlande der Sturmklinge,
+  // eigene Map im Süden (rot/Messing, Leuchttürme, Klingenhafen).
+  sturmlande: { id: "sturmlande", name: "Sturmlande", owner: "Fraktion 3 · Sturmklinge", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: 620 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
   tiefenstadt: { id: "tiefenstadt", name: "Tiefenstadt", owner: "Neutrale Unterstadt", minX: 3760, maxX: 4240, minZ: 1910, maxZ: 2390 },
 };
 /** Auf welcher Map liegt eine Weltposition? "instanz" = Dungeon/Haus/Raid. */
@@ -1848,15 +1866,16 @@ export function mapIdAt(x: number, z: number): MapId | "instanz" {
   const t = MAP_DEFS.tiefenstadt;
   if (x >= t.minX && x <= t.maxX && z >= t.minZ && z <= t.maxZ) return "tiefenstadt";
   if (x > 2000) return "instanz";
+  if (x < SEA_BARRIER_X && z >= 620 * WORLD_SCALE) return "sturmlande";
   return x < SEA_BARRIER_X ? "mondlande" : "auralis";
 }
 /** Liegen zwei Positionen auf derselben Map (Schnellreise/Respawn-Regel)? */
 export function sameMap(ax: number, az: number, bx: number, bz: number): boolean {
   return mapIdAt(ax, az) === mapIdAt(bx, bz);
 }
-/** Heimat-Map einer Fraktion (Sturmklinge: eigene Map folgt noch). */
+/** Heimat-Map einer Fraktion (jede Fraktion nur ihre eigene Map). */
 export function factionHomeMap(faction: FactionId): MapId {
-  return faction === "nachtwacht" ? "mondlande" : "auralis";
+  return faction === "nachtwacht" ? "mondlande" : faction === "sturmklinge" ? "sturmlande" : "auralis";
 }
 
 /** Alle Berufs-Stationen der Tiefenstadt (Meisterhallen im Norden). */
@@ -1932,16 +1951,39 @@ export const STATIONS_RAW: StationDef[] = [
   { name: "Außenposten-Werkbank", place: "Silberdorf", x: -792, z: 112, bonus: 0.25 },
   { name: "Außenposten-Werkbank", place: "Sternenau", x: -1132, z: -352, bonus: 0.25 },
   { name: "Außenposten-Werkbank", place: "Mondhafen", x: -632, z: 182, bonus: 0.25 },
+  // Stufe 63: neue Bauerndörfer der Mondlande
+  { name: "Außenposten-Werkbank", place: "Silberacker", x: -716, z: 20, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Lichterau", x: -996, z: -224, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Moorhof", x: -1076, z: 124, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Sternenfeld", x: -996, z: -460, bonus: 0.3 },
+  // Stufe 64: Klingenhafen (Hauptstadt der Sturmklinge) – alle Stationen (+45 %)
+  { name: "Schmiede", place: "Klingenhafen · Handwerkerviertel", x: -1076, z: 944, bonus: 0.45 },
+  { name: "Schmelzofen", place: "Klingenhafen · Handwerkerviertel", x: -1082, z: 936, bonus: 0.45 },
+  { name: "Werkbank", place: "Klingenhafen · Handwerkerviertel", x: -1068, z: 936, bonus: 0.45 },
+  { name: "Sägewerk", place: "Klingenhafen · Handwerkerviertel", x: -1076, z: 920, bonus: 0.45 },
+  { name: "Gerberei", place: "Klingenhafen · Handwerkerviertel", x: -1052, z: 920, bonus: 0.45 },
+  { name: "Webstuhl", place: "Klingenhafen · Klingenmarkt", x: -966, z: 944, bonus: 0.45 },
+  { name: "Alchemietisch", place: "Klingenhafen · Klingenmarkt", x: -948, z: 944, bonus: 0.45 },
+  { name: "Küche", place: "Klingenhafen · Gasthaus Zum Roten Segel", x: -1060, z: 1012, bonus: 0.45 },
+  { name: "Juwelierbank", place: "Klingenhafen · Klingenmarkt", x: -957, z: 920, bonus: 0.45 },
+  { name: "Arkaner Kreis", place: "Klingenhafen · Klingenplatz", x: -1020, z: 928, bonus: 0.45 },
+  { name: "Außenposten-Werkbank", place: "Rotsegel", x: -692, z: 752, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Sturmacker", x: -792, z: 1072, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Segelhafen", x: -632, z: 1172, bonus: 0.25 },
+  { name: "Außenposten-Werkbank", place: "Mühlenau", x: -996, z: 1232, bonus: 0.25 },
+  { name: "Schmiede", place: "Felsenwacht · Klippenschmiede", x: -1212, z: 1072, bonus: 0.3 },
+  { name: "Außenposten-Werkbank", place: "Wrackdorf", x: -1132, z: 1392, bonus: 0.3 },
 ];
 
 export const STATIONS: StationDef[] = [
   ...scaleXZ(STATIONS_RAW),
   // Stufe 51: Meisterhallen der Tiefenstadt (Instanz-Koordinaten, nie skalieren)
+  // Stufe 63: Stationen stehen drinnen in den begehbaren Berufshäusern
   ...UNDERGROUND_STATIONS.map((st) => ({
     name: st.name,
-    place: "Tiefenstadt · Meisterhallen",
+    place: "Tiefenstadt · Meisterhallen (Berufshaus)",
     x: UNDERGROUND_CITY.x + st.dx,
-    z: UNDERGROUND_CITY.z - 170,
+    z: UNDERGROUND_CITY.z - 196,
     bonus: 0.5,
   })),
 ];
@@ -2040,6 +2082,17 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "lager-silberhain", npc: "Lagerverwalter Fenn Silber", title: "🧰 Lagerhaus Silberhain – Markt & Lager", place: "Silberhain (Fischerdorf)", x: -696 * WORLD_SCALE, z: -84 * WORLD_SCALE },
   { id: "lager-silberdorf", npc: "Lagerverwalterin Lina Silber", title: "🧰 Lagerhaus Silberdorf – Markt & Lager", place: "Silberdorf (Dorfplatz)", x: -808 * WORLD_SCALE, z: 128 * WORLD_SCALE },
   { id: "lager-sternenau", npc: "Lagerverwalter Orin Stern", title: "🧰 Lagerhaus Sternenau – Markt & Lager", place: "Sternenau (Dorfplatz)", x: -1148 * WORLD_SCALE, z: -368 * WORLD_SCALE },
+  // Stufe 63: Lagerhäuser der neuen Bauerndörfer
+  { id: "lager-silberacker", npc: "Lagerverwalterin Tilda Silber", title: "🧰 Lagerhaus Silberacker – Markt & Lager", place: "Silberacker (Dorfplatz)", x: -700 * WORLD_SCALE, z: 28 * WORLD_SCALE },
+  { id: "lager-lichterau", npc: "Lagerverwalter Bram Licht", title: "🧰 Lagerhaus Lichterau – Markt & Lager", place: "Lichterau (Dorfplatz)", x: -980 * WORLD_SCALE, z: -216 * WORLD_SCALE },
+  { id: "lager-moorhof", npc: "Lagerverwalterin Fenja Moor", title: "🧰 Lagerhaus Moorhof – Markt & Lager", place: "Moorhof (Dorfplatz)", x: -1060 * WORLD_SCALE, z: 132 * WORLD_SCALE },
+  { id: "lager-sternenfeld", npc: "Lagerverwalter Orin Feld", title: "🧰 Lagerhaus Sternenfeld – Markt & Lager", place: "Sternenfeld (Dorfplatz)", x: -980 * WORLD_SCALE, z: -452 * WORLD_SCALE },
+  // Stufe 64: Dienste in Klingenhafen (Sturmlande, Fraktion 3)
+  { id: "stall-klingenhafen", npc: "Stallmeisterin Fenja Sturm", title: "🐴 Stall von Klingenhafen – Reittiere & Rennen", place: "Klingenhafen (Südviertel)", x: -1048 * WORLD_SCALE, z: 1048 * WORLD_SCALE },
+  { id: "barbier-klingenhafen", npc: "Barbier Tam Sturm", title: "💈 Barbier Klingenhafen – Aussehen ändern", place: "Klingenhafen (Südviertel)", x: -992 * WORLD_SCALE, z: 1048 * WORLD_SCALE },
+  { id: "makler-klingenhafen", npc: "Maklerin Alba Sturm", title: "⚖️ Maklerhaus Klingenhafen – Häuser & Grundstücke kaufen", place: "Klingenhafen (Marktviertel)", x: -964 * WORLD_SCALE, z: 928 * WORLD_SCALE },
+  { id: "lager-klingenhafen", npc: "Lagerverwalterin Edda Klinge", title: "🧰 Lagerhaus Klingenhafen – Markt & Lager", place: "Klingenhafen (Marktviertel)", x: -948 * WORLD_SCALE, z: 1002 * WORLD_SCALE },
+  { id: "markt-klingenhafen", npc: "Händlerin Liora Sturm", title: "🛒 Klingenmarkt Klingenhafen – Spielermarkt & Lager", place: "Klingenhafen (Klingenmarkt)", x: -996 * WORLD_SCALE, z: 964 * WORLD_SCALE },
 ];
 export function serviceNpc(id: string): ServiceNpc | undefined {
   return SERVICE_NPCS.find((n) => n.id === id);
@@ -2054,7 +2107,7 @@ export function nearestServiceNpc(ids: string[], pos: { x: number; z: number }):
   }
   return best ? { npc: best, dist: bestDist } : null;
 }
-export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt", "stall-auralia", "stall-noctara"]; // Stufe 60: + Noctara
+export const STALL_NPC_IDS = ["stall-grauwacht", "stall-salzhafen", "stall-yumara", "stall-tiefenstadt", "stall-auralia", "stall-noctara", "stall-klingenhafen"]; // Stufe 60/64: + Noctara/Klingenhafen
 export const COMPANION_NPC_IDS = ["jaeger-grauwacht", "marla-sturmhafen", "begleiter-tiefenstadt"];
 
 /** Regionale Lagerhäuser – jedes Lager ist getrennt (wie in New World). */
@@ -2078,6 +2131,17 @@ export const WAREHOUSES: { id: string; name: string; x: number; z: number; place
   { id: "silberhain", name: "Lagerhaus Silberhain", x: -696 * WORLD_SCALE, z: -84 * WORLD_SCALE, place: "Silberhain (bei Fenn Silber)" }, // Stufe 61
   { id: "silberdorf", name: "Lagerhaus Silberdorf", x: -808 * WORLD_SCALE, z: 128 * WORLD_SCALE, place: "Silberdorf (bei Lina Silber)" }, // Stufe 61
   { id: "sternenau", name: "Lagerhaus Sternenau", x: -1148 * WORLD_SCALE, z: -368 * WORLD_SCALE, place: "Sternenau (bei Orin Stern)" }, // Stufe 61
+  { id: "silberacker", name: "Lagerhaus Silberacker", x: -700, z: 28, place: "Silberacker (bei Tilda Silber)" }, // Stufe 63
+  { id: "lichterau", name: "Lagerhaus Lichterau", x: -980, z: -216, place: "Lichterau (bei Bram Licht)" }, // Stufe 63
+  { id: "moorhof", name: "Lagerhaus Moorhof", x: -1060, z: 132, place: "Moorhof (bei Fenja Moor)" }, // Stufe 63
+  { id: "sternenfeld", name: "Lagerhaus Sternenfeld", x: -980, z: -452, place: "Sternenfeld (bei Orin Feld)" }, // Stufe 63
+  { id: "klingenhafen", name: "Lagerhaus Klingenhafen", x: -948, z: 1002, place: "Klingenhafen (Marktviertel, bei Edda Klinge)" }, // Stufe 64
+  { id: "rotsegel", name: "Lagerhaus Rotsegel", x: -676, z: 760, place: "Rotsegel (bei Tilda Rot)" },
+  { id: "sturmacker", name: "Lagerhaus Sturmacker", x: -776, z: 1080, place: "Sturmacker (bei Bram Sturm)" },
+  { id: "segelhafen", name: "Lagerhaus Segelhafen", x: -616, z: 1180, place: "Segelhafen (bei Ondra Segel)" },
+  { id: "muehlenau", name: "Lagerhaus Mühlenau", x: -980, z: 1240, place: "Mühlenau (bei Orin Mühle)" },
+  { id: "felsenwacht", name: "Lagerhaus Felsenwacht", x: -1196, z: 1080, place: "Felsenwacht (bei Juna Fels)" },
+  { id: "wrackdorf", name: "Lagerhaus Wrackdorf", x: -1116, z: 1400, place: "Wrackdorf (bei Fenja Wrack)" },
 ];
 /** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
 export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {
@@ -2099,8 +2163,8 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
  * anderen Map steht, wird von den Stadtwächtern (mit Level, Stufe 62) gewarnt und nach
  * 8 Sekunden Gnadenfrist von ihnen selbst angegriffen (GUARD_ZONES). Normale Feinde bleiben
  * weiterhin aus Städten/Dörfern/Quest-Gebieten draußen (Stufe 57).
- * Fraktion 3/4 bekommen ihre eigenen Maps später; die Sturmklinge
- * teilt sich bis dahin Map 1 mit dem Sonnenbund.
+ * Seit Stufe 64 hat auch die Sturmklinge ihre eigene Map (Sturmlande
+ * im Süden, Klingenhafen); nur Fraktion 4 ist noch nicht gebaut.
  * Koordinaten in der 1326-m-Welt (Laufzeit).
  */
 export const FACTION_TERRITORIES: {
@@ -2109,7 +2173,7 @@ export const FACTION_TERRITORIES: {
 }[] = [
   { faction: "sonnenbund", city: "Grauwacht", x: 0, z: 72 * WORLD_SCALE, r: 62 * WORLD_SCALE, spawnX: 0, spawnZ: 79 * WORLD_SCALE },
   { faction: "nachtwacht", city: "Noctara", x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 96 * WORLD_SCALE, spawnX: -1020 * WORLD_SCALE, spawnZ: -24 * WORLD_SCALE }, // Stufe 60: eigene Map (Mondlande)
-  { faction: "sturmklinge", city: "Salzhafen", x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 48 * WORLD_SCALE, spawnX: -158 * WORLD_SCALE, spawnZ: 100 * WORLD_SCALE },
+  { faction: "sturmklinge", city: "Klingenhafen", x: -1020 * WORLD_SCALE, z: 980 * WORLD_SCALE, r: 96 * WORLD_SCALE, spawnX: -1020 * WORLD_SCALE, spawnZ: 996 * WORLD_SCALE }, // Stufe 64: eigene Hauptstadt in den Sturmlanden
 ];
 export function factionTerritoryAt(x: number, z: number) {
   return FACTION_TERRITORIES.find((t) => Math.hypot(x - t.x, z - t.z) <= t.r) ?? null;
@@ -2132,9 +2196,10 @@ export function factionSpawn(faction: FactionId): { x: number; z: number; city: 
  * Gnadenfrist selbst an (Nahkampf + sichtbare Schüsse aus ihrer Hand,
  * engine.ts updateFactionTerritory/updateNpcs). `guards` = zusätzliche
  * Wächter, die spawnNpcs dort platziert (zu den benannten Wachen dazu).
- * Sonnenbund + Sturmklinge teilen sich noch Map 1 und sind füreinander
- * dort nicht feindlich; die Nachtwacht ist auf Map 1 fremd, alle
- * anderen sind in den Mondlanden fremd. Tiefenstadt bleibt neutral.
+ * Jede Fraktion ist auf den fremden Maps fremd: Nachtwacht und
+ * Sturmklinge auf Map 1, Sonnenbund und Sturmklinge in den
+ * Mondlanden, Sonnenbund und Nachtwacht in den Sturmlanden
+ * (Stufe 64). Tiefenstadt bleibt neutral.
  * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE).
  */
 export interface GuardZone {
@@ -2156,23 +2221,39 @@ export const GUARD_ZONES: GuardZone[] = [
   { place: "Sternenau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1140 * WORLD_SCALE, z: -360 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
   { place: "Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
   { place: "Kristalldorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1220 * WORLD_SCALE, z: -180 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 35, guards: 3 },
+  // Stufe 63: neue Bauerndörfer – Wachen-Level steigt je Gebiet
+  { place: "Silberacker", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -724 * WORLD_SCALE, z: 28 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 12, guards: 2 },
+  { place: "Lichterau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1004 * WORLD_SCALE, z: -216 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Moorhof", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1084 * WORLD_SCALE, z: 132 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Sternenfeld", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1004 * WORLD_SCALE, z: -452 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 25, guards: 2 },
   // Map 1 (Fraktion 1) – die Nachtwacht ist hier die fremde Fraktion.
   // Anfangsgebiet Grauwacht/Grünau Level 10, weiter draußen höher.
-  { place: "Grauwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 0 * WORLD_SCALE, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE, level: 10, guards: 4 },
-  { place: "Grünau", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: -98 * WORLD_SCALE, z: 48 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 10, guards: 2 },
-  { place: "Rebenhain", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
-  { place: "Festung Sturmwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 88 * WORLD_SCALE, z: 14 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 18, guards: 2 },
-  { place: "Windhöhe-Lager", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -198 * WORLD_SCALE, z: -32 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 18, guards: 2 },
-  { place: "Salzhafen", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
-  { place: "Frostmark-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: -150 * WORLD_SCALE, z: -185 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Nebelmoor-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 172 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Oasen-Camp", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: 228 * WORLD_SCALE, z: -50 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Aschenwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, r: 42 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Sturmhafen", owner: "sturmklinge", hostileTo: ["nachtwacht"], x: -285 * WORLD_SCALE, z: 228 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Yumara", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 235 * WORLD_SCALE, z: 222 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 30, guards: 3 },
-  { place: "Feste Königsblick", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 30 * WORLD_SCALE, z: -430 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 35, guards: 3 },
-  { place: "Smaragdwacht", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 560 * WORLD_SCALE, z: -120 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 38, guards: 3 },
-  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: ["nachtwacht"], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE, level: 40, guards: 6 },
+  { place: "Grauwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 0 * WORLD_SCALE, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE, level: 10, guards: 4 },
+  { place: "Grünau", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -98 * WORLD_SCALE, z: 48 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Rebenhain", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Festung Sturmwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 88 * WORLD_SCALE, z: 14 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Windhöhe-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -198 * WORLD_SCALE, z: -32 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Salzhafen", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Frostmark-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -150 * WORLD_SCALE, z: -185 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Nebelmoor-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 172 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Oasen-Camp", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 228 * WORLD_SCALE, z: -50 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Aschenwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, r: 42 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sturmhafen", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -285 * WORLD_SCALE, z: 228 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Yumara", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 235 * WORLD_SCALE, z: 222 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Feste Königsblick", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 30 * WORLD_SCALE, z: -430 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 35, guards: 3 },
+  { place: "Smaragdwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 560 * WORLD_SCALE, z: -120 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 38, guards: 3 },
+  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE, level: 40, guards: 6 },
+  // Sturmlande (Fraktion 3 · Sturmklinge) – alle Fremden werden angegriffen.
+  // Anfangsgebiet Rotsegel Level 10, Hauptstadt Klingenhafen Level 35.
+  { place: "Rotsegel", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -700 * WORLD_SCALE, z: 760 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Sturmacker", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -800 * WORLD_SCALE, z: 1080 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Segelhafen", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -640 * WORLD_SCALE, z: 1180 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Mühlenau", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1004 * WORLD_SCALE, z: 1240 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Klingenlager", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1180 * WORLD_SCALE, z: 820 * WORLD_SCALE, r: 40 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sturmbahnhof Klingenhafen", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1020 * WORLD_SCALE, z: 1086 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Felsenwacht", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1220 * WORLD_SCALE, z: 1080 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Wrackdorf", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1140 * WORLD_SCALE, z: 1400 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Klingenhafen", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1020 * WORLD_SCALE, z: 980 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
 ];
 export function guardZoneAt(x: number, z: number, faction: FactionId): GuardZone | null {
   return GUARD_ZONES.find(
@@ -2885,6 +2966,12 @@ const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
   { id: "noctara", name: "Noctara & Mondwald", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Von Mondhafen über Silberdorf nach Westen in die Hauptstadt Noctara (Mondbahnhof südlich vor dem Südtor). Fremde Fraktionen werden in allen Mondlande-Siedlungen von den Wachen angegriffen!" },
   { id: "sternenlande", name: "Sternenlande & Mondsee", levelMin: 12, levelMax: 26, x: -1030, z: -430, r: 300, hint: "Von Noctara nach Nordwesten: Mondsee, Sternenau und die Mondspitze." },
   { id: "schattenlande", name: "Schattenlande & Leerenruinen", levelMin: 16, levelMax: 36, x: -1230, z: -120, r: 330, hint: "Schattenmoor, Kristallberge und Weltboss Selunara in den Leerenruinen im fernen Nordwesten." },
+  // Stufe 64: Sturmlande – eigene Map der Sturmklinge, nur per Zug
+  // durch die neutrale Tiefenstadt (kein Schiff, kein Schwimmen)
+  { id: "rotkueste", name: "Rotküste & Rotsegel", levelMin: 1, levelMax: 12, x: -720, z: 800, r: 190, hint: "Eigene Map der Sturmklinge: Nur per Sturmzug durch die neutrale Tiefenstadt (Grauwacht → Tiefenstadt → Sturmbahnhof Klingenhafen, 60 Gold). Übers Sturmmeer kommt niemand – Schwimmen und Schiffe sind gesperrt." },
+  { id: "klingenhafen", name: "Klingenhafen & Rotwald", levelMin: 1, levelMax: 23, x: -990, z: 1000, r: 230, hint: "Von Rotsegel nach Westen in die Hauptstadt Klingenhafen (Sturmbahnhof südlich vor dem Südtor). Fremde Fraktionen werden in allen Sturmlande-Siedlungen von den Wachen angegriffen!" },
+  { id: "sturmsee", name: "Sturmsee & Mühlenau", levelMin: 12, levelMax: 26, x: -950, z: 1280, r: 300, hint: "Von Klingenhafen nach Süden: Sturmsee, Segelhafen, Mühlenau und die Wrackruinen." },
+  { id: "klingenberge", name: "Klingenberge & Wrackruinen", levelMin: 16, levelMax: 36, x: -1230, z: 1200, r: 330, hint: "Felsenwacht, Klingenminen und Weltboss Vharra in den Wrackruinen im fernen Südwesten." },
 ];
 /** Gebiets-Route in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const ZONE_ROUTE: ZoneRouteDef[] = ZONE_ROUTE_RAW.map((e) => ({
@@ -2907,6 +2994,11 @@ export function zoneLevelLabel(zoneName: string): string {
     ["Sternenau", 12, 26], ["Mondspitze", 16, 30], ["Schattenmoor", 16, 30],
     ["Schattenlager", 16, 30], ["Kristallberge", 22, 34], ["Leerenruinen", 26, 36],
     ["Kristalldorf", 20, 28], ["Silberhain", 6, 12], ["Mondbahnhof", 1, 16], // Stufe 61
+    ["Silberacker", 6, 13], ["Lichterau", 10, 18], ["Moorhof", 12, 20], ["Sternenfeld", 16, 26], // Stufe 63 Bauerndörfer
+    ["Rotsegel", 1, 12], ["Sturmacker", 8, 16], ["Segelhafen", 12, 20], ["Mühlenau", 14, 22], // Stufe 64 Sturmlande
+    ["Klingenhafen", 1, 23], ["Rotwald", 8, 18], ["Sturmsee", 12, 26], ["Sturmbahnhof", 1, 16],
+    ["Felsenwacht", 20, 30], ["Wrackdorf", 20, 30], ["Klingenlager", 16, 26], ["Klingenberge", 20, 34],
+    ["Wrackruinen", 24, 36], ["Sturmlaterne", 24, 34],
   ];
   for (const [part, lo, hi] of partLevels) {
     if (zoneName.includes(part)) return `Level ${lo}–${hi}`;
@@ -4718,7 +4810,9 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
 // ─────────────────────────────────────────────────────────────────────────────
 export const SIDE_QUESTS: SideQuestDef[] = [
   ...scaleXZ(SIDE_QUESTS_RAW),
-  // Stufe 61: Zug-Quest (Ziel Tiefenstadt = Instanz-Koordinaten)
+  // Stufe 62/63/64: Quest-Ziele sind Rohkoordinaten und werden wie
+  // SIDE_QUESTS_RAW auf die 1326-m-Welt skaliert (Marker/Distanz).
+  ...scaleXZ<SideQuestDef>([
   // ── Stufe 62 (Rainer): Fraktion 2 viel voller – vier neue
   // Questreihen in den Mondlanden, wie bei Fraktion 1, eigener Stil.
   // Silberküste leben (Silberhain/Silberdorf/Mondhafen, Lv. 5–12)
@@ -4743,7 +4837,57 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq62_schatten3", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Kristallschleiferin Mira Kristall", title: "Silberadern der Kristallberge", desc: "Baue 12× Silbererz an den Silberadern der Kristallberge ab (Taste E) – ich schleife daraus die Kristalle für Noctaras Laternen.", kind: "gather", target: "silbererz", count: 12, xp: 2100, gold: 1800, x: -1280, z: -230, recommendedLevel: 26 },
   { id: "sq62_schatten4", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Moorläuferin Fenja Schatten", title: "Hexen des Schattenmoors", desc: "Schattenhexen führen die Moorschatten an. Erlege 6 von ihnen im tiefen Schattenmoor und brich ihren Bann.", kind: "kill", target: "schattenhexe", count: 6, xp: 2500, gold: 2150, x: -1280, z: 130, recommendedLevel: 28 },
   { id: "sq62_schatten5", chain: "schatten-kristall", chainName: "Schattenlande & Kristallberge", giver: "Kristallschleiferin Mira Kristall", title: "Golems und Leerenwächter", desc: "Kristallgolems bewachen die alten Adern, Leerenwächter die Ruinen im Nordwesten. Zerschlage 7 Kristallgolems – dann ist der Weg in die Leerenruinen offen.", kind: "kill", target: "kristallgolem-mond", count: 7, xp: 3100, gold: 2700, tokens: 60, gearQuality: 0.85, rewardTitle: "Kristallbrecher der Nachtwacht", x: -1290, z: -260, recommendedLevel: 31 },
-  // Zug & Unterstadt
+  // ── Stufe 63 (Rainer): Fraktion 2 mehr Quests, Dörfer, Bauern,
+  // voller – vier neue Bauerndörfer mit eigenen Questreihen.
+  // Silberacker (Bauerndorf an der Küstenstraße, Lv. 6–13)
+  { id: "sq63_silberacker1", chain: "silberacker", chainName: "Silberacker · Bauerndorf", giver: "Dorfschulzin Alva Silber", title: "Willkommen in Silberacker", desc: "Reise von Silberdorf auf der Küstenstraße nach Silberacker, unserem Bauerndorf zwischen Silberdorf und Silberhain. Felder, Schafe und der Dorfteich warten – im Dorf bist du sicher.", kind: "visit", target: "silberacker", count: 1, xp: 320, gold: 240, x: -724, z: 28, recommendedLevel: 6 },
+  { id: "sq63_silberacker2", chain: "silberacker", chainName: "Silberacker · Bauerndorf", giver: "Bauer Henning Silber", title: "Hirsche im Silberkorn", desc: "Silberhirsche fressen unser Silberkorn östlich des Dorfs. Vertreibe 7 von ihnen draußen auf den Feldern – im Dorf selbst steht kein Feind.", kind: "kill", target: "silberhirsch", count: 7, xp: 420, gold: 330, x: -660, z: 40, recommendedLevel: 8 },
+  { id: "sq63_silberacker3", chain: "silberacker", chainName: "Silberacker · Bauerndorf", giver: "Bäuerin Mira Silber", title: "Fisch für die Erntehelfer", desc: "Unsere Erntehelfer brauchen Fisch: Fange 3 Silberfische am Silberacker-Teich östlich des Dorfs (Angelplatz am Steg, Taste E, Schwimmer beobachten).", kind: "gather", target: "fisch", count: 3, xp: 520, gold: 420, x: -676, z: 8, recommendedLevel: 9 },
+  { id: "sq63_silberacker4", chain: "silberacker", chainName: "Silberacker · Bauerndorf", giver: "Dorfschulzin Alva Silber", title: "Spinnen in den Kornfeldern", desc: "Mondspinnen haben sich in den Feldern nördlich von Silberacker eingenistet. Erlege 8 von ihnen, dann ist die Ernte sicher.", kind: "kill", target: "mondspinne", count: 8, xp: 760, gold: 620, gearQuality: 0.55, rewardTitle: "Freund von Silberacker", x: -724, z: -36, recommendedLevel: 12 },
+  // Lichterau (Bauerndorf im Mondwald, Lv. 12–19)
+  { id: "sq63_lichterau1", chain: "lichterau", chainName: "Lichterau · Mondwiesen", giver: "Dorfschulze Bram Licht", title: "Lichterau im Mondwald", desc: "Südlich des Mondsees, an der Straße von Noctara, liegt unser Bauerndorf Lichterau. Sieh es dir an – Mondwiesen, Felder und der Lichterau-Teich warten.", kind: "visit", target: "lichterau", count: 1, xp: 650, gold: 520, x: -1004, z: -216, recommendedLevel: 12 },
+  { id: "sq63_lichterau2", chain: "lichterau", chainName: "Lichterau · Mondwiesen", giver: "Bäuerin Sanna Licht", title: "Wölfe vor den Weiden", desc: "Mondwölfe reißen unsere Schafe auf den Weiden westlich von Lichterau. Erlege 8 von ihnen draußen im Mondwald.", kind: "kill", target: "mondwolf", count: 8, xp: 850, gold: 700, x: -1070, z: -216, recommendedLevel: 14 },
+  { id: "sq63_lichterau3", chain: "lichterau", chainName: "Lichterau · Mondwiesen", giver: "Bauer Tam Licht", title: "Holz für Zäune und Scheunen", desc: "Für neue Zäune und die Scheune brauche ich Holz: Sammle 12× Holz an den markierten Bäumen im Mondwald (Taste E).", kind: "gather", target: "holz", count: 12, xp: 980, gold: 820, x: -940, z: -170, recommendedLevel: 16 },
+  { id: "sq63_lichterau4", chain: "lichterau", chainName: "Lichterau · Mondwiesen", giver: "Dorfschulze Bram Licht", title: "Bären an den Bienenstöcken", desc: "Mondbären plündern unsere Bienenstöcke östlich von Lichterau. Erlege 6 von ihnen und rette den Honig der Nachtwacht.", kind: "kill", target: "mondbaer", count: 6, xp: 1350, gold: 1120, gearQuality: 0.65, rewardTitle: "Freund von Lichterau", x: -930, z: -230, recommendedLevel: 18 },
+  // Moorhof (Bauernhof-Dorf am Schattenmoor, Lv. 16–23)
+  { id: "sq63_moorhof1", chain: "moorhof", chainName: "Moorhof · Schattenmoor", giver: "Hofschulzin Fenja Moor", title: "Der Moorhof", desc: "Auf der Südstraße zwischen Silberdorf und Schattenlager liegt der Moorhof, unser Bauerndorf am Rand des Schattenmoors. Reise dorthin und sieh dich um – im Dorf bist du sicher.", kind: "visit", target: "moorhof", count: 1, xp: 950, gold: 780, x: -1084, z: 132, recommendedLevel: 16 },
+  { id: "sq63_moorhof2", chain: "moorhof", chainName: "Moorhof · Schattenmoor", giver: "Bauer Odo Moor", title: "Schatten auf den Moorfeldern", desc: "Schattenläufer stehlen unsere Ernte auf den Feldern östlich des Moorhofs. Vertreibe 8 von ihnen.", kind: "kill", target: "schattenlaeufer", count: 8, xp: 1200, gold: 1000, x: -1010, z: 150, recommendedLevel: 18 },
+  { id: "sq63_moorhof3", chain: "moorhof", chainName: "Moorhof · Schattenmoor", giver: "Bäuerin Ilse Moor", title: "Aale aus dem Moorhof-Teich", desc: "Im Moorhof-Teich südwestlich des Dorfs beißen Moor-Aale – am besten nachts. Fange 2 Moor-Aale am Angelsteg (Taste E).", kind: "gather", target: "aal", count: 2, xp: 1450, gold: 1200, x: -1128, z: 176, recommendedLevel: 20 },
+  { id: "sq63_moorhof4", chain: "moorhof", chainName: "Moorhof · Schattenmoor", giver: "Hofschulzin Fenja Moor", title: "Moorschatten vor dem Hof", desc: "Moorschatten kriechen aus dem Sumpf auf unsere Felder. Vernichte 8 von ihnen westlich des Moorhofs – im Dorf halten die Wachen (Level 20) alles feindfrei.", kind: "kill", target: "moorschatten", count: 8, xp: 1850, gold: 1550, gearQuality: 0.7, rewardTitle: "Freund des Moorhofs", x: -1150, z: 140, recommendedLevel: 22 },
+  // Sternenfeld (Bauerndorf in den Sternenlanden, Lv. 20–28)
+  { id: "sq63_sternenfeld1", chain: "sternenfeld", chainName: "Sternenfeld · Sternenlande", giver: "Dorfschulzin Yuna Feld", title: "Sternenfeld in den Sternenlanden", desc: "Südöstlich von Sternenau liegt Sternenfeld, unser Bauerndorf unter den Sternen. Reise dorthin – Felder, Schafe und der Sternenfeld-Teich warten.", kind: "visit", target: "sternenfeld", count: 1, xp: 1400, gold: 1150, x: -1004, z: -452, recommendedLevel: 20 },
+  { id: "sq63_sternenfeld2", chain: "sternenfeld", chainName: "Sternenfeld · Sternenlande", giver: "Bauer Corin Feld", title: "Eber in den Sternenfeldern", desc: "Schatteneber wühlen unsere Felder nördlich von Sternenfeld um. Erlege 8 von ihnen draußen in den Sternenwiesen.", kind: "kill", target: "schatteneber", count: 8, xp: 1700, gold: 1420, x: -1004, z: -390, recommendedLevel: 22 },
+  { id: "sq63_sternenfeld3", chain: "sternenfeld", chainName: "Sternenfeld · Sternenlande", giver: "Bäuerin Alba Feld", title: "Mondblumen fürs Erntefest", desc: "Für unser Erntefest brauche ich Mondblumen: Ernte 12× Kraut an den leuchtenden Kräutern rund um Mondsee und Sternenfeld (Taste E).", kind: "gather", target: "kraut", count: 12, xp: 1950, gold: 1650, x: -980, z: -330, recommendedLevel: 24 },
+  { id: "sq63_sternenfeld4", chain: "sternenfeld", chainName: "Sternenfeld · Sternenlande", giver: "Dorfschulzin Yuna Feld", title: "Wölfe und Leerengestalten", desc: "Sternenwölfe jagen unsere Hirten südlich von Sternenfeld. Erlege 9 von ihnen und bringe Ruhe über die Sternenlande.", kind: "kill", target: "sternenwolf", count: 9, xp: 2450, gold: 2100, tokens: 40, gearQuality: 0.78, rewardTitle: "Freund von Sternenfeld", x: -1004, z: -520, recommendedLevel: 27 },
+  // Bauernleben in den bestehenden Dörfern (parallel)
+  { id: "sq63_bauern1", chain: "bauernleben-mondlande", chainName: "Bauernleben · Mondlande", giver: "Bauer Henning Silber", title: "Ernte für Noctara", desc: "Stelle 8 Gegenstände an einer Werkbank in einem Dorf der Mondlande her – Noctara kauft Handgemachtes von unseren Bauern.", kind: "craft", target: "any", count: 8, xp: 900, gold: 780, x: -724, z: 28, recommendedLevel: 13 },
+  { id: "sq63_bauern2", chain: "bauernleben-mondlande", chainName: "Bauernleben · Mondlande", giver: "Bäuerin Sanna Licht", title: "Karpfen fürs Dorfessen", desc: "Fange 3 Karpfen an einem Teich der Mondlande – Silberacker, Lichterau oder Sternenfeld, ganz wie du willst (Angelplatz am Steg).", kind: "gather", target: "karpfen", count: 3, xp: 1250, gold: 1050, x: -1048, z: -252, recommendedLevel: 17 },
+  { id: "sq63_bauern3", chain: "bauernleben-mondlande", chainName: "Bauernleben · Mondlande", giver: "Bauer Odo Moor", title: "Sicherer Weg zum Schattenlager", desc: "Moorschatten lauern auf dem Weg vom Moorhof zum Schattenlager. Vernichte 7 von ihnen und halte die Südstraße offen.", kind: "kill", target: "moorschatten", count: 7, xp: 1750, gold: 1480, x: -1140, z: 90, recommendedLevel: 21 },
+  { id: "sq63_bauern4", chain: "bauernleben-mondlande", chainName: "Bauernleben · Mondlande", giver: "Bauer Corin Feld", title: "Silber für Pflüge und Sensen", desc: "Baue 10× Silbererz an den Silberadern der Mondlande ab (Taste E) – unsere Schmiede macht daraus Pflüge und Sensen für alle Dörfer.", kind: "gather", target: "silbererz", count: 10, xp: 2200, gold: 1900, gearQuality: 0.72, rewardTitle: "Bauernfreund der Mondlande", x: -960, z: -330, recommendedLevel: 25 },
+  // Stufe 64 (Rainer): Fraktion 3 fertig – Sturmlande der Sturmklinge,
+  // eigene Map, eigener Stil (rot/Messing, Leuchttürme, Rotwald).
+  { id: "sq64_klingen1", chain: "klingenhafen", chainName: "Klingenhafen · Hauptstadt der Sturmklinge", giver: "Kapitänin Mara Sturm", title: "Willkommen in Klingenhafen", desc: "Willkommen in Klingenhafen, Hauptstadt der Sturmklinge in den Sturmlanden! Sieh dir den Klingenplatz an – Markt, Handwerk und Gasthaus warten. In der Stadt bist du sicher, Feinde stehen nur draußen.", kind: "visit", target: "klingenhafen", count: 1, xp: 900, gold: 750, x: -1020, z: 980, recommendedLevel: 18 },
+  { id: "sq64_klingen2", chain: "klingenhafen", chainName: "Klingenhafen · Hauptstadt der Sturmklinge", giver: "Hauptmann Korvin Sturm", title: "Segelpiraten vor den Toren", desc: "Segelpiraten lagern draußen vor den Toren von Klingenhafen und überfallen unsere Karawanen. Vertreibe 8 von ihnen in der Wildnis – in der Stadt halten unsere Wachen (Level 35) alles feindfrei.", kind: "kill", target: "segelpirat", count: 8, xp: 1400, gold: 1150, x: -900, z: 980, recommendedLevel: 20 },
+  { id: "sq64_klingen3", chain: "klingenhafen", chainName: "Klingenhafen · Hauptstadt der Sturmklinge", giver: "Händlerin Liora Sturm", title: "Waren für den Klingenmarkt", desc: "Der Klingenmarkt braucht Nachschub: Sammle 12× Holz im Rotwald westlich der Stadt (Taste E an den markierten Bäumen).", kind: "gather", target: "holz", count: 12, xp: 1600, gold: 1350, x: -900, z: 860, recommendedLevel: 21 },
+  { id: "sq64_klingen4", chain: "klingenhafen", chainName: "Klingenhafen · Hauptstadt der Sturmklinge", giver: "Kapitänin Mara Sturm", title: "Wölfe des Rotwalds", desc: "Rotwölfe machen die Straße nach Rotsegel unsicher. Erlege 8 von ihnen draußen im Rotwald, dann bist du ein Freund von Klingenhafen.", kind: "kill", target: "rotwolf", count: 8, xp: 2100, gold: 1800, gearQuality: 0.68, rewardTitle: "Freund von Klingenhafen", x: -880, z: 900, recommendedLevel: 23 },
+  { id: "sq64_rotsegel1", chain: "rotsegel", chainName: "Rotsegel · Fischerdorf", giver: "Dorfschulzin Alva Rot", title: "Das Fischerdorf Rotsegel", desc: "An der Ostküste der Sturmlande liegt Rotsegel, unser Fischerdorf mit roten Segeln. Reise dorthin und sieh dich um – im Dorf bist du sicher.", kind: "visit", target: "rotsegel", count: 1, xp: 320, gold: 240, x: -700, z: 760, recommendedLevel: 6 },
+  { id: "sq64_rotsegel2", chain: "rotsegel", chainName: "Rotsegel · Fischerdorf", giver: "Fischer Henning Rot", title: "Krabben am Strand", desc: "Sturmkrabben zwicken unsere Fischer am Strand östlich von Rotsegel. Erlege 7 von ihnen draußen an der Küste.", kind: "kill", target: "sturmkrabbe", count: 7, xp: 420, gold: 330, x: -620, z: 760, recommendedLevel: 8 },
+  { id: "sq64_rotsegel3", chain: "rotsegel", chainName: "Rotsegel · Fischerdorf", giver: "Bäuerin Mira Rot", title: "Fisch fürs Dorf", desc: "Fange 3 Fische am Rotsegel-Teich nordöstlich des Dorfs (Angelplatz am Steg, Taste E, Schwimmer beobachten).", kind: "gather", target: "fisch", count: 3, xp: 520, gold: 420, x: -652, z: 724, recommendedLevel: 9 },
+  { id: "sq64_rotsegel4", chain: "rotsegel", chainName: "Rotsegel · Fischerdorf", giver: "Dorfschulzin Alva Rot", title: "Wölfe vor den Netzen", desc: "Rotwölfe reißen unsere Netze westlich von Rotsegel. Erlege 8 von ihnen, dann ist das Dorf sicher.", kind: "kill", target: "rotwolf", count: 8, xp: 760, gold: 620, gearQuality: 0.55, rewardTitle: "Freund von Rotsegel", x: -780, z: 760, recommendedLevel: 12 },
+  { id: "sq64_sturmacker1", chain: "sturmacker", chainName: "Sturmacker · Bauerndorf", giver: "Dorfschulze Bram Sturm", title: "Das Bauerndorf Sturmacker", desc: "Südlich von Rotsegel liegt Sturmacker, unser Bauerndorf mit Feldern und Schafen. Reise dorthin – im Dorf bist du sicher.", kind: "visit", target: "sturmacker", count: 1, xp: 650, gold: 520, x: -800, z: 1080, recommendedLevel: 12 },
+  { id: "sq64_sturmacker2", chain: "sturmacker", chainName: "Sturmacker · Bauerndorf", giver: "Bäuerin Sanna Sturm", title: "Eber im Korn", desc: "Klippeneber wühlen unsere Felder östlich von Sturmacker um. Erlege 8 von ihnen draußen auf den Äckern.", kind: "kill", target: "klippeneber", count: 8, xp: 850, gold: 700, x: -720, z: 1080, recommendedLevel: 14 },
+  { id: "sq64_sturmacker3", chain: "sturmacker", chainName: "Sturmacker · Bauerndorf", giver: "Bauer Tam Sturm", title: "Kräuter für die Scheune", desc: "Sammle 12× Kraut an den markierten Pflanzen rund um Sturmacker (Taste E) – für Tee, Salben und die Erntehelfer.", kind: "gather", target: "kraut", count: 12, xp: 980, gold: 820, x: -760, z: 1020, recommendedLevel: 16 },
+  { id: "sq64_sturmacker4", chain: "sturmacker", chainName: "Sturmacker · Bauerndorf", giver: "Dorfschulze Bram Sturm", title: "Bären an den Bienenstöcken", desc: "Sturmbären plündern unsere Bienenstöcke westlich von Sturmacker. Erlege 6 von ihnen und rette den Honig.", kind: "kill", target: "sturmbaer", count: 6, xp: 1350, gold: 1120, gearQuality: 0.65, rewardTitle: "Freund von Sturmacker", x: -880, z: 1080, recommendedLevel: 18 },
+  { id: "sq64_felsen1", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Hofschulzin Fenja Fels", title: "Die Felsenwacht", desc: "Im Westen der Sturmlande, an den Klingenbergen, liegt die Felsenwacht. Reise dorthin und sieh dir das Klippendorf an.", kind: "visit", target: "felsenwacht", count: 1, xp: 1200, gold: 1000, x: -1220, z: 1080, recommendedLevel: 22 },
+  { id: "sq64_felsen2", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Bergmann Odo Fels", title: "Silber aus den Klingenbergen", desc: "Baue 10× Silbererz an den Silberadern der Klingenberge ab (Taste E) – unsere Klippenschmiede macht daraus Klingen für die Sturmklinge.", kind: "gather", target: "silbererz", count: 10, xp: 1500, gold: 1300, x: -1300, z: 1240, recommendedLevel: 24 },
+  { id: "sq64_felsen3", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Bäuerin Ilse Fels", title: "Geister in den Wrackruinen", desc: "Wrackgeister spuken in den Wrackruinen im Süden. Vernichte 8 von ihnen draußen bei den Ruinen – im Dorf halten die Wachen (Level 30) alles feindfrei.", kind: "kill", target: "wrackgeist", count: 8, xp: 1900, gold: 1600, x: -1260, z: 1480, recommendedLevel: 26 },
+  { id: "sq64_felsen4", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Hofschulzin Fenja Fels", title: "Piraten am Klingenlager", desc: "Segelpiraten haben sich am Klingenlager nördlich der Felsenwacht festgesetzt. Vertreibe 9 von ihnen.", kind: "kill", target: "segelpirat", count: 9, xp: 2400, gold: 2050, gearQuality: 0.72, rewardTitle: "Freund der Felsenwacht", x: -1180, z: 820, recommendedLevel: 28 },
+  { id: "sq64_segel1", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Der Hafen Segelhafen", desc: "An der Ostküste liegt Segelhafen, unser Hafen mit roten Segeln und Leuchtturm. Reise dorthin – aber merk dir: Übers Meer fährt kein Schiff zwischen den Fraktions-Maps, nur der Zug durch die Tiefenstadt.", kind: "visit", target: "segelhafen", count: 1, xp: 950, gold: 780, x: -640, z: 1180, recommendedLevel: 16 },
+  { id: "sq64_segel2", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Fischerin Runa Segel", title: "Fisch vom Kai", desc: "Fange 3 Fische am Kai von Segelhafen (Angelplatz am Steg, Taste E, Schwimmer beobachten).", kind: "gather", target: "fisch", count: 3, xp: 1200, gold: 1000, x: -640, z: 1236, recommendedLevel: 18 },
+  { id: "sq64_segel3", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Krabben am Kai", desc: "Sturmkrabben knacken unsere Fässer am Strand südlich von Segelhafen. Erlege 8 von ihnen draußen an der Küste.", kind: "kill", target: "sturmkrabbe", count: 8, xp: 1450, gold: 1200, x: -600, z: 1260, recommendedLevel: 20 },
+  { id: "sq64_segel4", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Kapitän Corvin Segel", title: "Die Sturmlaterne", desc: "Reise zur Sturmlaterne, unserem Leuchtturm im Süden der Sturmlande, und sieh dir das Sturmmeer von oben an.", kind: "visit", target: "sturmlaterne", count: 1, xp: 1850, gold: 1550, gearQuality: 0.7, rewardTitle: "Freund von Segelhafen", x: -760, z: 1460, recommendedLevel: 22 },
+  ]),
+  // Zug & Unterstadt (Instanz-Koordinaten, nie skalieren)
   { id: "sq_zug1", chain: "zug-unterstadt", chainName: "Zug & Unterstadt", giver: "Schaffnerin Nyra Mond", title: "Der Zug durch die Tiefenstadt", desc: "Ich fahre den Mondzug: Mondbahnhof Noctara ↔ Tiefenstadt (60 Gold). Von der Tiefenstadt geht es weiter nach Grauwacht auf Map 1. Übers Meer kommt dagegen niemand. Fahre einmal in die neutrale Tiefenstadt und sieh dir den Hauptbahnhof an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
   { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Schaffnerin Mila", title: "Die Tiefenbahn", desc: "Vom Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg) fährt die Tiefenbahn in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Steige mit E in den Zug und fahre hin. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
@@ -5086,7 +5230,7 @@ export function createCharacter(init: {
     professions,
     quests,
     pos: (() => { const sp = factionSpawn(init.faction); return { x: sp.x, z: sp.z }; })(), // Stufe 51: Start in eigener Fraktions-Hauptstadt
-    shrines: init.faction === "nachtwacht" ? ["noctara"] : ["stadt"], // Stufe 60: Nachtwacht startet in Noctara
+    shrines: init.faction === "nachtwacht" ? ["noctara"] : init.faction === "sturmklinge" ? ["klingenhafen"] : ["stadt"], // Stufe 60/64: Start in eigener Hauptstadt
     innRespawn: "",
     houseMarked: false,
     houseTeleportAt: 0,
@@ -5094,9 +5238,11 @@ export function createCharacter(init: {
     discoveredCells: seedDiscoveryCells([
       init.faction === "nachtwacht"
         ? { x: -1020 * WORLD_SCALE, z: -24 * WORLD_SCALE } // Stufe 60: Noctara
-        : { x: 0, z: 72 * WORLD_SCALE },
+        : init.faction === "sturmklinge"
+          ? { x: -1020 * WORLD_SCALE, z: 980 * WORLD_SCALE } // Stufe 64: Klingenhafen
+          : { x: 0, z: 72 * WORLD_SCALE },
     ]),
-    discoveredPois: init.faction === "nachtwacht" ? ["noctara"] : ["stadt"],
+    discoveredPois: init.faction === "nachtwacht" ? ["noctara"] : init.faction === "sturmklinge" ? ["klingenhafen"] : ["stadt"],
     house: false,
     houseOpen: false,
     minimapZoom: 2,
@@ -5787,6 +5933,13 @@ export function normalizeState(raw: unknown): GameState | null {
     noctara: { x: -1008, z: -28 }, mondhafen: { x: -632, z: 182 }, // Stufe 60
     silberdorf: { x: -792, z: 112 }, mondsee: { x: -900, z: -248 },
     sternenau: { x: -1132, z: -352 },
+    // Stufe 63/64: Bauerndörfer + Sturmlande
+    silberacker: { x: -716, z: 20 }, lichterau: { x: -996, z: -208 },
+    moorhof: { x: -1076, z: 124 }, sternenfeld: { x: -996, z: -444 },
+    klingenhafen: { x: -1008, z: 992 }, rotsegel: { x: -692, z: 752 },
+    sturmacker: { x: -792, z: 1072 }, segelhafen: { x: -632, z: 1172 },
+    muehlenau: { x: -996, z: 1232 }, felsenwacht: { x: -1212, z: 1072 },
+    wrackdorf: { x: -1132, z: 1392 },
   };
   if (!Array.isArray(s.discoveredCells)) {
     const pts = (s.shrines ?? ["stadt"])
@@ -5808,12 +5961,14 @@ export function normalizeState(raw: unknown): GameState | null {
     if (!s.discoveredPois.includes("stadt")) s.discoveredPois.push("stadt");
   }
   // Instanz-Koordinaten nie als Weltposition laden (sonst Einsinken/Clamp).
-  // Stufe 60: Weltgrenzen Mond- + Nord- + Ostlande (roh x −1450…980,
-  // z −810…335). Instanzen x~4000 resetten weiter.
+  // Stufe 60/64: Weltgrenzen Mond- + Nord- + Ost- + Sturmlande
+  // (roh x −1450…980, z −810…1560). Instanzen x~4000 resetten weiter,
+  // verletzte Stände landen in der eigenen Fraktions-Hauptstadt.
   if (!s.pos || !Number.isFinite(s.pos.x) || !Number.isFinite(s.pos.z)
     || s.pos.x > 980 * WORLD_SCALE || s.pos.x < -1450 * WORLD_SCALE
-    || s.pos.z < -810 * WORLD_SCALE || s.pos.z > 335 * WORLD_SCALE) {
-    s.pos = { x: 0, z: 79 * WORLD_SCALE };
+    || s.pos.z < -810 * WORLD_SCALE || s.pos.z > 1560 * WORLD_SCALE) {
+    const sp = factionSpawn(s.faction);
+    s.pos = { x: sp.x, z: sp.z };
   }
   s.faceShape = Math.max(0, Math.min(3, s.faceShape ?? 0));
   s.eyeColor = Math.max(0, Math.min(5, s.eyeColor ?? 0));

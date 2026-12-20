@@ -7,21 +7,21 @@ import { readFileSync } from "node:fs";
 import {
   REGIONS, REGION_ROUTE, SIDE_QUESTS, FISHING_SPOTS, VIEWPOINTS,
   STARSTONES, UNDERGROUND_CITY, WAREHOUSES, WORLD_SCALE, regionAt,
-} from "../src/game/state";
-import { terrainHeight, POIS, ZONE_RADIUS, ROAD_SEGMENTS, SHRINE_POINTS, WORLD_BOSSES, INNS, SAFE_ZONES } from "../src/game/engine";
-import { MAP_BOUND_MIN_X, MAP_BOUND_MIN_Z, MAP_MAX_X, discoveryCellsAround, sanitizeDiscoveryCells } from "../src/game/karte";
+} from "../quellcode/src/game/state";
+import { terrainHeight, POIS, ZONE_RADIUS, ROAD_SEGMENTS, SHRINE_POINTS, WORLD_BOSSES, INNS, SAFE_ZONES } from "../quellcode/src/game/engine";
+import { MAP_BOUND_MIN_X, MAP_BOUND_MIN_Z, MAP_MAX_X, discoveryCellsAround, sanitizeDiscoveryCells } from "../quellcode/src/game/karte";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const state = read("../src/game/state.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
-const pkg = JSON.parse(read("../package.json")) as { version: string };
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const state = read("../quellcode/src/game/state.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
+const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.2.1 Stufe 62 (Stufe-55-Länder erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 (Stufe-55-Länder erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
@@ -67,11 +67,11 @@ check("Instanzen x=4000, Schwelle 2000, Ostlande darunter",
   && WAREHOUSES.some((w) => w.id === "tiefenstadt" && w.x === 4150)
   && 975 * WORLD_SCALE < 2000);
 check("Weltgrenzen lassen Nord/Ost zu (Clamp + Spielstand)",
-  engine.includes("-800 * WORLD_SCALE, 330 * WORLD_SCALE")
+  engine.includes("-800 * WORLD_SCALE, 1560 * WORLD_SCALE")
   && engine.includes("975 * WORLD_SCALE")
   && state.includes("980 * WORLD_SCALE") && state.includes("-810 * WORLD_SCALE"));
 check("Radius-Laden umfasst Mond/Nord/Ost, Instanzen bleiben an",
-  engine.includes("x > -2450 && x < 1750 && z > -1450 && z < 750")
+  engine.includes("x > -2450 && x < 1750 && z > -1450 && z < 2750")
   && engine.includes("px > INSTANCE_X || pz > 1000")
   && engine.includes("radiusDetail"));
 check("Bau-Funktionen vor Vegetation/Skalierung, Tore mit Level",

@@ -124,7 +124,7 @@ BAZAAR_STALLS,
 npcShopForNpcName,
 UNDERGROUND_CITY,
 UNDERGROUND_STATIONS,
-MAP_DEFS, MOND_TRAIN_PRICE, SEA_BARRIER_X, GUARD_ZONES, guardZoneAt, mapIdAt, sameMap,
+MAP_DEFS, MOND_TRAIN_PRICE, STURM_TRAIN_PRICE, SEA_BARRIER_X, GUARD_ZONES, guardZoneAt, mapIdAt, sameMap,
 type MapId, type FactionId
 } from "./state";
 
@@ -247,6 +247,32 @@ const POIS_RAW = [
   { id: "schattenkatakomben", name: "Katakomben des Schattenmoors (Expedition)", x: -1120, z: 70, icon: "🌑" },
   { id: "kristallminen", name: "Kristallminen von Noctara (Expedition)", x: -1310, z: -250, icon: "💎" },
   { id: "archiv-der-leere", name: "Archiv der Leere (Expedition)", x: -1260, z: -520, icon: "📚" },
+  // Stufe 63 (Rainer): neue Bauerndörfer + Angel-Teiche der Mondlande
+  { id: "silberacker", name: "Bauerndorf Silberacker", x: -724, z: 28, icon: "🌾" },
+  { id: "lichterau", name: "Bauerndorf Lichterau", x: -1004, z: -216, icon: "🌾" },
+  { id: "moorhof", name: "Bauerndorf Moorhof", x: -1084, z: 132, icon: "🌾" },
+  { id: "sternenfeld", name: "Bauerndorf Sternenfeld", x: -1004, z: -452, icon: "🌾" },
+  { id: "silberacker-teich", name: "Silberacker-Teich (Angeln)", x: -676, z: 8, icon: "🎣" },
+  { id: "lichterau-teich", name: "Lichterau-Teich (Angeln)", x: -1048, z: -252, icon: "🎣" },
+  { id: "moorhof-teich", name: "Moorhof-Teich (Angeln)", x: -1128, z: 176, icon: "🎣" },
+  { id: "sternenfeld-teich", name: "Sternenfeld-Teich (Angeln)", x: -952, z: -488, icon: "🎣" },
+  // Stufe 64 (Rainer): Fraktion 3 fertig – Sturmlande der Sturmklinge
+  { id: "klingenhafen", name: "Klingenhafen (Hauptstadt der Sturmklinge)", x: -1020, z: 980, icon: "⚔️" },
+  { id: "sturmbahnhof", name: "Sturmbahnhof Klingenhafen · Zug in die Tiefenstadt", x: -1020, z: 1086, icon: "🚂" },
+  { id: "rotsegel", name: "Fischerdorf Rotsegel", x: -700, z: 760, icon: "⛵" },
+  { id: "sturmacker", name: "Bauerndorf Sturmacker", x: -800, z: 1080, icon: "🌾" },
+  { id: "segelhafen", name: "Segelhafen (Hafen der Sturmklinge)", x: -640, z: 1180, icon: "⚓" },
+  { id: "muehlenau", name: "Mühlenau", x: -1004, z: 1240, icon: "🌾" },
+  { id: "felsenwacht", name: "Felsenwacht (Klippendorf)", x: -1220, z: 1080, icon: "🪨" },
+  { id: "klingenlager", name: "Klingenlager", x: -1180, z: 820, icon: "🏕️" },
+  { id: "wrackdorf", name: "Wrackdorf", x: -1140, z: 1400, icon: "🏡" },
+  { id: "sturmsee", name: "Sturmsee", x: -900, z: 1320, icon: "🎣" },
+  { id: "rotwald", name: "Rotwald", x: -900, z: 860, icon: "🌲" },
+  { id: "klingenberge", name: "Klingenberge", x: -1300, z: 1240, icon: "⛰️" },
+  { id: "wrackruinen", name: "Wrackruinen", x: -1260, z: 1480, icon: "🏛️" },
+  { id: "sturmlaterne", name: "Sturmlaterne (Leuchtturm)", x: -760, z: 1460, icon: "🗼" },
+  { id: "sturmkueste", name: "Sturmküste", x: -640, z: 900, icon: "🌊" },
+  { id: "wrackhoehle", name: "Wrackhöhle (Expedition)", x: -1260, z: 1460, icon: "🦑" },
 ] as const;
 
 /**
@@ -285,6 +311,13 @@ const ZONE_RADIUS_RAW: Record<string, number> = {
   // Stufe 61: neue Orte der Mondlande + Tiefenstadt
   mondbahnhof: 40, kristalldorf: 66, silberhain: 64,
   schattenkatakomben: 46, kristallminen: 46, "archiv-der-leere": 46,
+  // Stufe 63: Bauerndörfer + Teiche
+  silberacker: 58, lichterau: 58, moorhof: 56, sternenfeld: 58,
+  "silberacker-teich": 30, "lichterau-teich": 30, "moorhof-teich": 30, "sternenfeld-teich": 30,
+  klingenhafen: 118, sturmbahnhof: 40, rotsegel: 62, sturmacker: 58,
+  segelhafen: 76, muehlenau: 58, felsenwacht: 66, klingenlager: 52,
+  wrackdorf: 62, sturmsee: 92, rotwald: 110, klingenberge: 110,
+  wrackruinen: 104, sturmlaterne: 72, sturmkueste: 110, wrackhoehle: 46,
   tiefenstadt: 260,
 };
 export const ZONE_RADIUS: Record<string, number> = Object.fromEntries(
@@ -358,6 +391,22 @@ export const ROAD_SEGMENTS: [number, number, number, number][] = [
   [-1220, -180, -1270, -215], [-1270, -215, -1310, -250], // Kristalldorf → Kristallminen
   [-1180, 40, -1120, 70], // Schattenlager → Katakomben des Schattenmoors
   [-1260, -540, -1260, -520], // Leerenruinen → Archiv der Leere
+  // Stufe 63: Straßen zu den neuen Bauerndörfern
+  [-800, 120, -724, 28], [-724, 28, -700, -80], // Silberdorf → Silberacker → Silberhain
+  [-1020, -40, -1004, -216], [-1004, -216, -912, -252], // Noctara → Lichterau → Mondsee
+  [-980, 110, -1084, 132], [-1084, 132, -1180, 40], // Südstraße → Moorhof → Schattenlager
+  [-1140, -360, -1004, -452], [-1004, -452, -820, -500], [-820, -500, -760, -520], // Sternenau → Sternenfeld → Mondspitze
+  // Stufe 64: Straßennetz der Sturmlande (Fraktion 3)
+  [-700, 760, -800, 900], [-800, 900, -1020, 980],
+  [-1020, 980, -1020, 1086],
+  [-1020, 1086, -900, 1120], [-900, 1120, -800, 1080],
+  [-800, 1080, -700, 1180], [-700, 1180, -640, 1180],
+  [-1020, 980, -1004, 1240], [-1004, 1240, -900, 1276],
+  [-1004, 1240, -1140, 1400], [-1140, 1400, -1260, 1480],
+  [-1020, 980, -1180, 820], [-1180, 820, -1220, 1080],
+  [-1220, 1080, -1300, 1240], [-1220, 1080, -1140, 1400],
+  [-640, 1180, -700, 1340], [-700, 1340, -760, 1460],
+  [-700, 760, -640, 900], [-640, 900, -640, 1180],
 ];
 
 export const POIS = [
@@ -384,6 +433,28 @@ const FERRY_PIERS_RAW = [
 export const FERRY_PIERS = FERRY_PIERS_RAW.map((p) => ({ ...p, x: p.x * WORLD_SCALE, z: p.z * WORLD_SCALE }));
 
 /**
+ * Stufe 63 (Rainer): Mehr Teiche zum Fischen in den Mondlanden.
+ * Eine Quelle für Gelände-Becken (terrainHeight), Wasserstand
+ * (waterLevelAt), Wasserfläche/Steg/Angelplatz (buildMondlande63)
+ * und die Angelstellen in state.ts (FISHING_SPOTS, gleiche IDs).
+ * shore = Punkt am Ufer, an dem der Angelplatz steht (Wurf ins Wasser).
+ */
+export const MOND_PONDS = [
+  { id: "silberacker-teich", name: "Silberacker-Teich", x: -676, z: 8, r: 15, waterY: 2.0, shoreX: -688, shoreZ: 8 },
+  { id: "silberdorf-teich", name: "Silberdorf-Teich", x: -848, z: 176, r: 14, waterY: 2.05, shoreX: -848, shoreZ: 164 },
+  { id: "lichterau-teich", name: "Lichterau-Teich", x: -1048, z: -252, r: 15, waterY: 2.5, shoreX: -1048, shoreZ: -240 },
+  { id: "mondwald-teich", name: "Mondwald-Teich", x: -884, z: -196, r: 14, waterY: 2.55, shoreX: -884, shoreZ: -184 },
+  { id: "moorhof-teich", name: "Moorhof-Teich", x: -1128, z: 176, r: 15, waterY: 1.4, shoreX: -1128, shoreZ: 164 },
+  { id: "sternenfeld-teich", name: "Sternenfeld-Teich", x: -952, z: -488, r: 15, waterY: 2.7, shoreX: -952, shoreZ: -476 },
+] as const;
+
+/** Stufe 64: Angel-Teiche der Sturmlande (wie MOND_PONDS). */
+export const STURM_PONDS = [
+  { id: "rotsegel-teich", name: "Rotsegel-Teich", x: -652, z: 708, r: 14, waterY: 2.0, shoreX: -652, shoreZ: 724 },
+  { id: "sturmacker-teich", name: "Sturmacker-Teich", x: -848, z: 1144, r: 14, waterY: 2.4, shoreX: -848, shoreZ: 1128 },
+] as const;
+
+/**
  * Stufe 43: Gasthäuser als Respawn-Punkt wie in New World – bei der
  * Wirtin am Gasthaus mit E setzen, nach dem Tod dort erwachen.
  * x/z = Punkt vor der Gasthaustür, an dem man erwacht.
@@ -403,6 +474,18 @@ const INNS_RAW = [
   { id: "kristalldorf", name: "Gasthaus „Zum Violetten Kristall“", city: "Kristalldorf", innkeeper: "Wirtin Violetta Kristall", x: -1232, z: -168 },
   { id: "silberhain", name: "Gasthaus „Zum Silbernen Netz“", city: "Silberhain", innkeeper: "Wirtin Alba Silber", x: -712, z: -68 },
   { id: "silberdorf", name: "Gasthaus „Zur Silberlinde“", city: "Silberdorf", innkeeper: "Wirtin Lina Silber", x: -812, z: 108 },
+  // Stufe 63: Gasthäuser der neuen Bauerndörfer
+  { id: "silberacker", name: "Gasthaus „Zum Silberkorn“", city: "Silberacker", innkeeper: "Wirtin Rosa Silber", x: -748, z: 16 },
+  { id: "lichterau", name: "Gasthaus „Zur Mondwiese“", city: "Lichterau", innkeeper: "Wirtin Lumen Licht", x: -1028, z: -228 },
+  { id: "moorhof", name: "Gasthaus „Zum Moorlicht“", city: "Moorhof", innkeeper: "Wirtin Fenja Moor", x: -1108, z: 120 },
+  { id: "sternenfeld", name: "Gasthaus „Zur Sternenähre“", city: "Sternenfeld", innkeeper: "Wirtin Stella Feld", x: -1028, z: -464 },
+  { id: "klingenhafen", name: "Gasthaus „Zum Roten Segel“", city: "Klingenhafen", innkeeper: "Wirtin Lumen Sturm", x: -1060, z: 1018 },
+  { id: "rotsegel", name: "Gasthaus „Zum Roten Netz“", city: "Rotsegel", innkeeper: "Wirtin Alba Rot", x: -724, z: 748 },
+  { id: "sturmacker", name: "Gasthaus „Zur Sturmähre“", city: "Sturmacker", innkeeper: "Wirtin Rosa Sturm", x: -824, z: 1068 },
+  { id: "segelhafen", name: "Gasthaus „Zum Sturmanker“", city: "Segelhafen", innkeeper: "Wirtin Ondine Segel", x: -664, z: 1168 },
+  { id: "muehlenau", name: "Gasthaus „Zur Windmühle“", city: "Mühlenau", innkeeper: "Wirtin Stella Mühle", x: -1028, z: 1228 },
+  { id: "felsenwacht", name: "Gasthaus „Zur Klippe“", city: "Felsenwacht", innkeeper: "Wirtin Violetta Fels", x: -1244, z: 1068 },
+  { id: "wrackdorf", name: "Gasthaus „Zum Wrack“", city: "Wrackdorf", innkeeper: "Wirtin Fenja Wrack", x: -1164, z: 1388 },
 ] as const;
 /** Gasthäuser in der 1326-m-Welt (Rohkoordinaten × WORLD_SCALE). */
 export const INNS = [
@@ -445,6 +528,18 @@ const SHRINE_POINTS_RAW = [
   // Stufe 61: Schreine der neuen Mondlande-Dörfer
   { id: "kristalldorf", name: "Kristalldorf", x: -1212, z: -172 },
   { id: "silberhain", name: "Silberhain", x: -692, z: -72 },
+  // Stufe 63: Schreine der neuen Bauerndörfer
+  { id: "silberacker", name: "Bauerndorf Silberacker", x: -716, z: 20 },
+  { id: "lichterau", name: "Bauerndorf Lichterau", x: -996, z: -208 },
+  { id: "moorhof", name: "Bauerndorf Moorhof", x: -1076, z: 124 },
+  { id: "sternenfeld", name: "Bauerndorf Sternenfeld", x: -996, z: -444 },
+  { id: "klingenhafen", name: "Klingenhafen (Hauptstadt der Sturmklinge)", x: -1008, z: 992 },
+  { id: "rotsegel", name: "Fischerdorf Rotsegel", x: -692, z: 752 },
+  { id: "sturmacker", name: "Bauerndorf Sturmacker", x: -792, z: 1072 },
+  { id: "segelhafen", name: "Segelhafen", x: -632, z: 1172 },
+  { id: "muehlenau", name: "Mühlenau", x: -996, z: 1232 },
+  { id: "felsenwacht", name: "Felsenwacht", x: -1212, z: 1072 },
+  { id: "wrackdorf", name: "Wrackdorf", x: -1132, z: 1392 },
 ] as const;
 
 export const SHRINE_POINTS = SHRINE_POINTS_RAW.map((p) => ({ ...p, x: W(p.x), z: W(p.z) }));
@@ -464,7 +559,7 @@ export const LAVA_SEGMENTS: [number, number, number, number][] =
 // (wie der Haus-Innenraum). Betreten per Portal in der Welt oder über den
 // Dungeonfinder im Menü, jeweils mit Lade-Übergang. Gruppenmitglieder sind
 // ehrlich simuliert, bis das Multiplayer-Backend echte Spieler bringt.
-export type DungeonId = "karath" | "frosthoehle" | "moorruine" | "glutkammer" | "weinkeller" | "sonnentempel" | "schattenkatakomben" | "kristallminen" | "archiv-der-leere";
+export type DungeonId = "karath" | "frosthoehle" | "moorruine" | "glutkammer" | "weinkeller" | "sonnentempel" | "schattenkatakomben" | "kristallminen" | "archiv-der-leere" | "wrackhoehle" | "klingenminen" | "sturmarchiv";
 export type DungeonDifficulty = "normal" | "schwer" | "mutiert";
 export interface DungeonDef {
   id: DungeonId;
@@ -548,6 +643,30 @@ const DUNGEONS_RAW: DungeonDef[] = [
     desc: "Verbotene Schriften unter den Leerenruinen: Leerenwächter, Leerenfallen, Runensiegel und der Leerenarchivar selbst.",
     lootItem: "arkanessenz", accent: "#7e57c2",
   },
+  // Stufe 64 (Rainer): Eigene Dungeons der Sturmlande (Fraktion 3) im
+  // rot-messingfarbenen Sturmklinge-Stil. Eingänge liegen auf der
+  // Sturmlande-Map; betreten geht nur von dort.
+  {
+    id: "wrackhoehle", name: "Wrackhöhle der Sturmlande", region: "Wrackruinen (Sturmlande)", recommendedLevel: 18,
+    entrance: { x: -1260, z: 1460, label: "Wrackruinen" }, center: { x: 4000, z: 3360 },
+    midBoss: "Wrackhüterin Rhea", endBoss: "Der Krakenkönig",
+    desc: "Versunkene Schiffswracks unter den Wrackruinen: Wrackgeister, Sturmfallen, Runensiegel und der Krakenkönig.",
+    lootItem: "krakenzahn", accent: "#e57373",
+  },
+  {
+    id: "klingenminen", name: "Klingenminen von Klingenhafen", region: "Klingenberge (Sturmlande)", recommendedLevel: 24,
+    entrance: { x: -1310, z: 1230, label: "Klingenberge, westlich der Felsenwacht" }, center: { x: 4000, z: -1820 },
+    midBoss: "Minenaufseherin Juna", endBoss: "Der Klingenwächter",
+    desc: "Rote Stollen voller Silberadern: Klippenspinnen, Klingenfallen, Runensiegel und der erwachte Klingenwächter.",
+    lootItem: "silberbarren", accent: "#ffb74d",
+  },
+  {
+    id: "sturmarchiv", name: "Archiv des Sturms", region: "Sturmlaterne (Sturmlande)", recommendedLevel: 30,
+    entrance: { x: -760, z: 1440, label: "Sturmlaterne" }, center: { x: 4000, z: 3640 },
+    midBoss: "Archivarin der Winde", endBoss: "Der Sturmarchivar",
+    desc: "Verbotene Seekarten unter der Sturmlaterne: Sturmwächter, Windfallen, Runensiegel und der Sturmarchivar selbst.",
+    lootItem: "sturmsiegel", accent: "#ef5350",
+  },
 ];
 export const DUNGEONS: DungeonDef[] = DUNGEONS_RAW.map((d) => ({
   ...d, entrance: { ...d.entrance, x: W(d.entrance.x), z: W(d.entrance.z) },
@@ -563,6 +682,7 @@ export const WORLD_BOSSES_RAW = [
   { id: "varghul", name: "Varghul, der Steppenkönig", region: "Königssteppe (Nordlande)", x: 205, z: -625 }, // Stufe 54
   { id: "sylvaris", name: "Sylvaris, Herz des Smaragdwaldes", region: "Kristallruinen (Ostlande)", x: 815, z: -335 }, // Stufe 55
   { id: "selunara", name: "Selunara, Herrin der Mondlande", region: "Leerenruinen (Mondlande)", x: -1330, z: -610 }, // Stufe 60: Fraktion 2
+  { id: "vharra", name: "Vharra, Herrin der Sturmlande", region: "Wrackruinen (Sturmlande)", x: -1330, z: 1540 }, // Stufe 64: Fraktion 3
 ] as const;
 
 export const WORLD_BOSSES = WORLD_BOSSES_RAW.map((b) => ({ ...b, x: W(b.x), z: W(b.z) }));
@@ -729,7 +849,7 @@ export interface DialogState {
   /** Stufe 44/46: Dialogstimme einmal überspringen (Story-Dialog läuft). */
   voiceSkip?: boolean;
   /** Stufe 48: Quest am NPC – „Vorlesen“ liest die Quest, nicht den Gruß. */
-  voiceQuest?: { giver: string; title: string; desc: string };
+  voiceQuest?: { giver: string; title: string; desc: string; greeting?: string };
   options: { id: string; label: string }[];
 }
 interface DialogOption {
@@ -737,7 +857,12 @@ interface DialogOption {
   label: string;
   next?: string;
   panel?: string;
-  action?: "heal" | "buff" | "end";
+  // Stufe 63 (Rainer): Zug nur per NPC – Fahrt startet im Dialog
+  // beim Schaffner, nicht mehr per E am Abfahrtsposten.
+  action?: "heal" | "buff" | "end"
+    | "train-tiefenstadt" | "train-grauwacht"
+    | "train-mondlande" | "train-tiefenstadt-mond"
+    | "train-sturmlande" | "train-tiefenstadt-sturm";
 }
 interface DialogNode {
   text: string;
@@ -1496,6 +1621,141 @@ export const NPC_DIALOGS: Record<string, Record<string, DialogNode>> = {
       options: [{ id: "quests", label: "📜 Zeig mir die Quests.", panel: "quests" }, END],
     },
   },
+  // Stufe 63 (Rainer): Zug nur per NPC + Geschichte über das
+  // Fraktionsland. Die Schaffner erzählen, warum jede Fraktion ihr
+  // eigenes Land hat und warum der Zug durch die Tiefenstadt der
+  // einzige Weg ist – die Fahrt startet hier im Gespräch.
+  schaffnerin: {
+    start: {
+      text: "Einsteigen, bitte, {player}! Ich bin Schaffnerin Mila. Die Tiefenbahn fährt von hier, dem Tiefenbahnhof von Grauwacht, kostenlos in die neutrale Tiefenstadt. Fahren geht nur über mich – sprich mich an, dann geht es los. Willst du erst die Geschichte hören, warum es den Zug überhaupt gibt?",
+      options: [
+        { id: "fahren", label: "🚂 In die Tiefenstadt fahren (kostenlos)", action: "train-tiefenstadt" },
+        { id: "geschichte", label: "📖 Erzähl mir die Geschichte vom Fraktionsland.", next: "geschichte1" },
+        { id: "quests", label: "📜 Welche Aufgaben hast du für mich?", panel: "quests" },
+        END,
+      ],
+    },
+    geschichte1: {
+      text: "Früher war Auralis ein Land. Dann stritten die Fraktionen um Städte, Häfen und Felder, bis die Ältesten das Land teilten: Jede Fraktion bekam ihr eigenes Fraktionsland mit eigener Karte. Der Sonnenbund hält Grauwacht und das Umland hier auf Map 1, die Nachtwacht die Mondlande jenseits des Westmeers mit Noctara und ihren Bauerndörfern – und die Sturmklinge die Sturmlande im Süden mit Klingenhafen, Rotsegel, Segelhafen und der Sturmlaterne.",
+      options: [
+        { id: "weiter", label: "Und warum kann man nicht einfach rüberschwimmen?", next: "geschichte2" },
+        BACK, END,
+      ],
+    },
+    geschichte2: {
+      text: "Weil das Westmeer unüberquerbar ist: Strömungen reißen jedes Schiff und jeden Schwimmer fort. Das war Absicht der Ältesten – niemand soll heimlich in fremdes Fraktionsland eindringen. Wer trotzdem ankommt, wird von den Stadtwachen der fremden Fraktion erst gewarnt und dann angegriffen. Jede Siedlung hat ihre Wachen, alle mit demselben Level – Anfangsgebiet Level 10, weiter draußen höher, Noctara Level 35.",
+      options: [
+        { id: "weiter2", label: "Und die Tiefenstadt? Warum ist sie neutral?", next: "geschichte3" },
+        BACK, END,
+      ],
+    },
+    geschichte3: {
+      text: "Die Tiefenstadt liegt unter dem Berg, auf keiner Fraktions-Map. Dort gilt der Stadtfrieden: kein Kampf, alle Berufe, Markt und Bank für alle Fraktionen gemeinsam. Nur durch sie führt der Weg zwischen den Ländern – mit dem Zug. Von hier in die Tiefenstadt, dort am Hauptbahnhof in den Mondzug zum Mondbahnhof Noctara oder in den Sturmzug zum Sturmbahnhof Klingenhafen (je 60 Gold). So bleibt jedes Fraktionsland für sich – und trotzdem verbunden.",
+      options: [
+        { id: "fahren2", label: "🚂 Verstanden – in die Tiefenstadt fahren (kostenlos)", action: "train-tiefenstadt" },
+        BACK, END,
+      ],
+    },
+  },
+  schaffner: {
+    start: {
+      text: "Willkommen am Hauptbahnhof der Tiefenstadt, {player}! Ich bin Schaffner Bram. Drei Abfahrten gibt es hier – und alle gehen nur über mich: Tiefenbahn nach Grauwacht auf Map 1 (kostenlos), Mondzug in die Mondlande der Nachtwacht (60 Gold) und Sturmzug in die Sturmlande der Sturmklinge, Sturmbahnhof Klingenhafen (60 Gold). Wohin soll es gehen?",
+      options: [
+        { id: "grauwacht", label: "🚂 Tiefenbahn nach Grauwacht (kostenlos)", action: "train-grauwacht" },
+        { id: "mondlande", label: "🌙🚂 Mondzug in die Mondlande (60 Gold)", action: "train-mondlande" },
+        { id: "sturmlande", label: "⚔️🚂 Sturmzug in die Sturmlande (60 Gold)", action: "train-sturmlande" },
+        { id: "geschichte", label: "📖 Erzähl mir die Geschichte vom Fraktionsland.", next: "geschichte1" },
+        END,
+      ],
+    },
+    geschichte1: {
+      text: "Die Tiefenstadt ist der Knoten zwischen den Fraktionsländern. Jede Fraktion sieht nur ihre eigene Map: Der Sonnenbund lebt auf Map 1 um Grauwacht, die Nachtwacht in den Mondlanden mit Noctara als Hauptstadt und die Sturmklinge in den Sturmlanden mit Klingenhafen. Dazwischen liegen unüberquerbare Meere – kein Schiff, kein Schwimmen, kein heimliches Eindringen.",
+      options: [
+        { id: "weiter", label: "Was passiert Fremden in den Mondlanden?", next: "geschichte2" },
+        BACK, END,
+      ],
+    },
+    geschichte2: {
+      text: "Die Stadtwachen der Nachtwacht warnen fremde Fraktionen 8 Sekunden lang – wer bleibt, wird angegriffen. Kein Schaden aus der Luft, nur echte Wachen mit Level über dem Kopf, in jeder Siedlung alle gleich stark: Silberhain Level 10, Silberacker 12, Lichterau 18, Moorhof 20, Sternenfeld 25, Noctara 35. In der Tiefenstadt dagegen gilt Frieden für alle – hier unten kämpft niemand.",
+      options: [
+        { id: "weiter2", label: "Und die Bauern in den Mondlanden?", next: "geschichte3" },
+        BACK, END,
+      ],
+    },
+    geschichte3: {
+      text: "Die Mondlande leben von ihren Dörfern: Silberdorf, Silberhain, Kristalldorf, Sternenau – und den Bauerndörfern Silberacker, Lichterau, Moorhof und Sternenfeld mit Feldern, Schafen und Angel-Teichen. Die Bauern erzählen dir gern mehr und geben dir Arbeit. Aber merk dir: Als Fremder bleibst du in ihren Siedlungen nur geduldet, bis die Wachen kommen. Der Zug zurück fährt ab Mondbahnhof Noctara – auch nur über die Schaffnerin dort.",
+      options: [
+        { id: "sturmlande2", label: "⚔️🚂 Sturmzug in die Sturmlande (60 Gold)", action: "train-sturmlande" },
+        { id: "mondlande2", label: "🌙🚂 Mondzug in die Mondlande (60 Gold)", action: "train-mondlande" },
+        { id: "grauwacht2", label: "🚂 Tiefenbahn nach Grauwacht (kostenlos)", action: "train-grauwacht" },
+        BACK, END,
+      ],
+    },
+  },
+  schaffnerin_mond: {
+    start: {
+      text: "Einsteigen, bitte, {player}! Ich bin Schaffnerin Nyra Mond. Der Mondzug fährt vom Mondbahnhof Noctara zurück in die neutrale Tiefenstadt – 60 Gold, und fahren geht nur über mich. Von dort geht die Tiefenbahn kostenlos weiter nach Grauwacht auf Map 1. Übers Westmeer kommt dagegen niemand: kein Schiff, kein Schwimmen.",
+      options: [
+        { id: "fahren", label: "🌙🚂 In die Tiefenstadt fahren (60 Gold)", action: "train-tiefenstadt-mond" },
+        { id: "geschichte", label: "📖 Erzähl mir die Geschichte vom Fraktionsland.", next: "geschichte1" },
+        { id: "quests", label: "📜 Welche Aufgaben hast du für mich?", panel: "quests" },
+        END,
+      ],
+    },
+    geschichte1: {
+      text: "Die Mondlande sind das Fraktionsland der Nachtwacht – unsere eigene Map, silber-violett, mit Noctara als Hauptstadt, Mondhafen an der Küste und Dörfern wie Silberdorf, Silberhain, Kristalldorf und Sternenau. Dazu die Bauerndörfer Silberacker, Lichterau, Moorhof und Sternenfeld, wo unsere Bauern Felder bestellen, Schafe hüten und an den Teichen angeln.",
+      options: [
+        { id: "weiter", label: "Warum greifen eure Wachen Fremde an?", next: "geschichte2" },
+        BACK, END,
+      ],
+    },
+    geschichte2: {
+      text: "Weil die Ältesten das Land geteilt haben, damit jede Fraktion in Frieden ihr Land aufbaut. Fremde werden in unseren Siedlungen 8 Sekunden gewarnt – wer bleibt, wird von echten Stadtwachen angegriffen, alle mit demselben Level je Ort: hier am Mondbahnhof Level 25, in Noctara 35, in Silberhain nur 10. Kein Schaden aus der Luft, das wäre unehrlich.",
+      options: [
+        { id: "weiter2", label: "Und die Tiefenstadt verbindet alles?", next: "geschichte3" },
+        BACK, END,
+      ],
+    },
+    geschichte3: {
+      text: "Genau. Die Tiefenstadt unter dem Berg gehört keiner Fraktion – dort handeln, craften und wohnen alle friedlich zusammen. Nur der Zug durch sie verbindet die Fraktionsländer. Wer von Map 1 zu uns will, fährt Tiefenbahn nach unten und Mondzug hierher. Und wer zurück will, spricht mich an – so einfach ist das.",
+      options: [
+        { id: "fahren2", label: "🌙🚂 Verstanden – in die Tiefenstadt fahren (60 Gold)", action: "train-tiefenstadt-mond" },
+        BACK, END,
+      ],
+    },
+  },
+  schaffnerin_sturm: {
+    start: {
+      text: "Einsteigen, bitte, {player}! Ich bin Schaffnerin Rhea Sturm. Der Sturmzug fährt vom Sturmbahnhof Klingenhafen zurück in die neutrale Tiefenstadt – 60 Gold, und fahren geht nur über mich. Von dort geht es weiter nach Grauwacht oder in die Mondlande. Übers Meer kommt dagegen niemand: kein Schiff, kein Schwimmen.",
+      options: [
+        { id: "fahren", label: "⚔️🚂 In die Tiefenstadt fahren (60 Gold)", action: "train-tiefenstadt-sturm" },
+        { id: "geschichte", label: "📖 Erzähl mir die Geschichte vom Fraktionsland.", next: "geschichte1" },
+        { id: "quests", label: "📜 Welche Aufgaben hast du für mich?", panel: "quests" },
+        END,
+      ],
+    },
+    geschichte1: {
+      text: "Die Sturmlande sind das Fraktionsland der Sturmklinge – unsere eigene Map im Süden, rot und messingfarben, mit Klingenhafen als Hauptstadt, dem Fischerdorf Rotsegel, dem Hafen Segelhafen, Bauerndörfern wie Sturmacker und Mühlenau, der Felsenwacht an den Klingenbergen und der Sturmlaterne über dem Sturmmeer.",
+      options: [
+        { id: "weiter", label: "Warum greifen eure Wachen Fremde an?", next: "geschichte2" },
+        BACK, END,
+      ],
+    },
+    geschichte2: {
+      text: "Weil die Ältesten das Land geteilt haben, damit jede Fraktion ihr Land in Frieden aufbaut. Fremde werden in unseren Siedlungen 8 Sekunden gewarnt – wer bleibt, wird von echten Stadtwachen angegriffen, alle mit demselben Level je Ort: Rotsegel Level 10, Sturmacker 15, Segelhafen 20, hier am Sturmbahnhof 25, Klingenhafen 35. Kein Schaden aus der Luft, das wäre unehrlich.",
+      options: [
+        { id: "weiter2", label: "Und die Tiefenstadt verbindet alles?", next: "geschichte3" },
+        BACK, END,
+      ],
+    },
+    geschichte3: {
+      text: "Genau. Die Tiefenstadt unter dem Berg gehört keiner Fraktion – dort handeln, craften und wohnen alle friedlich zusammen. Nur der Zug durch sie verbindet die Fraktionsländer: Sturmzug hierher, Mondzug in die Mondlande, Tiefenbahn nach Grauwacht. Und wer zurück will, spricht mich an – so einfach ist das.",
+      options: [
+        { id: "fahren2", label: "⚔️🚂 Verstanden – in die Tiefenstadt fahren (60 Gold)", action: "train-tiefenstadt-sturm" },
+        BACK, END,
+      ],
+    },
+  },
   sim: {
     start: {
       text: "Hey {player}! Ich bin {name}. Schön, dich hier draußen zu treffen – Auralis wird von Tag zu Tag größer.",
@@ -1651,6 +1911,8 @@ interface Npc {
     retreatUntil: number;
     /** Rainer: Wachen sind tötbar – tot bis Respawn am Posten. */
     deadUntil: number;
+    /** Zeitpunkt des Todes (0 = lebt) – für die Umfall-Animation. */
+    deadAt: number;
     /** Spieler hat diese Wache angegriffen: sie + Kollegen wehren sich. */
     aggroUntil: number;
   };
@@ -1948,6 +2210,20 @@ const SAFE_ZONES_RAW: { name: string; x: number; z: number; r: number }[] = [
   { name: "Kristalldorf", x: -1220, z: -180, r: 50 },
   { name: "Silberhain", x: -700, z: -80, r: 50 },
   { name: "Mondbahnhof Noctara", x: -1020, z: 66, r: 36 },
+  // Stufe 63: neue Bauerndörfer feindfrei (Feinde nur draußen)
+  { name: "Silberacker", x: -724, z: 28, r: 48 },
+  { name: "Lichterau", x: -1004, z: -216, r: 48 },
+  { name: "Moorhof", x: -1084, z: 132, r: 46 },
+  { name: "Sternenfeld", x: -1004, z: -452, r: 48 },
+  { name: "Klingenhafen", x: -1020, z: 980, r: 112 },
+  { name: "Sturmbahnhof Klingenhafen", x: -1020, z: 1086, r: 36 },
+  { name: "Rotsegel", x: -700, z: 760, r: 50 },
+  { name: "Sturmacker", x: -800, z: 1080, r: 48 },
+  { name: "Segelhafen", x: -640, z: 1180, r: 56 },
+  { name: "Mühlenau", x: -1004, z: 1240, r: 48 },
+  { name: "Klingenlager", x: -1180, z: 820, r: 38 },
+  { name: "Felsenwacht", x: -1220, z: 1080, r: 50 },
+  { name: "Wrackdorf", x: -1140, z: 1400, r: 50 },
 ];
 
 /** Laufzeit-Zonen (neue Koordinaten, Radius mit Stadtanlage skaliert). */
@@ -2065,7 +2341,7 @@ export function terrainHeight(x: number, z: number): number {
   if (worldScaled) { x /= WORLD_SCALE; z /= WORLD_SCALE; }
   const qx = Math.round(x * 4);
   const qz = Math.round(z * 4);
-  const key = (qx + 4000) * 10000 + (qz + 4000);
+  const key = (qx + 8000) * 20000 + (qz + 8000); // Stufe 64: Sturmlande z roh bis 1580, kein Schlüssel-Überlauf
   const hit = terrainMemo.get(key);
   if (hit !== undefined) return hit + delta;
   const h = terrainHeightRaw(qx / 4, qz / 4);
@@ -2504,7 +2780,7 @@ function terrainHeightRaw(x: number, z: number): number {
         mh = 5.2 * (1 - sm) + mh * sm;
       }
       // Stadt-/Dorf-Plateaus eben (offen gebaut, nicht vollgestellt)
-      for (const [px, pz, pr, ph] of [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6], [-1220, -180, 52, 3.2], [-700, -80, 52, 2.4], [-1020, 66, 44, 3.4]] as [number, number, number, number][]) {
+      for (const [px, pz, pr, ph] of [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6], [-1220, -180, 52, 3.2], [-700, -80, 52, 2.4], [-1020, 66, 44, 3.4], [-724, 28, 50, 2.55], [-1004, -216, 50, 3.05], [-1084, 132, 48, 1.95], [-1004, -452, 50, 3.25]] as [number, number, number, number][]) {
         const d = Math.hypot(x - px, z - pz);
         if (d < pr + 26) {
           const t = Math.max(0, (d - pr) / 26);
@@ -2515,6 +2791,67 @@ function terrainHeightRaw(x: number, z: number): number {
       // Mondhafen-Becken: südlich der Stadt fällt das Gelände ins Wasser
       if (z > 212 && x > -710 && x < -570) mh = Math.min(mh, 2.2 - (z - 212) * 0.2);
       const blended = mh * f + -3.2 * (1 - f);
+      h = Math.max(h, blended);
+    }
+  }
+  // ── Stufe 64: Sturmlande (Fraktion 3 · Sturmklinge) ───────────────────
+  // Eigene große Map im Süden: ca. 840 × 960 m Land, rot/Messing,
+  // Leuchttürme, Rotwald, Sturmsee, Klingenberge, Wrackruinen.
+  // Durch das Sturmmeer von Mondlanden/Map 1 getrennt (nur Zug).
+  {
+    const sdx = Math.max(-1400 - x, x + 560, 0);
+    const sdz = Math.max(680 - z, z - 1520, 0);
+    const sd = Math.hypot(sdx, sdz);
+    if (sd < 80) {
+      const f = smooth01(1 - sd / 80);
+      let sh =
+        3.1 +
+        Math.sin(x * 0.010 + 0.7) * 2.0 +
+        Math.cos(z * 0.011 + 2.0) * 2.2 +
+        Math.sin((x - z) * 0.005 + 0.4) * 1.6;
+      for (const [px, pz, ph] of [[-1360, 1240, 42], [-1320, 1080, 36], [-1380, 1420, 44], [-1240, 1540, 40], [-1060, 1560, 36], [-860, 1550, 32], [-660, 1520, 26], [-760, 1460, 15], [-1340, 820, 24], [-1370, 700, 20]] as [number, number, number][]) {
+        const d = Math.hypot(x - px, z - pz);
+        sh += Math.max(0, ph - d * 0.34);
+      }
+      // Sturmsee: echtes Becken, Wasserlinie h=1,0 bei r=42
+      const seeD = Math.hypot(x + 900, z - 1320);
+      if (seeD < 66) {
+        const prof: [number, number][] = [[0, -1.5], [23, -1.2], [33, -0.3], [42, 1.0], [46, 1.6], [54, 2.4]];
+        let ph = prof[prof.length - 1]![1];
+        for (let i = 1; i < prof.length; i++) {
+          if (seeD <= prof[i]![0]) {
+            const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
+            ph = h0 + (h1 - h0) * ((seeD - r0) / (r1 - r0));
+            break;
+          }
+        }
+        const t = Math.max(0, Math.min(1, (seeD - 52) / 12));
+        const sm = t * t * (3 - 2 * t);
+        sh = ph * (1 - sm) + sh * sm;
+      }
+      const ruinD = Math.hypot(x + 1260, z - 1480);
+      if (ruinD < 52) {
+        const t = Math.max(0, (ruinD - 32) / 20);
+        const sm = t * t * (3 - 2 * t);
+        sh = 4.8 * (1 - sm) + sh * sm;
+      }
+      const arenaD = Math.hypot(x + 1330, z - 1540);
+      if (arenaD < 40) {
+        const t = Math.max(0, (arenaD - 24) / 16);
+        const sm = t * t * (3 - 2 * t);
+        sh = 5.2 * (1 - sm) + sh * sm;
+      }
+      for (const [px, pz, pr, ph] of [[-1020, 980, 118, 3.8], [-640, 1180, 58, 2.2], [-700, 760, 52, 2.4], [-800, 1080, 50, 2.6], [-1004, 1240, 50, 3.0], [-1220, 1080, 52, 3.2], [-1180, 820, 40, 1.8], [-1140, 1400, 50, 3.2], [-1020, 1086, 44, 3.4]] as [number, number, number, number][]) {
+        const d = Math.hypot(x - px, z - pz);
+        if (d < pr + 26) {
+          const t = Math.max(0, (d - pr) / 26);
+          const sm = t * t * (3 - 2 * t);
+          sh = ph * (1 - sm) + sh * sm;
+        }
+      }
+      // Segelhafen-Becken östlich der Stadt ins Wasser
+      if (x > -590 && z > 1110 && z < 1250) sh = Math.min(sh, 2.2 - (x + 590) * 0.2);
+      const blended = sh * f + -3.2 * (1 - f);
       h = Math.max(h, blended);
     }
   }
@@ -2563,6 +2900,23 @@ function terrainHeightRaw(x: number, z: number): number {
     [-1120, 70, 20, 1.85, 999, -999],   // Stufe 61: Eingang Schattenkatakomben trocken
     [-1310, -250, 20, 3.45, 999, -999], // Stufe 61: Eingang Kristallminen trocken
     [-1260, -520, 20, 4.85, 999, -999], // Stufe 61: Eingang Archiv der Leere trocken
+
+    [-724, 28, 44, 2.6, 999, -999],     // Stufe 63: Silberacker trocken/eben
+    [-1004, -216, 44, 3.1, 999, -999],  // Stufe 63: Lichterau trocken/eben
+    [-1084, 132, 42, 2.0, 999, -999],   // Stufe 63: Moorhof trocken/eben
+    [-1004, -452, 44, 3.3, 999, -999],  // Stufe 63: Sternenfeld trocken/eben
+    [-1020, 980, 112, 3.85, 999, -999], // Stufe 64: Klingenhafen
+    [-640, 1180, 50, 2.25, 999, -999],  // Segelhafen
+    [-700, 760, 46, 2.45, 999, -999],   // Rotsegel
+    [-800, 1080, 44, 2.65, 999, -999],  // Sturmacker
+    [-1004, 1240, 44, 3.05, 999, -999], // Mühlenau
+    [-1220, 1080, 46, 3.25, 999, -999], // Felsenwacht
+    [-1180, 820, 34, 1.85, 999, -999],  // Klingenlager
+    [-1140, 1400, 44, 3.25, 999, -999], // Wrackdorf
+    [-1020, 1086, 40, 3.45, 999, -999], // Sturmbahnhof
+    [-1260, 1460, 20, 4.85, 999, -999], // Wrackhöhle Eingang
+    [-1310, 1230, 20, 3.45, 999, -999], // Klingenminen Eingang
+    [-760, 1440, 20, 4.85, 999, -999],  // Sturmarchiv Eingang
   ];
   for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
     // Stufe 19: Plateau läuft am Ufer sanft aus (Strandböschung über ~16 m)
@@ -2596,6 +2950,11 @@ function terrainHeightRaw(x: number, z: number): number {
   if (z > 212 && x > -730 && x < -550) {
     const basin = Math.max(-3.0, 2.2 - (z - 212) * 0.2)
       + Math.max(0, Math.abs(x + 640) - 45) * 0.12;
+    h = Math.min(h, basin);
+  }
+  if (x > -590 && z > 1090 && z < 1270) {
+    const basin = Math.max(-3.0, 2.2 - (x + 590) * 0.2)
+      + Math.max(0, Math.abs(z - 1180) - 45) * 0.12;
     h = Math.min(h, basin);
   }
   // 3) Straßen und Wege trocken halten (Mindesthöhe entlang der Routen,
@@ -2632,6 +2991,22 @@ function terrainHeightRaw(x: number, z: number): number {
     [-1220, -180, -1310, -250, 1.8], // Stufe 61: Kristalldorf → Kristallminen
     [-1180, 40, -1120, 70, 1.4],     // Stufe 61: Schattenlager → Katakomben
     [-800, 120, -1180, 40, 1.4],     // Stufe 60: Silberdorf → Schattenlager
+
+    [-800, 120, -724, 28, 1.6],      // Stufe 63: Silberdorf → Silberacker
+    [-724, 28, -700, -80, 1.6],      // Stufe 63: Silberacker → Silberhain
+    [-1020, -40, -1004, -216, 1.8],  // Stufe 63: Noctara → Lichterau
+    [-1004, -216, -912, -252, 1.8],  // Stufe 63: Lichterau → Mondsee
+    [-980, 110, -1084, 132, 1.5],    // Stufe 63: Südstraße → Moorhof
+    [-1084, 132, -1180, 40, 1.5],    // Stufe 63: Moorhof → Schattenlager
+    [-1140, -360, -1004, -452, 1.9], // Stufe 63: Sternenau → Sternenfeld
+    [-1004, -452, -760, -520, 1.9],  // Stufe 63: Sternenfeld → Mondspitze
+    [-700, 760, -1020, 980, 1.6], [-1020, 980, -1020, 1086, 1.8],
+    [-1020, 1086, -800, 1080, 1.6], [-800, 1080, -640, 1180, 1.6],
+    [-1020, 980, -1004, 1240, 1.8], [-1004, 1240, -900, 1276, 1.8],
+    [-1004, 1240, -1140, 1400, 1.8], [-1140, 1400, -1260, 1480, 1.8],
+    [-1020, 980, -1180, 820, 1.6], [-1180, 820, -1220, 1080, 1.6],
+    [-1220, 1080, -1300, 1240, 1.8], [-640, 1180, -760, 1460, 1.6],
+    [-700, 760, -640, 1180, 1.6],
   ];
   if (riverD > 8.5) {
     for (const [x1, z1, x2, z2, rh] of roadSegs) {
@@ -2644,6 +3019,28 @@ function terrainHeightRaw(x: number, z: number): number {
         h = h + (rh - h) * w;
       }
     }
+  }
+  // Stufe 63: Angel-Teiche der Mondlande als echtes Becken einschneiden
+  // (nach Dorf-Plateaus/Straßen, damit das Wasser unter dem Ufer liegt).
+  for (const pond of [...MOND_PONDS, ...STURM_PONDS]) {
+    const d = Math.hypot(x - pond.x, z - pond.z);
+    if (d >= pond.r + 10) continue;
+    const prof: [number, number][] = [
+      [0, pond.waterY - 1.35], [pond.r * 0.55, pond.waterY - 1.1],
+      [pond.r * 0.8, pond.waterY - 0.35], [pond.r, pond.waterY + 0.02],
+      [pond.r + 3, pond.waterY + 0.55], [pond.r + 7, pond.waterY + 0.95],
+    ];
+    let ph = prof[prof.length - 1]![1];
+    for (let i = 1; i < prof.length; i++) {
+      if (d <= prof[i]![0]) {
+        const [r0, h0] = prof[i - 1]!; const [r1, h1] = prof[i]!;
+        ph = h0 + (h1 - h0) * ((d - r0) / (r1 - r0));
+        break;
+      }
+    }
+    const t = Math.max(0, Math.min(1, (d - (pond.r + 4)) / 6));
+    const sm = t * t * (3 - 2 * t);
+    h = ph * (1 - sm) + h * sm;
   }
   // 3a) Stufe 22: Stadtplateaus wirklich glätten (nicht nur Mindesthöhe).
   // Vorher lag der Handwerksviertel-Platz auf einem ~6 m hohen Hügel und
@@ -2698,10 +3095,14 @@ function terrainHeightRaw(x: number, z: number): number {
   const inEastLand = x > 290 && x < 960 && z > -580 && z < 200; // Stufe 55: Ostlande sind trockenes Land
   const mondD = Math.hypot(x + 900, z + 300); // Stufe 60: Mondsee
   const inMondLand = x < -540 && x > -1430 && z > -730 && z < 262; // Stufe 60: Mondlande sind trockenes Land
+  const mondPond = MOND_PONDS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 2); // Stufe 63: Angel-Teiche
+  const sturmD = Math.hypot(x + 900, z - 1320); // Stufe 64: Sturmsee
+  const inSturmLand = x < -540 && x > -1430 && z > 620 && z < 1580; // Stufe 64: Sturmlande sind trockenes Land
+  const sturmPond = STURM_PONDS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 2);
   const inWaterBody =
     lakeD < 32 || oasisD < 10.5 || pondD < 9 || teichD < 15 || riverD < 11 ||
-    spiegelD < 45 || smaragdD < 46 || mondD < 46 || (z > 220 && x > -715 && x < -565) ||
-    (z >= 94 && !inEastLand && !inMondLand) || (edgeD > 322 && !inNorthLand && !inEastLand && !inMondLand) ||
+    spiegelD < 45 || smaragdD < 46 || mondD < 46 || mondPond || sturmD < 46 || sturmPond || (z > 220 && x > -715 && x < -565) ||
+    (z >= 94 && !inEastLand && !inMondLand && !inSturmLand) || (edgeD > 322 && !inNorthLand && !inEastLand && !inMondLand && !inSturmLand) ||
     islD <= 70 || junD <= 82;
   // Stufe 17: Trockene Mindesthöhe mit sanfter Wellenform statt flacher
   // Scheibe – Städte, Dörfer, Straßen und Wiesen liegen überall deutlich
@@ -2709,7 +3110,10 @@ function terrainHeightRaw(x: number, z: number): number {
   if (!inWaterBody) {
     const dryFloor = 0.52 + Math.sin(x * 0.11 + 1.7) * Math.cos(z * 0.09) * 0.13;
     // v1.9.2: Mindesthöhe am Wasserrand weich einblenden statt Stufe/Klippe
-    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, spiegelD - 45, smaragdD - 46, mondD - 46, inEastLand || inMondLand ? 999 : 94 - z);
+    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, spiegelD - 45, smaragdD - 46, mondD - 46, sturmD - 46,
+      ...MOND_PONDS.map((p) => Math.hypot(x - p.x, z - p.z) - (p.r + 2)),
+      ...STURM_PONDS.map((p) => Math.hypot(x - p.x, z - p.z) - (p.r + 2)),
+      inEastLand || inMondLand || inSturmLand ? 999 : 94 - z);
     const wDry = smooth01(waterDist / 10);
     if (h < dryFloor) h = h + (dryFloor - h) * wDry;
   }
@@ -3995,14 +4399,14 @@ export class Engine {
   private terrainHeightTexture(): THREE.DataTexture {
     if (this.heightTex) return this.heightTex;
     // Stufe 60: Höhenkarte deckt Mond- + Nord- + Ostlande ab (roh
-    // x −1475…1275 = 2750 m, z −875…1075 = 1950 m; Shader-UV gleich).
+    // x −1475…1275 = 2750 m, z −875…1725 = 2600 m inkl. Sturmlande; Shader-UV gleich).
     const N = this.lowPower ? 768 : 1536;
     this.heightTexN = N;
     const data = new Uint8Array(N * N);
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
         const x = (-1475 + (i / (N - 1)) * 2750) * WORLD_SCALE;
-        const z = (-875 + (j / (N - 1)) * 1950) * WORLD_SCALE;
+        const z = (-875 + (j / (N - 1)) * 2600) * WORLD_SCALE; // Stufe 64: Sturmlande
         const h = terrainHeightRaw(x / WORLD_SCALE, z / WORLD_SCALE) + terrainDeltaSample(x, z);
         data[j * N + i] = Math.max(0, Math.min(255, Math.round(((h + 12) / 72) * 255)));
       }
@@ -4023,7 +4427,7 @@ export class Engine {
     const N = this.heightTexN;
     const data = this.heightTex.image.data as Uint8Array;
     const spanX = 2750 * WORLD_SCALE; // Stufe 60: wie terrainHeightTexture
-    const spanZ = 1950 * WORLD_SCALE;
+    const spanZ = 2600 * WORLD_SCALE; // Stufe 64: Sturmlande
     const minHx = -1475 * WORLD_SCALE;
     const minHz = -875 * WORLD_SCALE;
     const i0 = Math.max(0, Math.floor(((minX - minHx) / spanX) * (N - 1)));
@@ -4129,6 +4533,10 @@ export class Engine {
   private terrainSegZ = 624;
   private terrainMeshHeight(x: number, z: number): number {
     if (!this.terrainGrid) return terrainHeight(x, z);
+    // Stufe 64: Sturmlande liegen südlich des Haupt-Meshes (eigenes Mesh,
+    // analytische Höhe = Mesh-Höhe, da gleiche Formel/Vertexdichte).
+    if (z > 425 * WORLD_SCALE || x < -1475 * WORLD_SCALE || x > 1275 * WORLD_SCALE || z < -875 * WORLD_SCALE)
+      return terrainHeight(x, z);
     const segX = this.terrainSegX;
     const segZ = this.terrainSegZ;
     const cellX = (2750 * WORLD_SCALE) / segX;
@@ -4352,6 +4760,7 @@ export class Engine {
   private longFrameLogAt = 0;
   private longFramesSuppressed = 0;
   private terrainMesh: THREE.Mesh | null = null;
+  private sturmTerrainMesh: THREE.Mesh | null = null; // Stufe 64
   private vegAllowed = true;
   private shaftsAllowed = true;
   private perfStats = { instancedMeshes: 0, instancedChunks: 0, chunkedInstances: 0, staticCullObjects: 0, sceneObjects: 0, mergedMeshes: 0, mergedChunks: 0, mergedTriangles: 0 };
@@ -5129,6 +5538,59 @@ export class Engine {
     });
   }
 
+  /** Stufe 64: Sturmzug Tiefenstadt → Sturmbahnhof Klingenhafen. */
+  rideTrainToSturmlande() {
+    if (!this.inUndergroundCity || this.transitioning) return;
+    if (this.inDungeon || this.inRaid || this.inHouseInstance || this.inGuildHall || this.duelState || this.outpost || this.warActive || this.arenaState) {
+      this.hooks.toast("Verlasse zuerst die laufende Instanz bzw. den PvP-Modus, bevor du in die Sturmlande fährst.", "#ef9a9a");
+      return;
+    }
+    if (this.state.gold < STURM_TRAIN_PRICE) {
+      this.hooks.toast(`🚂 Der Sturmzug in die Sturmlande kostet ${STURM_TRAIN_PRICE} Gold – du hast nur ${this.state.gold} Gold. Verdiene erst Gold in der Tiefenstadt oder auf deiner Map.`, "#ef9a9a");
+      return;
+    }
+    this.state.gold -= STURM_TRAIN_PRICE;
+    this.mounted = false;
+    this.transitionTeleport(
+      "⚔️🚂 Der Sturmzug fährt durch den Berg in die Sturmlande …",
+      W(-1020), W(1078), Math.PI,
+      () => {
+        this.inUndergroundCity = false;
+        this.questEvent("visit", "sturmbahnhof");
+        const foreign = this.state.faction !== "sturmklinge";
+        this.hooks.toast(foreign
+          ? "⚔️ Sturmbahnhof Klingenhafen – du bist als fremde Fraktion in den Sturmlanden der Sturmklinge! Die Wachen warnen dich und greifen nach kurzer Gnadenfrist an. Fliehe in die Wildnis oder fahre mit dem Zug zurück in die Tiefenstadt."
+          : "⚔️ Willkommen zu Hause in den Sturmlanden! Sturmbahnhof Klingenhafen, südlich vor dem Südtor der Hauptstadt. Der Zug zurück in die neutrale Tiefenstadt kostet 60 Gold.",
+          foreign ? "#ef9a9a" : "#ffd8a8");
+        this.hooks.chat("System", `${this.state.name} erreicht mit dem Sturmzug die Sturmlande.`, "Stadt");
+      },
+    );
+  }
+
+  /** Stufe 64: Sturmzug zurück: Sturmbahnhof Klingenhafen → Tiefenstadt. */
+  rideTrainToTiefenstadtFromSturm() {
+    if (this.inUndergroundCity || this.transitioning) return;
+    if (mapIdAt(this.player.position.x, this.player.position.z) !== "sturmlande") {
+      this.hooks.toast("🚂 Der Sturmzug fährt nur vom Sturmbahnhof Klingenhafen in den Sturmlanden ab.", "#ef9a9a");
+      return;
+    }
+    if (this.state.gold < STURM_TRAIN_PRICE) {
+      this.hooks.toast(`🚂 Der Sturmzug in die Tiefenstadt kostet ${STURM_TRAIN_PRICE} Gold – du hast nur ${this.state.gold} Gold.`, "#ef9a9a");
+      return;
+    }
+    this.state.gold -= STURM_TRAIN_PRICE;
+    this.mounted = false;
+    this.transitionTeleport(
+      "🚂 Der Sturmzug fährt durch den Berg zurück in die Tiefenstadt …",
+      UNDERGROUND_CITY.x, UNDERGROUND_CITY.z + 175, 0,
+      () => {
+        this.inUndergroundCity = true;
+        this.questEvent("visit", "tiefenstadt");
+        this.hooks.toast("🚂 Willkommen zurück in der neutralen Tiefenstadt. Von hier fährt die Tiefenbahn kostenlos nach Grauwacht – oder Mondzug/Sturmzug für 60 Gold in die anderen Fraktionsländer.", "#7fe7d2");
+      },
+    );
+  }
+
   /** Banner, Wappen, Trophäen und simulierte Mitglieder an den Spielstand angleichen. */
   syncGuildHallVisuals() {
     if (this.guildHallDynamic) {
@@ -5824,7 +6286,7 @@ export class Engine {
         // textureLod(0): kein implizites Mip-Derivativ, Sampling nach
         // discard ist sicher; Höhenkarte hat keine Mips.
         float terrainH(vec2 xz) {
-          vec2 huv = (xz - vec2(-2507.5, -1487.5)) / vec2(4675.0, 3315.0); // Stufe 60: roh x −1475/2750, z −875/1950, ×1,7
+          vec2 huv = (xz - vec2(-2507.5, -1487.5)) / vec2(4675.0, 4420.0); // Stufe 64: roh x −1475/2750, z −875/2600, ×1,7
           if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) return -12.0;
           return textureLod(uHeightMap, huv, 0.0).r * 72.0 - 12.0;
         }
@@ -5977,6 +6439,11 @@ export class Engine {
     if (Math.hypot(x - W(-140), z - W(-520)) < 41 * WORLD_SCALE) return 0.9; // Stufe 54: Spiegelsee
     if (Math.hypot(x - W(700), z - W(30)) < 42 * WORLD_SCALE) return 1.0; // Stufe 55: Smaragdsee
     if (Math.hypot(x - W(-900), z - W(-300)) < 42 * WORLD_SCALE) return 1.0; // Stufe 60: Mondsee
+    for (const pond of MOND_PONDS) // Stufe 63: Angel-Teiche der Mondlande
+      if (Math.hypot(x - W(pond.x), z - W(pond.z)) < pond.r * WORLD_SCALE) return pond.waterY;
+    if (Math.hypot(x - W(-900), z - W(1320)) < 42 * WORLD_SCALE) return 1.0; // Stufe 64: Sturmsee
+    for (const pond of STURM_PONDS)
+      if (Math.hypot(x - W(pond.x), z - W(pond.z)) < pond.r * WORLD_SCALE) return pond.waterY;
     if (Math.hypot(x - W(214), z + W(40)) < 8.2 * WORLD_SCALE) return 1.0; // Oase (Becken-Wasserlinie)
     if (Math.hypot(x - W(182), z - W(84)) < 7.5 * WORLD_SCALE) return terrainHeight(W(182), W(84)) + 0.12; // Moor-Teich
     if (terrainHeight(x, z) < -0.62) return -0.55;
@@ -6768,6 +7235,66 @@ export class Engine {
     s.add(ground);
     this.terrainMesh = ground; // Stufe 28.2: in Instanzen/Vorschau ausblenden
 
+    // Stufe 64: Eigenes Gelände-Mesh für die Sturmlande (Fraktion 3),
+    // damit das Haupt-Mesh nicht riesig wird (FPS). Rot-braunes Gras,
+    // Sand an Küsten/See, Fels/Schnee in den Klingenbergen. Roh
+    // 980 × 1140 m um Zentrum roh (−960, 1100), Laufzeit ×1,7.
+    {
+      const sGeo = new THREE.PlaneGeometry(980 * WORLD_SCALE, 1140 * WORLD_SCALE,
+        this.lowPower ? 240 : 480, this.lowPower ? 280 : 560);
+      sGeo.rotateX(-Math.PI / 2);
+      const sPos = sGeo.attributes.position as THREE.BufferAttribute;
+      const sCols = new Float32Array(sPos.count * 3);
+      const sShore = new Float32Array(sPos.count * 2);
+      const sGroundArr = new Float32Array(sPos.count * 4);
+      const c1 = new THREE.Color(0x5a6b3a); const c2 = new THREE.Color(0x8a7a44);
+      const cRed = new THREE.Color(0x7a4a34); const cSand2 = new THREE.Color(0xc2a878);
+      const cRock2 = new THREE.Color(0x6f625a); const cSnow2 = new THREE.Color(0xe8ecec);
+      const cDirt2 = new THREE.Color(0x6b5636); const tmp2 = new THREE.Color();
+      for (let i = 0; i < sPos.count; i++) {
+        const ox = sPos.getX(i) / WORLD_SCALE - 960;
+        const oz = sPos.getZ(i) / WORLD_SCALE + 1100;
+        const h = terrainHeightRaw(ox, oz);
+        sPos.setY(i, h);
+        const n = Math.sin(ox * 0.03) * Math.cos(oz * 0.027) * 0.5 + 0.5;
+        tmp2.copy(c1).lerp(c2, n).lerp(cRed, 0.28);
+        const rotwaldD = Math.hypot(ox + 900, oz - 860);
+        if (rotwaldD < 130) tmp2.lerp(new THREE.Color(0x4a3d2a), Math.min(1, (130 - rotwaldD) / 55) * 0.65);
+        const seeColD = Math.hypot(ox + 900, oz - 1320);
+        if (h < -0.55) tmp2.copy(new THREE.Color(0x8a7a5c)).lerp(new THREE.Color(0x4c5a4e), Math.min(1, (-h - 0.55) / 2.4));
+        else if (seeColD < 54 && h < 2.0) tmp2.lerp(cSand2, Math.max(0, 1 - Math.abs(seeColD - 44) / 9) * 0.85);
+        else if (h < 1.15) tmp2.lerp(cSand2, 0.75);
+        else if (h > 13) tmp2.copy(cRock2).lerp(cSnow2, Math.min(1, (h - 16) / 12));
+        else if (h > 8) tmp2.lerp(cRock2, (h - 8) / 6);
+        for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+          if (rz1 < 600) continue;
+          if (ox < Math.min(rx1, rx2) - 3 || ox > Math.max(rx1, rx2) + 3 || oz < Math.min(rz1, rz2) - 3 || oz > Math.max(rz1, rz2) + 3) continue;
+          if (distSeg(ox, oz, rx1, rz1, rx2, rz2) < 3.0) { tmp2.lerp(cDirt2, 0.6); break; }
+        }
+        // Ufer-Blend wie Haupt-Mesh (Shader liest aShore/aGround)
+        const shoreD = Math.min(Math.abs(seeColD - 44),
+          ...STURM_PONDS.map((p) => Math.abs(Math.hypot(ox - p.x, oz - p.z) - p.r)));
+        let shore = smooth01((11 - shoreD) / 11) * smooth01((1.9 - h) / 1.7);
+        if (h < 0.45 && shoreD < 13) shore = Math.max(shore, smooth01((0.45 - h) / 1.15) * 0.97);
+        if (h < 0.9) shore = Math.max(shore, smooth01((0.9 - h) / 1.4) * 0.9);
+        sShore[i * 2] = Math.max(0, Math.min(1, shore));
+        sShore[i * 2 + 1] = h < -0.55 ? 0.85 : shoreD < 10 ? smooth01((0.35 - h) / 0.95) : 0;
+        sGroundArr[i * 4] = smooth01((0.9 - h) / 1.3) * smooth01((13 - shoreD) / 13);
+        sGroundArr[i * 4 + 1] = smooth01((h - 11) / 8);
+        sCols[i * 3] = tmp2.r; sCols[i * 3 + 1] = tmp2.g; sCols[i * 3 + 2] = tmp2.b;
+      }
+      sGeo.setAttribute("color", new THREE.BufferAttribute(sCols, 3));
+      sGeo.setAttribute("aShore", new THREE.BufferAttribute(sShore, 2));
+      sGeo.setAttribute("aGround", new THREE.BufferAttribute(sGroundArr, 4));
+      sGeo.computeVertexNormals();
+      const sGround = new THREE.Mesh(sGeo, groundMat);
+      sGround.position.set(-960 * WORLD_SCALE, 0, 1100 * WORLD_SCALE);
+      sGround.receiveShadow = true;
+      s.add(sGround);
+      this.sturmTerrainMesh = sGround;
+    }
+
+
     // Stufe 26: EIN Wasser als eine Ebene auf Wasserspiegel-Höhe (-0,55)
     // unter der ganzen Map (Ronnys Idee). Meer, Stillsee und Silberfluss
     // liegen alle auf diesem Niveau (Flussbett/Seegrund/Küste sind darunter
@@ -6776,12 +7303,12 @@ export class Engine {
     // oder Scheiben über Land mehr. Nur die erhöhte Oase (+1,0) und der
     // Moor-Teich behalten eigene kleine Flächen.
     this.water = new THREE.Mesh(
-      // Stufe 60: Wasserspiegel auch um Mond- + Nord- + Ostlande (roh 3600 × 2400)
-      new THREE.PlaneGeometry(3600 * WORLD_SCALE, 2400 * WORLD_SCALE, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
+      // Stufe 64: Wasserspiegel auch um Mond-/Sturm-/Nord-/Ostlande (roh 3600 × 3600)
+      new THREE.PlaneGeometry(3600 * WORLD_SCALE, 3600 * WORLD_SCALE, this.lowPower ? 64 : 128, this.lowPower ? 64 : 128),
       this.makeWaterMaterial({ foamMode: 4, opacity: 0.84, waveAmp: 0.035 }),
     );
     this.water.rotation.x = -Math.PI / 2;
-    this.water.position.set(-100 * WORLD_SCALE, -0.55, -225 * WORLD_SCALE); // Stufe 60
+    this.water.position.set(-100 * WORLD_SCALE, -0.55, 375 * WORLD_SCALE); // Stufe 64: Zentrum roh z=375 (Sturmlande)
     this.water.renderOrder = 2;
     s.add(this.water);
     this.lake = this.water; // Kompatibilität (Sichtbarkeits-Listen)
@@ -6813,7 +7340,7 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Mondlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande62(); }], // Stufe 54/55/57/58/60/61/62: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
+      ["Mondlande, Sturmlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); }], // Stufe 54/55/57/58/60/61/62/63/64: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
       ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
@@ -10078,9 +10605,9 @@ export class Engine {
     signAt("🕊️ Tiefenstadt: kein Kampf · alle Berufe · Bank · Markt", sx + 2, sy + 3.4, sz - 10.6, 0, 15, 1.15);
     this.interactables.push({
       pos: new THREE.Vector3(sx + 2, 0, sz - 5),
-      label: "🚂 Tiefenbahn in die Tiefenstadt (kostenlos, neutral)",
+      label: "🚂 Tiefenbahn in die Tiefenstadt – Abfahrt nur bei Schaffnerin Mila",
       radius: 9,
-      action: () => this.enterUndergroundCity(),
+      action: () => this.hooks.toast("🚂 Die Tiefenbahn fährt nur über die Schaffnerin: Sprich Schaffnerin Mila hier am Tiefenbahnhof an (E) – sie erzählt dir auch die Geschichte vom Fraktionsland.", "#7fe7d2"),
     });
     this.torch(sx - 14, sz - 8, true);
     this.torch(sx + 18, sz - 8, true);
@@ -12208,6 +12735,12 @@ export class Engine {
    * noch den einzigen Weg: Zug Grauwacht ↔ neutrale Tiefenstadt ↔
    * Mondbahnhof Noctara.
    */
+  /** Stufe 64: Kein Schiff/Schwimmen aus den Sturmlanden (Segelhafen-Kai). */
+  explainNoShipSturm() {
+    this.hooks.toast("🌊 Über das Sturmmeer fährt kein Schiff und niemand schwimmt hinüber – die Strömung ist unüberwindbar. Zwischen den Fraktions-Maps geht es nur per Zug durch die neutrale Tiefenstadt: Sturmbahnhof Klingenhafen → Tiefenstadt → Grauwacht / Mondbahnhof Noctara (60 Gold).", "#ffd8a8");
+    this.sound("block");
+  }
+
   explainNoShipMond() {
     this.hooks.toast("🌊 Über das Westmeer fährt kein Schiff und niemand schwimmt hinüber – die Strömung ist unüberwindbar. Zwischen den Fraktions-Maps geht es nur per Zug durch die neutrale Tiefenstadt: Grauwacht → Tiefenstadt → Mondbahnhof Noctara (60 Gold).", "#d8c8ff");
     this.sound("block");
@@ -16034,9 +16567,9 @@ export class Engine {
       for (const dx of [-28, -14, 14, 28]) this.torch(bx + dx, bz - 2, true);
       this.interactables.push({
         pos: new THREE.Vector3(bx, 0, bz + 2),
-        label: "🌙🚂 Mondzug in die neutrale Tiefenstadt (60 Gold)",
+        label: "🌙🚂 Mondzug – Abfahrt nur bei Schaffnerin Nyra Mond (sprich sie an)",
         radius: 8,
-        action: () => this.rideTrainToTiefenstadtFromMond(),
+        action: () => this.hooks.toast("🌙🚂 Der Mondzug fährt nur über die Schaffnerin: Sprich Schaffnerin Nyra Mond hier am Mondbahnhof an (E) – sie erzählt dir auch die Geschichte vom Fraktionsland.", "#d8c8ff"),
       });
     }
 
@@ -16180,6 +16713,873 @@ export class Engine {
    * + Radius-Laden (FPS), Straßen/Türen/Plätze/Wasser bleiben frei,
    * keine Wildvegetation in den Siedlungen.
    */
+  /**
+   * Stufe 63 (Rainer): „Fraktion 2 mehr Quests, Dörfer, Bauern, voller“
+   * + „Mehr Teiche zum Fischen prüfen“. Vier neue Bauerndörfer der
+   * Nachtwacht im eigenen silber-violetten Stil (keine Kopie von
+   * Fraktion 1): Silberacker, Lichterau, Moorhof, Sternenfeld – jedes
+   * mit Gasthaus, Lagerhaus, Werkbank, Schrein, Brunnen, Marktständen,
+   * Feldern mit Silberkorn/Mondlavendel, Scheunen-Ecken, Heuballen,
+   * Karren und Nutztieren. Dazu Felder bei den bestehenden Dörfern und
+   * sechs Angel-Teiche mit Steg, Schilf und Seerosen (MOND_PONDS).
+   * Feinde bleiben draußen (SAFE_ZONES), Straßen/Türen bleiben frei,
+   * Ernte instanziiert (FPS).
+   */
+  private buildMondlande63() {
+    const wallC = 0xd8d2e8;
+    let seed = 63063;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const cropPts: { x: number; y: number; z: number; s: number; c: number }[] = [];
+    const fenceParts: THREE.BufferGeometry[] = [];
+    const decoParts: THREE.BufferGeometry[] = [];
+
+    // Feld: geländefolgender Ackerboden mit Reihen + instanziierte Ernte
+    const field = (cx: number, cz: number, w: number, d: number, crop: number, soil = 0x4a3a34) => {
+      const geo = new THREE.PlaneGeometry(w * WORLD_SCALE, d * WORLD_SCALE, 12, 8);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const colors = new Float32Array(pos.count * 3);
+      const cSoil = new THREE.Color(soil);
+      const cRow = new THREE.Color(soil).offsetHSL(0, 0, 0.09);
+      for (let i = 0; i < pos.count; i++) {
+        const lx = pos.getX(i); const lz = pos.getZ(i);
+        pos.setY(i, terrainHeight(cx + lx / WORLD_SCALE, cz + lz / WORLD_SCALE) + 0.07);
+        const row = Math.floor((lz / WORLD_SCALE + d / 2) / 2.2) % 2 === 0;
+        const c = row ? cSoil : cRow;
+        colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+      mesh.position.set(cx, 0, cz);
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      this.registerFootprint(cx, cz, w, d, 0);
+      const n = this.lowPower ? 90 : 210;
+      for (let i = 0; i < n; i++) {
+        const x = cx + (rnd() - 0.5) * (w - 2);
+        const z = cz + Math.floor(rnd() * Math.max(2, d / 2.2)) * 2.2 - d / 2 + 1.1 + (rnd() - 0.5) * 0.7;
+        cropPts.push({ x, y: terrainHeight(x, z), z, s: 0.75 + rnd() * 0.6, c: crop });
+      }
+      // Zaun rundum mit Lücke zur Dorfseite (Südseite offen)
+      const post = (x: number, z: number) => {
+        const y = terrainHeight(x, z);
+        fenceParts.push(colored(new THREE.BoxGeometry(0.14, 1.05, 0.14), 0x5a4632, x, y + 0.5, z));
+      };
+      const rail = (x: number, z: number, len: number, rot: number) => {
+        const y = terrainHeight(x, z);
+        fenceParts.push(colored(new THREE.BoxGeometry(len, 0.09, 0.07), 0x6a543c, x, y + 0.82, z, 0, rot, 0));
+        fenceParts.push(colored(new THREE.BoxGeometry(len, 0.09, 0.07), 0x6a543c, x, y + 0.45, z, 0, rot, 0));
+      };
+      for (let x = cx - w / 2; x <= cx + w / 2; x += 3.2) { post(x, cz - d / 2); if (Math.abs(x - cx) > 3.4) post(x, cz + d / 2); }
+      for (let z = cz - d / 2; z <= cz + d / 2; z += 3.2) { post(cx - w / 2, z); post(cx + w / 2, z); }
+      rail(cx, cz - d / 2, w, 0);
+      rail(cx - w / 4 - 1.7, cz + d / 2, w / 2 - 3.4, 0);
+      rail(cx + w / 4 + 1.7, cz + d / 2, w / 2 - 3.4, 0);
+      rail(cx - w / 2, cz, d, Math.PI / 2);
+      rail(cx + w / 2, cz, d, Math.PI / 2);
+    };
+
+    const hayAndCart = (x: number, z: number, rot: number) => {
+      const y = terrainHeight(x, z);
+      for (const [dx, dz] of [[0, 0], [1.7, 0.6], [0.8, -1.5]] as const) {
+        decoParts.push(colored(new THREE.CylinderGeometry(0.85, 0.85, 1.25, 10), 0xc8b878, x + dx, terrainHeight(x + dx, z + dz) + 0.85, z + dz, Math.PI / 2, rot, 0));
+        this.addCircleCollider(x + dx, z + dz, 0.95);
+      }
+      const cx2 = x + 4.2; const cz2 = z + 1.2;
+      const cy = terrainHeight(cx2, cz2);
+      decoParts.push(colored(new THREE.BoxGeometry(3.2, 0.55, 1.8), 0x6a543c, cx2, cy + 1.0, cz2, 0, rot, 0));
+      decoParts.push(colored(new THREE.BoxGeometry(2.7, 0.8, 1.5), 0xd8c890, cx2, cy + 1.55, cz2, 0, rot, 0));
+      for (const side of [-1.05, 1.05]) {
+        const wx = cx2 + Math.sin(rot) * side; const wz = cz2 + Math.cos(rot) * side;
+        decoParts.push(colored(new THREE.CylinderGeometry(0.72, 0.72, 0.16, 12), 0x4a3520, wx, cy + 0.72, wz, Math.PI / 2, 0, rot));
+      }
+      this.addBoxCollider(cx2, cz2, 3.4, 2.2, rot);
+      void y;
+    };
+
+    const stall = (x: number, z: number, rot: number, col: number) => {
+      const y = terrainHeight(x, z);
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      for (const [lx, lz] of [[-1.7, -1.0], [1.7, -1.0], [-1.7, 1.0], [1.7, 1.0]] as const) {
+        const [wx, wz] = L(lx, lz);
+        decoParts.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 2.5, 6), 0x3a2e4a, wx, y + 1.25, wz));
+      }
+      decoParts.push(colored(new THREE.BoxGeometry(4.0, 0.18, 2.6), col, x, y + 2.65, z, 0.16, rot, 0));
+      decoParts.push(colored(new THREE.BoxGeometry(3.6, 0.85, 1.7), 0x4a3a5a, x, y + 0.55, z, 0, rot, 0));
+      for (let k = 0; k < 4; k++) {
+        const [wx, wz] = L(-1.25 + k * 0.85, 0);
+        decoParts.push(colored(new THREE.BoxGeometry(0.62, 0.5, 0.62), [0xd8c890, 0x8a7ac8, 0xc8b878, 0xb8a8e8][k]!, wx, y + 1.22, wz, 0, rot + k * 0.4, 0));
+      }
+      this.registerFootprint(x, z, 4.4, 3.0, rot);
+      this.addBoxCollider(x, z, 3.8, 2.2, rot);
+    };
+
+    interface Village63 {
+      name: string; icon: string; sub: string; x: number; z: number;
+      inn: string; roof: number; bannerA: string; bannerB: string;
+      fields: [number, number, number, number, number][];
+      animals: ["schaf" | "huhn" | "ziege", number, number][];
+    }
+    const villages: Village63[] = [
+      {
+        name: "Silberacker", icon: "🌾", sub: "Bauerndorf der Nachtwacht", x: -724, z: 28,
+        inn: "🍺 Gasthaus Zum Silberkorn", roof: 0x4a3a6a, bannerA: "#3a2a5a", bannerB: "#d8dee8",
+        fields: [[-762, -6, 34, 22, 0xd8dee8], [-724, 72, 36, 22, 0x8a7ac8]],
+        animals: [["schaf", -748, 44], ["schaf", -742, 50], ["schaf", -752, 52], ["huhn", -712, 40], ["huhn", -708, 36], ["ziege", -740, 8]],
+      },
+      {
+        name: "Lichterau", icon: "🌙", sub: "Bauerndorf im Mondwald", x: -1004, z: -216,
+        inn: "🍺 Gasthaus Zur Mondwiese", roof: 0x2a4a6a, bannerA: "#2a4a6a", bannerB: "#b8a8e8",
+        fields: [[-964, -196, 34, 22, 0x8a7ac8], [-1004, -172, 36, 20, 0xd8dee8]],
+        animals: [["schaf", -1032, -196], ["schaf", -1026, -190], ["ziege", -976, -236], ["ziege", -970, -242], ["huhn", -992, -204], ["huhn", -988, -200]],
+      },
+      {
+        name: "Moorhof", icon: "🌾", sub: "Bauerndorf am Schattenmoor", x: -1084, z: 132,
+        inn: "🍺 Gasthaus Zum Moorlicht", roof: 0x3a2a5a, bannerA: "#2e2440", bannerB: "#8a9ac8",
+        fields: [[-1046, 112, 34, 22, 0xc8b878], [-1084, 88, 36, 20, 0x8a7ac8]],
+        animals: [["ziege", -1112, 112], ["ziege", -1106, 106], ["schaf", -1056, 152], ["schaf", -1050, 158], ["huhn", -1072, 144], ["huhn", -1068, 140]],
+      },
+      {
+        name: "Sternenfeld", icon: "⭐", sub: "Bauerndorf in den Sternenlanden", x: -1004, z: -452,
+        inn: "🍺 Gasthaus Zur Sternenähre", roof: 0x5a2e4a, bannerA: "#5a2e4a", bannerB: "#d8c8ff",
+        fields: [[-1044, -432, 34, 22, 0xd8dee8], [-1004, -408, 36, 20, 0x8a7ac8]],
+        animals: [["schaf", -1032, -472], ["schaf", -1026, -478], ["schaf", -1038, -480], ["ziege", -976, -432], ["huhn", -992, -440], ["huhn", -988, -436]],
+      },
+    ];
+
+    for (const v of villages) {
+      const { x: vx, z: vz } = v;
+      this.bigBuilding(vx - 24, vz - 12, Math.PI / 2, 15, 11, 0xe6e0f2, v.roof, v.inn, "gasthaus", 6.6);
+      this.bigBuilding(vx + 24, vz - 12, -Math.PI / 2, 14, 11, wallC, 0x3a2a5a, `🧰 Lagerhaus ${v.name}`, "lager", 6.4);
+      this.house(vx - 24, vz + 16, Math.PI / 2, 10, 8.5, wallC, 0x4a3a6a);
+      this.house(vx + 24, vz + 16, -Math.PI / 2, 10, 8.5, 0xe2dcf0, 0x2a4a6a);
+      this.house(vx, vz - 30, 0, 11, 9, 0xe6e0f2, 0x3a2a5a);
+      this.house(vx - 13, vz + 30, Math.PI, 9.5, 8, wallC, 0x5a4a7a);
+      this.house(vx + 13, vz + 30, Math.PI, 9.5, 8, 0xe2dcf0, 0x4a3a6a);
+      this.fountain(vx, vz, 3.0);
+      this.addCircleCollider(vx, vz, 3.4);
+      this.shrine(vx + 8, vz - 8, v.name.toLowerCase(), v.name);
+      this.districtSign(vx + 7, vz + 8, `${v.icon} ${v.name} · ${v.sub}`);
+      this.banner(vx - 8, vz + 8, v.bannerA, 0);
+      this.banner(vx + 8, vz + 8, v.bannerB, 0);
+      for (const [dx, dz] of [[-10, -10], [10, -10], [-10, 12], [10, 12]] as const) this.torch(vx + dx, vz + dz, true);
+      stall(vx - 12, vz + 6, Math.PI / 2, 0x4a3a6a);
+      stall(vx + 12, vz + 6, -Math.PI / 2, 0x8a7ac8);
+      stall(vx - 12, vz - 18, Math.PI / 2, 0x2a4a6a);
+      // Werkbank sichtbar (STATIONS-Eintrag +25–30 %)
+      const st = STATIONS_RAW.find((s) => s.place === v.name);
+      if (st) {
+        const g = new THREE.Group();
+        g.position.set(st.x, terrainHeight(st.x, st.z), st.z);
+        this.addBox(g, 2.2, 0.95, 1.1, 0, 0.48, 0, 0x4a3a5a);
+        this.addBox(g, 2.35, 0.12, 1.25, 0, 1.0, 0, 0x2e2440);
+        const glow = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xc8d8ff, emissive: 0x8a9ac8, emissiveIntensity: 1.6 }),
+        );
+        glow.position.set(0.7, 1.35, 0);
+        g.add(glow);
+        const sign = nameSprite(`${st.name} +${Math.round(st.bonus * 100)} %`, "#d8c8ff", 0.85);
+        sign.position.y = 2.6;
+        g.add(sign);
+        this.scene.add(g);
+        this.addBoxCollider(st.x, st.z, 2.2, 1.1);
+      }
+      for (const [fx, fz, fw, fd, crop] of v.fields) field(fx, fz, fw, fd, crop);
+      hayAndCart(vx - 34, vz + 34, 0.4);
+      hayAndCart(vx + 32, vz - 34, -0.5);
+      for (const [kind, ax, az] of v.animals) this.animal(kind, ax, az);
+      // Silberbirken am Dorfrand (nicht auf Straße/Platz)
+      for (const [dx, dz] of [[-36, -24], [36, -24], [-36, 26], [36, 26]] as const) {
+        const x = vx + dx; const z = vz + dz;
+        const y = terrainHeight(x, z);
+        decoParts.push(colored(new THREE.CylinderGeometry(0.16, 0.24, 3.6, 7), 0xd8dee8, x, y + 1.8, z));
+        decoParts.push(colored(new THREE.IcosahedronGeometry(1.9, 1), 0x7a8a9a, x, y + 4.6, z));
+        decoParts.push(colored(new THREE.IcosahedronGeometry(1.3, 1), 0x8a7ac8, x + 1.0, y + 3.9, z + 0.4));
+        this.addCircleCollider(x, z, 0.8);
+      }
+    }
+
+    // Felder + Tiere auch bei bestehenden Dörfern (voller, Bauernleben)
+    field(-800, 168, 38, 24, 0xd8dee8);            // Silberdorf-Süd (Teich daneben)
+    field(-1140, -408, 38, 24, 0x8a7ac8);          // Sternenau-Süd
+    field(-656, -104, 34, 22, 0xd8dee8);           // Silberhain-Ost
+    field(-596, 148, 34, 22, 0x8a7ac8);            // Mondhafen-Ost
+    hayAndCart(-824, 150, 0.3);
+    hayAndCart(-1116, -392, -0.4);
+    for (const [kind, ax, az] of [
+      ["schaf", -776, 150], ["schaf", -770, 156], ["huhn", -788, 140], ["ziege", -824, 96],
+      ["schaf", -1116, -384], ["schaf", -1110, -390], ["huhn", -1152, -344], ["ziege", -1164, -384],
+      ["huhn", -712, -64], ["huhn", -688, -64], ["ziege", -676, -104],
+      ["huhn", -628, 176], ["schaf", -604, 132], ["schaf", -598, 138],
+    ] as ["schaf" | "huhn" | "ziege", number, number][]) this.animal(kind, ax, az);
+
+    // Ernte instanziiert (ein Draw-Call für alle Felder)
+    {
+      const geo = new THREE.ConeGeometry(0.34, 1.25, 6);
+      geo.translate(0, 0.62, 0);
+      const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), cropPts.length);
+      const dummy = new THREE.Object3D();
+      cropPts.forEach((p, i) => {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set((rnd() - 0.5) * 0.18, rnd() * Math.PI, (rnd() - 0.5) * 0.18);
+        dummy.scale.setScalar(p.s);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        inst.setColorAt(i, new THREE.Color(p.c).offsetHSL(0, 0, (rnd() - 0.5) * 0.08));
+      });
+      inst.castShadow = true;
+      this.scene.add(inst);
+    }
+
+    // ── Angel-Teiche: Wasser, Steg, Schilf, Seerosen, Angelplatz ──
+    for (const pond of MOND_PONDS) {
+      const water = new THREE.Mesh(
+        new THREE.CircleGeometry((pond.r + 0.6) * WORLD_SCALE, 36),
+        this.makeWaterMaterial({ foamMode: 1, center: [pond.x, pond.z], radius: pond.r, opacity: 0.84, waveAmp: 0.035, shallow: 0x5a7ac8, deep: 0x1d2a5a }),
+      );
+      water.renderOrder = 2;
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(pond.x, pond.waterY, pond.z);
+      this.scene.add(water);
+      // Steg vom Ufer-Punkt zur Teichmitte
+      const dx = pond.x - pond.shoreX; const dz = pond.z - pond.shoreZ;
+      const len = Math.hypot(dx, dz);
+      const ux = dx / len; const uz = dz / len;
+      const ang = Math.atan2(ux, uz);
+      for (let t = -2; t <= len * 0.72; t += 1.15) {
+        const px = pond.shoreX + ux * t; const pz = pond.shoreZ + uz * t;
+        decoParts.push(colored(new THREE.BoxGeometry(2.2, 0.16, 1.05), 0x6a543c, px, pond.waterY + 0.42, pz, 0, ang, 0));
+      }
+      for (const t of [0, len * 0.36, len * 0.7]) {
+        for (const side of [-0.95, 0.95]) {
+          const px = pond.shoreX + ux * t + uz * side; const pz = pond.shoreZ + uz * t - ux * side;
+          decoParts.push(colored(new THREE.CylinderGeometry(0.11, 0.13, 1.7, 6), 0x4a3520, px, pond.waterY - 0.2, pz));
+        }
+      }
+      this.addFloor(pond.shoreX + ux * len * 0.34, pond.shoreZ + uz * len * 0.34, 2.3, len * 0.78 + 2.4, ang, pond.waterY + 0.52);
+      // Schilf + Seerosen + Ufersteine
+      for (let i = 0; i < 26; i++) {
+        const a = rnd() * Math.PI * 2;
+        const rr = pond.r - 0.6 + rnd() * 1.6;
+        const x = pond.x + Math.sin(a) * rr; const z = pond.z + Math.cos(a) * rr;
+        if (Math.hypot(x - pond.shoreX, z - pond.shoreZ) < 3.2) continue;
+        decoParts.push(colored(new THREE.ConeGeometry(0.16, 1.5 + rnd() * 0.8, 5), 0x3d6b4a, x, pond.waterY + 0.55, z, (rnd() - 0.5) * 0.25, 0, (rnd() - 0.5) * 0.25));
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = rnd() * Math.PI * 2;
+        const rr = pond.r * (0.25 + rnd() * 0.55);
+        const x = pond.x + Math.sin(a) * rr; const z = pond.z + Math.cos(a) * rr;
+        decoParts.push(colored(new THREE.CircleGeometry(0.55 + rnd() * 0.5, 9), 0x2e6b4a, x, pond.waterY + 0.04, z, -Math.PI / 2, 0, rnd() * 3));
+        if (i % 3 === 0) decoParts.push(colored(new THREE.SphereGeometry(0.16, 7, 6), 0xf2a7c3, x + 0.3, pond.waterY + 0.14, z));
+      }
+      for (let i = 0; i < 7; i++) {
+        const a = rnd() * Math.PI * 2;
+        const x = pond.x + Math.sin(a) * (pond.r + 1.2); const z = pond.z + Math.cos(a) * (pond.r + 1.2);
+        if (Math.hypot(x - pond.shoreX, z - pond.shoreZ) < 3.4) continue;
+        const s = 0.5 + rnd() * 0.8;
+        decoParts.push(colored(new THREE.DodecahedronGeometry(s, 0), 0x8a8a9a, x, terrainHeight(x, z) + s * 0.35, z, rnd(), rnd() * 3, 0));
+        this.addCircleCollider(x, z, s * 0.9);
+      }
+      this.districtSign(pond.shoreX - uz * 2.6, pond.shoreZ + ux * 2.6, `🎣 ${pond.name} · Angeln (E)`);
+      this.torch(pond.shoreX + uz * 2.4, pond.shoreZ - ux * 2.4, true);
+      this.nodes.push({
+        kind: "fisch", group: new THREE.Group(),
+        pos: new THREE.Vector3(pond.shoreX, pond.waterY + 0.5, pond.shoreZ),
+        available: true, respawnAt: 0, fishingSpotId: pond.id,
+        label: `Angeln (${pond.name})`,
+      });
+    }
+
+    // Sammelstellen bei den neuen Dörfern (Quest-Ziele nah, aber draußen)
+    const gatherNode = (kind: "kraut" | "holz" | "silbererz", item: string, x: number, z: number, label: string, col: number) => {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const parts: THREE.BufferGeometry[] = [];
+      if (kind === "kraut") {
+        for (let i = 0; i < 7; i++)
+          parts.push(colored(new THREE.SphereGeometry(0.2, 7, 6), col, (rnd() - 0.5) * 1.6, 0.45 + rnd() * 0.4, (rnd() - 0.5) * 1.6));
+        parts.push(colored(new THREE.CylinderGeometry(0.05, 0.08, 0.7, 5), 0x3d6b4a, 0, 0.35, 0));
+      } else if (kind === "holz") {
+        parts.push(colored(new THREE.CylinderGeometry(0.28, 0.42, 4.6, 8), 0xd8dee8, 0, 2.3, 0));
+        parts.push(colored(new THREE.IcosahedronGeometry(2.0, 1), col, 0, 5.4, 0));
+        parts.push(colored(new THREE.IcosahedronGeometry(1.35, 1), col, 1.1, 4.5, 0.4));
+      } else {
+        parts.push(colored(new THREE.DodecahedronGeometry(1.0, 0), 0x7a7a8a, 0, 0.65, 0, 0.3, 1.2, 0));
+        parts.push(colored(new THREE.OctahedronGeometry(0.42), col, 0.5, 1.35, 0.2, 0.2, 0.6, 0, 1, 1.8, 1));
+        parts.push(colored(new THREE.OctahedronGeometry(0.3), col, -0.55, 1.1, -0.3, 0, 1.4, 0.2, 1, 1.8, 1));
+      }
+      g.add(mergedMesh(parts, 0.7, kind === "silbererz" ? 0.35 : 0));
+      this.scene.add(g);
+      this.addCircleCollider(x, z, kind === "kraut" ? 0.7 : 1.0);
+      this.nodes.push({
+        kind: kind === "silbererz" ? "erz" : kind, item, tier: 2, group: g,
+        pos: new THREE.Vector3(x, y, z),
+        available: true, respawnAt: 0, label,
+      });
+    };
+    gatherNode("kraut", "kraut", -688, 56, "Mondblumen ernten", 0xb8a8e8);
+    gatherNode("kraut", "kraut", -964, -252, "Mondblumen ernten", 0xb8a8e8);
+    gatherNode("kraut", "kraut", -1046, 176, "Mondblumen ernten", 0xb8a8e8);
+    gatherNode("kraut", "kraut", -964, -420, "Mondblumen ernten", 0xb8a8e8);
+    gatherNode("holz", "holz", -772, 64, "Silberbirke fällen", 0x7a8a9a);
+    gatherNode("holz", "holz", -1052, -180, "Silberbirke fällen", 0x7a8a9a);
+    gatherNode("holz", "holz", -1124, 92, "Silberbirke fällen", 0x7a8a9a);
+    gatherNode("holz", "holz", -1052, -488, "Silberbirke fällen", 0x7a8a9a);
+    gatherNode("silbererz", "silbererz", -1020, -384, "Silberader abbauen", 0xd8dee8);
+    gatherNode("silbererz", "silbererz", -976, -516, "Silberader abbauen", 0xd8dee8);
+
+    this.scene.add(mergedMesh(fenceParts, 0.95, 0));
+    this.scene.add(mergedMesh(decoParts, 0.9, 0));
+  }
+
+  /**
+   * Stufe 64 (Rainer): Fraktion 3 fertig – Sturmlande der Sturmklinge,
+   * eigene Map im Süden, eigener Stil (rot/Messing, Leuchttürme,
+   * Rotwald, Sturmsee, Klingenberge, Wrackruinen), ähnlich voll wie
+   * Fraktion 1/2, keine Kopie. Hauptstadt Klingenhafen mit Mauer,
+   * allen Stationen, Markt, Gasthaus, Stall, Barbier, Makler; Dörfer
+   * Rotsegel/Sturmacker/Mühlenau/Felsenwacht/Wrackdorf, Hafen
+   * Segelhafen, Klingenlager, Sturmbahnhof, Sturmlaterne, Felder,
+   * Tiere, Pferde, Angel-Teiche + Sturmsee, Sammelstellen und
+   * instanziierte Vegetation mit Radius-Laden (FPS). Keine Feinde
+   * in Siedlungen (Wachen nur gegen Fremde), kein Schiff/Schwimmen.
+   */
+  private buildSturmlande64() {
+    let seed = 64064;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const deco: THREE.BufferGeometry[] = [];
+    const wallC = 0xe8dcc8;
+    const roofR = 0x8a3226;
+    const cropPts: { x: number; y: number; z: number; s: number; c: number }[] = [];
+
+    const stall = (x: number, z: number, rot: number, col: number) => {
+      const y = terrainHeight(x, z);
+      const cos = Math.cos(rot); const sin = Math.sin(rot);
+      const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+      for (const [lx, lz] of [[-1.7, -1.0], [1.7, -1.0], [-1.7, 1.0], [1.7, 1.0]] as const) {
+        const [wx, wz] = L(lx, lz);
+        deco.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 2.5, 6), 0x4a3520, wx, y + 1.25, wz));
+      }
+      deco.push(colored(new THREE.BoxGeometry(4.0, 0.18, 2.6), col, x, y + 2.65, z, 0.16, rot, 0));
+      deco.push(colored(new THREE.BoxGeometry(3.6, 0.85, 1.7), 0x5a4030, x, y + 0.55, z, 0, rot, 0));
+      for (let k = 0; k < 4; k++) {
+        const [wx, wz] = L(-1.25 + k * 0.85, 0);
+        deco.push(colored(new THREE.BoxGeometry(0.62, 0.5, 0.62), [0xd8c890, 0xb84a32, 0xc8b878, 0x8a9a5a][k]!, wx, y + 1.22, wz, 0, rot + k * 0.4, 0));
+      }
+      this.registerFootprint(x, z, 4.4, 3.0, rot);
+      this.addBoxCollider(x, z, 3.8, 2.2, rot);
+    };
+    const stationTable = (place: string) => {
+      const st = STATIONS_RAW.find((s) => s.place === place);
+      if (!st) return;
+      const g = new THREE.Group();
+      g.position.set(st.x, terrainHeight(st.x, st.z), st.z);
+      this.addBox(g, 2.2, 0.95, 1.1, 0, 0.48, 0, 0x5a4030);
+      this.addBox(g, 2.35, 0.12, 1.25, 0, 1.0, 0, 0x8a3226);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffd8a8, emissive: 0xd88a4a, emissiveIntensity: 1.6 }));
+      glow.position.set(0.7, 1.35, 0);
+      g.add(glow);
+      const sign = nameSprite(`${st.name} +${Math.round(st.bonus * 100)} %`, "#ffd8a8", 0.85);
+      sign.position.y = 2.6;
+      g.add(sign);
+      this.scene.add(g);
+      this.addBoxCollider(st.x, st.z, 2.2, 1.1);
+    };
+    const field = (cx: number, cz: number, w: number, d: number, crop: number) => {
+      const geo = new THREE.PlaneGeometry(w * WORLD_SCALE, d * WORLD_SCALE, 10, 7);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const colors = new Float32Array(pos.count * 3);
+      const cSoil = new THREE.Color(0x4a3428);
+      const cRow = new THREE.Color(0x5c4433);
+      for (let i = 0; i < pos.count; i++) {
+        const lx = pos.getX(i); const lz = pos.getZ(i);
+        pos.setY(i, terrainHeight(cx + lx / WORLD_SCALE, cz + lz / WORLD_SCALE) + 0.07);
+        const c = Math.floor((lz / WORLD_SCALE + d / 2) / 2.2) % 2 === 0 ? cSoil : cRow;
+        colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+      mesh.position.set(cx, 0, cz);
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      this.registerFootprint(cx, cz, w, d, 0);
+      const n = this.lowPower ? 80 : 190;
+      for (let i = 0; i < n; i++) {
+        const x = cx + (rnd() - 0.5) * (w - 2);
+        const z = cz + Math.floor(rnd() * Math.max(2, d / 2.2)) * 2.2 - d / 2 + 1.1 + (rnd() - 0.5) * 0.7;
+        cropPts.push({ x, y: terrainHeight(x, z), z, s: 0.75 + rnd() * 0.6, c: crop });
+      }
+      for (let x = cx - w / 2; x <= cx + w / 2; x += 3.2) {
+        for (const zz of [cz - d / 2, cz + d / 2]) {
+          if (zz > cz && Math.abs(x - cx) <= 3.4) continue;
+          deco.push(colored(new THREE.BoxGeometry(0.14, 1.05, 0.14), 0x5a4632, x, terrainHeight(x, zz) + 0.5, zz));
+        }
+      }
+      for (const [fx, fz, len, rot] of [[cx, cz - d / 2, w, 0], [cx - w / 4 - 1.7, cz + d / 2, w / 2 - 3.4, 0], [cx + w / 4 + 1.7, cz + d / 2, w / 2 - 3.4, 0], [cx - w / 2, cz, d, Math.PI / 2], [cx + w / 2, cz, d, Math.PI / 2]] as const) {
+        const y = terrainHeight(fx, fz);
+        deco.push(colored(new THREE.BoxGeometry(len, 0.09, 0.07), 0x6a543c, fx, y + 0.82, fz, 0, rot, 0));
+        deco.push(colored(new THREE.BoxGeometry(len, 0.09, 0.07), 0x6a543c, fx, y + 0.45, fz, 0, rot, 0));
+      }
+    };
+    const hayCart = (x: number, z: number, rot: number) => {
+      for (const [dx, dz] of [[0, 0], [1.7, 0.6], [0.8, -1.5]] as const) {
+        deco.push(colored(new THREE.CylinderGeometry(0.85, 0.85, 1.25, 10), 0xd8b878, x + dx, terrainHeight(x + dx, z + dz) + 0.85, z + dz, Math.PI / 2, rot, 0));
+        this.addCircleCollider(x + dx, z + dz, 0.95);
+      }
+      const cx2 = x + 4.2; const cz2 = z + 1.2; const cy = terrainHeight(cx2, cz2);
+      deco.push(colored(new THREE.BoxGeometry(3.2, 0.55, 1.8), 0x6a543c, cx2, cy + 1.0, cz2, 0, rot, 0));
+      deco.push(colored(new THREE.BoxGeometry(2.7, 0.8, 1.5), 0xe8d8a0, cx2, cy + 1.55, cz2, 0, rot, 0));
+      this.addBoxCollider(cx2, cz2, 3.4, 2.2, rot);
+    };
+    const windmill = (x: number, z: number, rot: number) => {
+      const y = terrainHeight(x, z);
+      deco.push(colored(new THREE.CylinderGeometry(2.2, 3.0, 11, 10), 0xd8c8a8, x, y + 5.5, z));
+      deco.push(colored(new THREE.ConeGeometry(3.0, 3.2, 10), roofR, x, y + 12.6, z));
+      const fx = x + Math.sin(rot) * 2.6; const fz = z + Math.cos(rot) * 2.6;
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + 0.4;
+        deco.push(colored(new THREE.BoxGeometry(0.5, 7.5, 0.12), 0xf0e6d0,
+          fx + Math.cos(a) * 3.4, y + 9.6 + Math.sin(a) * 3.4, fz, 0, rot, a + Math.PI / 2));
+      }
+      deco.push(colored(new THREE.SphereGeometry(0.45, 8, 7), 0x8a6a34, fx, y + 9.6, fz));
+      this.registerFootprint(x, z, 7, 7, rot);
+      this.addCircleCollider(x, z, 3.2);
+    };
+    const lighthouse = (x: number, z: number, hgt: number) => {
+      const y = terrainHeight(x, z);
+      for (let i = 0; i < 5; i++) {
+        deco.push(colored(new THREE.CylinderGeometry(2.6 - i * 0.22, 2.85 - i * 0.22, hgt / 5, 12),
+          i % 2 === 0 ? 0xf0e6d0 : 0xb84a32, x, y + (i + 0.5) * hgt / 5, z));
+      }
+      deco.push(colored(new THREE.CylinderGeometry(1.7, 1.7, 1.6, 10), 0x2e2a26, x, y + hgt + 0.8, z));
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb84a, emissiveIntensity: 2.4 }));
+      lamp.position.set(x, y + hgt + 0.8, z);
+      this.scene.add(lamp);
+      deco.push(colored(new THREE.ConeGeometry(2.1, 1.8, 10), 0x5a2a20, x, y + hgt + 2.5, z));
+      this.registerFootprint(x, z, 7, 7, 0);
+      this.addCircleCollider(x, z, 3.0);
+    };
+
+    // ── Klingenhafen: Hauptstadt mit Mauer, Toren, allen Diensten ──
+    {
+      const cx = -1020; const cz = 980;
+      const R = 96;
+      for (let i = 0; i < 56; i++) {
+        const a = (i / 56) * Math.PI * 2;
+        const x = cx + Math.sin(a) * R; const z = cz + Math.cos(a) * R;
+        const nearGate = [0, Math.PI / 2, Math.PI, Math.PI * 1.5].some((g) => {
+          let d = Math.abs(a - g); if (d > Math.PI) d = Math.PI * 2 - d;
+          return d < 0.075;
+        });
+        if (nearGate) continue;
+        const y = terrainHeight(x, z);
+        deco.push(colored(new THREE.BoxGeometry(11.2, 7.5, 2.4), 0x8a7a68, x, y + 3.75, z, 0, a, 0));
+        deco.push(colored(new THREE.BoxGeometry(11.2, 0.9, 3.0), 0x6f5f4e, x, y + 7.9, z, 0, a, 0));
+        this.addBoxCollider(x, z, 11.2, 2.6, a);
+      }
+      for (const [dx, dz] of [[-96, -96], [96, -96], [-96, 96], [96, 96], [-96, 0], [96, 0], [0, -96], [0, 96]] as const)
+        this.wallTower(cx + dx, cz + dz, 5.2, 13, 0x8a7a68, roofR);
+      this.districtSign(cx, cz + 88, "⚔️ Klingenhafen · Hauptstadt der Sturmklinge · Wachen Level 35");
+      this.bigBuilding(cx - 56, cz - 52, Math.PI / 2, 20, 14, wallC, roofR, "⚔️ Klingenpalast der Sturmklinge", "rathaus", 9);
+      this.bigBuilding(cx + 56, cz - 52, -Math.PI / 2, 18, 13, wallC, 0x6a3a2a, "⚖️ Maklerhaus Klingenhafen", "makler", 7.5);
+      this.bigBuilding(cx - 56, cz + 38, Math.PI / 2, 17, 12, wallC, roofR, "🍺 Gasthaus Zum Roten Segel", "gasthaus", 7);
+      this.bigBuilding(cx + 56, cz + 38, -Math.PI / 2, 16, 12, wallC, 0x5a4a34, "🧰 Lagerhaus Klingenhafen", "lager", 7);
+      this.bigBuilding(cx - 56, cz - 8, Math.PI / 2, 16, 12, wallC, 0x7a4a2a, "🔨 Schmiede Klingenhafen", "schmiede", 7);
+      this.bigBuilding(cx + 56, cz - 8, -Math.PI / 2, 16, 12, wallC, roofR, "🛒 Klingenmarkt", "markt", 7);
+      this.bigBuilding(cx - 28, cz + 68, Math.PI, 15, 11, wallC, 0x6a3a2a, "🐴 Stall von Klingenhafen", "stall", 6.6);
+      this.bigBuilding(cx + 28, cz + 68, Math.PI, 14, 11, wallC, roofR, "💈 Barbier Klingenhafen", "barbier", 6.6);
+      this.bigBuilding(cx - 28, cz - 72, 0, 15, 11, wallC, 0x5a4a34, "🏰 Gildenhalle der Sturmklinge", "rathaus", 7);
+      this.bigBuilding(cx + 28, cz - 72, 0, 14, 11, wallC, roofR, "⚗️ Alchemie Klingenhafen", "alchemie", 6.6);
+      for (const [dx, dz, rot] of [[-72, 64, Math.PI / 2], [72, 64, -Math.PI / 2], [-72, -64, Math.PI / 2], [72, -64, -Math.PI / 2], [-16, 84, Math.PI], [16, 84, Math.PI]] as const)
+        this.house(cx + dx, cz + dz, rot, 10.5, 9, wallC, roofR);
+      this.fountain(cx, cz, 4.2);
+      this.addCircleCollider(cx, cz, 4.7);
+      this.shrine(cx + 12, cz + 12, "klingenhafen", "Klingenhafen (Hauptstadt der Sturmklinge)");
+      this.districtSign(cx - 14, cz + 14, "⚔️ Klingenplatz · Markt, Handwerk +45 %, Gasthaus, Stall");
+      for (const [dx, dz] of [[-18, -18], [18, -18], [-18, 18], [18, 18], [-44, 0], [44, 0]] as const) {
+        this.banner(cx + dx, cz + dz, dx < 0 ? "#b84a32" : "#c9a24b", 0);
+        this.torch(cx + dx + 3, cz + dz + 3, true);
+      }
+      for (const [dx, dz, rot] of [[-24, -24, Math.PI / 2], [24, -24, -Math.PI / 2], [-24, 24, Math.PI / 2], [24, 24, -Math.PI / 2], [-36, 0, Math.PI / 2], [36, 0, -Math.PI / 2]] as const)
+        stall(cx + dx, cz + dz, rot, 0xb84a32);
+      for (const place of ["Klingenhafen · Handwerkerviertel", "Klingenhafen · Klingenmarkt", "Klingenhafen · Gasthaus Zum Roten Segel", "Klingenhafen · Klingenplatz"]) {
+        for (const st of STATIONS_RAW.filter((s) => s.place === place)) {
+          const g = new THREE.Group();
+          g.position.set(st.x, terrainHeight(st.x, st.z), st.z);
+          this.addBox(g, 2.2, 0.95, 1.1, 0, 0.48, 0, 0x5a4030);
+          const sign = nameSprite(`${st.name} +45 %`, "#ffd8a8", 0.8);
+          sign.position.y = 2.4;
+          g.add(sign);
+          this.scene.add(g);
+          this.addBoxCollider(st.x, st.z, 2.2, 1.1);
+        }
+      }
+      for (const [dx, dz, coat] of [[-40, 58, 0x6b4a2a], [-34, 62, 0x3a2e26], [-46, 62, 0x8a6a4a], [40, 58, 0x5a3a2a]] as const) {
+        const horse = this.makeHorse(coat, 0x2b1d12, 0xb84a32, 0.98, "pferd");
+        horse.group.position.set(cx + dx, terrainHeight(cx + dx, cz + dz), cz + dz);
+        horse.group.rotation.y = rnd() * Math.PI * 2;
+        this.scene.add(horse.group);
+        this.addCircleCollider(cx + dx, cz + dz, 1.1);
+      }
+    }
+
+    // ── Dörfer + Hafen (generisch, rot/Messing) ──
+    interface Village64 { name: string; icon: string; sub: string; x: number; z: number; inn: string; lager: string; stationPlace: string; fields: [number, number, number, number, number][]; animals: ["schaf" | "huhn" | "ziege", number, number][] }
+    const villages: Village64[] = [
+      { name: "Rotsegel", icon: "⛵", sub: "Fischerdorf der Sturmklinge · Wachen Level 10", x: -700, z: 760, inn: "🍺 Gasthaus Zum Roten Netz", lager: "🧰 Lagerhaus Rotsegel", stationPlace: "Rotsegel",
+        fields: [[-738, 796, 34, 22, 0xd8b878], [-700, 716, 30, 18, 0xb84a32]],
+        animals: [["huhn", -688, 772], ["huhn", -684, 768], ["ziege", -728, 744], ["schaf", -716, 788], ["schaf", -710, 794]] },
+      { name: "Sturmacker", icon: "🌾", sub: "Bauerndorf der Sturmklinge · Wachen Level 15", x: -800, z: 1080, inn: "🍺 Gasthaus Zur Sturmähre", lager: "🧰 Lagerhaus Sturmacker", stationPlace: "Sturmacker",
+        fields: [[-838, 1044, 36, 22, 0xd8b878], [-800, 1124, 36, 20, 0xc86a3a]],
+        animals: [["schaf", -828, 1096], ["schaf", -822, 1102], ["huhn", -788, 1092], ["huhn", -784, 1088], ["ziege", -828, 1060]] },
+      { name: "Segelhafen", icon: "⚓", sub: "Hafen der Sturmklinge · Wachen Level 20", x: -640, z: 1180, inn: "🍺 Gasthaus Zum Sturmanker", lager: "🧰 Lagerhaus Segelhafen", stationPlace: "Segelhafen",
+        fields: [[-678, 1144, 32, 20, 0xd8b878]],
+        animals: [["huhn", -628, 1192], ["huhn", -624, 1188], ["ziege", -668, 1164], ["schaf", -656, 1208]] },
+      { name: "Mühlenau", icon: "🌾", sub: "Windmühlen-Dorf · Wachen Level 18", x: -1004, z: 1240, inn: "🍺 Gasthaus Zur Windmühle", lager: "🧰 Lagerhaus Mühlenau", stationPlace: "Mühlenau",
+        fields: [[-1042, 1204, 34, 22, 0xd8b878], [-1004, 1284, 36, 20, 0xc86a3a]],
+        animals: [["schaf", -1032, 1256], ["schaf", -1026, 1262], ["huhn", -992, 1252], ["ziege", -1032, 1220]] },
+      { name: "Felsenwacht", icon: "🪨", sub: "Klippendorf · Wachen Level 30", x: -1220, z: 1080, inn: "🍺 Gasthaus Zur Klippe", lager: "🧰 Lagerhaus Felsenwacht", stationPlace: "Felsenwacht · Klippenschmiede",
+        fields: [[-1258, 1116, 30, 20, 0xc86a3a]],
+        animals: [["ziege", -1248, 1060], ["ziege", -1242, 1054], ["huhn", -1208, 1092], ["schaf", -1236, 1104]] },
+      { name: "Wrackdorf", icon: "🏡", sub: "Dorf bei den Wrackruinen · Wachen Level 30", x: -1140, z: 1400, inn: "🍺 Gasthaus Zum Wrack", lager: "🧰 Lagerhaus Wrackdorf", stationPlace: "Wrackdorf",
+        fields: [[-1178, 1364, 34, 22, 0xd8b878], [-1140, 1444, 34, 20, 0xb84a32]],
+        animals: [["schaf", -1168, 1416], ["huhn", -1128, 1412], ["ziege", -1168, 1380], ["schaf", -1162, 1422]] },
+    ];
+    for (const v of villages) {
+      this.bigBuilding(v.x - 24, v.z - 12, Math.PI / 2, 15, 11, wallC, roofR, v.inn, "gasthaus", 6.6);
+      this.bigBuilding(v.x + 24, v.z - 12, -Math.PI / 2, 14, 11, wallC, 0x6a3a2a, v.lager, "lager", 6.4);
+      this.house(v.x - 24, v.z + 16, Math.PI / 2, 10, 8.5, wallC, roofR);
+      this.house(v.x + 24, v.z + 16, -Math.PI / 2, 10, 8.5, 0xe2d4b8, 0x7a4a2a);
+      this.house(v.x, v.z - 30, 0, 11, 9, wallC, 0x6a3a2a);
+      this.house(v.x - 13, v.z + 30, Math.PI, 9.5, 8, wallC, roofR);
+      this.house(v.x + 13, v.z + 30, Math.PI, 9.5, 8, 0xe2d4b8, 0x5a4a34);
+      this.fountain(v.x, v.z, 3.0);
+      this.addCircleCollider(v.x, v.z, 3.4);
+      this.shrine(v.x + 8, v.z - 8, v.name === "Mühlenau" ? "muehlenau" : v.name.toLowerCase(), v.name);
+      this.districtSign(v.x + 7, v.z + 8, `${v.icon} ${v.name} · ${v.sub}`);
+      this.banner(v.x - 8, v.z + 8, "#b84a32", 0);
+      this.banner(v.x + 8, v.z + 8, "#c9a24b", 0);
+      for (const [dx, dz] of [[-10, -10], [10, -10], [-10, 12], [10, 12]] as const) this.torch(v.x + dx, v.z + dz, true);
+      stall(v.x - 12, v.z + 6, Math.PI / 2, 0xb84a32);
+      stall(v.x + 12, v.z + 6, -Math.PI / 2, 0xc9a24b);
+      stall(v.x - 12, v.z - 18, Math.PI / 2, 0x7a4a2a);
+      stationTable(v.stationPlace);
+      for (const [fx, fz, fw, fd, crop] of v.fields) field(fx, fz, fw, fd, crop);
+      hayCart(v.x - 34, v.z + 34, 0.4);
+      hayCart(v.x + 32, v.z - 34, -0.5);
+      for (const [kind, ax, az] of v.animals) this.animal(kind, ax, az);
+      for (const [dx, dz] of [[-36, -24], [36, -24], [-36, 26], [36, 26]] as const) {
+        const x = v.x + dx; const z = v.z + dz; const y = terrainHeight(x, z);
+        deco.push(colored(new THREE.CylinderGeometry(0.18, 0.28, 3.8, 7), 0x5a4030, x, y + 1.9, z));
+        deco.push(colored(new THREE.IcosahedronGeometry(2.0, 1), 0x7a4a2a, x, y + 4.9, z));
+        deco.push(colored(new THREE.IcosahedronGeometry(1.35, 1), 0xa85a34, x + 1.0, y + 4.1, z + 0.4));
+        this.addCircleCollider(x, z, 0.8);
+      }
+    }
+    windmill(-1036, 1212, 0.6);
+    windmill(-972, 1272, -0.4);
+    windmill(-832, 1052, 0.9);
+    // Segelhafen: Kai + rote Segelschiffe (Deko, keine Überfahrt!)
+    {
+      for (let t = 0; t <= 44; t += 2.2) {
+        deco.push(colored(new THREE.BoxGeometry(2.3, 4.6, 2.05), 0x6a543c, -606 + t, 0.4, 1180));
+      }
+      this.addFloor(-584, 1180, 46, 4.8, Math.PI / 2, 2.72);
+      for (const dz of [-2.2, 2.2]) for (let t = 0; t <= 44; t += 5.5)
+        deco.push(colored(new THREE.CylinderGeometry(0.14, 0.16, 3.4, 6), 0x4a3520, -606 + t, 0.6, 1180 + dz));
+      this.decoShip60(-548, 1152, 0.5, 1.05, 0xb84a32, 2);
+      this.decoShip60(-536, 1212, -0.4, 0.9, 0xc9a24b, 2);
+      this.districtSign(-600, 1172, "⚓ Kai von Segelhafen · Angeln (E) · kein Schiff zwischen Fraktions-Maps");
+      this.torch(-600, 1188, true);
+      this.nodes.push({ kind: "fisch", group: new THREE.Group(), pos: new THREE.Vector3(-640, 2.7, 1236), available: true, respawnAt: 0, fishingSpotId: "segelhafen-kai", label: "Angeln (Kai von Segelhafen)" });
+      this.interactables.push({
+        pos: new THREE.Vector3(-596, 0, 1180),
+        label: "⚓ Kai von Segelhafen – kein Schiff zwischen den Fraktions-Maps",
+        radius: 7,
+        action: () => this.explainNoShipSturm(),
+      });
+      for (const [dx, dz] of [[-18, 22], [-12, 26], [-24, -24], [-16, -28]] as const) {
+        const x = -640 + dx; const z = 1180 + dz; const y = terrainHeight(x, z);
+        deco.push(colored(new THREE.BoxGeometry(1.3, 1.3, 1.3), 0x8a6a44, x, y + 0.65, z, 0, rnd(), 0));
+        deco.push(colored(new THREE.CylinderGeometry(0.55, 0.55, 1.25, 9), 0x6a4a2e, x + 1.6, y + 0.62, z + 0.6));
+        this.addCircleCollider(x, z, 0.9);
+      }
+    }
+    // Klingenlager: Zelte, Lagerfeuer, Palisade
+    {
+      const cx = -1180; const cz = 820;
+      this.districtSign(cx + 7, cz + 8, "🏕️ Klingenlager · Wachen Level 25");
+      this.banner(cx - 8, cz + 8, "#b84a32", 0);
+      this.banner(cx + 8, cz + 8, "#c9a24b", 0);
+      for (const [dx, dz, rot] of [[-16, -12, 0.4], [16, -12, -0.4], [-16, 14, 2.8], [16, 14, -2.8], [0, -22, 0]] as const) {
+        const x = cx + dx; const z = cz + dz; const y = terrainHeight(x, z);
+        deco.push(colored(new THREE.ConeGeometry(4.2, 4.6, 8), 0x9a5a3a, x, y + 2.3, z, 0, rot, 0));
+        deco.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 5.6, 6), 0x4a3520, x, y + 2.8, z));
+        this.registerFootprint(x, z, 8, 8, rot);
+        this.addCircleCollider(x, z, 3.6);
+      }
+      const fy = terrainHeight(cx, cz);
+      deco.push(colored(new THREE.CylinderGeometry(1.5, 1.7, 0.5, 10), 0x6f625a, cx, fy + 0.25, cz));
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.9, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff6a1a, emissiveIntensity: 2.2 }));
+      fire.position.set(cx, fy + 1.2, cz);
+      this.scene.add(fire);
+      this.addCircleCollider(cx, cz, 1.9);
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        if (Math.abs(Math.sin(a)) < 0.14 && Math.cos(a) > 0) continue;
+        const x = cx + Math.sin(a) * 34; const z = cz + Math.cos(a) * 34;
+        deco.push(colored(new THREE.CylinderGeometry(0.22, 0.26, 3.6, 6), 0x5a4632, x, terrainHeight(x, z) + 1.8, z));
+      }
+      for (const [dx, dz] of [[-10, 0], [10, 0]] as const) this.torch(cx + dx, cz + dz, true);
+    }
+    // Sturmbahnhof Klingenhafen: Bahnsteig, Zug, Schilder (nur per NPC!)
+    {
+      const cx = -1020; const cz = 1086;
+      this.districtSign(cx + 8, cz + 10, "🚂 Sturmbahnhof Klingenhafen · Zug nur über Schaffnerin Rhea Sturm");
+      this.interactables.push({
+        pos: new THREE.Vector3(cx, 0, cz + 12),
+        label: "⚔️🚂 Sturmzug in die Tiefenstadt – Abfahrt nur bei Schaffnerin Rhea Sturm",
+        radius: 7,
+        action: () => this.hooks.toast("⚔️🚂 Der Sturmzug fährt nur über die Schaffnerin: Sprich Schaffnerin Rhea Sturm hier am Sturmbahnhof an (E) – sie erzählt dir auch die Geschichte vom Fraktionsland der Sturmklinge.", "#ffd8a8"),
+      });
+      this.banner(cx - 10, cz + 10, "#b84a32", 0);
+      this.banner(cx + 10, cz + 10, "#c9a24b", 0);
+      this.torch(cx - 14, cz + 4, true);
+      this.torch(cx + 14, cz + 4, true);
+      const py = terrainHeight(cx, cz);
+      deco.push(colored(new THREE.BoxGeometry(34, 0.7, 7), 0x8a7a68, cx, py + 0.35, cz + 12));
+      this.addFloor(cx, cz + 12, 34, 7, 0, py + 0.72);
+      for (const dz of [19.5, 21.1]) deco.push(colored(new THREE.BoxGeometry(60, 0.18, 0.22), 0x9aa2ac, cx, py + 0.25, cz + dz));
+      for (let t = -28; t <= 28; t += 2.8) deco.push(colored(new THREE.BoxGeometry(0.5, 0.14, 3.2), 0x4a3520, cx + t, py + 0.12, cz + 20.3));
+      // Zug mit roten Wagen
+      for (let w = 0; w < 3; w++) {
+        const x = cx - 18 + w * 18;
+        deco.push(colored(new THREE.BoxGeometry(15, 4.2, 4.6), w === 0 ? 0x5a2a20 : 0x8a3226, x, py + 2.9, cz + 20.3));
+        deco.push(colored(new THREE.BoxGeometry(15.6, 0.7, 5.1), 0x2e2a26, x, py + 5.3, cz + 20.3));
+        for (let k = 0; k < 5; k++)
+          deco.push(colored(new THREE.BoxGeometry(1.7, 1.5, 0.15), 0xffe2a8, x - 5.6 + k * 2.8, py + 3.5, cz + 17.95));
+        for (const dx of [-5.5, 5.5]) for (const dz of [-1.6, 1.6])
+          deco.push(colored(new THREE.CylinderGeometry(0.85, 0.85, 0.4, 12), 0x22201e, x + dx, py + 0.85, cz + 20.3 + dz, Math.PI / 2, 0, 0));
+        this.addBoxCollider(x, cz + 20.3, 15.4, 5.0);
+      }
+      this.bigBuilding(cx - 30, cz - 6, Math.PI / 2, 13, 10, wallC, roofR, "🚂 Bahnhofsgebäude Sturmbahnhof", "rathaus", 6.4);
+      this.house(cx + 30, cz - 6, -Math.PI / 2, 10, 8.5, wallC, 0x6a3a2a);
+    }
+    // Sturmlaterne + Sturmsee + Wrackruinen + Arena
+    lighthouse(-760, 1460, 21);
+    this.districtSign(-748, 1452, "🗼 Sturmlaterne · Leuchtturm der Sturmklinge");
+    this.torch(-748, 1468, true);
+    lighthouse(-612, 1128, 15);
+    {
+      const water = new THREE.Mesh(new THREE.CircleGeometry(42.6 * WORLD_SCALE, 44),
+        this.makeWaterMaterial({ foamMode: 1, center: [-900, 1320], radius: 42, opacity: 0.86, waveAmp: 0.04, shallow: 0x4a7a8a, deep: 0x1d3a4a }));
+      water.renderOrder = 2;
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(-900, 1.0, 1320);
+      this.scene.add(water);
+      for (let t = -2; t <= 15; t += 1.15)
+        deco.push(colored(new THREE.BoxGeometry(2.2, 0.16, 1.05), 0x6a543c, -900, 1.42, 1276 + t));
+      this.addFloor(-900, 1282, 2.3, 19, 0, 1.52);
+      this.districtSign(-906, 1272, "🎣 Sturmsee · Angeln (E)");
+      this.torch(-894, 1272, true);
+      this.nodes.push({ kind: "fisch", group: new THREE.Group(), pos: new THREE.Vector3(-900, 1.5, 1276), available: true, respawnAt: 0, fishingSpotId: "sturmsee", label: "Angeln (Sturmsee)" });
+    }
+    {
+      const cx = -1260; const cz = 1480;
+      this.districtSign(cx + 14, cz - 18, "🏛️ Wrackruinen · Wrackhöhle (Expedition)");
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const x = cx + Math.sin(a) * 26; const z = cz + Math.cos(a) * 26;
+        const hgt = 5 + rnd() * 6;
+        deco.push(colored(new THREE.CylinderGeometry(1.1, 1.35, hgt, 9), 0x9a8a76, x, terrainHeight(x, z) + hgt / 2, z, (rnd() - 0.5) * 0.14, 0, (rnd() - 0.5) * 0.14));
+        this.addCircleCollider(x, z, 1.5);
+      }
+      // Wrack: Rumpf + gebrochener Mast mit rotem Segel
+      const wy = terrainHeight(cx, cz);
+      deco.push(colored(new THREE.BoxGeometry(17, 3.6, 5.4), 0x5a4030, cx, wy + 1.8, cz, 0.1, 0.7, 0.16));
+      deco.push(colored(new THREE.CylinderGeometry(0.28, 0.36, 13, 8), 0x4a3520, cx + 2, wy + 8, cz - 1, 0.22, 0, 0.3));
+      deco.push(colored(new THREE.BoxGeometry(6.5, 5.5, 0.14), 0xb84a32, cx + 4.5, wy + 8.6, cz - 2.5, 0.1, 0.7, 0.24));
+      this.addBoxCollider(cx, cz, 15, 6, 0.7);
+      this.torch(cx - 14, cz - 12, true);
+      this.torch(cx + 14, cz + 12, true);
+      // Boss-Arena Vharra
+      const ax = -1330; const az = 1540; const ay = terrainHeight(ax, az);
+      deco.push(colored(new THREE.CylinderGeometry(17, 18, 0.6, 28), 0x7a6a58, ax, ay + 0.3, az));
+      this.addFloor(ax, az, 33, 33, 0, ay + 0.62);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const x = ax + Math.sin(a) * 19; const z = az + Math.cos(a) * 19;
+        deco.push(colored(new THREE.BoxGeometry(1.8, 6.5, 1.8), 0x8a3226, x, terrainHeight(x, z) + 3.25, z, 0, a, 0));
+        this.addCircleCollider(x, z, 1.3);
+      }
+      this.districtSign(ax + 22, az - 14, "🦑 Arena von Vharra, Herrin der Sturmlande");
+    }
+    // Angel-Teiche der Sturmlande
+    for (const pond of STURM_PONDS) {
+      const water = new THREE.Mesh(new THREE.CircleGeometry((pond.r + 0.6) * WORLD_SCALE, 36),
+        this.makeWaterMaterial({ foamMode: 1, center: [pond.x, pond.z], radius: pond.r, opacity: 0.84, waveAmp: 0.035, shallow: 0x4a7a8a, deep: 0x1d3a4a }));
+      water.renderOrder = 2;
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(pond.x, pond.waterY, pond.z);
+      this.scene.add(water);
+      const dx = pond.x - pond.shoreX; const dz = pond.z - pond.shoreZ;
+      const len = Math.hypot(dx, dz);
+      const ux = dx / len; const uz = dz / len;
+      const ang = Math.atan2(ux, uz);
+      for (let t = -2; t <= len * 0.72; t += 1.15)
+        deco.push(colored(new THREE.BoxGeometry(2.2, 0.16, 1.05), 0x6a543c, pond.shoreX + ux * t, pond.waterY + 0.42, pond.shoreZ + uz * t, 0, ang, 0));
+      this.addFloor(pond.shoreX + ux * len * 0.34, pond.shoreZ + uz * len * 0.34, 2.3, len * 0.78 + 2.4, ang, pond.waterY + 0.52);
+      for (let i = 0; i < 22; i++) {
+        const a = rnd() * Math.PI * 2;
+        const rr = pond.r - 0.6 + rnd() * 1.6;
+        const x = pond.x + Math.sin(a) * rr; const z = pond.z + Math.cos(a) * rr;
+        if (Math.hypot(x - pond.shoreX, z - pond.shoreZ) < 3.2) continue;
+        deco.push(colored(new THREE.ConeGeometry(0.16, 1.5 + rnd() * 0.8, 5), 0x4a6b3a, x, pond.waterY + 0.55, z, (rnd() - 0.5) * 0.25, 0, (rnd() - 0.5) * 0.25));
+      }
+      this.districtSign(pond.shoreX - uz * 2.6, pond.shoreZ + ux * 2.6, `🎣 ${pond.name} · Angeln (E)`);
+      this.torch(pond.shoreX + uz * 2.4, pond.shoreZ - ux * 2.4, true);
+      this.nodes.push({ kind: "fisch", group: new THREE.Group(), pos: new THREE.Vector3(pond.shoreX, pond.waterY + 0.5, pond.shoreZ), available: true, respawnAt: 0, fishingSpotId: pond.id, label: `Angeln (${pond.name})` });
+    }
+    // Ernte instanziiert
+    if (cropPts.length > 0) {
+      const geo = new THREE.ConeGeometry(0.34, 1.25, 6);
+      geo.translate(0, 0.62, 0);
+      const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), cropPts.length);
+      const dummy = new THREE.Object3D();
+      cropPts.forEach((pt, i) => {
+        dummy.position.set(pt.x, pt.y, pt.z);
+        dummy.rotation.set((rnd() - 0.5) * 0.18, rnd() * Math.PI, (rnd() - 0.5) * 0.18);
+        dummy.scale.setScalar(pt.s);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        inst.setColorAt(i, new THREE.Color(pt.c).offsetHSL(0, 0, (rnd() - 0.5) * 0.08));
+      });
+      inst.castShadow = true;
+      this.scene.add(inst);
+    }
+    // Sammelstellen (Quest-Ziele draußen, nicht in Siedlungen)
+    const gatherNode = (kind: "kraut" | "holz" | "silbererz", item: string, x: number, z: number, label: string, col: number) => {
+      const y = terrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const parts: THREE.BufferGeometry[] = [];
+      if (kind === "kraut") {
+        for (let i = 0; i < 7; i++)
+          parts.push(colored(new THREE.SphereGeometry(0.2, 7, 6), col, (rnd() - 0.5) * 1.6, 0.45 + rnd() * 0.4, (rnd() - 0.5) * 1.6));
+        parts.push(colored(new THREE.CylinderGeometry(0.05, 0.08, 0.7, 5), 0x3d6b4a, 0, 0.35, 0));
+      } else if (kind === "holz") {
+        parts.push(colored(new THREE.CylinderGeometry(0.28, 0.44, 4.8, 8), 0x5a4030, 0, 2.4, 0));
+        parts.push(colored(new THREE.IcosahedronGeometry(2.1, 1), col, 0, 5.7, 0));
+        parts.push(colored(new THREE.IcosahedronGeometry(1.4, 1), 0xa85a34, 1.1, 4.7, 0.4));
+      } else {
+        parts.push(colored(new THREE.DodecahedronGeometry(1.0, 0), 0x7a6a5a, 0, 0.65, 0, 0.3, 1.2, 0));
+        parts.push(colored(new THREE.OctahedronGeometry(0.42), col, 0.5, 1.35, 0.2, 0.2, 0.6, 0, 1, 1.8, 1));
+        parts.push(colored(new THREE.OctahedronGeometry(0.3), col, -0.55, 1.1, -0.3, 0, 1.4, 0.2, 1, 1.8, 1));
+      }
+      g.add(mergedMesh(parts, 0.7, kind === "silbererz" ? 0.35 : 0));
+      this.scene.add(g);
+      this.addCircleCollider(x, z, kind === "kraut" ? 0.7 : 1.0);
+      this.nodes.push({ kind: kind === "silbererz" ? "erz" : kind, item, tier: 2, group: g, pos: new THREE.Vector3(x, y, z), available: true, respawnAt: 0, label });
+    };
+    gatherNode("holz", "holz", -880, 850, "Rotwald-Baum fällen", 0x7a4a2a);
+    gatherNode("holz", "holz", -930, 890, "Rotwald-Baum fällen", 0x8a3a26);
+    gatherNode("holz", "holz", -850, 920, "Rotwald-Baum fällen", 0x7a4a2a);
+    gatherNode("kraut", "kraut", -760, 1020, "Sturmkräuter ernten", 0xc86a3a);
+    gatherNode("kraut", "kraut", -960, 1180, "Sturmkräuter ernten", 0xd8b878);
+    gatherNode("kraut", "kraut", -1080, 1340, "Sturmkräuter ernten", 0xc86a3a);
+    gatherNode("silbererz", "silbererz", -1290, 1200, "Silberader abbauen", 0xd8dee8);
+    gatherNode("silbererz", "silbererz", -1270, 1290, "Silberader abbauen", 0xd8dee8);
+    gatherNode("silbererz", "silbererz", -1240, 1150, "Silberader abbauen", 0xd8dee8);
+
+    // Vegetation instanziiert + Radius-Chunks (FPS), Siedlungen frei
+    const distSeg64 = (x: number, z: number, x1: number, z1: number, x2: number, z2: number) => {
+      const dx = x2 - x1; const dz = z2 - z1;
+      const len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / len2));
+      return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+    };
+    const clearSpot = (x: number, z: number) => {
+      if (terrainHeight(x, z) < 0.9) return false;
+      for (const sz of SAFE_ZONES_RAW) if (sz.z > 600 && Math.hypot(x - sz.x, z - sz.z) < sz.r + 6) return false;
+      if (Math.hypot(x + 900, z - 1320) < 52) return false;
+      for (const pond of STURM_PONDS) if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 4) return false;
+      for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+        if (rz1 < 600) continue;
+        if (x < Math.min(rx1, rx2) - 4 || x > Math.max(rx1, rx2) + 4 || z < Math.min(rz1, rz2) - 4 || z > Math.max(rz1, rz2) + 4) continue;
+        if (distSeg64(x, z, rx1, rz1, rx2, rz2) < 4.2) return false;
+      }
+      return true;
+    };
+    const scatter = (count: number, geo: THREE.BufferGeometry, colors: number[], sMin: number, sMax: number, yOff: number, shadow: boolean) => {
+      const pts: { x: number; y: number; z: number; s: number; c: number }[] = [];
+      let guard = 0;
+      while (pts.length < count && guard++ < count * 14) {
+        const x = -1390 + rnd() * 820;
+        const z = 690 + rnd() * 820;
+        if (!clearSpot(x, z)) continue;
+        pts.push({ x, y: terrainHeight(x, z), z, s: sMin + rnd() * (sMax - sMin), c: colors[Math.floor(rnd() * colors.length)]! });
+      }
+      if (pts.length === 0) return;
+      const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95 }), pts.length);
+      const dummy = new THREE.Object3D();
+      pts.forEach((pt, i) => {
+        dummy.position.set(pt.x, pt.y + yOff * pt.s, pt.z);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        dummy.scale.setScalar(pt.s);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        inst.setColorAt(i, new THREE.Color(pt.c).offsetHSL(0, 0, (rnd() - 0.5) * 0.07));
+      });
+      inst.castShadow = shadow;
+      inst.userData.radiusChunk = true;
+      this.scene.add(inst);
+    };
+    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.34, 3.4, 7);
+    trunkGeo.translate(0, 1.7, 0);
+    const crownGeo = new THREE.IcosahedronGeometry(2.1, 1);
+    crownGeo.translate(0, 4.6, 0);
+    const pineGeo = new THREE.ConeGeometry(1.7, 5.6, 8);
+    pineGeo.translate(0, 3.6, 0);
+    const bushGeo = new THREE.IcosahedronGeometry(0.85, 1);
+    bushGeo.translate(0, 0.65, 0);
+    const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    rockGeo.translate(0, 0.45, 0);
+    const grassGeo = new THREE.ConeGeometry(0.32, 0.95, 5);
+    grassGeo.translate(0, 0.45, 0);
+    const flowerGeo = new THREE.SphereGeometry(0.17, 7, 6);
+    flowerGeo.translate(0, 0.5, 0);
+    scatter(this.lowPower ? 260 : 620, trunkGeo, [0x5a4030], 0.85, 1.35, 0, true);
+    scatter(this.lowPower ? 260 : 620, crownGeo, [0x7a4a2a, 0xa85a34, 0x8a3a26, 0x6a5a2e], 0.85, 1.35, 0, true);
+    scatter(this.lowPower ? 150 : 360, pineGeo, [0x3d5a34, 0x4a6b3a, 0x35502e], 0.8, 1.3, 0, true);
+    scatter(this.lowPower ? 300 : 720, bushGeo, [0x4a6b3a, 0x7a5a2e, 0x8a4a2e], 0.7, 1.3, 0, false);
+    scatter(this.lowPower ? 160 : 380, rockGeo, [0x8a7a68, 0x6f625a, 0x9a8a76], 0.6, 1.9, 0, true);
+    scatter(this.lowPower ? 700 : 1700, grassGeo, [0x5a6b3a, 0x7a7a44, 0x8a6a3a], 0.8, 1.5, 0, false);
+    scatter(this.lowPower ? 260 : 640, flowerGeo, [0xb84a32, 0xd8b878, 0xe8e0f0, 0xc86a3a], 0.9, 1.5, 0, false);
+    // Laternen entlang der Straßen
+    for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+      if (rz1 < 600) continue;
+      const len = Math.hypot(rx2 - rx1, rz2 - rz1);
+      const steps = Math.floor(len / 46);
+      for (let i = 1; i <= steps; i++) {
+        const t = i / (steps + 1);
+        const x = rx1 + (rx2 - rx1) * t + 4.5;
+        const z = rz1 + (rz2 - rz1) * t;
+        if (SAFE_ZONES_RAW.some((sz) => sz.z > 600 && Math.hypot(x - sz.x, z - sz.z) < sz.r)) continue;
+        this.torch(x, z, false);
+      }
+    }
+    this.scene.add(mergedMesh(deco, 0.9, 0));
+  }
+
   private buildMondlande62() {
     let seed = 62062;
     const rnd = () => {
@@ -16479,6 +17879,10 @@ export class Engine {
     this.districtSign(-1173, 33, "🏕️ Schattenlager · Wächter Lv. 25");
     this.districtSign(-1213, -173, "💎 Kristalldorf · Wächter Lv. 35");
     this.districtSign(-1013, 59, "🌙🚂 Mondbahnhof · Wächter Lv. 25");
+    this.districtSign(-717, 21, "🌾 Silberacker · Wächter Lv. 12"); // Stufe 63
+    this.districtSign(-997, -223, "🌙 Lichterau · Wächter Lv. 18");
+    this.districtSign(-1077, 125, "🌾 Moorhof · Wächter Lv. 20");
+    this.districtSign(-997, -459, "⭐ Sternenfeld · Wächter Lv. 25");
   }
 
   private buildCityExpansion58() {
@@ -19264,6 +20668,10 @@ export class Engine {
       schattenkatakomben: { floor: 0x3a3644, wall: 0x4e4862, trim: 0x9575cd, glow: 0xb8a8e8, prop: 0x2e2a3e },
       kristallminen: { floor: 0x443e56, wall: 0x5d5870, trim: 0xb39ddb, glow: 0xd8c8ff, prop: 0x3a3450 },
       "archiv-der-leere": { floor: 0x2e2a3e, wall: 0x453e5c, trim: 0x7e57c2, glow: 0xc8b8ff, prop: 0x241f33 },
+      // Stufe 64: Sturmlande-Dungeons im rot-messingfarbenen Sturmklinge-Stil
+      wrackhoehle: { floor: 0x4a3a30, wall: 0x5c4a3a, trim: 0xe57373, glow: 0xffb74d, prop: 0x3a2e26 },
+      klingenminen: { floor: 0x443830, wall: 0x5a4a3a, trim: 0xffb74d, glow: 0xffd8a8, prop: 0x332a24 },
+      sturmarchiv: { floor: 0x3e2e2a, wall: 0x543e36, trim: 0xef5350, glow: 0xffc8a8, prop: 0x2e2422 },
     };
     for (const def of DUNGEONS) {
       const t = themes[def.id];
@@ -20280,6 +21688,10 @@ export class Engine {
       { def: DUNGEONS.find((d) => d.id === "schattenkatakomben")!, x: -1120, z: 70, color: 0x9575cd },
       { def: DUNGEONS.find((d) => d.id === "kristallminen")!, x: -1310, z: -250, color: 0xb39ddb },
       { def: DUNGEONS.find((d) => d.id === "archiv-der-leere")!, x: -1260, z: -520, color: 0x7e57c2 },
+      // Stufe 64: Eingänge der Sturmlande-Dungeons (Fraktion 3)
+      { def: DUNGEONS.find((d) => d.id === "wrackhoehle")!, x: -1260, z: 1460, color: 0xe57373 },
+      { def: DUNGEONS.find((d) => d.id === "klingenminen")!, x: -1310, z: 1230, color: 0xffb74d },
+      { def: DUNGEONS.find((d) => d.id === "sturmarchiv")!, x: -760, z: 1440, color: 0xef5350 },
     ];
     for (const { def, x, z, color } of entrances) {
       const y = terrainHeight(x, z);
@@ -20345,7 +21757,7 @@ export class Engine {
     const tmpM = new THREE.Matrix4();
     const process = (obj: THREE.Object3D) => {
       if (obj.userData.noWorldScale) return;
-      if (obj === this.terrainMesh || obj === this.water || obj === this.sun || obj === this.hemi) return;
+      if (obj === this.terrainMesh || obj === this.sturmTerrainMesh || obj === this.water || obj === this.sun || obj === this.hemi) return;
       if (obj instanceof THREE.Points || obj instanceof THREE.Line) return; // Blätter/Pollen folgen dem Spieler
       const pos = obj.position;
       if (!inWorld(pos.x)) return; // Instanz-Inhalt
@@ -20404,7 +21816,7 @@ export class Engine {
     for (const b of this.buildingFootprints) if (inWorld(b.x)) { b.x *= S; b.z *= S; }
     for (const it of this.interactables) if (inWorld(it.pos.x)) { it.pos.x *= S; it.pos.z *= S; }
     for (const n of this.nodes) if (inWorld(n.pos.x)) { n.pos.x *= S; n.pos.z *= S; }
-    for (const h of this.enterableHouses) { h.x *= S; h.z *= S; }
+    for (const h of this.enterableHouses) { if (h.x <= 1100) { h.x *= S; h.z *= S; } } // Stufe 63: Unterstadt-Häuser (x≈4000) nie skalieren
     for (const a of this.wildlife) {
       a.home.x *= S; a.home.z *= S;
       a.target.x *= S; a.target.z *= S;
@@ -21112,6 +22524,90 @@ export class Engine {
         signAt(sign, sx2, 1 + h - 0.9, sz2, rot, Math.min(15, w * 0.92), 1.25);
       }
     };
+    /**
+     * Stufe 63 (Rainer): Begehbare Berufshäuser in der Unterstadt.
+     * Hohle Wände mit echter Türöffnung (Front = lokales +z), Innenraum
+     * mit Boden, Einrichtung und NPC-Plätzen; Dach verschwindet innen
+     * (enterableHouses), damit die Kamera den Raum sieht.
+     */
+    const walkableHouse = (
+      dx: number, dz: number, rot: number, w: number, d: number, h: number,
+      wall: number, roof: number, accent: number, sign: string,
+      furnish: (at: (lx: number, lz: number) => [number, number]) => void,
+    ) => {
+      const x = CX + dx;
+      const z = CZ + dz;
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const at = (lx: number, lz: number): [number, number] => [
+        x + lx * cos + lz * sin,
+        z - lx * sin + lz * cos,
+      ];
+      this.registerFootprint(x, z, w + 2, d + 2, rot);
+      // Boden + Teppich innen
+      box(w + 1.2, 0.5, d + 1.2, x, 0.25, z, 0x5d5648, rot);
+      box(w - 0.4, 0.18, d - 0.4, x, 0.55, z, 0x8a6a4a, rot);
+      box(w * 0.55, 0.1, d * 0.5, x, 0.68, z, accent, rot);
+      this.addFloor(x, z, w, d, rot, 0.66);
+      const wallSeg = (lx: number, lz: number, ww: number, dd: number, hh = h, yy = 0.5 + h / 2) => {
+        const [wx, wz] = at(lx, lz);
+        box(ww, hh, dd, wx, yy, wz, wall, rot);
+        if (hh >= h - 0.01) this.addBoxCollider(wx, wz, ww, dd, rot, undefined, h + 1);
+      };
+      // Rück- und Seitenwände, Front mit Türöffnung (3,4 m breit, 4 m hoch)
+      wallSeg(0, -d / 2, w, 0.45);
+      wallSeg(-w / 2, 0, 0.45, d);
+      wallSeg(w / 2, 0, 0.45, d);
+      const segW = (w - 3.4) / 2;
+      wallSeg(-(1.7 + segW / 2), d / 2, segW, 0.45);
+      wallSeg(1.7 + segW / 2, d / 2, segW, 0.45);
+      wallSeg(0, d / 2, 3.4, 0.45, h - 4, 0.5 + 4 + (h - 4) / 2); // Sturz über der Tür
+      // Eckbalken, Gürtelband, Fenster (leuchtend), offene Türflügel
+      for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]] as const) {
+        const [bx, bz] = at(lx, lz);
+        box(0.6, h, 0.6, bx, 0.5 + h / 2, bz, 0x4a3520, rot);
+      }
+      const [bandX, bandZ] = at(0, d / 2 + 0.28);
+      box(w + 0.3, 0.45, 0.2, bandX, 0.5 + h * 0.55, bandZ, accent, rot);
+      for (const fx of [-w / 3.2, w / 3.2]) {
+        for (const wy of [3.6, 0.5 + h - 2.2]) {
+          const [wx, wz] = at(fx, d / 2 + 0.28);
+          gbox(1.5, 1.9, 0.16, wx, wy, wz, 0xffd9a0, rot);
+          box(1.75, 0.2, 0.2, wx, wy + 1.05, wz, 0x4a3520, rot);
+        }
+        const [bx2, bz2] = at(fx, -d / 2 - 0.28);
+        gbox(1.5, 1.9, 0.16, bx2, 3.6, bz2, 0xffd9a0, rot);
+      }
+      for (const side of [-1, 1]) {
+        const [wx, wz] = at(side * (w / 2 + 0.28), 0);
+        gbox(0.16, 1.9, 1.5, wx, 3.6, wz, 0xffd9a0, rot);
+        const [doorX, doorZ] = at(side * 2.45, d / 2 + 0.75);
+        box(1.65, 3.9, 0.14, doorX, 2.45, doorZ, 0x5a4028, rot + side * 0.9);
+        const [lampX, lampZ] = at(side * 2.6, d / 2 + 0.55);
+        gball(0.26, lampX, 4.6, lampZ, 0xffca7a);
+      }
+      const [stepX, stepZ] = at(0, d / 2 + 1.0);
+      box(4.6, 0.4, 2.0, stepX, 0.32, stepZ, 0x8a8578, rot);
+      const [signX, signZ] = at(0, d / 2 + 0.6);
+      signAt(sign, signX, 0.5 + h - 1.0, signZ, rot, Math.min(16, w * 0.95), 1.3);
+      // Einrichtung je Beruf (Station, Regale, Kisten …)
+      furnish(at);
+      // Dach als eigene Gruppe: innen ausgeblendet
+      const roofGrp = new THREE.Group();
+      roofGrp.position.set(x, 0, z);
+      roofGrp.rotation.y = rot;
+      const roofParts: THREE.BufferGeometry[] = [
+        colored(new THREE.BoxGeometry(w + 0.9, 0.55, d + 0.9), 0x4a3520, 0, 0.5 + h + 0.27, 0),
+        colored(new THREE.ConeGeometry(1, Math.max(3.4, w * 0.32), 4), roof,
+          0, 0.5 + h + 0.55 + Math.max(3.4, w * 0.32) / 2, 0, 0, Math.PI / 4, 0, w * 0.82, 1, d * 0.82),
+        colored(new THREE.BoxGeometry(0.9, 2.6, 0.9), 0x7d7668, w * 0.26, 0.5 + h + Math.max(3.4, w * 0.32) * 0.72, -d * 0.14),
+      ];
+      const roofMesh = mergedMesh(roofParts, 0.9, 0);
+      roofMesh.castShadow = true;
+      roofGrp.add(roofMesh);
+      this.scene.add(roofGrp);
+      this.enterableHouses.push({ x, z, rot, w, d, roof: roofGrp });
+    };
     const lantern = (dx: number, dz: number, tall = 4.6) => {
       const x = CX + dx;
       const z = CZ + dz;
@@ -21285,30 +22781,52 @@ export class Engine {
       });
     }
 
-    // ── Meisterhallen (Norden): alle Berufe, Stationen davor ────────────
+    // ── Meisterhallen (Norden): begehbare Berufshäuser, Station und
+    // Meister stehen DRINNEN (Stufe 63, Rainer). ─────────────────────
     const hallWalls = [0xe0d0ae, 0xd8c8a8, 0xe8dcc0, 0xd0c0a8, 0xe4d6b8];
     const hallRoofs = [0x7a3b2a, 0x2a6b5e, 0x4a5a6a, 0x5a4a8a, 0xb84a32];
     UNDERGROUND_STATIONS.forEach((st, i) => {
-      building(
-        st.dx, -200, 0, 31, 25, 16,
+      walkableHouse(
+        st.dx, -200, 0, 31, 25, 13,
         hallWalls[i % hallWalls.length]!, hallRoofs[i % hallRoofs.length]!, 0xc9a24b,
         `🔨 ${st.name} · ${st.master}`,
+        (at) => {
+          // Stationstisch innen, exakt an der Stationsposition (CZ-196)
+          const sx = CX + st.dx;
+          const sz = CZ - 196;
+          box(5.2, 1.15, 2.4, sx, 1.25, sz, 0x6b4a2a);
+          box(5.5, 0.22, 2.7, sx, 1.93, sz, 0x4a3520);
+          gball(0.36, sx + 1.7, 2.45, sz, 0xffca7a);
+          crystal(sx - 1.8, 2.7, sz, 0.45, 0x7fe7d2);
+          this.addBoxCollider(sx, sz, 5.2, 2.4);
+          signAt(`${st.name} +50 %`, sx, 4.4, sz + 1.9, 0, 8.5, 1.0);
+          // Regale, Kisten, Fässer, Werkzeugwand, Kamin-Ecke
+          for (const lx of [-11, -7.5, 7.5, 11]) {
+            const [rx, rz] = at(lx, -10.8);
+            box(3.0, 4.6, 0.9, rx, 2.9, rz, 0x5a4028);
+            for (let sIdx = 0; sIdx < 3; sIdx++)
+              box(2.7, 0.55, 0.7, rx, 1.6 + sIdx * 1.35, rz + 0.55, [0xc9a24b, 0x7a5fd0, 0x2a9a7b][sIdx]!);
+            this.addBoxCollider(rx, rz, 3.0, 1.1);
+          }
+          for (const [lx, lz] of [[-12.5, 6], [12.5, 6], [-12.5, -2], [12.5, -2]] as const) {
+            const [kx, kz] = at(lx, lz);
+            box(1.5, 1.5, 1.5, kx, 1.4, kz, 0x6a4a2a, lx * 0.1);
+            cyl(0.62, 0.68, 1.5, kx + (lx < 0 ? 1.9 : -1.9), 1.4, kz, 0x7a5a34, 10);
+            this.addCircleCollider(kx, kz, 1.05);
+          }
+          const [fireX, fireZ] = at(-12.8, -9.5);
+          box(2.6, 3.4, 1.4, fireX, 2.3, fireZ, 0x6a645a);
+          gball(0.55, fireX, 1.35, fireZ + 0.85, 0xff8f3c);
+          const [tableX, tableZ] = at(9, 7.5);
+          box(4.2, 0.22, 2.0, tableX, 1.55, tableZ, 0x6b4a2a);
+          for (const side of [-1.7, 1.7]) box(0.22, 1.45, 1.7, tableX + side, 0.85, tableZ, 0x4a3520);
+          this.addBoxCollider(tableX, tableZ, 4.2, 2.0);
+        },
       );
-      // Stationstisch mit Leuchtakzent exakt an der Stationsposition
-      const sx = CX + st.dx;
-      const sz = CZ - 170;
-      box(4.6, 1.15, 2.2, sx, 0.58, sz, 0x6b4a2a);
-      box(4.9, 0.22, 2.5, sx, 1.26, sz, 0x4a3520);
-      gball(0.34, sx + 1.5, 1.75, sz, 0xffca7a);
-      crystal(sx - 1.6, 2, sz, 0.42, 0x7fe7d2);
-      box(1.1, 2.2, 1.1, sx - 3.4, 1.1, sz + 1.6, 0x5a544c);
-      cyl(0.55, 0.7, 1.5, sx + 3.4, 0.75, sz + 1.6, 0x6b4a2a, 10);
-      this.addBoxCollider(sx, sz, 4.6, 2.2);
-      signAt(st.name, sx, 3.6, sz + 1.8, 0, 7.5, 0.95);
-      lantern(st.dx - 9, -178);
-      lantern(st.dx + 9, -178);
+      lantern(st.dx - 9, -182);
+      lantern(st.dx + 9, -182);
     });
-    signAt("🔨 Meisterhallen · alle Berufe für alle Fraktionen (+50 %)", CX, 9.5, CZ - 158, 0, 24, 1.6, "#ffe082");
+    signAt("🔨 Meisterhallen · begehbare Berufshäuser · alle Berufe für alle Fraktionen (+50 %)", CX, 9.5, CZ - 176, 0, 30, 1.6, "#ffe082");
     // Sammelberufs-Häuser (zweite Reihe) + Anglerhaus am Kristallteich
     const gatherHouses: [number, string, string, number][] = [
       [-160, "⛏️ Bergbau-Haus", "Erz & Silberadern findest du in der Welt (E an der Ader). Schmelzen & Schmieden: Meisterhallen im Norden.", 0x4a5a6a],
@@ -21317,15 +22835,45 @@ export class Engine {
       [160, "🦌 Häuter-Haus", "Wild häutest du nach dem Kampf (E am Kadaver). Gerberei & Webstuhl: Meisterhallen.", 0x7a5a3a],
     ];
     for (const [dx, label, info, roof] of gatherHouses) {
-      building(dx, -140, 0, 24, 19, 11, 0xe0d0ae, roof, roof, label);
+      // Stufe 63: auch Sammelberufs-Häuser begehbar, NPC drinnen
+      walkableHouse(dx, -140, 0, 24, 19, 10, 0xe0d0ae, roof, roof, label, (at) => {
+        const [tx, tz] = at(0, -4);
+        box(5.0, 1.1, 2.3, tx, 1.2, tz, 0x6b4a2a);
+        box(5.3, 0.2, 2.6, tx, 1.85, tz, 0x4a3520);
+        gball(0.32, tx + 1.6, 2.35, tz, 0xffca7a);
+        this.addBoxCollider(tx, tz, 5.0, 2.3);
+        for (const lx of [-8, 8]) {
+          const [rx, rz] = at(lx, -7.8);
+          box(3.2, 4.2, 0.9, rx, 2.7, rz, 0x5a4028);
+          box(2.9, 0.55, 0.7, rx, 1.8, rz + 0.55, roof);
+          box(2.9, 0.55, 0.7, rx, 3.1, rz + 0.55, 0xc9a24b);
+          this.addBoxCollider(rx, rz, 3.2, 1.1);
+        }
+        for (const [lx, lz] of [[-9, 5], [9, 5]] as const) {
+          const [kx, kz] = at(lx, lz);
+          box(1.5, 1.5, 1.5, kx, 1.4, kz, 0x6a4a2a, 0.3);
+          cyl(0.62, 0.68, 1.5, kx + (lx < 0 ? 1.9 : -1.9), 1.4, kz, 0x7a5a34, 10);
+          this.addCircleCollider(kx, kz, 1.05);
+        }
+      });
       this.interactables.push({
         pos: new THREE.Vector3(CX + dx, 0, CZ - 128),
-        label: `${label} – Sammelberuf-Info`,
+        label: `${label} – Sammelberuf-Info (Haus begehbar, NPC drinnen)`,
         radius: 5.5,
-        action: () => this.hooks.toast(`ℹ️ ${info}`, "#a5d6a7"),
+        action: () => this.hooks.toast(`ℹ️ ${info} Geh ruhig hinein – drinnen steht ein NPC für dich.`, "#a5d6a7"),
       });
     }
-    building(-192, -62, Math.PI / 2, 22, 18, 11, 0xd8e4e0, 0x2471a3, 0x2471a3, "🎣 Fischerhaus der Tiefe");
+    walkableHouse(-192, -62, Math.PI / 2, 22, 18, 10, 0xd8e4e0, 0x2471a3, 0x2471a3, "🎣 Fischerhaus der Tiefe", (at) => {
+      const [tx, tz] = at(0, -3.5);
+      box(4.6, 1.1, 2.2, tx, 1.2, tz, 0x5a6a72);
+      gball(0.32, tx + 1.5, 2.3, tz, 0x7fd4e6);
+      this.addBoxCollider(tx, tz, 4.6, 2.2, Math.PI / 2);
+      for (const lx of [-7, 7]) {
+        const [rx, rz] = at(lx, -6.8);
+        box(3.0, 4.0, 0.9, rx, 2.6, rz, 0x4a5a62, Math.PI / 2);
+        this.addBoxCollider(rx, rz, 1.1, 3.0);
+      }
+    });
     cyl(11, 11, 0.3, CX - 192, 0.15, CZ - 34, 0x1d5a74, 28);
     gbox(20, 0.12, 0.5, CX - 192, 0.34, CZ - 34, 0x7fd4e6);
     for (let i = 0; i < 7; i++) crystal(CX - 200 + i * 2.8, 0.8, CZ - 25 - (i % 3), 0.5, 0x4fd8c8, 0.3);
@@ -21497,9 +23045,9 @@ export class Engine {
     train(CX - 2, CZ + 214, 0.55, 0);
     this.interactables.push({
       pos: new THREE.Vector3(CX, 0, CZ + 205),
-      label: "🚂 Tiefenbahn nach Grauwacht (kostenlos)",
+      label: "🚂 Tiefenbahn nach Grauwacht – Abfahrt nur bei Schaffner Bram",
       radius: 8,
-      action: () => this.exitUndergroundCity(),
+      action: () => this.hooks.toast("🚂 Die Tiefenbahn fährt nur über den Schaffner: Sprich Schaffner Bram hier am Hauptbahnhof an (E) – er erzählt dir auch die Geschichte vom Fraktionsland.", "#7fe7d2"),
     });
     signAt("🚂 Abfahrt: Grauwacht · kostenlos", CX - 18, 6.4, CZ + 201.5, Math.PI, 14, 1.25, "#7fe7d2");
     // Stufe 61 (Rainer): Zweite Abfahrt am Hauptbahnhof – der Mondzug
@@ -21510,9 +23058,21 @@ export class Engine {
     signAt("🌙 Abfahrt: Mondlande · Noctara · 60 Gold", CX + 18, 6.4, CZ + 201.5, Math.PI, 15, 1.25, "#d8c8ff");
     this.interactables.push({
       pos: new THREE.Vector3(CX + 26, 0, CZ + 205),
-      label: "🌙🚂 Mondzug in die Mondlande – Mondbahnhof Noctara (60 Gold)",
+      label: "🌙🚂 Mondzug in die Mondlande – Abfahrt nur bei Schaffner Bram",
       radius: 6.5,
-      action: () => this.rideTrainToMondlande(),
+      action: () => this.hooks.toast("🌙🚂 Der Mondzug fährt nur über den Schaffner: Sprich Schaffner Bram hier am Hauptbahnhof an (E) – er erzählt dir auch die Geschichte vom Fraktionsland der Nachtwacht.", "#d8c8ff"),
+    });
+
+    // Stufe 64: Dritte Abfahrt am Hauptbahnhof – Sturmzug in die
+    // Sturmlande (Fraktion 3). Fahrt nur über Schaffner Bram.
+    crystal(CX - 26, 5.2, CZ + 201.5, 0.9, 0xffb74d);
+    box(1.1, 4.6, 1.1, CX - 26, 2.3, CZ + 201.5, 0x5a2a20);
+    signAt("⚔️ Abfahrt: Sturmlande · Klingenhafen · 60 Gold", CX - 18, 6.4, CZ + 201.5, Math.PI, 15, 1.25, "#ffd8a8");
+    this.interactables.push({
+      pos: new THREE.Vector3(CX - 26, 0, CZ + 205),
+      label: "⚔️🚂 Sturmzug in die Sturmlande – Abfahrt nur bei Schaffner Bram",
+      radius: 6.5,
+      action: () => this.hooks.toast("⚔️🚂 Der Sturmzug fährt nur über den Schaffner: Sprich Schaffner Bram hier am Hauptbahnhof an (E) – er erzählt dir auch die Geschichte vom Fraktionsland der Sturmklinge.", "#ffd8a8"),
     });
 
     // ── Innerstädtische Tiefenbahn-Stationen ────────────────────────────
@@ -21619,6 +23179,127 @@ export class Engine {
       lantern(dx + 15, dz - 6, 5.2);
       lantern(dx - 15, dz + 6, 5.2);
     }
+    // ── Stufe 63 (Rainer): Unterstadt voll wie Grauwacht – Markt mit
+    // Händlerständen, Wohngebiet mit Familienhäusern, Pferde im
+    // Tiefenstall, Berufshöfe. Die Viertel waren zu leer. ─────────────
+    const stallAt = (dx: number, dz: number, rot: number, color: number, label?: string) => {
+      const x = CX + dx; const z = CZ + dz;
+      box(4.6, 1.15, 2.2, x, 0.58, z, 0x6b4a2a, rot);
+      parts.push(colored(new THREE.BoxGeometry(5.3, 0.18, 3.2), color, x, 3.2, z, 0.12, rot, 0));
+      for (const [lx, lz] of [[-2.45, 1.35], [2.45, 1.35], [-2.45, -1.35], [2.45, -1.35]] as const)
+        box(0.16, 3.15, 0.16, x + lx * Math.cos(rot) + lz * Math.sin(rot), 1.58, z - lx * Math.sin(rot) + lz * Math.cos(rot), 0x4a3520);
+      box(0.9, 0.7, 0.9, x - Math.cos(rot) * 1.2, 1.5, z + Math.sin(rot) * 1.2, color, rot);
+      ball(0.45, x + Math.cos(rot) * 1.2, 1.55, z - Math.sin(rot) * 1.2, 0xffe082);
+      cyl(0.52, 0.46, 1.05, x + Math.sin(rot) * 2.1, 0.53, z + Math.cos(rot) * 2.1, 0x7a5a3a, 10);
+      box(1.1, 1.1, 1.1, x - Math.sin(rot) * 2.2, 0.55, z - Math.cos(rot) * 2.2, 0x8a6a3a, rot + 0.4);
+      gball(0.2, x, 2.7, z, 0xffca7a);
+      this.addBoxCollider(x, z, 4.6, 2.2, rot);
+      if (label) signAt(label, x + Math.sin(rot) * 1.9, 4.15, z + Math.cos(rot) * 1.9, rot, 7.5, 0.95);
+    };
+    // Markt der vier Banner: zusätzliche Händlerreihen Nord/Süd/Ost/West
+    const marketStalls: [number, number, number, string][] = [
+      [112, -44, Math.PI / 2, "🍞 Brot & Gebäck"], [132, -52, 0, "🧀 Käse & Milch"],
+      [168, -52, 0, "🍯 Honig & Süßes"], [190, -44, -Math.PI / 2, "🌿 Kräuter"],
+      [112, 44, Math.PI / 2, "🐟 Fisch & Aal"], [190, 38, -Math.PI / 2, "🧵 Stoffe & Wolle"],
+      [190, -16, -Math.PI / 2, "💎 Kristalle"], [112, -16, Math.PI / 2, "⚒️ Eisen & Silber"],
+      [132, 44, Math.PI, "🍷 Wein & Bier"], [168, 44, Math.PI, "🏺 Ton & Glas"],
+      [190, 12, -Math.PI / 2, "🕯️ Kerzen & Öl"], [112, 16, Math.PI / 2, "🧺 Körbe & Seile"],
+    ];
+    marketStalls.forEach(([dx, dz, rot, label], i) =>
+      stallAt(dx, dz, rot, stallColors[i % stallColors.length]!, label));
+    // Marktplatz-Deko: Bannerstangen, Kistenstapel, Karren
+    for (const [dx, dz] of [[122, -34], [178, -34], [122, 34], [178, 34]] as const) {
+      cyl(0.14, 0.18, 7.5, CX + dx, 3.75, CZ + dz, 0x4a3520, 8);
+      box(1.5, 3.4, 0.12, CX + dx + 0.85, 5.4, CZ + dz, stallColors[Math.abs(dx + dz) % stallColors.length]!);
+      gball(0.3, CX + dx, 7.8, CZ + dz, 0xffca7a);
+      this.addCircleCollider(CX + dx, CZ + dz, 0.4);
+    }
+    for (const [dx, dz, rot] of [[118, 58, 0.4], [184, 58, -0.3], [118, -60, -0.2], [184, -60, 0.5]] as const) {
+      box(3.4, 0.9, 1.9, CX + dx, 0.95, CZ + dz, 0x7a5a34, rot);
+      box(1.2, 1.0, 1.2, CX + dx - 0.7, 1.85, CZ + dz, 0xc9a24b, rot + 0.3);
+      ball(0.65, CX + dx + 0.8, 1.75, CZ + dz, 0xd8b86a, 0.7);
+      for (const side of [-1.35, 1.35]) {
+        const wx = CX + dx + Math.cos(rot) * side; const wz = CZ + dz - Math.sin(rot) * side;
+        cyl(0.62, 0.62, 0.22, wx, 0.62, wz, 0x4a3520, 12, Math.PI / 2, rot);
+      }
+      this.addBoxCollider(CX + dx, CZ + dz, 3.4, 1.9, rot);
+    }
+    // Wohngebiet: Familienhäuser Nord/Süd/West mit Gärten, Zäunen, Wäsche
+    const familyHouses: [number, number, number, string][] = [
+      [-188, 64, Math.PI, "🏡 Familie Kristall"], [-164, 64, Math.PI, "🏡 Familie Tiefenbach"],
+      [-136, 64, Math.PI, "🏡 Familie Banner"], [-188, -64, 0, "🏡 Familie Friedens"],
+      [-164, -64, 0, "🏡 Familie Steinherz"], [-136, -64, 0, "🏡 Familie Licht"],
+      [-198, 0, Math.PI / 2, "🏡 Familie Westtor"],
+    ];
+    familyHouses.forEach(([dx, dz, rot, label], i) => {
+      building(dx, dz, rot, 17, 13, 9.5, wallPalette[i % wallPalette.length]!,
+        roofPalette[i % roofPalette.length]!, 0x2a9a7b, label);
+      // Garten vor dem Haus: Zaun, Beete, Baum, Bank, Wäscheleine
+      const fx = dx + Math.sin(rot) * 11; const fz = dz + Math.cos(rot) * 11;
+      for (let t = -6; t <= 6; t += 2) {
+        const px = fx + Math.cos(rot) * t; const pz = fz - Math.sin(rot) * t;
+        if (Math.abs(t) > 1.5) box(1.9, 0.85, 0.14, CX + px, 0.55, CZ + pz, 0x8a6a3a, rot);
+      }
+      for (const side of [-4.5, 4.5]) {
+        const bx = fx - Math.sin(rot) * 2.5 + Math.cos(rot) * side;
+        const bz = fz - Math.cos(rot) * 2.5 - Math.sin(rot) * side;
+        box(4.2, 0.35, 1.8, CX + bx, 0.28, CZ + bz, 0x4a3520, rot);
+        for (let k = 0; k < 5; k++)
+          ball(0.34, CX + bx + Math.cos(rot) * (k - 2) * 0.85, 0.68, CZ + bz - Math.sin(rot) * (k - 2) * 0.85,
+            k % 2 ? 0x2a9a7b : 0xe85d9e, 0.8);
+      }
+      tree(fx + Math.cos(rot) * 7.5, fz - Math.sin(rot) * 7.5, 1.0);
+      bench(fx - Math.cos(rot) * 7, fz + Math.sin(rot) * 7, rot + Math.PI);
+      const lx1 = fx - Math.cos(rot) * 5; const lz1 = fz + Math.sin(rot) * 5;
+      const lx2 = fx + Math.cos(rot) * 5; const lz2 = fz - Math.sin(rot) * 5;
+      cyl(0.07, 0.09, 2.6, CX + lx1, 1.3, CZ + lz1, 0x4a3520, 6);
+      cyl(0.07, 0.09, 2.6, CX + lx2, 1.3, CZ + lz2, 0x4a3520, 6);
+      for (let k = 0; k < 4; k++) {
+        const t = 0.18 + k * 0.21;
+        box(1.15, 1.35, 0.08, CX + lx1 + (lx2 - lx1) * t, 1.85, CZ + lz1 + (lz2 - lz1) * t,
+          [0xe8dcc0, 0x7fd4e6, 0xe85d9e, 0xffca7a][k]!, rot);
+      }
+    });
+    signAt("🏡 Wohngebiet · Familien der Tiefenstadt", CX - 162, 8.4, CZ + 78, Math.PI, 17, 1.3, "#a5d6a7");
+    // Berufshöfe am Handwerksplatz: Werkbänke, Ambosse, Warenlager
+    for (const [dx, dz, label] of [
+      [-58, -152, "⚒️ Schmiedehof"], [-30, -152, "🪚 Sägehof"], [30, -152, "🧵 Webhof"],
+      [58, -152, "⚗️ Alchemiehof"], [-58, -128, "🍞 Backhof"], [58, -128, "🏺 Töpferhof"],
+    ] as [number, number, string][]) {
+      stallAt(dx, dz, dz < -140 ? 0 : Math.PI, 0x8a6a24, label);
+      box(1.1, 0.9, 0.7, CX + dx + 3.4, 0.55, CZ + dz + 1.5, 0x4a5a6a);
+      cyl(0.55, 0.62, 1.1, CX + dx - 3.4, 0.55, CZ + dz + 1.5, 0x7a5a34, 10);
+    }
+    // Tiefenstall: echte Pferde in den Koppeln + Tröge, Heu, Sattelzeug
+    const stableHorses: [number, number, number, number, number][] = [
+      [-196, 181, 0.4, 0x6b4a2a, 0x2b1d12], [-183, 182, -0.3, 0xd8d3c8, 0x8a8578],
+      [-170, 181, 0.2, 0x2e2620, 0x14100c], [-157, 182, -0.5, 0x9a5a34, 0x5a3a1e],
+      [-144, 181, 0.6, 0x8a6a4a, 0x3a2817], [-190, 196, 1.2, 0x7a4a3a, 0x2b1d12],
+      [-164, 196, -1.1, 0xc8b89a, 0x6a5a3a], [-138, 196, 0.9, 0x5a4632, 0x241a10],
+    ];
+    for (const [dx, dz, rot, coat, mane] of stableHorses) {
+      const horse = this.makeHorse(coat, mane, 0x7a3b2a, 0.98, "pferd");
+      horse.group.position.set(CX + dx, 0.12, CZ + dz);
+      horse.group.rotation.y = rot;
+      this.scene.add(horse.group);
+      this.addCircleCollider(CX + dx, CZ + dz, 1.15);
+    }
+    for (const dx of [-196, -170, -144]) {
+      box(4.2, 0.7, 1.1, CX + dx, 0.45, CZ + 189, 0x6b4a2a);
+      box(3.9, 0.18, 0.85, CX + dx, 0.85, CZ + 189, 0x2a7a9a);
+      ball(1.0, CX + dx + 5, 0.6, CZ + 189, 0xd8b86a, 0.62);
+      this.addBoxCollider(CX + dx, CZ + 189, 4.2, 1.1);
+    }
+    signAt("🐴 Tiefenstall · Pferde, Reittiere & Rennen", CX - 170, 8.6, CZ + 168, Math.PI, 17, 1.3, "#ffca7a");
+    // Karawanen-Pferde am Markt + Friedensplatz (Stadt lebt)
+    for (const [dx, dz, rot] of [[104, 58, -0.8], [196, 58, 0.8], [-52, 52, 2.4]] as const) {
+      const horse = this.makeHorse(0x6b4a2a, 0x2b1d12, 0x2a6b5e, 0.98, "pferd");
+      horse.group.position.set(CX + dx, 0.12, CZ + dz);
+      horse.group.rotation.y = rot;
+      this.scene.add(horse.group);
+      this.addCircleCollider(CX + dx, CZ + dz, 1.15);
+    }
+
     signAt("🕊️ Tiefenstadt · 480 × 480 m · neutral für alle Fraktionen", CX, 11, CZ + 178, Math.PI, 26, 1.8, "#7fe7d2");
     // Kristall-Lichter der Viertel (wenige, große Reichweite)
     if (!this.lowPower) {
@@ -21655,8 +23336,8 @@ export class Engine {
       this.addCircleCollider(x, z, 0.35);
     };
     capSign(0, 13, "☀️ Grauwacht · Sonnenbund – Stadtwächter Lv. 10 greifen Fremde an!", Math.PI); // Stufe 62
-    capSign(-140, 78, "⚔️ Salzhafen · Sturmklinge – Stadtwächter Lv. 20 greifen Fremde an!", Math.PI / 2); // Stufe 62
-    capSign(-58, -66, "🌙 Mondlande · Nachtwacht – nur per Zug durch die Tiefenstadt, Stadtwächter greifen Fremde an!", -Math.PI / 4); // Stufe 62
+    capSign(-140, 78, "⚓ Salzhafen · Sonnenbund – Stadtwächter Lv. 20 greifen Fremde an!", Math.PI / 2); // Stufe 64: Salzhafen = Map 1
+    capSign(-58, -66, "🌙 Ruinen von Karath · Nachtwacht-Gebiet – Fremde werden angegriffen!", -Math.PI / 4); // Stufe 64
   }
 
 
@@ -21874,7 +23555,12 @@ export class Engine {
     group.scale.setScalar(opts.scale ?? 1);
     const buildMul = opts.build === 0 ? 0.88 : opts.build === 2 ? 1.16 : 1;
     const torsoW = (opts.female ? 0.52 : 0.62) * buildMul;
-    const faceW = opts.faceShape === 1 ? 1.08 : opts.faceShape === 2 ? 1.12 : opts.faceShape === 3 ? 0.88 : 1;
+    // Stufe 63 (Rainer): Gesichter besser geformt – ovale Schädelform,
+    // schmalerer Kiefer, Wangenknochen, Augenhöhlen, feinere Nase/Lippen.
+    // Formen: 0 oval, 1 kantiger Kiefer, 2 rundere Wangen, 3 lang/schmal.
+    const faceW = opts.faceShape === 1 ? 1.02 : opts.faceShape === 2 ? 1.06 : opts.faceShape === 3 ? 0.86 : 0.94;
+    const jawW = (opts.faceShape === 1 ? 1.05 : opts.faceShape === 2 ? 0.98 : opts.faceShape === 3 ? 0.78 : 0.88) * (opts.female ? 0.92 : 1);
+    const faceH = opts.faceShape === 3 ? 1.16 : opts.faceShape === 2 ? 1.02 : 1.1;
     const eyeColor = EYE_COLORS[opts.eyeColor ?? 0] ?? EYE_COLORS[0]!;
     const steel = 0x9aa5ad;
     const steelDark = 0x6a747c;
@@ -21926,44 +23612,69 @@ export class Engine {
       colored(new THREE.BoxGeometry(0.2, 0.3, 0.05), chestColor, -torsoW * 0.52, 0.72, 0.12, 0.15, 0.3, 0.12),
       colored(new THREE.BoxGeometry(0.2, 0.3, 0.05), chestColor, torsoW * 0.52, 0.72, 0.12, 0.15, -0.3, -0.12),
       colored(new THREE.CylinderGeometry(0.34, 0.48, 0.44, 9), opts.cloth, 0, 0.7, 0),
-      // Kopf mit Gesicht: Augen, Brauen, Nase, Mund, Ohren
-      colored(new THREE.SphereGeometry(0.26, 18, 14), opts.skin, 0, 1.99, 0, 0, 0, 0, faceW, 1.06, 0.96),
-      colored(new THREE.SphereGeometry(0.17, 12, 9), opts.skin, 0, 1.83, 0.05, 0, 0, 0, faceW * 0.92, 0.8, 0.9),
-      // Wangenknochen, Kiefer und Kinn für ein echtes Gesicht
-      colored(new THREE.SphereGeometry(0.09, 9, 7), skinLight, -0.15, 1.95, 0.17, 0, 0, 0, 1, 0.75, 0.7),
-      colored(new THREE.SphereGeometry(0.09, 9, 7), skinLight, 0.15, 1.95, 0.17, 0, 0, 0, 1, 0.75, 0.7),
-      colored(new THREE.SphereGeometry(0.1, 9, 7), opts.skin, -0.13, 1.8, 0.1, 0, 0, 0, 1, 0.8, 0.9),
-      colored(new THREE.SphereGeometry(0.1, 9, 7), opts.skin, 0.13, 1.8, 0.1, 0, 0, 0, 1, 0.8, 0.9),
-      colored(new THREE.SphereGeometry(0.075, 9, 7), opts.skin, 0, 1.74, 0.16, 0, 0, 0, 1.1, 0.75, 0.9),
-      // Augen: Weiß, Iris, Pupille, Glanzpunkt, Lid und Wimpernlinie
-      colored(new THREE.SphereGeometry(0.045, 8, 7), 0xf5f0e6, -0.095, 2.04, 0.235),
-      colored(new THREE.SphereGeometry(0.045, 8, 7), 0xf5f0e6, 0.095, 2.04, 0.235),
-      colored(new THREE.SphereGeometry(0.026, 7, 6), eyeColor, -0.095, 2.04, 0.268),
-      colored(new THREE.SphereGeometry(0.026, 7, 6), eyeColor, 0.095, 2.04, 0.268),
-      colored(new THREE.SphereGeometry(0.012, 6, 5), 0x0a0a0a, -0.095, 2.04, 0.29),
-      colored(new THREE.SphereGeometry(0.012, 6, 5), 0x0a0a0a, 0.095, 2.04, 0.29),
-      colored(new THREE.SphereGeometry(0.007, 5, 4), 0xffffff, -0.085, 2.055, 0.3),
-      colored(new THREE.SphereGeometry(0.007, 5, 4), 0xffffff, 0.105, 2.055, 0.3),
-      colored(new THREE.BoxGeometry(0.1, 0.02, 0.025), skinDark, -0.095, 2.085, 0.255, 0.25, 0, 0),
-      colored(new THREE.BoxGeometry(0.1, 0.02, 0.025), skinDark, 0.095, 2.085, 0.255, 0.25, 0, 0),
-      colored(new THREE.BoxGeometry(0.105, 0.012, 0.02), 0x1a120a, -0.095, 2.075, 0.27, 0.2, 0, 0),
-      colored(new THREE.BoxGeometry(0.105, 0.012, 0.02), 0x1a120a, 0.095, 2.075, 0.27, 0.2, 0, 0),
-      // Augenbrauen leicht angewinkelt
-      colored(new THREE.BoxGeometry(0.115, 0.028, 0.03), opts.hairColor, -0.1, 2.12, 0.25, 0, 0.12, 0.1),
-      colored(new THREE.BoxGeometry(0.115, 0.028, 0.03), opts.hairColor, 0.1, 2.12, 0.25, 0, -0.12, -0.1),
-      // Nase mit Rücken, Spitze und Nasenflügeln
-      colored(new THREE.BoxGeometry(0.045, 0.16, 0.05), skinLight, 0, 2.0, 0.26, 0.35, 0, 0),
-      colored(new THREE.ConeGeometry(0.045, 0.13, 6), opts.skin, 0, 1.94, 0.28, Math.PI / 2.4, 0, 0),
-      colored(new THREE.SphereGeometry(0.032, 7, 6), skinDark, -0.045, 1.9, 0.26),
-      colored(new THREE.SphereGeometry(0.032, 7, 6), skinDark, 0.045, 1.9, 0.26),
-      // Lippen (Ober-/Unterlippe) und Mundwinkel
-      colored(new THREE.SphereGeometry(0.055, 9, 6), lipColor, 0, 1.845, 0.235, 0, 0, 0, 1.25, 0.42, 0.55),
-      colored(new THREE.SphereGeometry(0.05, 9, 6), lipColor, 0, 1.82, 0.24, 0, 0, 0, 1.15, 0.5, 0.6),
-      // Ohren mit Innenohr
-      colored(new THREE.SphereGeometry(0.06, 7, 6), opts.skin, -0.27, 1.98, 0, 0, 0, 0, 0.55, 1, 0.8),
-      colored(new THREE.SphereGeometry(0.06, 7, 6), opts.skin, 0.27, 1.98, 0, 0, 0, 0, 0.55, 1, 0.8),
-      colored(new THREE.SphereGeometry(0.032, 6, 5), skinDark, -0.295, 1.98, 0.01, 0, 0, 0, 0.4, 0.8, 0.6),
-      colored(new THREE.SphereGeometry(0.032, 6, 5), skinDark, 0.295, 1.98, 0.01, 0, 0, 0, 0.4, 0.8, 0.6),
+      // Kopf/Gesicht (Stufe 63): ovaler Schädel, Stirn, Schläfen,
+      // Wangenknochen, schmal zulaufender Kiefer und Kinn statt Kugel
+      colored(new THREE.SphereGeometry(0.245, 20, 16), opts.skin, 0, 2.01, -0.01, 0, 0, 0, faceW, faceH, 0.97),
+      // Stirn leicht gewölbt, Schläfen flacher
+      colored(new THREE.SphereGeometry(0.19, 16, 12), opts.skin, 0, 2.1, 0.07, 0, 0, 0, faceW * 0.96, 0.82, 0.82),
+      colored(new THREE.SphereGeometry(0.11, 10, 8), opts.skin, -0.17 * faceW, 2.06, 0.05, 0, 0, 0, 0.72, 1.05, 0.9),
+      colored(new THREE.SphereGeometry(0.11, 10, 8), opts.skin, 0.17 * faceW, 2.06, 0.05, 0, 0, 0, 0.72, 1.05, 0.9),
+      // Mittelgesicht + Wangenknochen (angedeutet, nicht rund)
+      colored(new THREE.SphereGeometry(0.17, 14, 11), opts.skin, 0, 1.93, 0.06, 0, 0, 0, faceW * 0.94, 0.95, 0.9),
+      colored(new THREE.SphereGeometry(0.075, 10, 8), skinLight, -0.135 * faceW, 1.96, 0.165, 0, -0.35, 0.15, 1.15, 0.62, 0.62),
+      colored(new THREE.SphereGeometry(0.075, 10, 8), skinLight, 0.135 * faceW, 1.96, 0.165, 0, 0.35, -0.15, 1.15, 0.62, 0.62),
+      // Wangen weich (Frauen/rundere Form etwas voller)
+      colored(new THREE.SphereGeometry(opts.female || opts.faceShape === 2 ? 0.085 : 0.07, 10, 8), opts.skin, -0.115 * faceW, 1.885, 0.14, 0, 0, 0, 1, 0.85, 0.72),
+      colored(new THREE.SphereGeometry(opts.female || opts.faceShape === 2 ? 0.085 : 0.07, 10, 8), opts.skin, 0.115 * faceW, 1.885, 0.14, 0, 0, 0, 1, 0.85, 0.72),
+      // Kiefer: von den Ohren schmal zum Kinn zulaufend
+      colored(new THREE.CylinderGeometry(0.155 * jawW, 0.095 * jawW, 0.24, 14), opts.skin, 0, 1.82, 0.055, 0.12, 0, 0, 1, 1, 0.92),
+      colored(new THREE.SphereGeometry(0.085, 10, 8), opts.skin, -0.115 * jawW, 1.8, 0.07, 0, 0, 0, 0.9, 0.95, 1),
+      colored(new THREE.SphereGeometry(0.085, 10, 8), opts.skin, 0.115 * jawW, 1.8, 0.07, 0, 0, 0, 0.9, 0.95, 1),
+      // Kinn geformt (Männer kantiger, Frauen runder/kleiner)
+      colored(new THREE.SphereGeometry(opts.female ? 0.055 : 0.065, 10, 8), opts.skin, 0, 1.725, 0.14, 0, 0, 0, opts.female ? 1 : 1.25, 0.78, 0.9),
+      // Augenhöhlen leicht vertieft, mandelförmige Augen (nicht vorstehend)
+      colored(new THREE.SphereGeometry(0.052, 10, 8), skinDark, -0.088 * faceW, 2.035, 0.205, 0, 0, 0, 1.25, 0.72, 0.55),
+      colored(new THREE.SphereGeometry(0.052, 10, 8), skinDark, 0.088 * faceW, 2.035, 0.205, 0, 0, 0, 1.25, 0.72, 0.55),
+      colored(new THREE.SphereGeometry(0.04, 10, 8), 0xf5f0e6, -0.088 * faceW, 2.035, 0.222, 0, 0, 0, 1.3, 0.68, 0.55),
+      colored(new THREE.SphereGeometry(0.04, 10, 8), 0xf5f0e6, 0.088 * faceW, 2.035, 0.222, 0, 0, 0, 1.3, 0.68, 0.55),
+      colored(new THREE.SphereGeometry(0.021, 8, 7), eyeColor, -0.088 * faceW, 2.035, 0.244),
+      colored(new THREE.SphereGeometry(0.021, 8, 7), eyeColor, 0.088 * faceW, 2.035, 0.244),
+      colored(new THREE.SphereGeometry(0.01, 6, 5), 0x0a0a0a, -0.088 * faceW, 2.035, 0.26),
+      colored(new THREE.SphereGeometry(0.01, 6, 5), 0x0a0a0a, 0.088 * faceW, 2.035, 0.26),
+      colored(new THREE.SphereGeometry(0.006, 5, 4), 0xffffff, -0.08 * faceW, 2.048, 0.268),
+      colored(new THREE.SphereGeometry(0.006, 5, 4), 0xffffff, 0.096 * faceW, 2.048, 0.268),
+      // Oberlid + Wimpernlinie fein, Unterlid angedeutet
+      colored(new THREE.BoxGeometry(0.095, 0.014, 0.02), skinDark, -0.088 * faceW, 2.068, 0.235, 0.3, 0, 0.06),
+      colored(new THREE.BoxGeometry(0.095, 0.014, 0.02), skinDark, 0.088 * faceW, 2.068, 0.235, 0.3, 0, -0.06),
+      colored(new THREE.BoxGeometry(0.09, 0.009, 0.016), 0x1a120a, -0.088 * faceW, 2.06, 0.248, 0.25, 0, 0.05),
+      colored(new THREE.BoxGeometry(0.09, 0.009, 0.016), 0x1a120a, 0.088 * faceW, 2.06, 0.248, 0.25, 0, 0, -0.05),
+      colored(new THREE.BoxGeometry(0.08, 0.008, 0.014), skinDark, -0.088 * faceW, 2.008, 0.238, 0.2, 0, 0),
+      colored(new THREE.BoxGeometry(0.08, 0.008, 0.014), skinDark, 0.088 * faceW, 2.008, 0.238, 0.2, 0, 0),
+      // Brauenbogen + Augenbrauen (Männer kräftiger/gerader)
+      colored(new THREE.BoxGeometry(0.11, 0.03, 0.035), skinLight, -0.09 * faceW, 2.095, 0.215, 0.15, 0.1, 0.05),
+      colored(new THREE.BoxGeometry(0.11, 0.03, 0.035), skinLight, 0.09 * faceW, 2.095, 0.215, 0.15, -0.1, -0.05),
+      colored(new THREE.BoxGeometry(0.105, opts.female ? 0.018 : 0.028, 0.025), opts.hairColor, -0.092 * faceW, 2.11, 0.235, 0, 0.14, opts.female ? 0.14 : 0.05),
+      colored(new THREE.BoxGeometry(0.105, opts.female ? 0.018 : 0.028, 0.025), opts.hairColor, 0.092 * faceW, 2.11, 0.235, 0, -0.14, opts.female ? -0.14 : -0.05),
+      // Nase: schmaler Rücken, geformte Spitze, Nasenflügel + Löcher
+      colored(new THREE.BoxGeometry(0.034, 0.15, 0.04), skinLight, 0, 2.0, 0.235, 0.38, 0, 0),
+      colored(new THREE.ConeGeometry(0.038, 0.12, 8), opts.skin, 0, 1.935, 0.262, Math.PI / 2.35, 0, 0, 0.9, 1, 1),
+      colored(new THREE.SphereGeometry(0.03, 8, 7), opts.skin, 0, 1.918, 0.272, 0, 0, 0, 1.05, 0.8, 0.9),
+      colored(new THREE.SphereGeometry(0.026, 7, 6), skinDark, -0.038, 1.9, 0.245, 0, 0, 0, 1, 0.75, 0.8),
+      colored(new THREE.SphereGeometry(0.026, 7, 6), skinDark, 0.038, 1.9, 0.245, 0, 0, 0, 1, 0.75, 0.8),
+      colored(new THREE.SphereGeometry(0.011, 6, 5), 0x2a1a12, -0.024, 1.89, 0.262),
+      colored(new THREE.SphereGeometry(0.011, 6, 5), 0x2a1a12, 0.024, 1.89, 0.262),
+      // Mund: feine Lippen mit Mundlinie und Winkeln, nicht übertrieben
+      colored(new THREE.BoxGeometry(0.075, 0.009, 0.014), 0x5a3428, 0, 1.832, 0.228),
+      colored(new THREE.SphereGeometry(0.042, 9, 6), lipColor, -0.02, 1.842, 0.222, 0, 0, 0.12, 1.05, 0.38, 0.5),
+      colored(new THREE.SphereGeometry(0.042, 9, 6), lipColor, 0.02, 1.842, 0.222, 0, 0, -0.12, 1.05, 0.38, 0.5),
+      colored(new THREE.SphereGeometry(0.04, 9, 6), lipColor, 0, 1.818, 0.226, 0, 0, 0, 1.15, 0.45, 0.55),
+      colored(new THREE.SphereGeometry(0.012, 6, 5), skinDark, -0.052, 1.832, 0.218),
+      colored(new THREE.SphereGeometry(0.012, 6, 5), skinDark, 0.052, 1.832, 0.218),
+      // Ohren eng am Kopf mit Innenohr
+      colored(new THREE.SphereGeometry(0.055, 8, 7), opts.skin, -0.235 * faceW, 1.99, 0, 0, 0, 0.08, 0.45, 1, 0.72),
+      colored(new THREE.SphereGeometry(0.055, 8, 7), opts.skin, 0.235 * faceW, 1.99, 0, 0, 0, -0.08, 0.45, 1, 0.72),
+      colored(new THREE.SphereGeometry(0.028, 6, 5), skinDark, -0.255 * faceW, 1.99, 0.01, 0, 0, 0, 0.35, 0.75, 0.55),
+      colored(new THREE.SphereGeometry(0.028, 6, 5), skinDark, 0.255 * faceW, 1.99, 0.01, 0, 0, 0, 0.35, 0.75, 0.55),
       // Hals + Kragen
       colored(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 8), opts.skin, 0, 1.72, 0),
       colored(new THREE.TorusGeometry(0.17, 0.05, 7, 14), opts.trim, 0, 1.7, 0, Math.PI / 2, 0, 0),
@@ -22039,7 +23750,7 @@ export class Engine {
       parts.push(colored(new THREE.TorusGeometry(0.3, 0.07, 7, 14), opts.trim, 0, 2.02, 0.06, 0.5, 0, 0));
     } else if (opts.hairStyle === 0) {
       // Kurzhaar mit Volumen: Kappe, Seiten, Nacken und einzelne Strähnen
-      parts.push(colored(new THREE.SphereGeometry(0.295, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), opts.hairColor, 0, 2.04, -0.015, 0, 0, 0, faceW, 1, 1));
+      parts.push(colored(new THREE.SphereGeometry(0.285, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), opts.hairColor, 0, 2.05, -0.015, 0, 0, 0, faceW, 1.04, 0.98));
       parts.push(colored(new THREE.BoxGeometry(0.5, 0.16, 0.1), opts.hairColor, 0, 2.13, 0.22));
       parts.push(colored(new THREE.SphereGeometry(0.24, 12, 9), opts.hairColor, 0, 2.0, -0.14, 0, 0, 0, 1.05, 0.95, 0.75));
       for (const sx of [-1, 1]) {
@@ -22057,7 +23768,7 @@ export class Engine {
       }
     } else if (opts.hairStyle === 2) {
       // Langhaar mit Strähnen, Zopf und Haarband
-      parts.push(colored(new THREE.SphereGeometry(0.305, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), opts.hairColor, 0, 2.03, -0.02, 0, 0, 0, faceW, 1, 1));
+      parts.push(colored(new THREE.SphereGeometry(0.29, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), opts.hairColor, 0, 2.04, -0.02, 0, 0, 0, faceW, 1.04, 0.98));
       parts.push(colored(new THREE.BoxGeometry(0.46, 0.95, 0.17), opts.hairColor, 0, 1.6, -0.25));
       for (const sx of [-1, 1]) {
         parts.push(colored(new THREE.CylinderGeometry(0.075, 0.045, 0.85, 8), opts.hairColor, sx * 0.27, 1.7, 0.1, 0.06, 0, sx * 0.08));
@@ -23346,7 +25057,7 @@ export class Engine {
       this.spawnOld("wolf", x, z, { name: "Mondwolf", level: 4, hpMult: 1.1, dmgMult: 0.95, xpMult: 1.2, questTag: "mondwolf" });
     for (const [x, z] of [[-880, 30], [-860, 70], [-840, -10], [-906, -21], [-830, 40]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Schattenläufer", level: 6, hpMult: 1.25, dmgMult: 1.0, xpMult: 1.35, questTag: "schattenlaeufer" });
-    for (const [x, z] of [[-760, 20], [-730, -20], [-780, -30], [-710, 50], [-750, 80], [-700, 0]] as [number, number][])
+    for (const [x, z] of [[-770, 14], [-730, -20], [-780, -30], [-704, 72], [-750, 80], [-694, -10]] as [number, number][])
       this.spawnOld("spinne", x, z, { name: "Mondspinne", level: 7, hpMult: 1.3, dmgMult: 1.0, xpMult: 1.4, questTag: "mondspinne" });
     for (const [x, z] of [[-829, 169], [-712, 191], [-840, 160], [-720, 150], [-800, 215]] as [number, number][])
       this.spawnOld("hirsch", x, z, { name: "Silberhirsch", level: 8, hpMult: 1.35, dmgMult: 1.0, xpMult: 1.45, questTag: "silberhirsch" });
@@ -23356,7 +25067,7 @@ export class Engine {
       this.spawnOld("krabbe", x, z, { name: "Silberkrabbe", level: 10, hpMult: 1.6, dmgMult: 1.1, xpMult: 1.6, questTag: "kuestenkrabbe-mond" });
     for (const [x, z] of [[-1140, -10], [-1160, -70], [-1110, 30], [-1180, -30]] as [number, number][])
       this.spawnOld("baer", x, z, { name: "Mondbär", level: 13, hpMult: 2.0, dmgMult: 1.3, xpMult: 2.0, questTag: "mondbaer" });
-    for (const [x, z] of [[-860, -260], [-820, -300], [-1000, -380], [-1040, -300], [-840, -360], [-1010, -230]] as [number, number][])
+    for (const [x, z] of [[-860, -260], [-820, -300], [-1000, -380], [-1040, -300], [-840, -360], [-1024, -260]] as [number, number][])
       this.spawnOld("wolf", x, z, { name: "Sternenwolf", level: 15, hpMult: 1.9, dmgMult: 1.25, xpMult: 1.9, questTag: "sternenwolf" });
     for (const [x, z] of [[-1080, -420], [-1120, -450], [-1061, -481], [-1160, -410]] as [number, number][])
       this.spawnOld("geist", x, z, { name: "Leerengestalt", level: 18, hpMult: 2.2, dmgMult: 1.35, xpMult: 2.2, questTag: "leerengestalt" });
@@ -23372,6 +25083,64 @@ export class Engine {
       this.spawnOld("geist", x, z, { name: "Leerengestalt", level: 28, hpMult: 3.4, dmgMult: 1.6, xpMult: 3.4, questTag: "leerengestalt" });
     for (const [x, z] of [[-1240, -580], [-1310, -590], [-1190, -600]] as [number, number][])
       this.spawnOld("skelett", x, z, { name: "Leerenwächter", level: 30, hpMult: 3.6, dmgMult: 1.7, xpMult: 3.6, questTag: "leerenwaechter" });
+    // ── Stufe 63 (Rainer): Mehr Kreaturen (Spawn-Punkte beim Port
+    // Stufe 64 auf trocken + außerhalb der Safe-Zonen korrigiert) rund um die neuen
+    // Bauerndörfer – alle DRAUSSEN vor den Dörfern (feindfrei drinnen),
+    // Level steigt je Gebiet: Silberacker 8–9, Lichterau 13–15,
+    // Moorhof 17–20, Sternenfeld 20–23.
+    for (const [x, z] of [[-660, 40], [-648, 18], [-664, 64], [-636, 44], [-656, -8], [-640, 76]] as [number, number][])
+      this.spawnOld("hirsch", x, z, { name: "Silberhirsch", level: 8, hpMult: 1.35, dmgMult: 1.0, xpMult: 1.45, questTag: "silberhirsch" });
+    for (const [x, z] of [[-730, -38], [-702, -30], [-748, -44], [-690, -30], [-760, -28], [-722, -34]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Mondspinne", level: 9, hpMult: 1.4, dmgMult: 1.05, xpMult: 1.5, questTag: "mondspinne" });
+    for (const [x, z] of [[-1072, -216], [-1084, -192], [-1064, -240], [-1096, -224], [-1056, -176], [-1088, -256]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Mondwolf", level: 13, hpMult: 1.8, dmgMult: 1.2, xpMult: 1.8, questTag: "mondwolf" });
+    for (const [x, z] of [[-930, -230], [-918, -206], [-942, -254], [-906, -238]] as [number, number][])
+      this.spawnOld("baer", x, z, { name: "Mondbär", level: 15, hpMult: 2.1, dmgMult: 1.3, xpMult: 2.1, questTag: "mondbaer" });
+    for (const [x, z] of [[-1010, 150], [-998, 126], [-1028, 170], [-1000, 130], [-1004, 104], [-1034, 140]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Schattenläufer", level: 17, hpMult: 2.2, dmgMult: 1.3, xpMult: 2.2, questTag: "schattenlaeufer" });
+    for (const [x, z] of [[-1152, 140], [-1164, 116], [-1140, 164], [-1176, 148], [-1148, 92], [-1160, 188]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Moorschatten", level: 20, hpMult: 2.5, dmgMult: 1.4, xpMult: 2.5, questTag: "moorschatten" });
+    for (const [x, z] of [[-1004, -388], [-980, -396], [-1028, -392], [-974, -394], [-1040, -384], [-994, -386]] as [number, number][])
+      this.spawnOld("eber", x, z, { name: "Schatteneber", level: 20, hpMult: 2.5, dmgMult: 1.4, xpMult: 2.5, questTag: "schatteneber" });
+    for (const [x, z] of [[-1004, -520], [-986, -518], [-1028, -524], [-964, -508], [-1044, -512], [-992, -544]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Sternenwolf", level: 23, hpMult: 2.8, dmgMult: 1.45, xpMult: 2.8, questTag: "sternenwolf" });
+    // Mehr Leben in den Zwischengebieten (eigene Arten je Gebiet)
+    for (const [x, z] of [[-620, -240], [-596, -200], [-644, -280], [-608, -160]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Silberkrabbe", level: 11, hpMult: 1.7, dmgMult: 1.1, xpMult: 1.7, questTag: "kuestenkrabbe-mond" });
+    for (const [x, z] of [[-1090, -320], [-1106, -326], [-1060, -300], [-1104, -284]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Kristallspinne", level: 21, hpMult: 2.7, dmgMult: 1.45, xpMult: 2.8, questTag: "kristallspinne" });
+    for (const [x, z] of [[-1210, 220], [-1240, 240], [-1180, 200]] as [number, number][])
+      this.spawnOld("schamane", x, z, { name: "Schattenhexe", level: 23, hpMult: 2.8, dmgMult: 1.5, xpMult: 2.9, questTag: "schattenhexe" });
+    // ── Stufe 64 (Rainer): Kreaturen der Sturmlande – alle DRAUSSEN
+    // vor den Siedlungen (feindfrei drinnen), Level steigt je Gebiet:
+    // Rotsegel 6–12, Sturmacker 14–18, Segelhafen 16–20,
+    // Klingenhafen 20–23, Felsenwacht/Wrackruinen 24–30.
+    for (const [x, z] of [[-562, 748], [-564, 724], [-562, 788], [-564, 812], [-634, 710], [-565, 764]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Sturmkrabbe", level: 7, hpMult: 1.3, dmgMult: 1.0, xpMult: 1.35, questTag: "sturmkrabbe" });
+    for (const [x, z] of [[-762, 758], [-762, 746], [-762, 782], [-804, 768], [-754, 726], [-786, 814], [-756, 740], [-760, 792]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Rotwolf", level: 10, hpMult: 1.6, dmgMult: 1.1, xpMult: 1.6, questTag: "rotwolf" });
+    for (const [x, z] of [[-880, 860], [-910, 890], [-850, 920], [-940, 836], [-870, 900], [-922, 848]] as [number, number][])
+      this.spawnOld("wolf", x, z, { name: "Rotwolf", level: 14, hpMult: 1.9, dmgMult: 1.2, xpMult: 1.9, questTag: "rotwolf" });
+    for (const [x, z] of [[-720, 1080], [-718, 1054], [-732, 1104], [-718, 1086], [-724, 1032], [-716, 1128], [-744, 1064], [-740, 1100]] as [number, number][])
+      this.spawnOld("eber", x, z, { name: "Klippeneber", level: 14, hpMult: 2.0, dmgMult: 1.25, xpMult: 2.0, questTag: "klippeneber" });
+    for (const [x, z] of [[-880, 1080], [-892, 1056], [-868, 1104], [-904, 1088], [-876, 1032], [-884, 1128]] as [number, number][])
+      this.spawnOld("baer", x, z, { name: "Sturmbär", level: 17, hpMult: 2.3, dmgMult: 1.35, xpMult: 2.3, questTag: "sturmbaer" });
+    for (const [x, z] of [[-562, 1252], [-562, 1228], [-562, 1288], [-564, 1304], [-562, 1204], [-563, 1264], [-562, 1324], [-564, 1344]] as [number, number][])
+      this.spawnOld("krabbe", x, z, { name: "Sturmkrabbe", level: 16, hpMult: 2.1, dmgMult: 1.25, xpMult: 2.1, questTag: "sturmkrabbe" });
+    for (const [x, z] of [[-900, 980], [-888, 956], [-910, 1002], [-876, 988], [-904, 932], [-896, 1028], [-910, 958], [-908, 1006]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Segelpirat", level: 20, hpMult: 2.5, dmgMult: 1.4, xpMult: 2.5, questTag: "segelpirat" });
+    for (const [x, z] of [[-1180, 760], [-1168, 736], [-1194, 782], [-1156, 768], [-1184, 712], [-1178, 782], [-1204, 740], [-1206, 790], [-1144, 760]] as [number, number][])
+      this.spawnOld("bandit", x, z, { name: "Segelpirat", level: 24, hpMult: 2.9, dmgMult: 1.5, xpMult: 2.9, questTag: "segelpirat" });
+    for (const [x, z] of [[-1260, 1420], [-1236, 1444], [-1284, 1444], [-1212, 1468], [-1308, 1468], [-1248, 1396], [-1272, 1396], [-1224, 1420]] as [number, number][])
+      this.spawnOld("geist", x, z, { name: "Wrackgeist", level: 26, hpMult: 3.1, dmgMult: 1.55, xpMult: 3.1, questTag: "wrackgeist" });
+    for (const [x, z] of [[-1290, 1200], [-1270, 1290], [-1240, 1150], [-1310, 1160]] as [number, number][])
+      this.spawnOld("golem", x, z, { name: "Klingengolem", level: 27, hpMult: 3.2, dmgMult: 1.6, xpMult: 3.3, questTag: "klingengolem" });
+    for (const [x, z] of [[-1080, 1340], [-1056, 1316], [-1104, 1364]] as [number, number][])
+      this.spawnOld("schamane", x, z, { name: "Sturmhexe", level: 23, hpMult: 2.8, dmgMult: 1.5, xpMult: 2.9, questTag: "sturmhexe" });
+    for (const [x, z] of [[-760, 1380], [-736, 1356], [-784, 1404]] as [number, number][])
+      this.spawnOld("spinne", x, z, { name: "Klippenspinne", level: 21, hpMult: 2.6, dmgMult: 1.45, xpMult: 2.7, questTag: "klippenspinne" });
+    this.spawnOld("elite", -760, 1500, { name: "Wächter der Sturmlaterne", level: 26, hpMult: 2.4, dmgMult: 1.55, xpMult: 3.0 });
+    this.spawnOld("boss", -1330, 1540, { name: "Vharra, Herrin der Sturmlande", level: 35, hpMult: 2.1, dmgMult: 1.75, xpMult: 3.0, worldBossId: "vharra", questTag: "vharra" });
     this.buildInns();
     this.spawnNpcs();
   }
@@ -23408,6 +25177,9 @@ export class Engine {
 
   /** Dialog mit einem NPC öffnen (Interaktionstaste E). */
   openDialog(npc: Npc) {
+    // Rainer: Tote Wachen reden nicht – Dialog bleibt zu, bis die
+    // neue Wache nach dem Respawn wieder am Posten steht.
+    if (npc.guard && npc.guard.deadUntil > this.now) return;
     this.currentDialog = { npc, node: "start" };
     // NPC dreht sich zum Spieler
     const dir = this.player.position.clone().sub(npc.group.position);
@@ -23470,7 +25242,7 @@ export class Engine {
       role: cur.npc.role,
       voiceText: node.text,
       voiceSkip,
-      voiceQuest: qm ? { giver: qm.giver, title: qm.title, desc: qm.desc } : undefined,
+      voiceQuest: qm ? { giver: qm.giver, title: qm.title, desc: qm.desc, greeting: fill(node.text) } : undefined,
       text: levelHint + questHint + essenceHint + (questHint ? "\n\n" : "") + fill(node.text),
       options: [...questOptions, ...(qm ? finaleOption : []), ...node.options.map((o) => ({ id: o.id, label: o.label }))],
     });
@@ -23498,7 +25270,7 @@ export class Engine {
     if (qm.kind === "story") {
       speakStoryDialogue(STORY_QUESTS.find((q) => q.id === qm.id)?.dialogue);
     } else {
-      speakQuest(qm.giver, qm.title, qm.desc);
+      speakQuest(qm.giver, qm.title, qm.desc, undefined, { settings: s.settings });
     }
     this.sound("chime");
     this.hooks.toast(`❗ Quest angenommen: „${qm.title}“ – Wegpunkt auf Minimap & Karte (M), Fortschritt im Questlog (J, nur Übersicht).`, "#ffe082");
@@ -23597,6 +25369,18 @@ export class Engine {
       this.closeDialog();
       return;
     }
+    // Stufe 63 (Rainer): Zug nur per NPC – die Fahrt startet im
+    // Gespräch mit dem Schaffner (Dialog-Auswahl), nicht am Posten.
+    if (opt.action?.startsWith("train-")) {
+      this.closeDialog();
+      if (opt.action === "train-tiefenstadt") this.enterUndergroundCity();
+      else if (opt.action === "train-grauwacht") this.exitUndergroundCity();
+      else if (opt.action === "train-mondlande") this.rideTrainToMondlande();
+      else if (opt.action === "train-tiefenstadt-mond") this.rideTrainToTiefenstadtFromMond();
+      else if (opt.action === "train-sturmlande") this.rideTrainToSturmlande();
+      else if (opt.action === "train-tiefenstadt-sturm") this.rideTrainToTiefenstadtFromSturm();
+      return;
+    }
     if (opt.action === "heal") {
       this.state.hp = maxHp(this.state);
       this.state.mana = maxMana(this.state);
@@ -23663,6 +25447,9 @@ export class Engine {
       pos: npc.group.position,
       label: `Mit ${npc.name} sprechen (${npc.role})`,
       radius: 4.2,
+      // Rainer: Mit toten Wachen kann man nicht reden – kein E-Punkt,
+      // solange die Wache tot am Boden liegt (bis zum Respawn).
+      when: () => !(npc.guard && npc.guard.deadUntil > this.now),
       action: () => this.openDialog(npc),
     });
   }
@@ -23767,11 +25554,33 @@ export class Engine {
         home: new THREE.Vector3(x, y, z),
         wander, target: new THREE.Vector3(x, y, z),
         waitUntil: 0, lines, panel, dialogKey,
-        greetings: [
-          ...(greetings.length > 0 ? greetings : lines.map((l) => l.split(".")[0] + "!")),
-          "Schöner Tag in Auralis, oder?",
-          "Pass auf dich auf da draußen!",
-        ],
+        // Stufe 63 (Rainer): NPC-Sätze abwechslungsreicher – eigene
+        // Sprüche plus wechselnde Berufs-/Alltagssätze (per Hash
+        // versetzt, damit nicht jeder NPC dieselben Sätze sagt).
+        greetings: (() => {
+          const own = greetings.length > 0 ? greetings : lines.map((l) => l.split(".")[0] + "!");
+          const key = `${name} ${role}`.toLowerCase();
+          const pools: [RegExp, string[]][] = [
+            [/kind/, ["Ich werde mal ein Held!", "Hast du ein Pferd gesehen?", "Bis zum Tor darf ich!", "Spielen ist wichtiger als Arbeiten!", "Mama sagt, ich soll nicht zu weit weg!", "Ich kenne jeden Winkel hier!"]],
+            [/wache|hauptmann|wächter/, ["Alles ruhig auf meinem Posten.", "Für die Stadt, für den Frieden!", "Fremde Fraktionen? Hier wird gewarnt, dann angegriffen.", "Bleib auf den Straßen, Reisender.", "Meine Schicht endet nie pünktlich …", "Wachsam bleiben, immer wachsam."]],
+            [/händl|markt|basar|verkauf/, ["Frische Ware, ehrliche Preise!", "Schau dich um, alles muss raus!", "Vier Banner, ein Markt – hier gilt Frieden!", "Heute gibt es gute Kurse!", "Kauf jetzt, morgen ist es teurer!", "Beste Ware weit und breit!"]],
+            [/bauer|bäuerin|hirte|schäfer|imker|ziegen/, ["Die Ernte wird gut dieses Jahr.", "Früh aufstehen, das ist Bauernleben.", "Unsere Felder tragen uns durch den Winter.", "Die Tiere kennen mich besser als die Leute.", "Regen wäre jetzt gut für die Äcker.", "Im Dorf ist es sicher, draußen passt du auf."]],
+            [/wirt|gasthaus|brau|bäcker|koch|köchin/, ["Setz dich ans Feuer!", "Ein voller Bauch kämpft besser!", "Heute gibt es was Gutes aus der Küche!", "Ein Bett und ein Bier gefällig?", "Der Ofen ist heiß, das Brot ist frisch!", "Gäste sind hier immer willkommen."]],
+            [/schmied|meister|lehrling|handwerk|beruf|gerber|säge|alchem|schneider|juwelier|waffen/, ["Handwerk hat goldenen Boden!", "Bring Material, wir machen was draus.", "An der Station gibt es Bonus-Erfahrung!", "Übung macht den Meister.", "Gute Arbeit braucht ihre Zeit.", "Alle Fraktionen, ein Handwerk!"]],
+            [/fischer|angler|hafen|kapitän|matrose/, ["Petri Heil!", "Der Schwimmer muss still liegen.", "Bei Regen beißen sie am besten.", "Frischer Fisch gefällig?", "Das Wasser kennt keine Fraktionen.", "Beim Biss ziehen, dann einholen!"]],
+            [/stall|pferd|reittier|tierhüter|begleiter|jäger/, ["Ein Pferd gefällig?", "Frisches Heu, glückliche Tiere.", "Mit T steigst du auf und ab.", "Die Pferde kennen jeden Weg.", "Rennen startet hier im Stall!", "Tiere lügen nie, Menschen schon."]],
+            [/bank|lager|makler|barbier/, ["Ordnung muss sein!", "Nur vor Ort, versprochen!", "Sicher verwahrt, keine Sorge.", "Ein neuer Look gefällig?", "Ein Haus gefällig?", "Jedes Lager ist getrennt, merk dir das."]],
+            [/schaffner|zug|bahn/, ["Alle einsteigen, bitte!", "Fahren geht nur über mich.", "Die Geschichte vom Fraktionsland gefällig?", "Durch die Tiefenstadt, sicher und neutral.", "Kein Schiff, kein Schwimmen – nur der Zug!", "Pünktlich wie ein Uhrwerk!"]],
+          ];
+          const pool = pools.find(([re]) => re.test(key))?.[1] ?? [
+            "Schöner Tag in Auralis, oder?", "Pass auf dich auf da draußen!",
+            "Hast du die Neuigkeiten gehört?", "Die Stadt lebt, das spürt man.",
+            "Bleib gesund, Reisender.", "Hier ist es sicher, draußen wird es wild.",
+            "Grüß die Leute am Markt von mir!", "Ein guter Tag für eine Reise.",
+          ];
+          const extra = [0, 1, 2, 3].map((i) => pool[(hash + i * 2) % pool.length]!);
+          return [...own, ...extra.filter((g) => !own.includes(g))];
+        })(),
         bubble: null, bubbleUntil: 0,
         patrol, patrolIdx: 0,
         limbs: parts,
@@ -23792,6 +25601,7 @@ export class Engine {
               alertCdUntil: 0,
               retreatUntil: 0,
               deadUntil: 0,
+              deadAt: 0,
               aggroUntil: 0,
             }
           : undefined,
@@ -24149,25 +25959,56 @@ export class Engine {
       const cityY = 0.12;
       // Schaffnerin am Tiefenbahnhof Grauwacht (Questgeberin der Kette)
       mk("Schaffnerin Mila", "🚂 Tiefenbahn · Zug in die Tiefenstadt", -24, 111.5, 0x2a4a4a, 0x7fe7d2, [
-        "Einsteigen, bitte! Die Tiefenbahn fährt kostenlos in die neutrale Tiefenstadt – 480 × 480 Meter, über viermal so groß wie Grauwacht. Dort ist kein Kampf: Alle Fraktionen sind friedlich, alle Berufe an einem Ort.",
-        "Merk dir: Zwischen den Fraktions-Maps gibt es kein Schwimmen und kein Schiff. In die Mondlande der Nachtwacht geht es nur durch die Tiefenstadt: Am Hauptbahnhof fährt der Mondzug zum Mondbahnhof Noctara (60 Gold). Normale Feinde bleiben aus Städten draußen – aber fremde Fraktionen greifen die Wachen dort an!",
-      ], "quests", false, true, "schaffnerin", ["Einsteigen, bitte!", "Tiefenstadt, Endstation Frieden!", "Kostenlos für alle Fraktionen!"]);
+        "Einsteigen, bitte! Die Tiefenbahn fährt kostenlos in die neutrale Tiefenstadt – 480 × 480 Meter, über viermal so groß wie Grauwacht. Dort ist kein Kampf: Alle Fraktionen sind friedlich, alle Berufe an einem Ort. Fahren geht nur über mich: Sprich mich an und wähle die Fahrt im Gespräch.",
+        "Und merk dir: Zwischen den Fraktions-Maps gibt es kein Schwimmen und kein Schiff. In die Mondlande der Nachtwacht und in die Sturmlande der Sturmklinge geht es nur durch die Tiefenstadt: Am Hauptbahnhof fahren Mondzug und Sturmzug (je 60 Gold). Fremde Fraktionen werden dort von den Wachen angegriffen! Frag mich gern nach der Geschichte vom Fraktionsland.",
+      ], "quests", false, true, "schaffnerin", ["Einsteigen, bitte – nur über mich!", "Tiefenstadt, Endstation Frieden!", "Frag mich nach der Geschichte vom Fraktionsland!"]);
       mk("Schaffner Bram", "🚂 Hauptbahnhof Tiefenstadt", CX + 8, CZ + 200, 0x2a4a4a, 0x7fe7d2, [
-        "Willkommen am Hauptbahnhof der Tiefenstadt! Zwei Abfahrten: Tiefenbahn nach Grauwacht auf Map 1 (kostenlos) und Mondzug in die Mondlande der Nachtwacht, Mondbahnhof Noctara (60 Gold, violetter Kristall). E am jeweiligen Abfahrtsposten. Innerstädtische Tiefenbahn-Stationen stehen an allen Vierteln.",
-      ], undefined, false, false, "schaffner", ["Willkommen in der Tiefe!", "Rückfahrt nach Grauwacht gefällig?"], undefined, cityY, Math.PI);
+        "Willkommen am Hauptbahnhof der Tiefenstadt! Drei Abfahrten: Tiefenbahn nach Grauwacht (kostenlos), Mondzug in die Mondlande und Sturmzug in die Sturmlande der Sturmklinge (je 60 Gold). Fahren geht nur über mich: Sprich mich an und wähle die Fahrt im Gespräch. Ich erzähle dir auch die Geschichte vom Fraktionsland. Innerstädtische Tiefenbahn-Stationen stehen an allen Vierteln.",
+      ], undefined, false, false, "schaffner", ["Willkommen in der Tiefe!", "Abfahrt nur über mich!", "Frag mich nach der Geschichte vom Fraktionsland!"], undefined, cityY, Math.PI);
       mk("Friedenshüterin Alba", "🕊️ Hüterin des Stadtfriedens", CX + 12, CZ + 14, 0x2a6b5e, 0x7fe7d2, [
         "Ich hüte den Frieden der Tiefenstadt: Hier kämpft niemand – keine Waffen, keine Duelle, kein PvP. Alle Fraktionen handeln, craften und wohnen hier gemeinsam.",
         "Norden: Meisterhallen mit allen Berufen. Osten: Markt der vier Banner und die Bank. Westen: Wohnviertel. Süden: Hauptbahnhof. Die vierte Botschaft wartet noch versiegelt auf die kommende vierte Fraktion.",
         "Tief unter uns schlägt das Tiefenherz – Endgame für 20 Spieler. Erst wenn du stark genug bist (empfohlen Lv. 40), öffnet sich das Nordtor.",
       ], "quests", false, true, "friedenshueterin", ["Frieden für alle Fraktionen!", "Keine Waffen am Friedensplatz!", "Das Herz schlägt tief …"], undefined, cityY, Math.PI * 0.75);
-      // Zehn Berufsmeister an den Stationen (Crafting-Panel)
+      // Zehn Berufsmeister DRINNEN in den begehbaren Berufshäusern
+      // (Stufe 63, Rainer) + je ein Lehrling pro Haus.
       const masterCloth = [0x5a3a2a, 0x4a3a2a, 0x3a4a5a, 0x2a5a3a, 0x6a4a2a, 0x5a2e4a, 0x2a4a6a, 0x7a4a2a, 0x4a5a6a, 0x3a2a5a];
+      const apprenticeNames = ["Piet", "Sanna", "Odo", "Mila", "Fenja", "Tam", "Ilse", "Rurik", "Alba", "Nilo"];
+      const houseTips = [
+        "Tipp: An der passenden Station gibt es +50 % Berufs-XP – hier in der Tiefenstadt der beste Bonus von Auralis.",
+        "Tipp: Material sammelst du draußen in der Welt (E an Ader, Baum und Pflanze), verarbeitet wird hier im Berufshaus.",
+        "Tipp: Alle Fraktionen arbeiten hier gemeinsam – in der Tiefenstadt gilt Frieden, kein Kampf.",
+        "Tipp: Bessere Rezepte schalten mit Berufslevel frei. Übe an einfachen Sachen, dann kommen die großen Stücke.",
+        "Tipp: Verkaufe Überschuss am Markt der vier Banner im Osten – oder lagere ihn in der Bank daneben.",
+      ];
       UNDERGROUND_STATIONS.forEach((st, i) => {
         const female = /in\b|meisterin|köchin/.test(st.master);
-        mk(st.master, `🔨 ${st.name} · Meisterhallen (+50 %)`, CX + st.dx + 4.5, CZ - 166, masterCloth[i]!, 0xffe082, [
-          `Willkommen an meiner Station (${st.name})! In den Meisterhallen arbeiten alle Fraktionen gemeinsam – mit +50 % Berufs-XP, dem besten Bonus von Auralis. E an der Station oder bei mir öffnet das Handwerk.`,
-        ], "crafting", false, female, "meister", [`${st.name} gefällig?`, "Alle Fraktionen, ein Handwerk!"], undefined, cityY, 0);
+        mk(st.master, `🔨 ${st.name} · Berufshaus Meisterhallen (+50 %)`, CX + st.dx + 4.5, CZ - 192, masterCloth[i]!, 0xffe082, [
+          `Willkommen in meinem Berufshaus (${st.name})! Geh ruhig rein und sieh dich um – Station, Regale und Kamin stehen bereit. In den Meisterhallen arbeiten alle Fraktionen gemeinsam, mit +50 % Berufs-XP, dem besten Bonus von Auralis. E an der Station oder bei mir öffnet das Handwerk.`,
+          houseTips[i % houseTips.length]!,
+        ], "crafting", false, female, "meister", [`${st.name} gefällig?`, "Alle Fraktionen, ein Handwerk!", "Komm rein ins Berufshaus!"], undefined, 0.66, 0);
+        mk(`Lehrling ${apprenticeNames[i]}`, `🧑‍🏭 Lehrling · ${st.name} (Berufshaus)`, CX + st.dx - 6, CZ - 190, masterCloth[(i + 3) % masterCloth.length]!, 0xa5d6a7, [
+          `Ich lerne hier im Berufshaus ${st.name} beim Meister. Drinnen ist es warm, draußen wartet die Welt – bring Material mit, dann wird hier was draus!`,
+          houseTips[(i + 2) % houseTips.length]!,
+        ], undefined, false, i % 2 === 0, "bewohner", ["Ich lerne noch!", "Meister ist gleich da drüben!", "Schön warm hier drinnen!"], undefined, 0.66, 0.6);
       });
+      // NPCs in den Sammelberufs-Häusern + Fischerhaus (begehbar)
+      const gatherNpcs: [string, string, number, number, string][] = [
+        ["Bergmann Gorin", "⛏️ Bergbau-Haus · Tiefenstadt", -160, -136, "Erz und Silberadern findest du draußen in der Welt (E an der Ader). Schmelzen und Schmieden geht in den Meisterhallen im Norden – geh in die Berufshäuser hinein, die Meister stehen drinnen!"],
+        ["Holzfällerin Fenja", "🪓 Holzfäller-Haus · Tiefenstadt", -80, -136, "Bäume fällst du draußen in der Welt (E am Baum). Verarbeitet wird im Sägewerk der Meisterhallen – das Berufshaus ist begehbar, Sägemeisterin Fenja steht drinnen."],
+        ["Kräuterfrau Ilse", "🌿 Kräuter- & Erntehaus · Tiefenstadt", 80, -136, "Kräuter und Pflanzen erntest du draußen (E an der Pflanze). Alchemie und Küche stehen in den Meisterhallen – geh hinein, die Meister warten drinnen auf dich."],
+        ["Häuter Rurik", "🦌 Häuter-Haus · Tiefenstadt", 160, -136, "Wild häutest du nach dem Kampf (E am Kadaver). Gerberei und Webstuhl stehen in den Meisterhallen – begehbare Berufshäuser mit NPCs drinnen."],
+      ];
+      for (const [name, role, dx, dz, line] of gatherNpcs) {
+        mk(name, role, CX + dx + 3.5, CZ + dz, 0x4a5a4a, 0xa5d6a7, [
+          line,
+          "Tipp: In der Tiefenstadt gilt Frieden für alle Fraktionen. Sammeln draußen, handwerken drinnen – so läuft das hier.",
+        ], undefined, false, /in\b/.test(name), "bewohner", ["Komm rein!", "Sammeln draußen, handwerken drinnen!", "Alle Fraktionen willkommen!"], undefined, 0.66, 0);
+      }
+      mk("Fischerin Runa Tiefe", "🎣 Fischerhaus der Tiefe · Tiefenstadt", CX - 188, CZ - 62, 0x2471a3, 0xa8e6ff, [
+        "Willkommen im Fischerhaus der Tiefe! Angeln wie in New World: am Wasser draußen den Schwimmer auswerfen, beim Biss ziehen und mit Linksklick einholen. Fische verkochst du in der Küche der Meisterhallen.",
+        "Tipp: Neue Angel-Teiche gibt es jetzt auch in den Mondlanden – Silberacker, Lichterau, Moorhof und Sternenfeld haben eigene Teiche mit Steg.",
+      ], undefined, false, true, "bewohner", ["Petri Heil!", "Komm rein ins Fischerhaus!", "Schwimmer beobachten, dann ziehen!"], undefined, 0.66, Math.PI / 2);
       // Dienste der Stadt (nur vor Ort, wie überall in Auralis)
       mk("Händlerin Aya", "🛒 Markt der vier Banner", CX + 158, CZ, 0x7a3b5e, 0xffe082, [
         "Markt der vier Banner: Hier handeln alle Fraktionen friedlich miteinander. Spielermarkt, Aufträge und Karawanen – E öffnet den Handel. Lagerplätze gibt es in der Bank gleich südlich, nur dort vor Ort!",
@@ -24199,13 +26040,13 @@ export class Engine {
       ], "begleiter", false, true, "tierhueterin", ["Ein Begleiter gefällig?"], undefined, cityY, Math.PI / 2);
       // Botschafter der drei Fraktionen + Hüterin der vierten Botschaft
       mk("Botschafterin Selene", "☀️ Botschaft des Sonnenbunds", CX - 47, CZ - 47, 0xc9a24b, 0xffe082, [
-        "Der Sonnenbund grüßt dich in der neutralen Tiefenstadt. Hier gilt Frieden – und seit Stufe 57 auch in Grauwacht und jeder anderen Stadt: Niemand schießt dort auf dich.",
+        "Der Sonnenbund grüßt dich in der neutralen Tiefenstadt. Hier gilt Frieden – draußen verteidigt Grauwacht sich gegen jede fremde Fraktion. Betrittst du als Fremder unsere Hauptstadt, greifen dich unsere Stadtwächter (Level 10) an!",
       ], "fraktion", false, true, "botschafterin", ["Licht über Auralis!"], undefined, cityY, Math.PI / 4);
       mk("Botschafter Nyx", "🌙 Botschaft der Nachtwacht", CX + 47, CZ - 47, 0x3a2a5a, 0x7a5fd0, [
-        "Die Nachtwacht wacht auch in der Tiefe. In den Ruinen von Karath gilt seit Stufe 57 Stadtfrieden für alle – Feinde stehen nur noch draußen in der Wildnis.",
+        "Die Nachtwacht wacht auch in der Tiefe. Die Ruinen von Karath sind unser Gebiet – Fremde werden dort von Wächtern angegriffen. Hier in der Tiefenstadt aber gilt der Stadtfrieden für alle.",
       ], "fraktion", false, false, "botschafter", ["Wir wachen, wenn andere schlafen."], undefined, cityY, -Math.PI / 4);
       mk("Botschafterin Runa", "⚔️ Botschaft der Sturmklinge", CX - 47, CZ + 47, 0xb84a32, 0xffb74d, [
-        "Die Sturmklinge hisst hier friedlich die Flagge – und seit Stufe 57 ist auch Salzhafen für alle Fraktionen feindfrei. Kanonen bleiben still.",
+        "Die Sturmklinge hisst hier friedlich die Flagge – aber unsere Sturmlande verteidigen wir mit Kanonen und Klingen. Klingenhafen ist unsere Hauptstadt, erreichbar nur per Sturmzug durch die Tiefenstadt. Fremde Fraktionen werden in unseren Siedlungen von den Stadtwächtern angegriffen – in Klingenhafen Level 35!",
       ], "fraktion", false, true, "botschafterin", ["Freiheit wird erkämpft!"], undefined, cityY, Math.PI * 0.75);
       mk("Hüterin der vierten Botschaft", "🔒 Vierte Botschaft · versiegelt", CX + 47, CZ + 47, 0x2a6b5e, 0x7fe7d2, [
         "Diese Botschaft wartet versiegelt: Die vierte Fraktion bekommt später ihre eigene große Map – dann öffnet sie hier ihre Tore. Bis dahin halte ich den Platz frei.",
@@ -24219,7 +26060,7 @@ export class Engine {
       ];
       patrols.forEach((patrol, i) => {
         mk(`Tiefenwache ${["Ivo", "Mira", "Tomas", "Elif"][i]}`, "🕊️ Tiefenwache · neutral", patrol[0]!.x, patrol[0]!.z, 0x2a4a4a, 0x7fe7d2, [
-          "Wir hüten den Stadtfrieden: In der Tiefenstadt kämpft niemand – und seit Stufe 57 in keiner Stadt und keinem Dorf mehr. Feinde bleiben draußen vor den Toren.",
+          "Wir hüten den Stadtfrieden: In der Tiefenstadt kämpft niemand – alle Fraktionen sind hier sicher. Draußen dagegen greifen die Stadtwächter fremder Siedlungen jeden Eindringling an – mit Level über dem Kopf.",
         ], undefined, false, i % 2 === 1, "tiefenwache", ["Stadtfrieden!", "Alles ruhig in der Tiefe."], patrol, cityY, 0);
       });
       // Bewohner, Händler und Handwerker in ihren Vierteln (wandernd)
@@ -24244,9 +26085,140 @@ export class Engine {
       for (const [name, role, dx, dz, cloth, line] of residents) {
         mk(name, role, CX + dx, CZ + dz, cloth, 0xffe0b2, [
           line,
-          "In der Tiefenstadt leben alle Fraktionen friedlich zusammen – und seit Stufe 57 gilt das in allen Städten und Dörfern von Auralis.",
+          "In der Tiefenstadt leben alle Fraktionen friedlich zusammen – draußen ist das anders, da greifen fremde Stadtwächter jeden Eindringling an.",
         ], undefined, true, /in\b|meisterin/.test(name), "bewohner", [line], undefined, cityY, undefined);
       }
+      // ── Stufe 63 (Rainer): Unterstadt voll NPCs wie Grauwacht ────────
+      // Markt-Händler an ihren Ständen (E = Markt), Kunden, Familien im
+      // Wohngebiet, Berufshöfe, Stallpersonal, Bank-/Gasthaus-Personal.
+      const clothCycle = [0x7a3b5e, 0x2a6b5e, 0x2471a3, 0xb84a32, 0x8a6a24, 0x5a4a8a, 0x2a9a7b, 0x6b4a2a];
+      const traders: [string, string, number, number, string][] = [
+        ["Brothändlerin Maren", "🍞 Markt · Brot & Gebäck", 116, -44, "Kristallbrot, Brötchen, Kuchen – alles frisch aus dem Tiefenofen! E öffnet den Markt der vier Banner."],
+        ["Käsehändler Ulf", "🧀 Markt · Käse & Milch", 132, -47, "Käse reift in der Tiefe am besten. Probier mal! E öffnet den Markt."],
+        ["Honighändlerin Berta Tiefe", "🍯 Markt · Honig & Süßes", 168, -47, "Tiefenhonig von den Kristallbienen – süß wie der Frieden hier. E öffnet den Markt."],
+        ["Kräuterhändlerin Sella", "🌿 Markt · Kräuter", 186, -44, "Kräuter aus allen Fraktionslanden, friedlich nebeneinander. E öffnet den Markt."],
+        ["Fischhändler Tammo Tiefe", "🐟 Markt · Fisch & Aal", 116, 44, "Fisch aus den Teichen der Mondlande und vom Stillsee! E öffnet den Markt."],
+        ["Stoffhändlerin Wenda", "🧵 Markt · Stoffe & Wolle", 186, 38, "Wolle, Leinen, Seide – Stoffe aus vier Ländern an einem Stand. E öffnet den Markt."],
+        ["Kristallhändler Orin", "💎 Markt · Kristalle", 186, -16, "Kristalle aus der Höhle selbst – sie leuchten im Dunkeln. E öffnet den Markt."],
+        ["Eisenhändlerin Ragna", "⚒️ Markt · Eisen & Silber", 116, -16, "Eisen und Silber für die Meisterhallen. E öffnet den Markt."],
+        ["Weinhändler Caspar", "🍷 Markt · Wein & Bier", 132, 39, "Wein aus Rebenhain, Bier aus dem Brauhaus Kristallkrug. E öffnet den Markt."],
+        ["Töpferin Sana Tiefe", "🏺 Markt · Ton & Glas", 168, 39, "Ton aus der Tiefe, Glas vom Kristallfeuer. E öffnet den Markt."],
+        ["Kerzenhändlerin Asta Tiefe", "🕯️ Markt · Kerzen & Öl", 186, 12, "Licht für die längsten Gassen der Tiefenstadt. E öffnet den Markt."],
+        ["Korbhändler Jaro Tiefe", "🧺 Markt · Körbe & Seile", 116, 16, "Körbe für Markt, Bank und Meisterhallen! E öffnet den Markt."],
+      ];
+      traders.forEach(([name, role, dx, dz, line], i) => {
+        mk(name, role, CX + dx, CZ + dz, clothCycle[i % clothCycle.length]!, 0xffe082, [
+          line,
+          "Tipp: Hier handeln alle Fraktionen friedlich. Lagerplätze gibt es in der Bank südlich vom Markt – nur dort vor Ort.",
+        ], "markt", false, /in\b/.test(name), "haendlerin",
+          ["Frische Ware!", "Ehrliche Preise!", "Schau dich um!"], undefined, cityY, undefined);
+      });
+      // Kunden und Flaneure auf Markt, Friedensplatz und Alleen (wandernd)
+      const customers: [string, string, number, number, string][] = [
+        ["Kundin Liese Tiefe", "🛒 Kundin am Markt", 140, -30, "Ich kaufe für die ganze Familie ein – Brot, Käse, Honig!"],
+        ["Kunde Bram Tiefe", "🛒 Kunde am Markt", 160, 28, "Vier Banner, ein Markt. So muss das sein."],
+        ["Karawanenführerin Sia Tiefe", "🐴 Karawanenführerin", 104, 52, "Meine Karawane bringt Waren aus allen Fraktionsländern – per Zug, versteht sich."],
+        ["Musikant Jaro Tiefe", "🎵 Musikant am Friedensplatz", 18, 34, "Musik kennt keine Fraktionen! Abends spiele ich am Kristallherz."],
+        ["Tänzerin Lyra Tiefe", "💃 Tänzerin am Friedensplatz", -18, -34, "Am Friedensplatz tanzen alle Banner zusammen."],
+        ["Greis Anselm Tiefe", "👴 Ältester der Tiefenstadt", 24, -24, "Früher war hier nur Höhle. Jetzt die größte Stadt von Auralis."],
+        ["Botin Mila Tiefe", "✉️ Botin der Tiefenstadt", 60, 8, "Nachrichten für alle Viertel – ich kenne jeden Weg!"],
+        ["Lampenanzünder Piet Tiefe", "🕯️ Lampenanzünder", -60, -8, "Kristalllicht in jeder Gasse, das ist meine Arbeit."],
+        ["Straßenkehrerin Oda", "🧹 Straßenkehrerin", 8, 90, "Saubere Alleen, friedliche Stadt."],
+        ["Wasserträgerin Fenja Tiefe", "💧 Wasserträgerin", -8, -90, "Kristallwasser vom Brunnen – frisch und kalt!"],
+      ];
+      customers.forEach(([name, role, dx, dz, line], i) => {
+        mk(name, role, CX + dx, CZ + dz, clothCycle[(i + 3) % clothCycle.length]!, 0xa5d6a7, [
+          line,
+          "In der Tiefenstadt leben alle Fraktionen friedlich zusammen – Markt im Osten, Wohngebiet im Westen, Berufe im Norden.",
+        ], undefined, true, /in\b/.test(name), "bewohner",
+          [line.split("–")[0]!.trim() + "!", "Schöner Tag in der Tiefe!", "Frieden für alle Banner!"],
+          undefined, cityY, undefined);
+      });
+      // Familien im Wohngebiet: Eltern + Kinder vor ihren Häusern
+      const families: [string, number, number, string, string, string, string][] = [
+        ["Kristall", -188, 52, "Vater Jorin Kristall", "Mutter Sanna Kristall", "Kind Nilo Kristall", "Kind Alba Kristall"],
+        ["Tiefenbach", -164, 52, "Vater Tam Tiefenbach", "Mutter Mira Tiefenbach", "Kind Finn Tiefenbach", "Kind Luma Tiefenbach"],
+        ["Banner", -136, 52, "Vater Odo Banner", "Mutter Fenja Banner", "Kind Milo Banner", "Kind Sana Banner"],
+        ["Friedens", -188, -52, "Vater Bram Friedens", "Mutter Ilse Friedens", "Kind Corin Friedens", "Kind Yuna Friedens"],
+        ["Steinherz", -164, -52, "Vater Gorin Steinherz", "Mutter Ragna Steinherz", "Kind Piet Steinherz", "Kind Tilda Steinherz"],
+        ["Licht", -136, -52, "Vater Elio Licht", "Mutter Stella Licht", "Kind Lumen Licht", "Kind Rosa Licht"],
+        ["Westtor", -186, 0, "Vater Rurik Westtor", "Mutter Wenda Westtor", "Kind Jaro Westtor", "Kind Asta Westtor"],
+      ];
+      families.forEach(([fam, dx, dz, dad, mum, kid1, kid2], i) => {
+        const cloth = clothCycle[i % clothCycle.length]!;
+        mk(dad, `🏡 Familie ${fam} · Wohngebiet`, CX + dx - 3, CZ + dz, cloth, 0xffe0b2, [
+          `Wir wohnen hier im Wohngebiet der Tiefenstadt – Familie ${fam}. Alle Fraktionen sind Nachbarn, die Kinder spielen zusammen.`,
+          "Tipp: Gasthaus, Barbier und Makler sind gleich hier im Westen. Markt und Bank im Osten, Berufe im Norden.",
+        ], undefined, true, false, "bewohner",
+          ["Willkommen im Wohngebiet!", "Die Kinder spielen draußen!", "Frieden fängt zu Hause an!"], undefined, cityY, undefined);
+        mk(mum, `🏡 Familie ${fam} · Wohngebiet`, CX + dx + 3, CZ + dz, clothCycle[(i + 2) % clothCycle.length]!, 0xe8b8d8, [
+          `Familie ${fam}, wohnhaft in der Tiefenstadt. Garten, Wäsche, Nachbarn aus vier Ländern – so lebt es sich hier.`,
+          "Tipp: Am Markt der vier Banner gibt es alles – Brot, Käse, Honig, Kristalle.",
+        ], undefined, true, true, "bewohner",
+          ["Schau, der Garten blüht!", "Einkaufen am Markt, gleich geht es los!", "Die Kinder sind draußen!"], undefined, cityY, undefined);
+        mk(kid1, `🧒 Kind · Familie ${fam}`, CX + dx - 1.5, CZ + dz + 4, 0x4a7a8a, 0xffe082, [
+          "Ich darf im ganzen Wohngebiet spielen! Hier gibt es keine Feinde, nur Nachbarn.",
+        ], undefined, true, false, "bewohner",
+          ["Ich werde mal ein Held!", "Verstecken spielen gefällig?", "Bis zum Brunnen darf ich!"], undefined, cityY, undefined);
+        mk(kid2, `🧒 Kind · Familie ${fam}`, CX + dx + 1.5, CZ + dz + 4, 0xe85d9e, 0xffe082, [
+          "Die Kristalle leuchten wie Sterne! Und am Markt gibt es Honigkuchen.",
+        ], undefined, true, true, "bewohner",
+          ["Honigkuchen ist der beste!", "Die Kristalle glitzern!", "Spielen ist wichtiger!"], undefined, cityY, undefined);
+      });
+      // Berufshöfe: Gesellen an Schmiede-, Säge-, Web-, Alchemie-, Back-, Töpferhof
+      const journeymen: [string, string, number, number, string][] = [
+        ["Schmiedegeselle Bram Hof", "⚒️ Schmiedehof · Beruf", -58, -146, "Eisen glüht, Hammer schlägt – im Schmiedehof vor den Meisterhallen."],
+        ["Sägegesellin Fenja Hof", "🪚 Sägehof · Beruf", -30, -146, "Stämme rein, Bretter raus! Das Sägewerk steht in den Meisterhallen."],
+        ["Weberin Lene Hof", "🧵 Webhof · Beruf", 30, -146, "Wolle zu Stoff, Stoff zu Kleidern – der Webstuhl steht drinnen im Berufshaus."],
+        ["Alchemiegeselle Fenn Hof", "⚗️ Alchemiehof · Beruf", 58, -146, "Nicht schütteln! Tränke braut man in den Meisterhallen, +50 % Erfahrung."],
+        ["Bäckergesellin Pia Hof", "🍞 Backhof · Beruf", -58, -122, "Kristallbrot für die ganze Stadt – die Küche ist in den Meisterhallen."],
+        ["Töpfergeselle Sana Hof", "🏺 Töpferhof · Beruf", 58, -122, "Ton aus der Tiefe, gebrannt am Kristallfeuer."],
+        ["Bergbaugeselle Gorin Hof", "⛏️ Bergbau · Beruf", -160, -122, "Erz und Silberadern draußen in der Welt, schmelzen hier in der Tiefe."],
+        ["Holzgesellin Ilse Hof", "🪓 Holzfäller · Beruf", -80, -122, "Bäume fällst du draußen, verarbeitet wird im Sägewerk der Meisterhallen."],
+        ["Kräutergeselle Tam Hof", "🌿 Kräuter · Beruf", 80, -122, "Kräuter draußen sammeln, Tränke und Essen hier in den Meisterhallen."],
+        ["Häutergesellin Runa Hof", "🦌 Häuter · Beruf", 160, -122, "Wild häuten nach dem Kampf, Gerberei und Webstuhl stehen in den Meisterhallen."],
+      ];
+      journeymen.forEach(([name, role, dx, dz, line], i) => {
+        mk(name, role, CX + dx, CZ + dz, clothCycle[(i + 5) % clothCycle.length]!, 0xffb74d, [
+          line,
+          "Tipp: Alle Berufe für alle Fraktionen in den begehbaren Berufshäusern der Meisterhallen – Meister und Lehrlinge stehen drinnen, +50 % Berufs-XP.",
+        ], "crafting", false, /in\b/.test(name), "bewohner",
+          ["Handwerk hat goldenen Boden!", "Bring Material mit!", "Alle Fraktionen, ein Handwerk!"],
+          undefined, cityY, undefined);
+      });
+      // Stallpersonal + Pferdepfleger (Pferde stehen in den Koppeln)
+      const stableStaff: [string, string, number, number, string][] = [
+        ["Stallknecht Piet Tiefenstall", "🐴 Tiefenstall · Pferdepfleger", -183, 174, "Acht Pferde in den Koppeln, alle gesund und sattelfest. Reittiere und Rennen gibt es bei Stallmeisterin Runa!"],
+        ["Pferdepflegerin Lina Tiefenstall", "🐴 Tiefenstall · Pferdepflegerin", -157, 174, "Braune, Schimmel, Rappen und Füchse – ich kenne jedes Pferd beim Namen."],
+        ["Hufschmied Baldur Tiefe", "🐴 Tiefenstall · Hufschmied", -170, 190, "Hufeisen für die Pferde der Tiefenstadt – ohne Eisen kein Galopp!"],
+        ["Karawanenknecht Odo Tiefe", "🐴 Karawanen · Pferde", 100, 64, "Die Karawanenpferde warten am Markt. Waren kommen per Zug, verteilt wird per Pferd."],
+      ];
+      stableStaff.forEach(([name, role, dx, dz, line], i) => {
+        mk(name, role, CX + dx, CZ + dz, 0x6a4a2a, 0xc9a24b, [
+          line,
+          "Tipp: Mit T steigst du auf dein Reittier, Shift ist der Galopp. Erstes Pferd ab Level 20 im Stall.",
+        ], "reittier", false, /in\b/.test(name), "stallmeisterin",
+          ["Ein Pferd gefällig?", "Frisches Heu, glückliche Pferde!", "Rennen startet im Tiefenstall!"],
+          undefined, cityY, undefined);
+        void i;
+      });
+      // Bank-, Gasthaus- und Bahnhofspersonal
+      const staff: [string, string, number, number, string, string][] = [
+        ["Bankangestellte Odessa Junior", "🏦 Bank der Tiefenstadt", 142, 46, "markt", "Lagerplätze nur hier vor Ort in der Bank – sicher verwahrt für alle Fraktionen."],
+        ["Tresorwächter Kaspar Junior", "🏦 Bank · Tresor", 158, 46, "markt", "Der Tresor der Tiefenstadt ist der sicherste Ort von Auralis."],
+        ["Kellnerin Selma Junior", "🍺 Gasthaus „Zum Kristallherz“", -142, 30, "quests", "Kristallbier und ein warmes Bett – Respawn setzt du an der Gasthaustür mit E."],
+        ["Koch Brambert Tiefe", "🍺 Gasthaus · Küche", -158, 30, "quests", "Für alle vier Banner gekocht! Gutes Essen gibt Buffs."],
+        ["Bahnhofsvorsteherin Vera Tiefe", "🚂 Hauptbahnhof Tiefenstadt", -14, 196, "quests", "Abfahrten nur über Schaffner Bram – Grauwacht kostenlos, Mondlande und Sturmlande je 60 Gold. Er erzählt auch die Geschichte vom Fraktionsland."],
+        ["Gepäckträger Piet Bahnhof", "🚂 Hauptbahnhof · Gepäck", 14, 196, "quests", "Gepäck, Waren, Reisende – der Hauptbahnhof schläft nie."],
+      ];
+      staff.forEach(([name, role, dx, dz, panel, line], i) => {
+        mk(name, role, CX + dx, CZ + dz, clothCycle[(i + 1) % clothCycle.length]!, 0xffe082, [
+          line,
+          "Tipp: In der Tiefenstadt gilt Frieden für alle Fraktionen – kein Kampf, nur Handel, Handwerk und Wohnen.",
+        ], panel, false, /in\b/.test(name), "bewohner",
+          ["Willkommen in der Tiefenstadt!", "Alles friedlich hier!", "Kann ich helfen?"],
+          undefined, cityY, undefined);
+      });
     }
     // ── Stufe 54: Feste Königsblick (Nordlande) ───────────────────────────
     mk("Grenzwächterin Alva", "Questgeberin · Königssteppe", 30, -424, 0x2a4a6a, 0xa8a052, [
@@ -24512,9 +26484,9 @@ export class Engine {
     ], "quests", false, true, "aya", ["Die Kristalle singen!", "Selunara wartet in den Ruinen!"]);
     // ── Stufe 61: Mondbahnhof, Kristalldorf, Silberhain, mehr Leben ──
     mk("Schaffnerin Nyra Mond", "🌙🚂 Mondzug · Mondbahnhof Noctara", -1012, 60, 0x3a2a5a, 0xd8c8ff, [
-      "Einsteigen, bitte! Der Mondzug fährt vom Mondbahnhof Noctara in die neutrale Tiefenstadt – 60 Gold, E am Abfahrtsposten. Von dort geht die Tiefenbahn kostenlos weiter nach Grauwacht auf Map 1.",
-      "Übers Westmeer kommt dagegen niemand: kein Schiff, kein Schwimmen. Und Vorsicht, Fremde: Die Wachen von Noctara warnen dich und greifen nach kurzer Gnadenfrist an!",
-    ], "quests", false, true, "schaffnerin", ["Einsteigen in den Mondzug!", "Nur durch die Tiefenstadt geht es rüber!"]);
+      "Einsteigen, bitte! Der Mondzug fährt vom Mondbahnhof Noctara in die neutrale Tiefenstadt – 60 Gold, und fahren geht nur über mich: Sprich mich an und wähle die Fahrt im Gespräch. Von dort geht die Tiefenbahn kostenlos weiter nach Grauwacht auf Map 1.",
+      "Übers Westmeer kommt dagegen niemand: kein Schiff, kein Schwimmen. Und Vorsicht, Fremde: Die Wachen von Noctara warnen dich und greifen nach kurzer Gnadenfrist an! Frag mich gern nach der Geschichte vom Fraktionsland.",
+    ], "quests", false, true, "schaffnerin_mond", ["Einsteigen in den Mondzug – nur über mich!", "Nur durch die Tiefenstadt geht es rüber!", "Frag mich nach der Geschichte vom Fraktionsland!"]);
     mk("Wache Luna Mondbahnhof", "Wache · Mondbahnhof Noctara", -1028, 58, 0x2e2440, 0x8a9ac8, [
       "Ich halte den Mondbahnhof. Fremde Fraktionen werden hier gewarnt – wer bleibt, wird von uns Wachen angegriffen. Der Zug zurück in die Tiefenstadt ist der sichere Weg.",
     ], undefined, false, true, "sten", ["Bahnhof ist sicher – für die Nachtwacht!"],
@@ -24589,7 +26561,7 @@ export class Engine {
       ];
       let gi = 0;
       for (const zone of GUARD_ZONES) {
-        const cloth = zone.owner === "nachtwacht" ? 0x2e2440 : zone.owner === "sturmklinge" ? 0x35424a : 0x2a4a6a;
+        const cloth = zone.owner === "nachtwacht" ? 0x2e2440 : zone.owner === "sturmklinge" ? 0x6a2a20 : 0x2a4a6a;
         const trim = zone.owner === "nachtwacht" ? 0x8a9ac8 : 0xc9a24b;
         const rr = Math.min((zone.r / WORLD_SCALE) * 0.55, 40); // roh, mk() skaliert
         for (let i = 0; i < zone.guards; i++) {
@@ -24654,6 +26626,358 @@ export class Engine {
         ], undefined, true, /in\b/.test(name), "bewohner", [line]);
       }
     }
+    // ── Stufe 63 (Rainer): Bauern, Dörfer, voller + NPC-Tipps
+    // abwechslungsreicher. Jede Person hat mehrere Sprüche und echte
+    // Spiel-Tipps (Angeln, Werkbank, Schrein, Wachen, Zug, Lager),
+    // statt immer desselben Satzes.
+    const tipPool = [
+      "Tipp vom Dorf: Am Schrein (E) stellst du deinen Schnellreise-Punkt – dann bist du im Nu wieder hier.",
+      "Tipp vom Dorf: Die Werkbank am Dorfplatz gibt +25 % beim Herstellen. In Noctara sind es sogar +45 %!",
+      "Tipp vom Dorf: Schwimmer zuckt = Fisch täuscht an. Erst ziehen, wenn er ganz verschwindet – dann Linksklick halten!",
+      "Tipp vom Dorf: Nachts beißen am Teich die seltenen Fische. Mondfisch und Moor-Aal lieben die Dunkelheit.",
+      "Tipp vom Dorf: Unser Lagerhaus ist getrennt von allen anderen – ein- und auslagern geht nur hier vor Ort.",
+      "Tipp vom Dorf: Im Gasthaus (E an der Tür) setzt du deinen Respawn. Dann erwachst du nach dem Tod hier im Dorf.",
+      "Tipp vom Dorf: Feinde stehen nur draußen. Im Dorf bist du sicher – unsere Wachen haben alle dasselbe Level.",
+      "Tipp vom Dorf: Fremde Fraktionen? Unsere Wachen warnen 8 Sekunden, dann greifen sie an. Kein Schaden aus der Luft!",
+      "Tipp vom Dorf: Nach Map 1 geht es nur per Zug: Mondbahnhof Noctara → Tiefenstadt → Grauwacht. Schwimmen geht nicht!",
+      "Tipp vom Dorf: Questlog ist J. Da steht genau, wo du hin musst – und wie weit es noch ist.",
+      "Tipp vom Dorf: Mondblumen leuchten violett. Ernte sie mit E, die Kräuterfrauen zahlen gut dafür.",
+      "Tipp vom Dorf: Silberadern glitzern silbern. Abbauen mit E – Schmiede machen daraus Pflüge und Klingen.",
+      "Tipp vom Dorf: Ausweichen geht mit Leertaste, Blocken mit rechter Maustaste. So überlebst du draußen länger.",
+      "Tipp vom Dorf: Regenwetter? Dann beißen die Fische schneller. Ehrlich, frag jeden Angler hier!",
+      "Tipp vom Dorf: Die Karte (M) zeigt nur deine Fraktions-Map. Die anderen Maps siehst du erst, wenn du dort bist.",
+    ];
+    let tipIdx = 0;
+    const nextTip = () => tipPool[tipIdx++ % tipPool.length]!;
+    const farmer = (
+      name: string, role: string, x: number, z: number, cloth: number,
+      lines: string[], greetings: string[], female = false, quest = false,
+    ) => mk(name, role, x, z, cloth, 0xd8c8ff,
+      [...lines, nextTip()],
+      quest ? "quests" : undefined, !quest, female,
+      quest ? "mirasilber" : "bewohner", greetings);
+
+    // Silberacker (Wachen Lv. 12)
+    farmer("Dorfschulzin Alva Silber", "Questgeberin · Bauerndorf Silberacker", -724, 20, 0x5a4a7a, [
+      "Willkommen in Silberacker, unserem Bauerndorf zwischen Silberdorf und Silberhain! Silberkorn, Schafe und der Dorfteich östlich – hier lebt es sich gut.",
+      "Arbeit gibt es bei mir und den Bauern. Im Dorf bist du sicher, unsere Wachen sind Level 12. Questlog ist J.",
+    ], ["Willkommen in Silberacker!", "Die Ernte wartet nicht!", "Schon am Teich geangelt?"], true, true);
+    farmer("Bauer Henning Silber", "🌾 Bauer · Silberacker", -748, 44, 0x6a5a3a, [
+      "Silberhirsche fressen mein Silberkorn östlich des Dorfs! Hilfst du mir, sie zu vertreiben? Arbeit gibt es bei mir, Questlog ist J.",
+      "Meine Schafe stehen auf der Weide, die Hühner laufen frei. So muss ein Dorf sein: voller Leben!",
+    ], ["Hirsche im Korn schon wieder!", "Gute Ernte dieses Jahr!", "Pass auf die Schafe auf!"], false, true);
+    farmer("Bäuerin Mira Silber", "🌾 Bäuerin · Silberacker", -688, 16, 0x8a6a9a, [
+      "Am Silberacker-Teich beißen Silberfische wie verrückt. Fängst du welche für unsere Erntehelfer? Der Angelsteg ist gleich östlich, Taste E.",
+    ], ["Petri Heil am Teich!", "Die Helfer haben Hunger!", "Silberfisch schmeckt am besten!"], true, true);
+    mk("Wirtin Rosa Silber", "Gasthaus Zum Silberkorn · Respawn", -740, 16, 0x7a4a5a, 0xffe0b2, [
+      "Willkommen im Silberkorn von Silberacker! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier im Dorf.",
+      nextTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Silberacker?", "Mondbrot frisch aus dem Ofen!"]);
+    mk("Lagerverwalterin Tilda Silber", "🧰 Lagerhaus Silberacker · Markt & Lager", -700, 28, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Silberacker – ein- und auslagern nur vor Ort, jedes Lager ist getrennt.",
+      nextTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!", "Korn und Silber, alles sicher!"]);
+    mk("Wache Sten Silberacker", "Wache · Silberacker", -724, 44, 0x2e2440, 0x8a9ac8, [
+      "Ich halte Silberacker, Level 12 wie alle Wachen hier. Hirsche und Spinnen bleiben draußen auf den Feldern – im Dorf bist du sicher.",
+    ], undefined, false, false, "sten", ["Silberacker ist sicher!", "Für die Nachtwacht!", "Alles ruhig auf den Feldern."],
+      [{ x: -724, z: 44 }, { x: -748, z: 28 }, { x: -724, z: 12 }, { x: -700, z: 28 }]);
+    farmer("Schäferin Lina Silber", "🐑 Schäferin · Silberacker", -744, 52, 0x4a7a6a, [
+      "Meine Schafe kennen jeden Weg in Silberacker. Nur die Hirsche draußen machen mir Sorgen – die kommen aber nicht ins Dorf.",
+    ], ["Die Wolle wird dieses Jahr gut!", "Schafe zählen macht müde …", "Hast du meine Hühner gesehen?"], true);
+    farmer("Kind Piet Silberacker", "🧒 Kind von Silberacker", -716, 36, 0x4a7a8a, [
+      "Ich darf bis zum Teich! Da springen Fische. Aber schwimmen darf ich nur, wo Mama schaut.",
+    ], ["Ich werde mal Bauer!", "Die Schafe sind meine Freunde!", "Am Teich springen Fische!"]);
+
+    // Lichterau (Wachen Lv. 18)
+    farmer("Dorfschulze Bram Licht", "Questgeber · Bauerndorf Lichterau", -1004, -208, 0x3a5a7a, [
+      "Willkommen in Lichterau im Mondwald! Mondwiesen, Felder und der Lichterau-Teich südwestlich – unser Dorf leuchtet wie die Laternen von Noctara.",
+      "Arbeit gibt es bei mir und den Bauern. Im Dorf bist du sicher, unsere Wachen sind Level 18. Questlog ist J.",
+    ], ["Willkommen in Lichterau!", "Die Mondwiesen blühen!", "Schon die Bienenstöcke gesehen?"], false, true);
+    farmer("Bäuerin Sanna Licht", "🌾 Bäuerin · Lichterau", -1032, -200, 0x8a6a9a, [
+      "Mondwölfe reißen unsere Schafe westlich von Lichterau! Hilfst du mir? Arbeit gibt es bei mir, Questlog ist J.",
+      "Und wenn du Karpfen fängst – unser Dorfessen braucht welche. Teiche gibt es jetzt überall in den Mondlanden!",
+    ], ["Wölfe vor den Weiden!", "Die Schafe sind unruhig …", "Karpfen fürs Dorfessen?"], true, true);
+    farmer("Bauer Tam Licht", "🌾 Bauer · Lichterau", -976, -232, 0x6a5a3a, [
+      "Ich brauche Holz für Zäune und die Scheune. Im Mondwald stehen genug Silberbirken – fällen mit E, Questlog ist J.",
+    ], ["Zäune, Zäune, Zäune!", "Der Mondwald gibt Holz her!", "Ohne Zaun keine Schafe!"], false, true);
+    mk("Wirtin Lumen Licht", "Gasthaus Zur Mondwiese · Respawn", -1020, -228, 0x5a4a7a, 0xffe0b2, [
+      "Willkommen in der Mondwiese von Lichterau! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier im Mondwald.",
+      nextTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Lichterau?", "Honig von unseren Bienen!"]);
+    mk("Lagerverwalter Bram Licht", "🧰 Lagerhaus Lichterau · Markt & Lager", -980, -216, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Lichterau – ein- und auslagern nur vor Ort, jedes Lager ist getrennt.",
+      nextTip(),
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!", "Honig und Holz, alles sicher!"]);
+    mk("Wache Fenna Lichterau", "Wache · Lichterau", -1004, -200, 0x2e2440, 0x8a9ac8, [
+      "Ich halte Lichterau, Level 18 wie alle Wachen hier. Wölfe und Bären bleiben draußen im Mondwald – im Dorf bist du sicher.",
+    ], undefined, false, true, "sten", ["Lichterau ist sicher!", "Für die Nachtwacht!", "Der Mondwald ist ruhig."],
+      [{ x: -1004, z: -200 }, { x: -1028, z: -216 }, { x: -1004, z: -232 }, { x: -980, z: -216 }]);
+    farmer("Imkerin Oda Licht", "🐝 Imkerin · Lichterau", -964, -208, 0xc9a24b, [
+      "Meine Bienen lieben die Mondblumen. Nur die Mondbären östlich des Dorfs plündern die Stöcke – die stehen aber draußen, nicht hier.",
+    ], ["Honig, frisch geschleudert!", "Die Bienen summen zufrieden.", "Vorsicht, Bären draußen!"], true);
+    farmer("Kind Mila Lichterau", "🧒 Kind von Lichterau", -996, -224, 0xe85d9e, [
+      "Nachts leuchten die Mondblumen auf den Wiesen! Ich darf bis zum Dorfplatz schauen, weiter nicht.",
+    ], ["Die Wiesen leuchten!", "Ich werde mal Imkerin!", "Hast du den Teich gesehen?"], true);
+
+    // Moorhof (Wachen Lv. 20)
+    farmer("Hofschulzin Fenja Moor", "Questgeberin · Bauerndorf Moorhof", -1084, 124, 0x4a5a6a, [
+      "Willkommen auf dem Moorhof am Rand des Schattenmoors! Felder, Ziegen und der Moorhof-Teich südwestlich – hier hält man zusammen.",
+      "Arbeit gibt es bei mir und den Bauern. Im Dorf bist du sicher, unsere Wachen sind Level 20. Questlog ist J.",
+    ], ["Willkommen auf dem Moorhof!", "Das Moor ist nah, wir sind näher!", "Schon Aale geangelt?"], true, true);
+    farmer("Bauer Odo Moor", "🌾 Bauer · Moorhof", -1056, 148, 0x6a5a3a, [
+      "Schattenläufer stehlen unsere Ernte östlich des Moorhofs! Hilfst du mir? Und der Weg zum Schattenlager muss auch offen bleiben. Questlog ist J.",
+    ], ["Schatten auf den Feldern!", "Die Südstraße muss offen bleiben!", "Ziegen sind stur, aber ehrlich."], false, true);
+    farmer("Bäuerin Ilse Moor", "🌾 Bäuerin · Moorhof", -1112, 144, 0x7a6a8a, [
+      "Im Moorhof-Teich beißen Moor-Aale – am besten nachts. Fängst du welche? Der Angelsteg ist südwestlich, Taste E.",
+    ], ["Aale beißen nachts!", "Der Teich glänzt im Mondlicht.", "Moor-Aal schmeckt geräuchert am besten!"], true, true);
+    mk("Wirtin Fenja Moor", "Gasthaus Zum Moorlicht · Respawn", -1100, 120, 0x5a4a6a, 0xffe0b2, [
+      "Willkommen im Moorlicht auf dem Moorhof! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier am Moor.",
+      nextTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett auf dem Moorhof?", "Warme Suppe gegen den Moorwind!"]);
+    mk("Lagerverwalterin Fenja Moor", "🧰 Lagerhaus Moorhof · Markt & Lager", -1060, 132, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Moorhof – ein- und auslagern nur vor Ort, jedes Lager ist getrennt.",
+      nextTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!", "Torf und Korn, alles sicher!"]);
+    mk("Wache Corin Moorhof", "Wache · Moorhof", -1084, 148, 0x2e2440, 0x8a9ac8, [
+      "Ich halte den Moorhof, Level 20 wie alle Wachen hier. Moorschatten bleiben draußen im Sumpf – im Dorf bist du sicher.",
+    ], undefined, false, false, "sten", ["Moorhof ist sicher!", "Für die Nachtwacht!", "Das Moor bleibt draußen."],
+      [{ x: -1084, z: 148 }, { x: -1108, z: 132 }, { x: -1084, z: 116 }, { x: -1060, z: 132 }]);
+    farmer("Ziegenhirte Piet Moor", "🐐 Ziegenhirte · Moorhof", -1108, 108, 0x5a6a4a, [
+      "Meine Ziegen fressen alles, sogar Moorgras. Nur in den Sumpf dürfen sie nicht – da stehen die Moorschatten.",
+    ], ["Ziegen sind die besten Wächter!", "Meckern heißt: Futter her!", "Bleib weg vom Sumpf!"]);
+    farmer("Kind Sana Moorhof", "🧒 Kind vom Moorhof", -1076, 140, 0xe85d9e, [
+      "Nachts leuchtet unser Gasthaus wie ein Moorlicht. Mama sagt, so finden Reisende den Weg.",
+    ], ["Unser Licht sieht man weit!", "Ich werde mal Wirtin!", "Die Ziegen kennen mich!"], true);
+
+    // Sternenfeld (Wachen Lv. 25)
+    farmer("Dorfschulzin Yuna Feld", "Questgeberin · Bauerndorf Sternenfeld", -1004, -444, 0x6a4a7a, [
+      "Willkommen in Sternenfeld in den Sternenlanden! Felder unter den Sternen, Schafe und der Sternenfeld-Teich südöstlich.",
+      "Arbeit gibt es bei mir und den Bauern. Im Dorf bist du sicher, unsere Wachen sind Level 25. Questlog ist J.",
+    ], ["Willkommen in Sternenfeld!", "Die Sterne stehen gut für die Ernte!", "Schon am Teich gewesen?"], true, true);
+    farmer("Bauer Corin Feld", "🌾 Bauer · Sternenfeld", -1004, -416, 0x6a5a3a, [
+      "Schatteneber wühlen unsere Felder nördlich von Sternenfeld um! Hilfst du mir? Und Silber für Pflüge brauchen wir auch. Questlog ist J.",
+    ], ["Eber in den Feldern!", "Silber für neue Pflüge!", "Die Ernte wird gut, wenn die Eber gehen."], false, true);
+    farmer("Bäuerin Alba Feld", "🌾 Bäuerin · Sternenfeld", -976, -440, 0x9a7ab8, [
+      "Für unser Erntefest brauche ich Mondblumen – sie leuchten violett rund um Mondsee und Sternenfeld. Ernten mit E, Questlog ist J.",
+    ], ["Mondblumen fürs Erntefest!", "Das Fest wird groß dieses Jahr!", "Blumen, Kuchen, Tanz!"], true, true);
+    mk("Wirtin Stella Feld", "Gasthaus Zur Sternenähre · Respawn", -1020, -464, 0x7a4a6a, 0xffe0b2, [
+      "Willkommen in der Sternenähre von Sternenfeld! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier unter den Sternen.",
+      nextTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Sternenfeld?", "Sternenkuchen gibt es nur hier!"]);
+    mk("Lagerverwalter Orin Feld", "🧰 Lagerhaus Sternenfeld · Markt & Lager", -980, -452, 0x3a3a5a, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Sternenfeld – ein- und auslagern nur vor Ort, jedes Lager ist getrennt.",
+      nextTip(),
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!", "Korn und Silber, alles sicher!"]);
+    mk("Wache Astra Sternenfeld", "Wache · Sternenfeld", -1004, -436, 0x2e2440, 0x8a9ac8, [
+      "Ich halte Sternenfeld, Level 25 wie alle Wachen hier. Eber und Sternenwölfe bleiben draußen in den Wiesen – im Dorf bist du sicher.",
+    ], undefined, false, true, "sten", ["Sternenfeld ist sicher!", "Für die Nachtwacht!", "Die Sterne wachen mit."],
+      [{ x: -1004, z: -436 }, { x: -1028, z: -452 }, { x: -1004, z: -468 }, { x: -980, z: -452 }]);
+    farmer("Schäfer Tam Feld", "🐑 Schäfer · Sternenfeld", -1032, -476, 0x4a7a6a, [
+      "Meine Schafe schlafen unter den Sternen. Nur die Sternenwölfe südlich machen mir Sorgen – die kommen aber nicht ins Dorf.",
+    ], ["Wolle, weich wie Wolken!", "Die Sterne zählen meine Schafe.", "Wölfe bleiben draußen!"]);
+    farmer("Kind Nilo Sternenfeld", "🧒 Kind von Sternenfeld", -996, -460, 0x4a7a8a, [
+      "Ich kenne jeden Stern über Sternenfeld! Der hellste ist meiner, sagt Papa.",
+    ], ["Der hellste Stern ist meiner!", "Ich werde mal Schäfer!", "Am Teich springen Fische!"]);
+
+    // Bauern auch in den bestehenden Dörfern (voller)
+    farmer("Bauer Joris Silberdorf", "🌾 Bauer · Silberdorf", -776, 152, 0x6a5a3a, [
+      "Südlich von Silberdorf haben wir jetzt ein großes Feld und einen Teich. Silberkorn und Karpfen – das Dorf wächst!",
+    ], ["Das Süd-Feld trägt gut!", "Schon am Silberdorf-Teich geangelt?", "Erntezeit ist die beste Zeit!"]);
+    farmer("Bäuerin Fenna Silberdorf", "🌾 Bäuerin · Silberdorf", -824, 100, 0x8a6a9a, [
+      "Meine Ziegen stehen westlich des Dorfs. Die Mondspinnen bleiben draußen – unsere Wachen sind Level 15.",
+    ], ["Ziegenmilch gefällig?", "Die Spinnen bleiben draußen!", "Silberdorf lebt!"], true);
+    farmer("Bauer Rurik Silberhain", "🌾 Bauer · Silberhain", -656, -96, 0x6a5a3a, [
+      "Östlich von Silberhain wächst jetzt Silberkorn. Fischer und Bauern – unser Dorf kann beides!",
+    ], ["Korn und Fisch, alles da!", "Das Ost-Feld trägt gut!", "Silberhain wächst!"]);
+    farmer("Bäuerin Suri Mondhafen", "🌾 Bäuerin · Mondhafen", -604, 140, 0x7a8a6a, [
+      "Östlich von Mondhafen haben wir Felder angelegt. Die Schafe weiden, die Hühner laufen – der Hafen lebt!",
+    ], ["Felder am Hafen!", "Frische Eier gefällig?", "Mondhafen wächst!"], true);
+    farmer("Bauer Dario Sternenau", "🌾 Bauer · Sternenau", -1116, -388, 0x6a5a3a, [
+      "Südlich von Sternenau wächst Mondlavendel. Schatteneber wühlen draußen – im Dorf halten die Wachen Level 30 alles sicher.",
+    ], ["Lavendel duftet nachts am besten!", "Die Eber bleiben draußen!", "Sternenau lebt!"]);
+    farmer("Gärtnerin Ilse Noctara", "🌻 Gärtnerin · Noctara", -1056, -24, 0x4a7a52, [
+      "Auch in Noctara wachsen Mondblumen in den Gärten. Die Bauern der Dörfer beliefern unsere Märkte – Silberacker, Lichterau, Moorhof, Sternenfeld!",
+    ], ["Mondblumen für Noctara!", "Die Dörfer beliefern uns!", "Gärten machen eine Stadt lebendig!"], true);
+
+    // ── Stufe 64 (Rainer): Fraktion 3 fertig – Bewohner der Sturmlande.
+    // Klingenhafen voll wie Grauwacht/Noctara, Dörfer mit Bauern,
+    // Wachen alle mit Level ihrer Siedlung, Zug nur per Schaffnerin.
+    const sturmTip = () => nextTip().replace("Noctara", "Klingenhafen").replace("Mondbahnhof Noctara → Tiefenstadt → Grauwacht", "Sturmbahnhof Klingenhafen → Tiefenstadt → Grauwacht");
+    const sturm = (
+      name: string, role: string, x: number, z: number, cloth: number,
+      lines: string[], greetings: string[], female = false, quest = false, panel?: string,
+    ) => mk(name, role, x, z, cloth, 0xffd8a8,
+      [...lines, sturmTip()],
+      panel ?? (quest ? "quests" : undefined), !quest && !panel, female,
+      quest ? "mirasilber" : "bewohner", greetings);
+    // Klingenhafen (Hauptstadt, Wachen Lv. 35)
+    sturm("Kapitänin Mara Sturm", "⚔️ Kapitänin der Sturmklinge · Klingenhafen", -1020, 964, 0x8a3226, [
+      "Willkommen in Klingenhafen, Hauptstadt der Sturmklinge in den Sturmlanden! Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Arbeit gibt es bei mir, Questlog ist J.",
+      "In der Stadt bist du sicher, unsere Wachen sind Level 35. Feinde stehen nur draußen. Fremde Fraktionen warnen wir 8 Sekunden, dann greifen die Wachen an.",
+    ], ["Willkommen in Klingenhafen!", "Für die Sturmklinge!", "Arbeit wartet, Reisender!"], true, true);
+    sturm("Hauptmann Korvin Sturm", "⚔️ Hauptmann · Klingenhafen", -1004, 996, 0x5a2a20, [
+      "Hauptmann Korvin. Segelpiraten lagern draußen vor den Toren – hilfst du uns? In der Stadt halten unsere Wachen Level 35 alles feindfrei.",
+    ], ["Klingenhafen ist sicher!", "Piraten bleiben draußen!", "Für die Sturmklinge!"], false, true);
+    sturm("Händlerin Liora Sturm", "🛒 Klingenmarkt · Klingenhafen", -996, 964, 0xc9a24b, [
+      "Der Klingenmarkt braucht Nachschub aus dem Rotwald! Arbeit gibt es bei mir – und Waren für jeden Beutel, Markt hier bei mir.",
+    ], ["Frischer Nachschub gefällig?", "Der Markt brummt!", "Klingen und Korn!"], true, true, "markt");
+    mk("Wirtin Lumen Sturm", "Gasthaus Zum Roten Segel · Respawn", -1060, 1018, 0x8a4a3a, 0xffe0b2, [
+      "Willkommen im Roten Segel von Klingenhafen! Mit E an meiner Tür setzt du mein Gasthaus als Respawn – dann erwachst du nach dem Tod hier in der Hauptstadt.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Klingenhafen?", "Sturmbrot frisch aus dem Ofen!"]);
+    mk("Lagerverwalterin Edda Klinge", "🧰 Lagerhaus Klingenhafen · Markt & Lager", -948, 1002, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Klingenhafen – ein- und auslagern nur vor Ort, jedes Lager ist getrennt.",
+      sturmTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!", "Klingen und Korn, alles sicher!"]);
+    sturm("Schmied Bram Klinge", "🔨 Schmiede Klingenhafen (+45 %)", -1076, 952, 0x4a3a2a, [
+      "Unsere Schmiede gibt +45 % beim Herstellen – wie alle Stationen in Klingenhafen. Silber aus den Klingenbergen, daraus werden Sturmklingen!",
+    ], ["Die Esse glüht!", "Silber und Stahl!", "Handwerk +45 %!"], false, false, "crafting");
+    sturm("Stallmeisterin Fenja Sturm", "🐴 Stall von Klingenhafen", -1048, 1048, 0x6a5a3a, [
+      "Unsere Pferde stehen im Stall südwestlich am Klingenplatz. Reittiere, Rennen und Pflege – alles hier bei mir.",
+    ], ["Die Pferde wiehern!", "Ein gutes Ross gefällig?", "Stallluft ist Heimat!"], true, false, "reittier");
+    sturm("Barbier Tam Sturm", "💈 Barbier Klingenhafen", -992, 1048, 0x3a4a5a, [
+      "Haare, Bart, neuer Look – hier beim Barbier von Klingenhafen wirst du wieder ansehnlich.",
+    ], ["Neuer Schnitt gefällig?", "Rasur wie ein Kapitän!", "Setz dich!"], false, false, "barbier");
+    sturm("Maklerin Alba Sturm", "⚖️ Maklerhaus Klingenhafen", -964, 928, 0x5a4a6a, [
+      "Häuser und Grundstücke in den Sturmlanden vermittle ich hier im Maklerhaus. Klingenhafen wächst – sichere dir deinen Platz!",
+    ], ["Ein Haus gefällig?", "Klingenhafen wächst!", "Gute Lage, guter Preis!"], true, false, "makler");
+    for (const [name, role, x, z, cloth, line] of [
+      ["Marktfrau Sanna Klinge", "🧺 Markt Klingenhafen", -1036, 996, 0xc9a24b, "Frischer Fisch, Sturmbrot und Silberwaren – Klingenhafen lebt!"],
+      ["Laternenputzer Piet Klinge", "🏮 Laternen von Klingenhafen", -1004, 948, 0xd88a4a, "Jede Laterne wird geputzt! Klingenhafen leuchtet rot und golden."],
+      ["Kind Nilo Klingenhafen", "🧒 Kind von Klingenhafen", -1036, 964, 0x4a7a8a, "Ich werde mal Kapitän! Mit rotem Segel, wie Mara!"],
+      ["Familie Sturm Vater", "🏡 Familie Sturm · Klingenhafen", -1092, 1044, 0x6a5a3a, "Wir wohnen hier in Klingenhafen – Markt, Handwerk, alles vor der Tür."],
+      ["Familie Sturm Mutter", "🏡 Familie Sturm · Klingenhafen", -1088, 1048, 0x8a4a5a, "Die Kinder spielen am Klingenplatz, die Wachen passen auf. Level 35!"],
+      ["Kind Mila Sturm", "🧒 Kind von Klingenhafen", -1092, 1052, 0xe85d9e, "Am Brunnen spielen wir Piraten – aber echte Piraten bleiben draußen!"],
+      ["Gärtnerin Ilse Klinge", "🌻 Gärtnerin · Klingenhafen", -948, 948, 0x4a7a52, "Auch in Klingenhafen wachsen Sturmkräuter in den Gärten. Die Dörfer beliefern unsere Märkte!"],
+    ] as [string, string, number, number, number, string][]) {
+      sturm(name, role, x, z, cloth, [line, "Hier in der Stadt sind wir sicher – Feinde stehen nur draußen, und fremde Fraktionen halten unsere Wachen fern."], [line], /in\b|Mutter/.test(name));
+    }
+    // Sturmbahnhof: Schaffnerin Rhea Sturm (Zug nur per NPC)
+    mk("Schaffnerin Rhea Sturm", "🚂 Sturmbahnhof Klingenhafen · Zug in die Tiefenstadt", -1020, 1078, 0x8a3226, 0xffd8a8, [
+      "Einsteigen, bitte! Der Sturmzug fährt vom Sturmbahnhof Klingenhafen in die neutrale Tiefenstadt – 60 Gold, und fahren geht nur über mich: Sprich mich an und wähle die Fahrt im Gespräch.",
+      "Übers Meer kommt dagegen niemand: kein Schiff, kein Schwimmen zwischen den Fraktions-Maps. Frag mich gern nach der Geschichte vom Fraktionsland der Sturmklinge.",
+    ], "quests", false, true, "schaffnerin_sturm", ["Einsteigen in den Sturmzug – nur über mich!", "Nur durch die Tiefenstadt geht es rüber!", "Frag mich nach der Geschichte vom Fraktionsland!"]);
+    // Rotsegel (Wachen Lv. 10)
+    sturm("Dorfschulzin Alva Rot", "Questgeberin · Fischerdorf Rotsegel", -700, 752, 0x8a4a3a, [
+      "Willkommen in Rotsegel, unserem Fischerdorf an der Ostküste der Sturmlande! Rote Segel, Netze und der Dorfteich nordöstlich.",
+      "Arbeit gibt es bei mir und den Fischern. Im Dorf bist du sicher, unsere Wachen sind Level 10. Questlog ist J.",
+    ], ["Willkommen in Rotsegel!", "Die Netze warten!", "Schon am Teich geangelt?"], true, true);
+    sturm("Fischer Henning Rot", "🎣 Fischer · Rotsegel", -676, 744, 0x2a5a6a, [
+      "Sturmkrabben zwicken uns am Strand östlich von Rotsegel! Hilfst du mir? Arbeit gibt es bei mir, Questlog ist J.",
+    ], ["Krabben am Strand!", "Petri Heil!", "Die Netze brauchen Hilfe!"], false, true);
+    sturm("Bäuerin Mira Rot", "🌾 Bäuerin · Rotsegel", -652, 732, 0xa85a6a, [
+      "Am Rotsegel-Teich beißen die Fische wie verrückt. Fängst du welche für unsere Erntehelfer? Der Angelsteg ist gleich hier, Taste E.",
+    ], ["Petri Heil am Teich!", "Die Helfer haben Hunger!", "Fisch schmeckt am besten!"], true, true);
+    mk("Wirtin Alba Rot", "Gasthaus Zum Roten Netz · Respawn", -724, 748, 0x8a4a5a, 0xffe0b2, [
+      "Willkommen im Roten Netz von Rotsegel! Mit E an meiner Tür setzt du mein Gasthaus als Respawn.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Rotsegel?"]);
+    mk("Lagerverwalterin Tilda Rot", "🧰 Lagerhaus Rotsegel · Markt & Lager", -676, 760, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Rotsegel – ein- und auslagern nur vor Ort.",
+      sturmTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    sturm("Kind Sana Rotsegel", "🧒 Kind von Rotsegel", -692, 776, 0xe85d9e, [
+      "Ich schaue den roten Segeln zu. Übers Meer darf niemand, sagt Alva – rüber geht es nur mit dem Zug!",
+    ], ["Rote Segel sind die schönsten!", "Ich werde mal Fischerin!"], true);
+    // Sturmacker (Wachen Lv. 15)
+    sturm("Dorfschulze Bram Sturm", "Questgeber · Bauerndorf Sturmacker", -800, 1072, 0x7a5a3a, [
+      "Willkommen in Sturmacker, unserem Bauerndorf mit Feldern, Schafen und Windmühle! Arbeit gibt es bei mir und den Bauern.",
+      "Im Dorf bist du sicher, unsere Wachen sind Level 15. Questlog ist J.",
+    ], ["Willkommen in Sturmacker!", "Die Ernte wartet nicht!", "Schon am Teich geangelt?"], false, true);
+    sturm("Bäuerin Sanna Sturm", "🌾 Bäuerin · Sturmacker", -772, 1096, 0xa87a5a, [
+      "Klippeneber wühlen unsere Felder östlich von Sturmacker um! Hilfst du mir? Arbeit gibt es bei mir, Questlog ist J.",
+    ], ["Eber im Korn schon wieder!", "Gute Ernte dieses Jahr!", "Pass auf die Schafe auf!"], true, true);
+    sturm("Bauer Tam Sturm", "🌾 Bauer · Sturmacker", -828, 1096, 0x6a5a3a, [
+      "Wir brauchen Sturmkräuter für Tee und Salben. Sammelst du welche rund ums Dorf? Taste E an den markierten Pflanzen.",
+    ], ["Kräuter für die Scheune!", "Früh aufstehen, Bauernleben!", "Die Felder tragen uns!"], false, true);
+    mk("Wirtin Rosa Sturm", "Gasthaus Zur Sturmähre · Respawn", -824, 1068, 0x8a5a4a, 0xffe0b2, [
+      "Willkommen in der Sturmähre von Sturmacker! Mit E an meiner Tür setzt du mein Gasthaus als Respawn.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Sturmacker?"]);
+    mk("Lagerverwalter Bram Sturm", "🧰 Lagerhaus Sturmacker · Markt & Lager", -776, 1080, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Sturmacker – ein- und auslagern nur vor Ort.",
+      sturmTip(),
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    sturm("Schäferin Fenja Sturm", "🐑 Schäferin · Sturmacker", -828, 1060, 0x4a7a6a, [
+      "Meine Schafe weiden westlich des Dorfs. Sturmbären kommen nicht ins Dorf – unsere Wachen sind Level 15.",
+    ], ["Wolle, weich wie Wolken!", "Die Bären bleiben draußen!", "Schafe zählen macht müde!"], true);
+    // Segelhafen (Wachen Lv. 20)
+    sturm("Hafenmeisterin Ondra Segel", "⚓ Hafenmeisterin · Segelhafen", -640, 1172, 0x2a5a6a, [
+      "Willkommen in Segelhafen, dem Hafen der Sturmklinge! Rote Segel, Kai und Leuchtturm – aber merk dir: Übers Meer fährt kein Schiff zwischen den Fraktions-Maps, nur der Zug durch die Tiefenstadt.",
+      "Arbeit gibt es bei mir, Questlog ist J. Im Hafen bist du sicher, unsere Wachen sind Level 20.",
+    ], ["Willkommen in Segelhafen!", "Kein Schiff übers Meer – nur der Zug!", "Der Kai wartet!"], true, true);
+    sturm("Fischerin Runa Segel", "🎣 Fischerin · Segelhafen", -640, 1228, 0x2471a3, [
+      "Am Kai von Segelhafen beißen Makrele und Seebarsch. Fängst du welche? Angelplatz am Steg, Taste E, Schwimmer beobachten.",
+    ], ["Petri Heil am Kai!", "Die Fische beißen!", "Salz in der Luft!"], true, true);
+    sturm("Kapitän Corvin Segel", "⚓ Kapitän · Segelhafen", -616, 1196, 0x35424a, [
+      "Ahoi! Früher bin ich hier gesegelt – vorbei. Über das Meer fährt kein Schiff mehr zwischen den Fraktions-Maps. Aber die Sturmlaterne im Süden, die musst du gesehen haben! Arbeit gibt es bei mir.",
+    ], ["Kein Schiff übers Meer!", "Die Sturmlaterne leuchtet!", "Ahoi, Reisender!"], false, true);
+    mk("Wirtin Ondine Segel", "Gasthaus Zum Sturmanker · Respawn", -664, 1168, 0x5a6a8a, 0xffe0b2, [
+      "Willkommen im Sturmanker von Segelhafen! Mit E an meiner Tür setzt du mein Gasthaus als Respawn.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Segelhafen?"]);
+    mk("Lagerverwalterin Ondra Segel", "🧰 Lagerhaus Segelhafen · Markt & Lager", -616, 1180, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Segelhafen – ein- und auslagern nur vor Ort.",
+      sturmTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Frischer Fisch am Markt!"]);
+    sturm("Hafenarbeiter Piet Segel", "⚓ Hafenarbeiter Segelhafen", -656, 1204, 0x4a5a6a, [
+      "Kisten, Fässer, Netze – Segelhafen wächst! Nur Schiffe übers Meer gibt es keine mehr, der Zug macht das jetzt.",
+    ], ["Der Hafen lebt!", "Kisten schleppen hält fit!", "Rote Segel überall!"], false);
+    // Mühlenau (Wachen Lv. 18)
+    sturm("Dorfschulzin Yuna Mühle", "Questgeberin · Mühlenau", -1004, 1232, 0x8a6a4a, [
+      "Willkommen in Mühlenau, unserem Windmühlen-Dorf am Sturmsee! Felder, Schafe und zwei große Mühlen. Im Dorf bist du sicher, unsere Wachen sind Level 18.",
+    ], ["Willkommen in Mühlenau!", "Die Mühlen drehen sich!", "Schon am Sturmsee geangelt?"], true, true);
+    mk("Wirtin Stella Mühle", "Gasthaus Zur Windmühle · Respawn", -1028, 1228, 0x8a5a6a, 0xffe0b2, [
+      "Willkommen in der Windmühle von Mühlenau! Mit E an meiner Tür setzt du mein Gasthaus als Respawn.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Mühlenau?"]);
+    mk("Lagerverwalter Orin Mühle", "🧰 Lagerhaus Mühlenau · Markt & Lager", -980, 1240, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Mühlenau – ein- und auslagern nur vor Ort.",
+      sturmTip(),
+    ], "markt", false, false, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    sturm("Müller Corin Mühle", "🌾 Müller · Mühlenau", -1032, 1256, 0x6a5a3a, [
+      "Unsere Windmühlen mahlen Korn für die ganzen Sturmlande. Wenn der Sturm weht, drehen sie am schnellsten!",
+    ], ["Mehl für alle Dörfer!", "Der Wind arbeitet für uns!", "Mühlenau lebt!"], false);
+    sturm("Kind Alba Mühlenau", "🧒 Kind von Mühlenau", -992, 1252, 0xe85d9e, [
+      "Die Mühlenflügel drehen sich wie Riesenarme! Am Sturmsee springen Fische!",
+    ], ["Die Mühlen drehen sich!", "Ich werde mal Müllerin!"], true);
+    // Felsenwacht (Wachen Lv. 30)
+    sturm("Hofschulzin Fenja Fels", "Questgeberin · Felsenwacht", -1220, 1072, 0x6a4a3a, [
+      "Willkommen in der Felsenwacht, unserem Klippendorf an den Klingenbergen! Silberadern, Klippenschmiede und steile Pfade.",
+      "Arbeit gibt es bei mir und den Bergleuten. Im Dorf bist du sicher, unsere Wachen sind Level 30. Questlog ist J.",
+    ], ["Willkommen in der Felsenwacht!", "Die Berge rufen!", "Silber und Stein!"], true, true);
+    sturm("Bergmann Odo Fels", "⛏️ Bergmann · Felsenwacht", -1244, 1096, 0x5a4a3a, [
+      "In den Klingenbergen glitzern Silberadern – baust du welche ab? Taste E an den Adern, unsere Klippenschmiede macht Sturmklingen daraus.",
+    ], ["Silber aus den Bergen!", "Die Stollen warten!", "Klingen für die Sturmklinge!"], false, true);
+    sturm("Bäuerin Ilse Fels", "🌾 Bäuerin · Felsenwacht", -1196, 1096, 0x9a7a5a, [
+      "Wrackgeister spuken in den Wrackruinen im Süden! Vernichtest du welche? Im Dorf halten die Wachen Level 30 alles feindfrei.",
+    ], ["Geister in den Ruinen!", "Die Ziegen bleiben im Dorf!", "Felsenwacht hält stand!"], true, true);
+    mk("Wirtin Violetta Fels", "Gasthaus Zur Klippe · Respawn", -1244, 1068, 0x6a4a5a, 0xffe0b2, [
+      "Willkommen in der Klippe von Felsenwacht! Mit E an meiner Tür setzt du mein Gasthaus als Respawn.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in der Felsenwacht?"]);
+    mk("Lagerverwalterin Juna Fels", "🧰 Lagerhaus Felsenwacht · Markt & Lager", -1196, 1080, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Felsenwacht – ein- und auslagern nur vor Ort.",
+      sturmTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Silber sicher verwahrt!"]);
+    // Wrackdorf (Wachen Lv. 30) + Klingenlager + Leuchtturm
+    sturm("Dorfschulzin Sella Wrack", "Questgeberin · Wrackdorf", -1140, 1392, 0x7a5a4a, [
+      "Willkommen in Wrackdorf bei den Wrackruinen! Wir bergen, was das Sturmmeer hergibt – und halten zusammen. Im Dorf bist du sicher, unsere Wachen sind Level 30.",
+    ], ["Willkommen in Wrackdorf!", "Das Meer gibt und nimmt!", "Die Ruinen warten!"], true, true);
+    mk("Wirtin Fenja Wrack", "Gasthaus Zum Wrack · Respawn", -1164, 1388, 0x6a5a4a, 0xffe0b2, [
+      "Willkommen im Wrack von Wrackdorf! Mit E an meiner Tür setzt du mein Gasthaus als Respawn.",
+      sturmTip(),
+    ], undefined, false, true, "wirtin", ["Setz dich ans Feuer!", "Ein Bett in Wrackdorf?"]);
+    mk("Lagerverwalterin Fenja Wrack", "🧰 Lagerhaus Wrackdorf · Markt & Lager", -1116, 1400, 0x5a4030, 0xffe0b2, [
+      "Markt und Lager hier bei mir im Lagerhaus Wrackdorf – ein- und auslagern nur vor Ort.",
+      sturmTip(),
+    ], "markt", false, true, "lagerverwalterin", ["Einlagern gefällig?", "Ordnung muss sein!"]);
+    sturm("Lagerfrau Oda Klinge", "🏕️ Klingenlager", -1172, 828, 0x6a4a3a, [
+      "Das Klingenlager hält die Straße nach Klingenhafen. Vorräte, Betten, Lagerfeuer – und unsere Wachen sind Level 25. Segelpiraten bleiben draußen!",
+    ], ["Das Lager hält stand!", "Feuer ist an!", "Für die Sturmklinge!"], true);
+    sturm("Leuchtturmwärter Bram Laterne", "🗼 Sturmlaterne", -748, 1452, 0x8a6a3a, [
+      "Ich hüte die Sturmlaterne, den Leuchtturm der Sturmklinge. Ihr Licht warnt vor den Klippen – und unter ihr liegt das Archiv des Sturms, eine Expedition für Mutige.",
+    ], ["Das Licht brennt immer!", "Vorsicht, Klippen!", "Der Sturm kommt!"], false);
   }
 
   // ── Eingabe ───────────────────────────────────────────────────────────────
@@ -26084,7 +28408,7 @@ export class Engine {
     // Formwechsel Box<->Zylinder gibt es nicht (Palette legt neu an);
     // Spec-Form muss zur Collider-Form passen, sonst Werte übernehmen.
     c.x = THREE.MathUtils.clamp(spec.x, -2450, 1750); // Stufe 60: Mond- + Ostlande
-    c.z = THREE.MathUtils.clamp(spec.z, -1450, 950); // Stufe 54: Nordlande
+    c.z = THREE.MathUtils.clamp(spec.z, -1450, 2750); // Stufe 64: Sturmlande
     if (c.kind === "box" && spec.kind === "box") {
       c.hw = THREE.MathUtils.clamp(spec.hw, 0.1, 40);
       c.hd = THREE.MathUtils.clamp(spec.hd, 0.1, 40);
@@ -27169,7 +29493,7 @@ export class Engine {
     const oldX = eo.obj.position.x;
     const oldZ = eo.obj.position.z;
     x = THREE.MathUtils.clamp(x, -2450, 1750); // Stufe 60: Mond- + Ostlande
-    z = THREE.MathUtils.clamp(z, -1450, 950); // Stufe 54: Nordlande
+    z = THREE.MathUtils.clamp(z, -1450, 2750); // Stufe 64: Sturmlande
     eo.obj.position.set(x, terrainHeight(x, z) + eo.yOffset, z);
     if (eo.home) { eo.home.x = x; eo.home.z = z; }
     if (eo.road && !opts.keepRoadPts) {
@@ -32499,15 +34823,47 @@ export class Engine {
     if (guard.hp <= 0) this.killGuard(npc, true);
   }
 
+  /**
+   * Rainer (Fix): Tote Wachen stehen NICHT mehr rum. Früher setzte
+   * killGuard nur `group.visible = false`, aber das Radius-Laden
+   * (Culling alle 24 Frames) blendete die Wache in der Nähe sofort
+   * wieder ein – stehend, mit Namensschild und Ring, als wäre nichts.
+   * Jetzt fällt die Wache sichtbar um und bleibt tot am Boden liegen
+   * (ohne Namensschild, Ring, Sprechblase und Quest-Zeichen, nicht
+   * ansprechbar), bis nach 90 s die neue Wache am Posten steht.
+   */
+  private setGuardDeadLook(npc: (typeof this.npcs)[number], dead: boolean) {
+    for (const child of npc.group.children) {
+      if (child.name === "nameplate" || child.name === "npcring") child.visible = !dead;
+    }
+    if (npc.bubble) npc.bubble.visible = !dead && this.now < npc.bubbleUntil;
+    if (npc.questMarker) npc.questMarker.visible = !dead;
+    const body = (npc.limbs as (Limbs & { body?: THREE.Group }) | undefined)?.body;
+    if (body && !dead) {
+      // Respawn: wieder aufrecht stehen, kein Liegenbleiben.
+      body.rotation.set(0, 0, 0);
+      body.position.y = 0;
+      body.scale.y = 1;
+    }
+  }
+
   private killGuard(npc: (typeof this.npcs)[number], byPlayer: boolean) {
     const guard = npc.guard;
     if (!guard || guard.deadUntil > this.now) return;
     guard.hp = 0;
     guard.target = null;
     guard.aggroUntil = 0;
+    guard.deadAt = this.now;
     guard.deadUntil = this.now + 90;
-    npc.group.visible = false;
+    // Leiche bleibt sichtbar liegen (Umfall-Animation in updateNpcs),
+    // aber ohne Schild/Ring und ohne E-Dialog (siehe addNpc/openDialog).
+    npc.group.visible = true;
     npc.bubbleUntil = 0;
+    this.setGuardDeadLook(npc, true);
+    if (this.currentDialog?.npc === npc) this.closeDialog();
+    if (this.target?.name.startsWith(npc.name)) { this.target = null; this.targetUntil = 0; }
+    // Gegner, die diese Wache bekämpft haben, lassen von der Leiche ab.
+    for (const e of this.enemies) if (e.guardTarget === npc) e.guardTarget = null;
     this.burst(npc.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), "#c9a24b", 30, 4);
     this.sound("death");
     this.hooks.chat(npc.name, `⚔ ${npc.name}, Stadtwache von ${guard.place} (Lv. ${guard.level}), ist gefallen! In 90 Sekunden steht hier eine neue Wache.`, "Stadt");
@@ -36534,7 +38890,7 @@ export class Engine {
     const excludeRoots = new Set<THREE.Object3D>();
     const addRoot = (o: THREE.Object3D | null | undefined) => { if (o) excludeRoots.add(o); };
     addRoot(this.player); addRoot(this.sun); addRoot(this.hemi); addRoot(this.skyDome);
-    addRoot(this.stars); addRoot(this.water); addRoot(this.lake); addRoot(this.terrainMesh);
+    addRoot(this.stars); addRoot(this.water); addRoot(this.lake); addRoot(this.terrainMesh); addRoot(this.sturmTerrainMesh);
     addRoot(this.distantPeaks); // Stufe 56: Horizont-Ring, nie mergen/cullen/einfrieren
     addRoot(this.extraVeg); addRoot(this.landscapeDetail); addRoot(this.lightShafts); addRoot(this.leafFall); addRoot(this.pollen);
     addRoot(this.rain); addRoot(this.mountGroup); addRoot(this.companionGroup);
@@ -36585,7 +38941,7 @@ export class Engine {
         autoBox.getCenter(autoCenter);
         const maxDim = Math.max(autoSize.x, autoSize.z);
         if (maxDim < 0.25 || maxDim > 90 || autoSize.y > 60) continue;
-        if (autoCenter.x > 1750 || autoCenter.x < -2450 || autoCenter.z > 750 || autoCenter.z < -1450) continue; // Stufe 60: neue Länder inkl. Mondlande, Instanzen raus
+        if (autoCenter.x > 1750 || autoCenter.x < -2450 || autoCenter.z > 2750 || autoCenter.z < -1450) continue; // Stufe 64: neue Länder inkl. Mond-/Sturmlande, Instanzen raus
         let target: THREE.Object3D = root;
         if (Math.abs(root.position.x) < 0.01 && Math.abs(root.position.z) < 0.01 &&
             (Math.abs(autoCenter.x) > 1 || Math.abs(autoCenter.z) > 1)) {
@@ -36808,7 +39164,7 @@ export class Engine {
       this.player, this.sun, this.hemi, this.sun.target, this.skyDome, this.stars,
       this.distantPeaks, // Stufe 56: Horizont-Ring, nie radius-cullen
       this.water, this.lake, this.extraVeg, this.landscapeDetail, this.lightShafts, this.leafFall,
-      this.pollen, this.rain, this.terrainMesh, ...this.clouds, ...this.animated,
+      this.pollen, this.rain, this.terrainMesh, this.sturmTerrainMesh, ...this.clouds, ...this.animated,
     ]);
     for (const list of [this.npcs, this.enemies, this.wildlife, this.nodes])
       for (const e of list) exclude.add(e.group);
@@ -36881,7 +39237,7 @@ export class Engine {
     const detailObjs = new Set(this.detailCull.map((c) => c.obj));
     // Stufe 60: Oberwelt inkl. Mond-/Nord-/Ostlande (Laufzeit
     // x −2450…1750, z −1450…750); Instanzen/Tiefenstadt bleiben an.
-    const inOverworld = (x: number, z: number) => x > -2450 && x < 1750 && z > -1450 && z < 750;
+    const inOverworld = (x: number, z: number) => x > -2450 && x < 1750 && z > -1450 && z < 2750; // Stufe 64: Sturmlande
     for (const c of this.staticCull) {
       if (!inOverworld(c.x, c.z)) continue;
       this.radiusCull.push({ ...c, detail: false, wasHidden: !!c.obj.userData.perfWasHidden });
@@ -36924,7 +39280,7 @@ export class Engine {
       const dyn = new Set<THREE.Object3D>();
       const addDyn = (o: THREE.Object3D | null | undefined) => { if (o) dyn.add(o); };
       addDyn(this.player); addDyn(this.sun); addDyn(this.hemi); addDyn(this.skyDome);
-      addDyn(this.stars); addDyn(this.water); addDyn(this.lake); addDyn(this.terrainMesh);
+      addDyn(this.stars); addDyn(this.water); addDyn(this.lake); addDyn(this.terrainMesh); addDyn(this.sturmTerrainMesh);
       addDyn(this.distantPeaks); // Stufe 56: folgt dem Spieler, nie einfrieren
       addDyn(this.extraVeg); addDyn(this.landscapeDetail); addDyn(this.lightShafts);
       addDyn(this.leafFall); addDyn(this.pollen); addDyn(this.rain);
@@ -37592,7 +39948,7 @@ export class Engine {
       enemies: this.enemies
         .filter((e) => e.state !== "dead" && e.group.position.x < INSTANCE_X && near(e.group.position.x, e.group.position.z))
         .map((e) => ({ x: e.group.position.x, z: e.group.position.z, boss: e.type === "boss" || e.type === "elite" })),
-      npcs: this.npcs.filter((n) => near(n.group.position.x, n.group.position.z)).map((n) => {
+      npcs: this.npcs.filter((n) => !(n.guard && n.guard.deadUntil > this.now) && near(n.group.position.x, n.group.position.z)).map((n) => {
         const qm = n.simulatedPlayer ? undefined : this.mapQuestMarkers().get(n.name);
         return {
           x: n.group.position.x, z: n.group.position.z, sim: !!n.simulatedPlayer,
@@ -38014,7 +40370,7 @@ export class Engine {
         Math.hypot(p.x + W(285), p.z - W(235)) > 82 * WORLD_SCALE &&
         Math.hypot(p.x - W(235), p.z - W(238)) > 82 * WORLD_SCALE
       ) zone = "Südmeer";
-      if (p.x < W(-500) && terrainHeight(p.x, p.z) < -0.55) zone = "Westmeer"; // Stufe 60
+      if (p.x < W(-500) && terrainHeight(p.x, p.z) < -0.55) zone = p.z >= W(470) ? "Sturmmeer" : "Westmeer"; // Stufe 60/64
     }
     // Stufe 57: Besuchs-Quests der Kronenstadt Auralia (Viertel)
     if (p.x < INSTANCE_X && Math.hypot(p.x - W(660), p.z - W(-440)) < W(104)) {
@@ -38034,6 +40390,22 @@ export class Engine {
       if (Math.hypot(p.x - W(-1020), p.z - W(66)) < W(44)) this.questEvent("visit", "mondbahnhof");
       if (Math.hypot(p.x - W(-900), p.z - W(-300)) < W(64)) this.questEvent("visit", "mondsee");
       if (Math.hypot(p.x - W(-1140), p.z - W(-360)) < W(56)) this.questEvent("visit", "sternenau");
+      // Stufe 63: neue Bauerndörfer
+      if (Math.hypot(p.x - W(-724), p.z - W(28)) < W(56)) this.questEvent("visit", "silberacker");
+      if (Math.hypot(p.x - W(-1004), p.z - W(-216)) < W(56)) this.questEvent("visit", "lichterau");
+      if (Math.hypot(p.x - W(-1084), p.z - W(132)) < W(54)) this.questEvent("visit", "moorhof");
+      if (Math.hypot(p.x - W(-1004), p.z - W(-452)) < W(56)) this.questEvent("visit", "sternenfeld");
+      // Stufe 64: Sturmlande
+      if (Math.hypot(p.x - W(-1020), p.z - W(980)) < W(104)) this.questEvent("visit", "klingenhafen");
+      if (Math.hypot(p.x - W(-1020), p.z - W(1086)) < W(44)) this.questEvent("visit", "sturmbahnhof");
+      if (Math.hypot(p.x - W(-700), p.z - W(760)) < W(56)) this.questEvent("visit", "rotsegel");
+      if (Math.hypot(p.x - W(-800), p.z - W(1080)) < W(56)) this.questEvent("visit", "sturmacker");
+      if (Math.hypot(p.x - W(-640), p.z - W(1180)) < W(64)) this.questEvent("visit", "segelhafen");
+      if (Math.hypot(p.x - W(-1004), p.z - W(1240)) < W(56)) this.questEvent("visit", "muehlenau");
+      if (Math.hypot(p.x - W(-1220), p.z - W(1080)) < W(56)) this.questEvent("visit", "felsenwacht");
+      if (Math.hypot(p.x - W(-1140), p.z - W(1400)) < W(56)) this.questEvent("visit", "wrackdorf");
+      if (Math.hypot(p.x - W(-760), p.z - W(1460)) < W(56)) this.questEvent("visit", "sturmlaterne");
+      if (Math.hypot(p.x - W(-900), p.z - W(1320)) < W(64)) this.questEvent("visit", "sturmsee");
     }
     // Stufe 51: Besuchs-Quests der Tiefenstadt (Viertel/Bank/Botschaften)
     if (this.inUndergroundCity) {
@@ -38116,6 +40488,7 @@ export class Engine {
     {
       const worldVisible = !indoors && !this.previewMode;
       if (this.terrainMesh) this.terrainMesh.visible = worldVisible;
+      if (this.sturmTerrainMesh) this.sturmTerrainMesh.visible = worldVisible; // Stufe 64
       if (this.water) this.water.visible = worldVisible;
       if (this.extraVeg) this.extraVeg.visible = worldVisible && this.vegAllowed && !this.editorActive;
       if (this.landscapeDetail) this.landscapeDetail.visible = worldVisible && this.vegAllowed && !this.editorActive; // Stufe 52
@@ -38744,6 +41117,7 @@ export class Engine {
     if (dodging) speed = this.dodgeSpeed;
     const dir = dodging ? this.dodgeDir : move;
     const prevX61 = this.player.position.x; // Stufe 61: Westmeer-Sperre
+    const prevZ64 = this.player.position.z; // Stufe 64: Sturmmeer-Sperre
     this.vel.x = dir.x * speed;
     this.vel.z = dir.z * speed;
     this.player.position.x += this.vel.x * dt;
@@ -38813,7 +41187,7 @@ export class Engine {
       // Stufe 60: Weltgrenzen an die gewachsene Welt angepasst (roh
       // x −1430…975, z −800…330) – Mondlande im Westen inklusive.
       this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -1430 * WORLD_SCALE, 975 * WORLD_SCALE);
-      this.player.position.z = THREE.MathUtils.clamp(this.player.position.z, -800 * WORLD_SCALE, 330 * WORLD_SCALE);
+      this.player.position.z = THREE.MathUtils.clamp(this.player.position.z, -800 * WORLD_SCALE, 1560 * WORLD_SCALE); // Stufe 64: Sturmlande
       // Stufe 61 (Rainer): KEIN Schwimmen/Überqueren zwischen den
       // Fraktions-Maps. Das Westmeer bei roh x = -470 ist über die ganze
       // Kartenhöhe eine harte Grenze (Strömung + Bojenlinie) – auch
@@ -38827,8 +41201,23 @@ export class Engine {
           this.player.position.x = prevX61 >= SEA_BARRIER_X ? SEA_BARRIER_X + 1.5 : SEA_BARRIER_X - 1.5;
           if (this.now >= this.seaBarrierToastAt) {
             this.seaBarrierToastAt = this.now + 12;
-            this.hooks.toast("🌊 Die Strömung des Westmeers ist unüberwindbar – niemand schwimmt zwischen den Fraktions-Maps! Einziger Weg: Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt ↔ Mondbahnhof Noctara).", "#a8e6ff");
+            this.hooks.toast("🌊 Die Strömung des Westmeers ist unüberwindbar – niemand schwimmt zwischen den Fraktions-Maps! Einziger Weg: Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt ↔ Mondbahnhof Noctara / Sturmbahnhof Klingenhafen).", "#a8e6ff");
             this.sound("block");
+          }
+        }
+        // Stufe 64: Sturmmeer-Sperre bei roh z = 470 zwischen Mondlanden
+        // (Nachtwacht) und Sturmlanden (Sturmklinge), nur westlich.
+        if (this.player.position.x < SEA_BARRIER_X) {
+          const barrierZ = 470 * WORLD_SCALE;
+          const blockedSouth = prevZ64 < barrierZ && this.player.position.z > barrierZ - 1.5;
+          const blockedNorth = prevZ64 >= barrierZ && this.player.position.z < barrierZ + 1.5;
+          if (blockedSouth || blockedNorth) {
+            this.player.position.z = prevZ64 < barrierZ ? barrierZ - 1.5 : barrierZ + 1.5;
+            if (this.now >= this.seaBarrierToastAt) {
+              this.seaBarrierToastAt = this.now + 12;
+              this.hooks.toast("🌊 Die Strömung des Sturmmeers ist unüberwindbar – niemand schwimmt zwischen Mondlanden und Sturmlanden! Einziger Weg: Zug durch die neutrale Tiefenstadt.", "#ffd8a8");
+              this.sound("block");
+            }
           }
         }
       }
@@ -39645,6 +42034,8 @@ export class Engine {
     if (this.frame % 3 === 0) for (const npc of this.npcs) { // FPS-Hotfix
       const marker = npc.questMarker;
       if (!marker || !npc.group.visible) continue;
+      // Rainer: Kein Quest-Zeichen über einer toten Wache.
+      if (npc.guard && npc.guard.deadUntil > this.now) { marker.visible = false; continue; }
       const phase = (npc.home.x * 0.37 + npc.home.z * 0.53) % (Math.PI * 2);
       marker.position.y = 3.72 + Math.sin(this.now * 2.4 + phase) * 0.13;
       const base = npc.questMarkerState === "active" ? 0.8 : 1.05;
@@ -39674,6 +42065,7 @@ export class Engine {
         const npc = this.npcs[(this.frame * 6 + k) % this.npcs.length]!;
         const pos = npc.group.position;
         if (pos.x > INSTANCE_X) continue; // Instanzen ausnehmen
+        if (npc.guard && npc.guard.deadUntil > this.now) continue; // Leiche bleibt liegen, wird nicht versetzt
         if (this.pointBlocked(pos.x, pos.z, 0.3)) {
           const [fx, fz] = this.freeSpotNear(pos.x, pos.z);
           pos.x = fx;
@@ -39693,6 +42085,9 @@ export class Engine {
     //  • Global mindestens 20 s zwischen zwei NPC-Sprüchen (kein Chor).
     if (!this.menuMode && !this.previewMode) {
       for (const npc of this.npcs) {
+        // Rainer: Tote Wachen grüßen nicht und haben keine Sprechblase.
+        const guardDead = !!npc.guard && npc.guard.deadUntil > this.now;
+        if (guardDead) { if (npc.bubble) npc.bubble.visible = false; continue; }
         if (npc.group.position.distanceToSquared(this.player.position) > 40 * 40) {
           if (npc.bubble) npc.bubble.visible = false;
           npc.greetNear = false;
@@ -39752,13 +42147,44 @@ export class Engine {
       // Wächter kommen sichtbar her, warnen 8 Sekunden und greifen
       // dann selbst an (Nahkampf + sichtbarer Schuss aus ihrer Hand).
       // Kein Schaden mehr aus der Luft.
-      if (npc.guard && npc.guard.deadUntil > this.now) continue;
+      if (npc.guard && npc.guard.deadUntil > this.now) {
+        // Rainer: Tote Wache fällt um und bleibt liegen – sie steht
+        // nicht mehr rum, redet nicht und greift nicht an. Erst der
+        // Respawn (90 s) stellt eine neue Wache an den Posten.
+        const fallT = Math.min(1, Math.max(0, (this.now - npc.guard.deadAt) / 0.7));
+        const fallE = fallT * fallT; // beschleunigtes Umfallen
+        const body = (npc.limbs as (Limbs & { body?: THREE.Group }) | undefined)?.body;
+        if (body) {
+          body.rotation.x = -Math.PI / 2 * fallE; // rücklings zu Boden
+          body.rotation.y = 0;
+          body.rotation.z = 0;
+          body.position.y = 0.34 * fallE; // Rücken liegt auf dem Boden, nicht drin
+          body.scale.y = 1;
+        }
+        if (npc.limbs) {
+          // Arme fallen auseinander, Beine bleiben locker liegen
+          npc.limbs.armR.rotation.set(-0.35 * fallE, 0, 1.15 * fallE);
+          npc.limbs.armL.rotation.set(-0.2 * fallE, 0, -1.3 * fallE);
+          npc.limbs.foreR.rotation.x = -0.25 * fallE;
+          npc.limbs.foreL.rotation.x = -0.45 * fallE;
+          npc.limbs.legR.rotation.set(0.08 * fallE, 0, 0.12 * fallE);
+          npc.limbs.legL.rotation.set(-0.05 * fallE, 0, -0.1 * fallE);
+          npc.limbs.shinR.rotation.x = 0.18 * fallE;
+          npc.limbs.shinL.rotation.x = 0.08 * fallE;
+        }
+        continue;
+      }
       if (npc.guard && npc.guard.deadUntil > 0 && npc.guard.deadUntil <= this.now) {
-        // Respawn am Posten mit vollen HP
+        // Respawn am Posten mit vollen HP – neue Wache steht aufrecht
         npc.guard.deadUntil = 0;
+        npc.guard.deadAt = 0;
         npc.guard.hp = npc.guard.maxHp;
+        npc.guard.target = null;
+        npc.guard.aggroUntil = 0;
         npc.group.position.set(npc.guard.post.x, npc.home.y, npc.guard.post.z);
+        npc.target.set(npc.guard.post.x, npc.home.y, npc.guard.post.z);
         npc.group.visible = true;
+        this.setGuardDeadLook(npc, false);
       }
       if (npc.guard && !this.menuMode) {
         const guard = npc.guard;
@@ -39844,7 +42270,7 @@ export class Engine {
               guard.alertCdUntil = this.now + 25;
               let helpers = 0;
               for (const other of this.npcs) {
-                if (other === npc || !other.guard || other.guard.target) continue;
+                if (other === npc || !other.guard || other.guard.target || other.guard.deadUntil > this.now) continue;
                 const d = other.group.position.distanceTo(pos);
                 if (d < 48) {
                   other.guard.target = best;

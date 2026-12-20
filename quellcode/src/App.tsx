@@ -1568,10 +1568,20 @@ export function App() {
           eng.setUiOpen(d !== null);
           if (d) eng.exitMouseMode();
         }
-        // Stufe 11: NPC-Dialog auf Deutsch vorlesen (nur bei Dialogstart /
-        // neuer Zeile, kein Chat-/Toast-Spam). Schließen stoppt sofort.
-        if (d && eng && !d.voiceSkip) speakDialog(d.npcName, d.voiceText ?? d.text, eng.state.settings);
-        else stopSpeaking();
+        // Stufe 44/63 (Rainer): Questtext automatisch vorlesen, sobald
+        // das Dialogfenster aufgeht – Quest + Begrüßung, also alles,
+        // was da steht. Ohne Quest der Dialogtext. Schließen stoppt.
+        // Vertonte Zeilen (499) haben Vorrang, neue NPCs/Quests liest
+        // die deutsche Browser-Stimme mit eigener NPC-Stimme vor.
+        if (d && eng && !d.voiceSkip) {
+          if (d.voiceQuest) {
+            speakQuest(d.voiceQuest.giver, d.voiceQuest.title, d.voiceQuest.desc, undefined, {
+              settings: eng.state.settings, extraText: d.voiceQuest.greeting,
+            });
+          } else {
+            speakDialog(d.npcName, d.voiceText ?? d.text, eng.state.settings);
+          }
+        } else if (!d) stopSpeaking();
       },
       });
     } catch (err) {
@@ -3451,9 +3461,13 @@ export function App() {
                 onClick={() => {
                   const eng = engineRef.current;
                   if (!eng) return;
-                  // Stufe 48: Bei einer Quest die Quest vorlesen,
-                  // nicht denselben Begrüßungsspruch nochmal.
-                  if (dialog.voiceQuest) speakQuest(dialog.voiceQuest.giver, dialog.voiceQuest.title, dialog.voiceQuest.desc);
+                  // Stufe 63 (Rainer): Vorlesen-Button immer hörbar
+                  // (force) – Quest + Begrüßung, bei allen NPCs.
+                  if (dialog.voiceQuest) {
+                    speakQuest(dialog.voiceQuest.giver, dialog.voiceQuest.title, dialog.voiceQuest.desc, undefined, {
+                      force: true, settings: eng.state.settings, extraText: dialog.voiceQuest.greeting,
+                    });
+                  }
                   else speakDialog(dialog.npcName, dialog.voiceText ?? dialog.text, eng.state.settings, { force: true });
                 }}
               >
@@ -5253,6 +5267,16 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 64 / v6.4 – Fraktion 3 fertig: Sturmlande der Sturmklinge, dazu Stufe 63 (Bauerndörfer, Unterstadt voll, tote Wachen fallen um)",
+    punkte: [
+      "⚔️ Fraktion 3 ist fertig, Rainer: Die Sturmklinge hat jetzt ihre eigene Map, die Sturmlande im Süden – rot und messingfarben mit Leuchttürmen, Rotwald, Sturmsee und Klingenbergen, ähnlich voll wie Fraktion 1/2, keine Kopie. Klingenhafen als Hauptstadt mit Mauer/Toren, Markt, allen Stationen (+45 %), Gasthaus, Stall, Barbier, Makler und Lager, dazu Rotsegel, Sturmacker, Segelhafen, Mühlenau, Felsenwacht, Wrackdorf und Klingenlager mit Bauern, Feldern, Tieren, Gasthaus, Lager, Werkbank und Schrein – 20 neue Quests, Sturmsee + Angel-Teiche + Kai, Kreaturen nur draußen (Rotwolf, Sturmkrabbe, Klippeneber, Segelpirat, Wrackgeist u. a.), drei eigene Dungeons (Wrackhöhle, Klingenminen, Archiv des Sturms) und Weltboss Vharra.",
+      "🚂 Hinkommen geht nur per Sturmzug durch die neutrale Tiefenstadt (60 Gold) – und der Zug fährt jetzt nur noch über den Schaffner-NPC pro Gebiet: Mila in Grauwacht, Bram am Hauptbahnhof, Nyra am Mondbahnhof, Rhea Sturm am Sturmbahnhof. Sie erzählen dir auch die Geschichte vom Fraktionsland. Kein Schiff, kein Schwimmen zwischen den Fraktions-Maps (Westmeer- und Sturmmeer-Sperre). Fremde Fraktionen werden von den Wachen angegriffen – alle Wachen einer Siedlung mit gleichem Level: Rotsegel 10, Sturmacker 15, Mühlenau 18, Segelhafen 20, Klingenlager/Sturmbahnhof 25, Felsenwacht/Wrackdorf 30, Klingenhafen 35.",
+      "🌙 Stufe 63: Fraktion 2 noch voller – vier neue Bauerndörfer in den Mondlanden (Silberacker, Lichterau, Moorhof, Sternenfeld) mit Bauern, Feldern, Tieren, Gasthaus, Lager, Werkbank und Schrein, 20 neue Quests, sechs neue Angel-Teiche mit Steg und mehr Kreaturen draußen vor den Dörfern. Die Unterstadt ist jetzt voll wie Grauwacht: Markt mit zwölf Händlerständen, Wohngebiet mit Familienhäusern und Kindern, Pferde im Tiefenstall, Berufshöfe und alle Berufe – die Berufshäuser sind begehbar, Meister und Lehrlinge stehen drinnen an ihren Stationen (+50 %).",
+      "🔊 Questtext wird automatisch vorgelesen, sobald das Dialogfenster aufgeht, und der Vorlesen-Button geht jetzt bei allen NPCs (vertonte Zeilen haben Vorrang, neue NPCs/Quests liest die deutsche Stimme deines Geräts). NPCs haben abwechslungsreichere Stimmen, Sätze und echte Spiel-Tipps, Gesichter sind besser geformt (keine Wassermelonen mehr) – und tote Wachen fallen um, bleiben liegen und reden nicht mehr, bis nach 90 Sekunden eine neue Wache am Posten steht.",
+      "Ehrlich: Fraktion 4 noch nicht gebaut, Mitspieler weiter simuliert, neue NPCs nicht eigens vertont (499 Sprachzeilen bleiben, Rest Browser-Stimme) – deine Sichtprüfung und FPS-Zahl im Spiel ersetzen kein Test hier. Editor unverändert, Sponsoren bleiben weg, Menü wie vorher mit neuem Hintergrund. Backup von Stufe 62 liegt bereit.",
+    ],
+  },
+  {
     titel: "Stufe 62 / v6.2.1 – Hintergrund neu, Menü wie vorher, Wachen sind tötbar, Fraktion 2 voller, Stadtwächter mit Level, keine Sponsoren",
     punkte: [
       "🌙 Wie du gesagt hast, Rainer: Fraktion 2 ist jetzt viel voller wie Fraktion 1, aber eigener silber-violetter Stil, keine Kopie – mehr Dekoration in den ganzen Mondlanden (Silberbirken, Mondblumen-Wiesen, Büsche, Kristalle, Felsen, Mondlaternen an allen Straßen, Banner/Fackeln/Blumenkübel/Kisten in jeder Siedlung, Feldzäune, Gebiets-Schilder mit Level), rund 70 neue Gegner draußen vor den Siedlungen (Level 3–30 steigend je Gebiet, Städte/Dörfer bleiben feindfrei) und 18 neue Quests in vier Reihen (Silberküste, Noctara-Archiv, Mondsee & Sternenau, Schattenlande & Kristallberge) mit sechs neuen Questgebern.",
@@ -5658,7 +5682,7 @@ function MenuScreen(props: {
           </nav>
         </div>
 
-        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 62">
+        <div className="plate mt-4 rounded-xl border-2 border-[#c9a24b] px-4 py-3 shadow-[0_0_28px_rgba(201,162,75,0.35)]" role="note" aria-label="Aktueller Changelog Stufe 64">
           <div className="game-font text-lg font-bold text-[#ffe082]">✦ NEU: {CHANGELOG_AKTUELL[0]!.titel} ✦</div>
           <p className="mt-1 text-sm leading-relaxed text-[#e8dcc0]">{CHANGELOG_AKTUELL[0]!.punkte[0]}</p>
           <button type="button" className="btn-gold mt-2 min-h-9 rounded-md px-3 text-xs font-bold" onClick={() => setFenster("hilfe")}>Ganzen Changelog in der Hilfe lesen</button>
@@ -9328,7 +9352,7 @@ function QuestsPanel(props: PanelProps) {
                         type="button"
                         aria-label={`Story-Dialog „${q.title}“ auf Deutsch vorlesen`}
                         className="btn-dark mt-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold not-italic"
-                        onClick={() => speakQuest(q.giver, q.title, q.desc, q.dialogue)}
+                        onClick={() => speakQuest(q.giver, q.title, q.desc, q.dialogue, { force: true, settings: s.settings })}
                       >
                         <Volume2 size={13} /> 🔊 Dialog vorlesen
                       </button>
@@ -17396,7 +17420,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
         <span>⬆ du – Pfeilspitze = Laufrichtung</span><span>⛵ Fährsteg (Überfahrt mit Kapitän)</span>
         <span>🌑 dunkel = unerforscht – beim Laufen aufdecken, Orte geben XP</span>
         <span className="w-full">Live: deine Position, Gruppe, Events und Questziele sofort; echte Spieler per Server-Abruf alle 2,5 s (interpoliert, kein Echtzeit-Server).</span>
-        <span className="w-full">🗺️ Getrennte Maps (Stufe 62): Du siehst nur deine aktuelle Map – <b>{bounds.name}</b> ({bounds.owner}). Die andere Fraktions-Map wird nicht gezeigt und ist nicht zu erschwimmen: Einziger Weg ist der Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt kostenlos, Tiefenstadt ↔ Mondbahnhof Noctara 60 Gold). Schnellreise nur innerhalb dieser Map.</span>
+        <span className="w-full">🗺️ Getrennte Maps (Stufe 64): Du siehst nur deine aktuelle Map – <b>{bounds.name}</b> ({bounds.owner}). Die anderen Fraktions-Maps werden nicht gezeigt und sind nicht zu erschwimmen: Einziger Weg ist der Zug durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt kostenlos, Mondlande und Sturmlande je 60 Gold, nur über den Schaffner). Schnellreise nur innerhalb dieser Map.</span>
         {((story && !onMap(story.x, story.z)) || (tracked && !onMap(tracked.x, tracked.z))) && (
           <span className="w-full font-bold text-[#ffcc80]">🚂 Dein Questziel liegt auf einer anderen Map – fahre per Zug durch die neutrale Tiefenstadt dorthin.</span>
         )}
@@ -18193,7 +18217,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           <div className="mt-1 text-xs text-[#9db3a8]">
             {!speechSupported()
               ? "Dieser Browser bietet keine Sprachausgabe – Dialoge bleiben als Text lesbar."
-              : "Vertonte NPC-Stimmen (499 Zeilen) haben Vorrang, automatisch wird die beste deutsche Stimme deines Geräts gewählt. Gesprochen wird bei Dialogstart, Begrüßung und auf Wunsch („Vorlesen“), nicht bei Chat oder Meldungen. Aus und Stumm stoppen sofort – der Test ist immer hörbar."}
+              : "Vertonte NPC-Stimmen (499 Zeilen) haben Vorrang; neue NPCs und Quests liest die beste deutsche Stimme deines Geräts vor, jeder NPC klingt leicht anders. Gesprochen wird bei Dialogstart, Begrüßung und auf Wunsch („Vorlesen“), nicht bei Chat oder Meldungen. Aus und Stumm stoppen sofort – der Test ist immer hörbar."}
           </div>
         </div>
         </>)}

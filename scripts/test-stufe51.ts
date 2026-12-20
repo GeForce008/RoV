@@ -7,16 +7,16 @@ import {
   UNDERGROUND_CITY, UNDERGROUND_STATIONS, STATIONS, WAREHOUSES,
   nearestWarehouse, FACTION_TERRITORIES, factionTerritoryAt, factionSpawn,
   SIDE_QUESTS, SERVICE_NPCS, createCharacter, WORLD_SCALE,
-} from "../src/game/state";
+} from "../quellcode/src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.2.1 Stufe 62 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"'));
+check("Version v6.4 Stufe 64 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"'));
 check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Tiefenstadt 480 × 480 m (über 4× Grauwacht)",
   UNDERGROUND_CITY.w === 480 && UNDERGROUND_CITY.d === 480 && UNDERGROUND_CITY.name === "Tiefenstadt");

@@ -11,25 +11,25 @@
 import { readFileSync } from "node:fs";
 import {
   DUNGEONS, FERRY_PIERS, INNS, POIS, SAFE_ZONES, SHRINE_POINTS, terrainHeight,
-} from "../src/game/engine";
+} from "../quellcode/src/game/engine";
 import {
   GUARD_ZONES, MAP_DEFS, MOND_TRAIN_PRICE, SEA_BARRIER_X, SERVICE_NPCS,
   SIDE_QUESTS, STATIONS_RAW, VIEWPOINTS_RAW, WAREHOUSES, WORLD_SCALE,
   createCharacter, guardZoneAt, mapIdAt, normalizeState, sameMap,
-} from "../src/game/state";
+} from "../quellcode/src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const state = read("../src/game/state.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
-const pkg = JSON.parse(read("../package.json")) as { version: string };
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const state = read("../quellcode/src/game/state.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
+const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.2.1 Stufe 62 + Package 6.2.1",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 + Package 6.4.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
@@ -70,13 +70,13 @@ check("Guard-Zonen Mondlande gegen Sonnenbund+Sturmklinge",
   && guardZoneAt(W(-1020), W(-24), "sonnenbund")?.place === "Noctara"
   && guardZoneAt(W(-1220), W(-180), "sturmklinge")?.place === "Kristalldorf"
   && guardZoneAt(W(-1020), W(-24), "nachtwacht") === null);
-check("Guard-Zonen Map 1 gegen Nachtwacht, eigene Fraktionen sicher",
+check("Guard-Zonen Map 1 gegen Nachtwacht+Sturmklinge, eigene Fraktion sicher",
   GUARD_ZONES.some((z) => z.place === "Grauwacht" && z.owner === "sonnenbund")
   && GUARD_ZONES.some((z) => z.place === "Kronenstadt Auralia" && z.owner === "sonnenbund")
-  && GUARD_ZONES.some((z) => z.place === "Salzhafen" && z.owner === "sturmklinge")
+  && GUARD_ZONES.some((z) => z.place === "Salzhafen" && z.owner === "sonnenbund")
   && guardZoneAt(0, W(72), "nachtwacht")?.place === "Grauwacht"
   && guardZoneAt(0, W(72), "sonnenbund") === null
-  && guardZoneAt(0, W(72), "sturmklinge") === null);
+  && guardZoneAt(0, W(72), "sturmklinge")?.place === "Grauwacht");
 check("Tiefenstadt neutral (keine Guard-Zone), Warnung 8 s + Wächter-Schuss",
   guardZoneAt(4000, 2150, "sonnenbund") === null
   && guardZoneAt(4000, 2150, "nachtwacht") === null
@@ -123,8 +123,8 @@ check("Quest-Ziele Stufe 61 gespawnt (questTag)",
    "kristallspinne"].every((t) => engine.includes(`questTag: "${t}"`)));
 
 // 3 eigene Mondlande-Dungeons, Eingänge auf Map 2, Zentren Instanz
-check("9 Expeditionen, 3 Mondlande-Dungeons Lv. 14/20/28",
-  DUNGEONS.length === 9
+check("12 Expeditionen, 3 Mondlande-Dungeons Lv. 14/20/28 (Stufe 64: +3 Sturmlande)",
+  DUNGEONS.length === 12
   && DUNGEONS.find((d) => d.id === "schattenkatakomben")?.recommendedLevel === 14
   && DUNGEONS.find((d) => d.id === "kristallminen")?.recommendedLevel === 20
   && DUNGEONS.find((d) => d.id === "archiv-der-leere")?.recommendedLevel === 28);

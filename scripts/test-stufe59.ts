@@ -10,22 +10,22 @@
 // Basis: main 4403251 (Spiel v5.8 Stufe 58, Editor v1.9.12).
 // Nur Spiel, Editor + welt-overrides.json unverändert.
 import { readFileSync } from "node:fs";
-import { terrainHeight } from "../src/game/engine";
+import { terrainHeight } from "../quellcode/src/game/engine";
 import {
   FISHING_SPOTS_RAW, RESERVED_KEYS, createCharacter, maxHp,
   normalizeState, xpForLevel,
-} from "../src/game/state";
+} from "../quellcode/src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
-const pkg = JSON.parse(read("../package.json")) as { version: string };
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
+const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.2.1 Stufe 62 + Package 6.2.1",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 + Package 6.4.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // 4 Angelplätze ans echte Ufer (roh) + Wasser im Wurfradius

@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.2.1 Stufe 62: Fraktion 2 viel voller (Mondlande-Deko, rund 70 neue Gegner draussen, 18 neue Quests), Stadtwaechter mit Level je Siedlung (Anfangsgebiet 10, Noctara 35, Auralia 40, kein Schaden aus der Luft), Sponsoren komplett entfernt, Start-Intro Entwickler boses & GeForce008 bleibt, Menue Account-Charakter-Server als Karten, getrennte Fraktions-Maps/Zug/Tiefenstadt wie Stufe 61, Audio 499 extern ?v=621, Menue-Hintergrund neu (Wiese/Haeuser/Berge), Menue wie vorher",
+  "description": "Auralis v6.4 Stufe 64: Fraktion 3 fertig – Sturmlande der Sturmklinge eigene Map im Sueden (Klingenhafen, Rotsegel, Sturmacker, Segelhafen, Muehlenau, Felsenwacht, Wrackdorf, 20 Quests, 3 Dungeons, Weltboss Vharra, Sturmzug 60 Gold nur ueber Schaffner), Stufe 63: Mondlande-Bauerndoerfer/Teiche/Quests, Unterstadt voll + begehbare Berufshaeuser, Questtext automatisch vorgelesen, NPC-Stimmen/Saetze, Gesichter, tote Wachen fallen um/reden nicht, Audio 499 extern ?v=64, Editor unveraendert, keine Sponsoren",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -61,8 +61,10 @@
     "test:stufe60": "bun ./scripts/test-stufe60.ts",
     "test:stufe61": "bun ./scripts/test-stufe61.ts",
     "test:intro": "bun ./scripts/test-intro.ts",
-    "test:stufe62": "bun ./scripts/test-stufe62.ts"
+    "test:stufe62": "bun ./scripts/test-stufe62.ts",
+    "test:stufe63": "bun ./scripts/test-stufe63.ts",
+    "test:stufe64": "bun ./scripts/test-stufe64.ts"
   },
   "type": "module",
-  "version": "6.2.1"
+  "version": "6.4.0"
 }

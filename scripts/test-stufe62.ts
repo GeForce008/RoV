@@ -2,7 +2,7 @@
 // Quests wie Fraktion 1, eigener Stil), kein Schaden aus der Luft –
 // echte Stadtwächter mit Level je Siedlung (Anfangsgebiet 10, weiter
 // draußen höher), Sponsoren-Tafel komplett weg, Start-Intro bleibt,
-// Menü überarbeitet. Basis: main c41e06e (v6.1.1 Intro, Editor v1.9.16).
+// Menü überarbeitet. Basis: main c41e06e (v6.1.1 Intro, Editor v1.9.17).
 // Nur Spiel, Editor + welt-overrides.json + rust/** unverändert.
 import { readFileSync } from "node:fs";
 import { SAFE_ZONES, enemyFreeAt, terrainHeight } from "../quellcode/src/game/engine";
@@ -20,9 +20,9 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8 Stufe 68 + Package 6.8.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8 – Stufe 68"') && pkg.version === "6.8.0");
-check("Editor v1.9.16 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.16"'));
+check("Version v6.8.1 Stufe 68 + Package 6.8.1",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8.1 – Stufe 68"') && pkg.version === "6.8.1");
+check("Editor v1.9.17 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.17"'));
 check("Entwickler/Produktion boses & GeForce008 erhalten",
   sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"')
   && sponsors.includes('PRODUCTION_LABEL = "Produktion von boses & GeForce008"'));

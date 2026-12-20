@@ -3,7 +3,7 @@
 // mit Geschichte, Unterstadt voll wie Grauwacht + begehbare
 // Berufshäuser, Questtext automatisch vorlesen + Vorlesen-Button,
 // NPC-Stimmen/Sätze/Tipps, Gesichter, tote Wachen fallen um.
-// Basis: main 0807a9f (Spiel v6.2.1, Editor v1.9.16). Nur Spiel,
+// Basis: main 0807a9f (Spiel v6.2.1, Editor v1.9.17). Nur Spiel,
 // Editor + welt-overrides.json + rust/** unverändert.
 import { readFileSync } from "node:fs";
 import { SAFE_ZONES, enemyFreeAt, terrainHeight } from "../quellcode/src/game/engine";
@@ -21,9 +21,9 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.8 Stufe 68 (Stufe-63-Inhalte enthalten), Editor v1.9.16 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8 – Stufe 68"')
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.16"'));
+check("Version v6.8.1 Stufe 68 (Stufe-63-Inhalte enthalten), Editor v1.9.17 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8.1 – Stufe 68"')
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.17"'));
 
 // Bauerndörfer der Mondlande
 const doerfer = ["Silberacker", "Lichterau", "Moorhof", "Sternenfeld"];

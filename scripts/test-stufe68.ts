@@ -15,8 +15,8 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.8 Stufe 68 + Package 6.8.0, Editor unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8 – Stufe 68"') && pkg.version === "6.8.0"
+check("Version v6.8.1 Stufe 68 + Package 6.8.1, Editor unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8.1 – Stufe 68"') && pkg.version === "6.8.1"
   && /EDITOR_VERSION = "Editor v1\.9\.\d+"/.test(boot));
 check("Changelog Stufe 68 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 68 / v6.8") >= 0

@@ -2280,6 +2280,10 @@ export function distToRiver(x: number, z: number): number {
 }
 /** Abstand in Bau-Koordinaten (alte Welt, für Bau-Funktionen/Terrain-Formel). */
 function distToRiverOld(x: number, z: number): number {
+  // v6.8.1 Perf: Fluss liegt roh x -56…-12, z -24…126. Weit außerhalb ist
+  // der Abstand >32 – alle Aufrufer prüfen nur Schwellen <17 oder gesättigte
+  // smooth01-Werte, 99 ist dort exakt gleichwertig (kein Höhen-/Farbwechsel).
+  if (x < -90 || x > 20 || z < -60 || z > 160) return 99;
   return distToRiverPath(x, z, RIVER_PATH_SMOOTH_RAW);
 }
 function distToRiverPath(x: number, z: number, path: [number, number][]): number {
@@ -2287,6 +2291,11 @@ function distToRiverPath(x: number, z: number, path: [number, number][]): number
   for (let i = 0; i < path.length - 1; i++) {
     const [x1, z1] = path[i]!;
     const [x2, z2] = path[i + 1]!;
+    // v6.8.1 Perf: Segment überspringen, wenn schon seine Bounding-Box
+    // weiter weg ist als der bisher beste Abstand (exakt, kein Ergebniswechsel).
+    const bx = Math.max(Math.min(x1, x2) - x, x - Math.max(x1, x2), 0);
+    const bz = Math.max(Math.min(z1, z2) - z, z - Math.max(z1, z2), 0);
+    if (bx * bx + bz * bz >= best * best) continue;
     const dx = x2 - x1; const dz = z2 - z1;
     const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
     best = Math.min(best, Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)));
@@ -2354,6 +2363,181 @@ export function terrainHeight(x: number, z: number): number {
   terrainMemo.set(key, h);
   return h + delta;
 }
+// v6.8.1 Perf: Gelände-Konstanten einmalig statt pro Vertex neu angelegt
+// (1,12 Mio. Vertices × Listen-Allokation war der 79-s-Engpass im Log).
+const TERRAIN_DRYTOWNS: [number, number, number, number, number, number][] = [
+  [0, 72, 72, 1.25, 124, -999],      // Stufe 22: Grauwacht größer inkl. Südhäuser + Palisade
+  [76, 77, 56, 1.35, 140, -999],     // Stufe 22: Handwerksviertel größer, Häuser weit getrennt
+  [-165, 86, 52, 1.55, 104, -999],   // Salzhafen (Kai ab z=106 bleibt Wasser)
+  [-98, 48, 38, 1.85, 999, -999],    // Grünau
+  [132, 18, 24, 2.65, 999, -999],    // Sturmblick
+  [-258, 52, 40, 2.45, 999, -999],   // Rebenhain
+  [208, -188, 30, 3.25, 999, -999],  // Aschenwacht
+  [-150, -185, 24, 5.55, 999, -999], // Frostmark-Lager
+  [228, -52, 16, 1.65, 999, -999],   // Oasen-Camp (Oase selbst bleibt Wasser)
+  [-285, 222, 30, 2.35, 999, 204],   // Sturmhafen (Nordkai bleibt Wasser)
+  [235, 222, 30, 2.65, 999, 204],    // Yumara (Nordkai bleibt Wasser)
+  [264, 202, 20, 2.75, 999, -999],   // Blattheim
+  [88, -38, 26, 3.25, 999, -999],    // Festung Sturmwacht v4.8.1
+  [-84, -84, 24, 2.45, 999, -999],   // Ruinen von Karath
+  [30, -430, 70, 3.45, 999, -999],   // Stufe 57: Feste Königsblick + Vorstadt trocken/eben
+  [560, -120, 70, 3.65, 999, -999],  // Stufe 57: Smaragdwacht + Vorstadt trocken/eben
+  [660, -440, 118, 4.05, 999, -999],  // Stufe 57: Kronenstadt Auralia trocken/eben
+  [138, 94, 42, 1.6, 126, -999],      // Stufe 58: Neustadt Grauwacht trocken/eben
+  [-165, 32, 36, 1.55, 999, -999],    // Stufe 58: Nordstadt Salzhafen trocken/eben
+  [660, -316, 42, 4.05, 999, -999],   // Stufe 58: Vorstadt Auralia trocken/eben
+  [-1020, -40, 112, 3.85, 999, -999], // Stufe 60: Noctara trocken/eben
+  [-640, 190, 50, 2.25, 216, -999],   // Stufe 60: Mondhafen (Kai ab z=216 bleibt Wasser)
+  [-800, 120, 42, 2.65, 999, -999],   // Stufe 60: Silberdorf
+  [-1140, -360, 44, 3.45, 999, -999], // Stufe 60: Sternenau
+  [-1180, 40, 34, 1.65, 999, -999],   // Stufe 60: Schattenlager
+  [-1220, -180, 46, 3.25, 999, -999], // Stufe 61: Kristalldorf trocken/eben
+  [-700, -80, 46, 2.45, 999, -999],   // Stufe 61: Silberhain trocken/eben
+  [-1020, 66, 40, 3.45, 999, -999],   // Stufe 61/67: Mondtunnel Noctara trocken/eben
+  [-1120, 70, 20, 1.85, 999, -999],   // Stufe 61: Eingang Schattenkatakomben trocken
+  [-1310, -250, 20, 3.45, 999, -999], // Stufe 61: Eingang Kristallminen trocken
+  [-1260, -520, 20, 4.85, 999, -999], // Stufe 61: Eingang Archiv der Leere trocken
+
+  [-724, 28, 44, 2.6, 999, -999],     // Stufe 63: Silberacker trocken/eben
+  [-1004, -216, 44, 3.1, 999, -999],  // Stufe 63: Lichterau trocken/eben
+  [-1084, 132, 42, 2.0, 999, -999],   // Stufe 63: Moorhof trocken/eben
+  [-1004, -452, 44, 3.3, 999, -999],  // Stufe 63: Sternenfeld trocken/eben
+  [-1020, 980, 112, 3.85, 999, -999], // Stufe 64: Klingenhafen
+  [-640, 1180, 50, 2.25, 999, -999],  // Segelhafen
+  [-700, 760, 46, 2.45, 999, -999],   // Rotsegel
+  [-800, 1080, 44, 2.65, 999, -999],  // Sturmacker
+  [-1004, 1240, 44, 3.05, 999, -999], // Mühlenau
+  [-1220, 1080, 46, 3.25, 999, -999], // Felsenwacht
+  [-1180, 820, 34, 1.85, 999, -999],  // Klingenlager
+  [-1140, 1400, 44, 3.25, 999, -999], // Wrackdorf
+  [-1020, 1086, 40, 3.45, 999, -999], // Sturmtunnel
+  [-1260, 1460, 20, 4.85, 999, -999], // Wrackhöhle Eingang
+  [-1310, 1230, 20, 3.45, 999, -999], // Klingenminen Eingang
+  [-760, 1440, 20, 4.85, 999, -999],  // Sturmarchiv Eingang
+];
+const TERRAIN_ROADSEGS: [number, number, number, number, number][] = [
+  [0, -118, 0, 72, 0.95],          // Nordstraße Grauwacht
+  [36, 72, 74, 72, 1.2],           // Stufe 17: Straße ins Handwerksviertel
+  [74, 38, 74, 106, 1.2],          // Stufe 17: Viertel-Hauptstraße Nord-Süd
+  [56, 72, 92, 72, 1.2],           // Stufe 17: Viertel-Hauptstraße Ost-West
+  [-16, 72, -98, 80, 1.15],        // Küstenstraße West
+  [-98, 80, -162, 88, 1.15],       // Küstenstraße Salzhafen
+  [-165, 92, -258, 52, 1.2],       // Straße nach Rebenhain
+  [228, -48, 208, -188, 1.1],      // Straße in die Aschenlande
+  [-98, 48, -84, -20, 1.0],        // Weg Grünau → Stillsee
+  [16, -156, 30, -430, 1.4],       // Stufe 54: Königsstraße Nordtor → Feste
+  [30, -430, -128, -496, 1.4],     // Stufe 54: Feste → Spiegelsee
+  [30, -430, 186, -600, 1.4],      // Stufe 54: Feste → Königsruinen
+  [232, -58, 560, -120, 1.4],      // Stufe 55: Sandmeer → Osttor → Smaragdwacht
+  [560, -120, 688, 18, 1.4],       // Stufe 55: Smaragdwacht → Smaragdsee
+  [560, -120, 788, -308, 1.4],     // Stufe 55: Smaragdwacht → Kristallruinen
+  [580, -280, 660, -440, 1.6],     // Stufe 57: Smaragdwacht → Auralia
+  [420, -460, 660, -440, 1.6],     // Stufe 57: Königsblick → Auralia
+  [800, -320, 660, -440, 1.6],     // Stufe 57: Kristallruinen → Auralia
+  [-640, 190, -1020, -40, 1.6],    // Stufe 60: Mondhafen → Silberdorf → Noctara
+  [-1020, -40, -900, -252, 1.6],   // Stufe 60: Noctara → Mondsee
+  [-900, -252, -1140, -360, 1.6],  // Stufe 60: Mondsee → Sternenau
+  [-1140, -360, -1260, -540, 1.6], // Stufe 60: Sternenau → Leerenruinen
+  [-1020, -40, -1180, 40, 1.4],    // Stufe 60: Noctara → Schattenlager
+  [-1020, -40, -1020, 66, 1.8],    // Stufe 61: Noctara → Mondbahnhof
+  [-1020, 66, -800, 120, 1.6],     // Stufe 61: Mondtunnel → Silberdorf
+  [-800, 120, -700, -80, 1.6],     // Stufe 61: Silberdorf → Silberhain
+  [-700, -80, -860, -250, 1.6],    // Stufe 61: Silberhain → Mondsee
+  [-1140, -360, -1220, -180, 1.8], // Stufe 61: Sternenau → Kristalldorf
+  [-1220, -180, -1310, -250, 1.8], // Stufe 61: Kristalldorf → Kristallminen
+  [-1180, 40, -1120, 70, 1.4],     // Stufe 61: Schattenlager → Katakomben
+  [-800, 120, -1180, 40, 1.4],     // Stufe 60: Silberdorf → Schattenlager
+
+  [-800, 120, -724, 28, 1.6],      // Stufe 63: Silberdorf → Silberacker
+  [-724, 28, -700, -80, 1.6],      // Stufe 63: Silberacker → Silberhain
+  [-1020, -40, -1004, -216, 1.8],  // Stufe 63: Noctara → Lichterau
+  [-1004, -216, -912, -252, 1.8],  // Stufe 63: Lichterau → Mondsee
+  [-980, 110, -1084, 132, 1.5],    // Stufe 63: Südstraße → Moorhof
+  [-1084, 132, -1180, 40, 1.5],    // Stufe 63: Moorhof → Schattenlager
+  [-1140, -360, -1004, -452, 1.9], // Stufe 63: Sternenau → Sternenfeld
+  [-1004, -452, -760, -520, 1.9],  // Stufe 63: Sternenfeld → Mondspitze
+  [-700, 760, -1020, 980, 1.6], [-1020, 980, -1020, 1086, 1.8],
+  [-1020, 1086, -800, 1080, 1.6], [-800, 1080, -640, 1180, 1.6],
+  [-1020, 980, -1004, 1240, 1.8], [-1004, 1240, -900, 1276, 1.8],
+  [-1004, 1240, -1140, 1400, 1.8], [-1140, 1400, -1260, 1480, 1.8],
+  [-1020, 980, -1180, 820, 1.6], [-1180, 820, -1220, 1080, 1.6],
+  [-1220, 1080, -1300, 1240, 1.8], [-640, 1180, -760, 1460, 1.6],
+  [-700, 760, -640, 1180, 1.6],
+];
+const TERRAIN_PLOTPADS: [number, number, number][] = [
+   [76, 118, 1.7], [-14, 20, 1.35], [114, 72, 1.9], [-120, 30, 1.25], // Stufe 22: an Stadtplateaus angepasst
+  [-98, 74, 1.7], [-152, 82, 1.55], [-202, 84, 2.4], [-238, 82, 1.25],
+  [-276, 34, 2.45], [212, 228, 3.0], [264, 180, 2.6], [-270, 254, 2.45],
+];
+const TERRAIN_CAUSEWAYS: [number, number, number, number, number, number][] = [
+  // [x1, z1, x2, z2, halbe Breite, Höhe] (Rohkoordinaten)
+  [-620, -80, -260, -55, 13, 2.4],   // Westdamm (Stufe 68: 26 m breit)
+  [-1020, 175, -1020, 775, 13, 2.6], // Süddamm (Stufe 68: 26 m breit)
+];
+const TERRAIN_PLATEAUS: [number, number, number, number, number][] = [
+  // [x, z, ebener Radius, Höhe, Auslauf-Radius]
+  [0, 72, 54, 1.25, 24],   // Grauwacht Altstadt (Stufe 58: größer eben)
+  [76, 77, 44, 1.7, 24],   // Handwerksviertel (vorher Hügel bis 6,8 m); Torstraße = sanfte Rampe
+];
+const TERRAIN_PONDS = [...MOND_PONDS, ...STURM_PONDS];
+// v6.8.1 Perf: Spatial-Buckets statt 70 Städte + 55 Straßen + 75 Farb-Straßen
+// pro Vertex zu durchlaufen (1,12 Mio. Vertices). Zelle 256 m roh; ein Eintrag
+// steht in jeder Zelle, die seine Wirkungs-Bounding-Box schneidet – Einträge
+// außerhalb können die Höhe/Farbe an diesem Punkt nicht ändern (exakt).
+const TERRAIN_CELL = 256;
+function terrainBuckets<T>(items: readonly T[], bbox: (t: T) => [number, number, number, number]): Map<number, T[]> {
+  const map = new Map<number, T[]>();
+  for (const item of items) {
+    const [minX, maxX, minZ, maxZ] = bbox(item);
+    for (let cx = Math.floor(minX / TERRAIN_CELL); cx <= Math.floor(maxX / TERRAIN_CELL); cx++) {
+      for (let cz = Math.floor(minZ / TERRAIN_CELL); cz <= Math.floor(maxZ / TERRAIN_CELL); cz++) {
+        const key = (cx + 16) * 64 + (cz + 16);
+        const arr = map.get(key);
+        if (arr) arr.push(item); else map.set(key, [item]);
+      }
+    }
+  }
+  return map;
+}
+const TERRAIN_EMPTY: never[] = [];
+function terrainBucket<T>(map: Map<number, T[]>, x: number, z: number): T[] {
+  return map.get((Math.floor(x / TERRAIN_CELL) + 16) * 64 + (Math.floor(z / TERRAIN_CELL) + 16)) ?? TERRAIN_EMPTY;
+}
+const TERRAIN_DRYTOWN_BUCKETS = terrainBuckets(TERRAIN_DRYTOWNS,
+  ([tx, tz, tr]) => [tx - tr - 28, tx + tr + 28, tz - tr - 28, tz + tr + 28]);
+const TERRAIN_ROADSEG_BUCKETS = terrainBuckets(TERRAIN_ROADSEGS,
+  ([x1, z1, x2, z2]) => [Math.min(x1, x2) - 9, Math.max(x1, x2) + 9, Math.min(z1, z2) - 9, Math.max(z1, z2) + 9]);
+const ROAD_SEGMENT_BUCKETS = terrainBuckets(ROAD_SEGMENTS,
+  ([x1, z1, x2, z2]) => [Math.min(x1, x2) - 3, Math.max(x1, x2) + 3, Math.min(z1, z2) - 3, Math.max(z1, z2) + 3]);
+const TERRAIN_PLOTPADS_BUCKETS = terrainBuckets(TERRAIN_PLOTPADS,
+  ([px, pz]) => [px - 17, px + 17, pz - 17, pz + 17]);
+const TERRAIN_CAUSEWAYS_BUCKETS = terrainBuckets(TERRAIN_CAUSEWAYS,
+  ([x1, z1, x2, z2, halfW]) => [Math.min(x1, x2) - halfW - 16, Math.max(x1, x2) + halfW + 16, Math.min(z1, z2) - halfW - 16, Math.max(z1, z2) + halfW + 16]);
+const TERRAIN_PLATEAUS_BUCKETS = terrainBuckets(TERRAIN_PLATEAUS,
+  ([px, pz, flatR, , blendR]) => [px - flatR - blendR, px + flatR + blendR, pz - flatR - blendR, pz + flatR + blendR]);
+const TERRAIN_PONDS_BUCKETS = terrainBuckets(TERRAIN_PONDS,
+  (pond) => [pond.x - pond.r - 12, pond.x + pond.r + 12, pond.z - pond.r - 12, pond.z + pond.r + 12]);
+const TERRAIN_FROSTMARK: [number, number, number][] = [[-195, -240, 34], [-125, -245, 30], [-225, -185, 27], [-105, -205, 22], [-175, -275, 38]];
+const TERRAIN_FROSTMARK_BUCKETS = terrainBuckets(TERRAIN_FROSTMARK,
+  ([px, pz, ph]) => [px - ph / 0.42, px + ph / 0.42, pz - ph / 0.42, pz + ph / 0.42]);
+const TERRAIN_NORD: [number, number, number][] = [[-260, -740, 40], [-120, -765, 46], [30, -775, 42], [180, -760, 44], [300, -735, 38], [-300, -640, 26], [320, -560, 24], [-305, -450, 20], [325, -380, 18]];
+const TERRAIN_NORD_BUCKETS = terrainBuckets(TERRAIN_NORD,
+  ([px, pz, ph]) => [px - ph / 0.34, px + ph / 0.34, pz - ph / 0.34, pz + ph / 0.34]);
+const TERRAIN_OST: [number, number, number][] = [[880, -520, 44], [760, -545, 40], [620, -540, 36], [480, -535, 30], [920, -360, 34], [930, -140, 30], [915, 60, 26], [900, 160, 22], [360, -500, 24]];
+const TERRAIN_OST_BUCKETS = terrainBuckets(TERRAIN_OST,
+  ([px, pz, ph]) => [px - ph / 0.34, px + ph / 0.34, pz - ph / 0.34, pz + ph / 0.34]);
+const TERRAIN_MOND: [number, number, number][] = [[-1360, -300, 42], [-1320, -140, 36], [-1380, -520, 44], [-1240, -660, 40], [-1060, -680, 38], [-860, -670, 34], [-660, -640, 28], [-760, -520, 16], [-1340, 60, 24], [-1370, 220, 20]];
+const TERRAIN_MOND_BUCKETS = terrainBuckets(TERRAIN_MOND,
+  ([px, pz, ph]) => [px - ph / 0.34, px + ph / 0.34, pz - ph / 0.34, pz + ph / 0.34]);
+const TERRAIN_MONDPLATEAU: [number, number, number, number][] = [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6], [-1220, -180, 52, 3.2], [-700, -80, 52, 2.4], [-1020, 66, 44, 3.4], [-724, 28, 50, 2.55], [-1004, -216, 50, 3.05], [-1084, 132, 48, 1.95], [-1004, -452, 50, 3.25]];
+const TERRAIN_MONDPLATEAU_BUCKETS = terrainBuckets(TERRAIN_MONDPLATEAU,
+  ([px, pz, pr]) => [px - pr - 26, px + pr + 26, pz - pr - 26, pz + pr + 26]);
+const TERRAIN_STURM: [number, number, number][] = [[-1360, 1240, 42], [-1320, 1080, 36], [-1380, 1420, 44], [-1240, 1540, 40], [-1060, 1560, 36], [-860, 1550, 32], [-660, 1520, 26], [-760, 1460, 15], [-1340, 820, 24], [-1370, 700, 20]];
+const TERRAIN_STURM_BUCKETS = terrainBuckets(TERRAIN_STURM,
+  ([px, pz, ph]) => [px - ph / 0.34, px + ph / 0.34, pz - ph / 0.34, pz + ph / 0.34]);
+const TERRAIN_STURMPLATEAU: [number, number, number, number][] = [[-1020, 980, 118, 3.8], [-640, 1180, 58, 2.2], [-700, 760, 52, 2.4], [-800, 1080, 50, 2.6], [-1004, 1240, 50, 3.0], [-1220, 1080, 52, 3.2], [-1180, 820, 40, 1.8], [-1140, 1400, 50, 3.2], [-1020, 1086, 44, 3.4]];
+const TERRAIN_STURMPLATEAU_BUCKETS = terrainBuckets(TERRAIN_STURMPLATEAU,
+  ([px, pz, pr]) => [px - pr - 26, px + pr + 26, pz - pr - 26, pz + pr + 26]);
 function terrainHeightRaw(x: number, z: number): number {
   if (x > INSTANCE_X) return 0; // Dungeon-Arena
   let h =
@@ -2405,7 +2589,8 @@ function terrainHeightRaw(x: number, z: number): number {
   }
   // ── Neue Regionen (Karten-Erweiterung) ──────────────────────────────────
   // Frostmark: verschneite Bergkette im fernen Nordwesten, Lager-Plateau
-  for (const [px, pz, ph] of [[-195, -240, 34], [-125, -245, 30], [-225, -185, 27], [-105, -205, 22], [-175, -275, 38]] as [number, number, number][]) {
+  for (const [px, pz, ph] of terrainBucket(TERRAIN_FROSTMARK_BUCKETS, x, z)) {
+    if (x < px - ph / 0.42 || x > px + ph / 0.42 || z < pz - ph / 0.42 || z > pz + ph / 0.42) continue;
     const d = Math.hypot(x - px, z - pz);
     h += Math.max(0, ph - d * 0.42);
   }
@@ -2618,7 +2803,8 @@ function terrainHeightRaw(x: number, z: number): number {
         Math.sin((x - z) * 0.005) * 1.6 +
         Math.min(3.2, Math.max(0, (-z - 320) * 0.006));
       // Schneeberg-Kette am fernen Nordrand + Randberge West/Ost
-      for (const [px, pz, ph] of [[-260, -740, 40], [-120, -765, 46], [30, -775, 42], [180, -760, 44], [300, -735, 38], [-300, -640, 26], [320, -560, 24], [-305, -450, 20], [325, -380, 18]] as [number, number, number][]) {
+      for (const [px, pz, ph] of terrainBucket(TERRAIN_NORD_BUCKETS, x, z)) {
+        if (x < px - ph / 0.34 || x > px + ph / 0.34 || z < pz - ph / 0.34 || z > pz + ph / 0.34) continue;
         const d = Math.hypot(x - px, z - pz);
         nh += Math.max(0, ph - d * 0.34);
       }
@@ -2678,7 +2864,8 @@ function terrainHeightRaw(x: number, z: number): number {
         Math.sin((x + z) * 0.005) * 1.7 +
         Math.min(3.0, Math.max(0, (x - 560) * 0.005));
       // Bergkette am Ostrand + Nordberge (ferner Horizont wie New World)
-      for (const [px, pz, ph] of [[880, -520, 44], [760, -545, 40], [620, -540, 36], [480, -535, 30], [920, -360, 34], [930, -140, 30], [915, 60, 26], [900, 160, 22], [360, -500, 24]] as [number, number, number][]) {
+      for (const [px, pz, ph] of terrainBucket(TERRAIN_OST_BUCKETS, x, z)) {
+        if (x < px - ph / 0.34 || x > px + ph / 0.34 || z < pz - ph / 0.34 || z > pz + ph / 0.34) continue;
         const d = Math.hypot(x - px, z - pz);
         eh += Math.max(0, ph - d * 0.34);
       }
@@ -2744,7 +2931,8 @@ function terrainHeightRaw(x: number, z: number): number {
         Math.cos(z * 0.010 + 0.9) * 2.2 +
         Math.sin((x + z) * 0.005 + 1.0) * 1.6;
       // Kristallberge im Westen + Nordberge + Mondspitze im Nordosten
-      for (const [px, pz, ph] of [[-1360, -300, 42], [-1320, -140, 36], [-1380, -520, 44], [-1240, -660, 40], [-1060, -680, 38], [-860, -670, 34], [-660, -640, 28], [-760, -520, 16], [-1340, 60, 24], [-1370, 220, 20]] as [number, number, number][]) {
+      for (const [px, pz, ph] of terrainBucket(TERRAIN_MOND_BUCKETS, x, z)) {
+        if (x < px - ph / 0.34 || x > px + ph / 0.34 || z < pz - ph / 0.34 || z > pz + ph / 0.34) continue;
         const d = Math.hypot(x - px, z - pz);
         mh += Math.max(0, ph - d * 0.34);
       }
@@ -2785,7 +2973,8 @@ function terrainHeightRaw(x: number, z: number): number {
         mh = 5.2 * (1 - sm) + mh * sm;
       }
       // Stadt-/Dorf-Plateaus eben (offen gebaut, nicht vollgestellt)
-      for (const [px, pz, pr, ph] of [[-1020, -40, 118, 3.8], [-640, 190, 58, 2.2], [-800, 120, 46, 2.6], [-1140, -360, 50, 3.4], [-1180, 40, 38, 1.6], [-1220, -180, 52, 3.2], [-700, -80, 52, 2.4], [-1020, 66, 44, 3.4], [-724, 28, 50, 2.55], [-1004, -216, 50, 3.05], [-1084, 132, 48, 1.95], [-1004, -452, 50, 3.25]] as [number, number, number, number][]) {
+      for (const [px, pz, pr, ph] of terrainBucket(TERRAIN_MONDPLATEAU_BUCKETS, x, z)) {
+        if (x < px - pr - 26 || x > px + pr + 26 || z < pz - pr - 26 || z > pz + pr + 26) continue;
         const d = Math.hypot(x - px, z - pz);
         if (d < pr + 26) {
           const t = Math.max(0, (d - pr) / 26);
@@ -2814,7 +3003,8 @@ function terrainHeightRaw(x: number, z: number): number {
         Math.sin(x * 0.010 + 0.7) * 2.0 +
         Math.cos(z * 0.011 + 2.0) * 2.2 +
         Math.sin((x - z) * 0.005 + 0.4) * 1.6;
-      for (const [px, pz, ph] of [[-1360, 1240, 42], [-1320, 1080, 36], [-1380, 1420, 44], [-1240, 1540, 40], [-1060, 1560, 36], [-860, 1550, 32], [-660, 1520, 26], [-760, 1460, 15], [-1340, 820, 24], [-1370, 700, 20]] as [number, number, number][]) {
+      for (const [px, pz, ph] of terrainBucket(TERRAIN_STURM_BUCKETS, x, z)) {
+        if (x < px - ph / 0.34 || x > px + ph / 0.34 || z < pz - ph / 0.34 || z > pz + ph / 0.34) continue;
         const d = Math.hypot(x - px, z - pz);
         sh += Math.max(0, ph - d * 0.34);
       }
@@ -2846,7 +3036,8 @@ function terrainHeightRaw(x: number, z: number): number {
         const sm = t * t * (3 - 2 * t);
         sh = 5.2 * (1 - sm) + sh * sm;
       }
-      for (const [px, pz, pr, ph] of [[-1020, 980, 118, 3.8], [-640, 1180, 58, 2.2], [-700, 760, 52, 2.4], [-800, 1080, 50, 2.6], [-1004, 1240, 50, 3.0], [-1220, 1080, 52, 3.2], [-1180, 820, 40, 1.8], [-1140, 1400, 50, 3.2], [-1020, 1086, 44, 3.4]] as [number, number, number, number][]) {
+      for (const [px, pz, pr, ph] of terrainBucket(TERRAIN_STURMPLATEAU_BUCKETS, x, z)) {
+        if (x < px - pr - 26 || x > px + pr + 26 || z < pz - pr - 26 || z > pz + pr + 26) continue;
         const d = Math.hypot(x - px, z - pz);
         if (d < pr + 26) {
           const t = Math.max(0, (d - pr) / 26);
@@ -2873,57 +3064,10 @@ function terrainHeightRaw(x: number, z: number): number {
   //    Dörfern, auch dort, wo die Küsten-Absenkung früher Häuser und Straßen
   //    (Süden von Grauwacht, Salzhafen) unter den Meeresspiegel zog.
   //    [x, z, Radius, Höhe, maxZ, minZ] (Küste/Kai bleibt Wasser)
-  const dryTowns: [number, number, number, number, number, number][] = [
-    [0, 72, 72, 1.25, 124, -999],      // Stufe 22: Grauwacht größer inkl. Südhäuser + Palisade
-    [76, 77, 56, 1.35, 140, -999],     // Stufe 22: Handwerksviertel größer, Häuser weit getrennt
-    [-165, 86, 52, 1.55, 104, -999],   // Salzhafen (Kai ab z=106 bleibt Wasser)
-    [-98, 48, 38, 1.85, 999, -999],    // Grünau
-    [132, 18, 24, 2.65, 999, -999],    // Sturmblick
-    [-258, 52, 40, 2.45, 999, -999],   // Rebenhain
-    [208, -188, 30, 3.25, 999, -999],  // Aschenwacht
-    [-150, -185, 24, 5.55, 999, -999], // Frostmark-Lager
-    [228, -52, 16, 1.65, 999, -999],   // Oasen-Camp (Oase selbst bleibt Wasser)
-    [-285, 222, 30, 2.35, 999, 204],   // Sturmhafen (Nordkai bleibt Wasser)
-    [235, 222, 30, 2.65, 999, 204],    // Yumara (Nordkai bleibt Wasser)
-    [264, 202, 20, 2.75, 999, -999],   // Blattheim
-    [88, -38, 26, 3.25, 999, -999],    // Festung Sturmwacht v4.8.1
-    [-84, -84, 24, 2.45, 999, -999],   // Ruinen von Karath
-    [30, -430, 70, 3.45, 999, -999],   // Stufe 57: Feste Königsblick + Vorstadt trocken/eben
-    [560, -120, 70, 3.65, 999, -999],  // Stufe 57: Smaragdwacht + Vorstadt trocken/eben
-    [660, -440, 118, 4.05, 999, -999],  // Stufe 57: Kronenstadt Auralia trocken/eben
-    [138, 94, 42, 1.6, 126, -999],      // Stufe 58: Neustadt Grauwacht trocken/eben
-    [-165, 32, 36, 1.55, 999, -999],    // Stufe 58: Nordstadt Salzhafen trocken/eben
-    [660, -316, 42, 4.05, 999, -999],   // Stufe 58: Vorstadt Auralia trocken/eben
-    [-1020, -40, 112, 3.85, 999, -999], // Stufe 60: Noctara trocken/eben
-    [-640, 190, 50, 2.25, 216, -999],   // Stufe 60: Mondhafen (Kai ab z=216 bleibt Wasser)
-    [-800, 120, 42, 2.65, 999, -999],   // Stufe 60: Silberdorf
-    [-1140, -360, 44, 3.45, 999, -999], // Stufe 60: Sternenau
-    [-1180, 40, 34, 1.65, 999, -999],   // Stufe 60: Schattenlager
-    [-1220, -180, 46, 3.25, 999, -999], // Stufe 61: Kristalldorf trocken/eben
-    [-700, -80, 46, 2.45, 999, -999],   // Stufe 61: Silberhain trocken/eben
-    [-1020, 66, 40, 3.45, 999, -999],   // Stufe 61/67: Mondtunnel Noctara trocken/eben
-    [-1120, 70, 20, 1.85, 999, -999],   // Stufe 61: Eingang Schattenkatakomben trocken
-    [-1310, -250, 20, 3.45, 999, -999], // Stufe 61: Eingang Kristallminen trocken
-    [-1260, -520, 20, 4.85, 999, -999], // Stufe 61: Eingang Archiv der Leere trocken
-
-    [-724, 28, 44, 2.6, 999, -999],     // Stufe 63: Silberacker trocken/eben
-    [-1004, -216, 44, 3.1, 999, -999],  // Stufe 63: Lichterau trocken/eben
-    [-1084, 132, 42, 2.0, 999, -999],   // Stufe 63: Moorhof trocken/eben
-    [-1004, -452, 44, 3.3, 999, -999],  // Stufe 63: Sternenfeld trocken/eben
-    [-1020, 980, 112, 3.85, 999, -999], // Stufe 64: Klingenhafen
-    [-640, 1180, 50, 2.25, 999, -999],  // Segelhafen
-    [-700, 760, 46, 2.45, 999, -999],   // Rotsegel
-    [-800, 1080, 44, 2.65, 999, -999],  // Sturmacker
-    [-1004, 1240, 44, 3.05, 999, -999], // Mühlenau
-    [-1220, 1080, 46, 3.25, 999, -999], // Felsenwacht
-    [-1180, 820, 34, 1.85, 999, -999],  // Klingenlager
-    [-1140, 1400, 44, 3.25, 999, -999], // Wrackdorf
-    [-1020, 1086, 40, 3.45, 999, -999], // Sturmtunnel
-    [-1260, 1460, 20, 4.85, 999, -999], // Wrackhöhle Eingang
-    [-1310, 1230, 20, 3.45, 999, -999], // Klingenminen Eingang
-    [-760, 1440, 20, 4.85, 999, -999],  // Sturmarchiv Eingang
-  ];
-  for (const [tx, tz, tr, th, maxZ, minZ] of dryTowns) {
+  const oasisNear = Math.hypot(x - 214, z + 40) < 10.5;
+  for (const [tx, tz, tr, th, maxZ, minZ] of terrainBucket(TERRAIN_DRYTOWN_BUCKETS, x, z)) {
+    if (oasisNear) break; // Oase bleibt Wasser (vorher continue je Stadt)
+    if (x < tx - tr - 28 || x > tx + tr + 28 || z < tz - tr - 28 || z > tz + tr + 28) continue;
     // Stufe 19: Plateau läuft am Ufer sanft aus (Strandböschung über ~16 m)
     // statt harter Kante mit Loch/Klippe zwischen Land und Wasser.
     let target = th;
@@ -2934,7 +3078,6 @@ function terrainHeightRaw(x: number, z: number): number {
       if (z < minZ - 32) continue;
       target = th - (minZ - z) * 0.14;
     }
-    if (Math.hypot(x - 214, z + 40) < 10.5) continue;
     const d = Math.hypot(x - tx, z - tz);
     // v1.9.6: Reichweite weich über die Küstengrenze blenden – der
     // Sprung tr+14 -> tr+28 an maxZ riss eine Stufe/Klippe ins Ufer
@@ -2964,57 +3107,9 @@ function terrainHeightRaw(x: number, z: number): number {
   }
   // 3) Straßen und Wege trocken halten (Mindesthöhe entlang der Routen,
   //    Flussquerung an der Brücke bleibt ausgenommen).
-  const roadSegs: [number, number, number, number, number][] = [
-    [0, -118, 0, 72, 0.95],          // Nordstraße Grauwacht
-    [36, 72, 74, 72, 1.2],           // Stufe 17: Straße ins Handwerksviertel
-    [74, 38, 74, 106, 1.2],          // Stufe 17: Viertel-Hauptstraße Nord-Süd
-    [56, 72, 92, 72, 1.2],           // Stufe 17: Viertel-Hauptstraße Ost-West
-    [-16, 72, -98, 80, 1.15],        // Küstenstraße West
-    [-98, 80, -162, 88, 1.15],       // Küstenstraße Salzhafen
-    [-165, 92, -258, 52, 1.2],       // Straße nach Rebenhain
-    [228, -48, 208, -188, 1.1],      // Straße in die Aschenlande
-    [-98, 48, -84, -20, 1.0],        // Weg Grünau → Stillsee
-    [16, -156, 30, -430, 1.4],       // Stufe 54: Königsstraße Nordtor → Feste
-    [30, -430, -128, -496, 1.4],     // Stufe 54: Feste → Spiegelsee
-    [30, -430, 186, -600, 1.4],      // Stufe 54: Feste → Königsruinen
-    [232, -58, 560, -120, 1.4],      // Stufe 55: Sandmeer → Osttor → Smaragdwacht
-    [560, -120, 688, 18, 1.4],       // Stufe 55: Smaragdwacht → Smaragdsee
-    [560, -120, 788, -308, 1.4],     // Stufe 55: Smaragdwacht → Kristallruinen
-    [580, -280, 660, -440, 1.6],     // Stufe 57: Smaragdwacht → Auralia
-    [420, -460, 660, -440, 1.6],     // Stufe 57: Königsblick → Auralia
-    [800, -320, 660, -440, 1.6],     // Stufe 57: Kristallruinen → Auralia
-    [-640, 190, -1020, -40, 1.6],    // Stufe 60: Mondhafen → Silberdorf → Noctara
-    [-1020, -40, -900, -252, 1.6],   // Stufe 60: Noctara → Mondsee
-    [-900, -252, -1140, -360, 1.6],  // Stufe 60: Mondsee → Sternenau
-    [-1140, -360, -1260, -540, 1.6], // Stufe 60: Sternenau → Leerenruinen
-    [-1020, -40, -1180, 40, 1.4],    // Stufe 60: Noctara → Schattenlager
-    [-1020, -40, -1020, 66, 1.8],    // Stufe 61: Noctara → Mondbahnhof
-    [-1020, 66, -800, 120, 1.6],     // Stufe 61: Mondtunnel → Silberdorf
-    [-800, 120, -700, -80, 1.6],     // Stufe 61: Silberdorf → Silberhain
-    [-700, -80, -860, -250, 1.6],    // Stufe 61: Silberhain → Mondsee
-    [-1140, -360, -1220, -180, 1.8], // Stufe 61: Sternenau → Kristalldorf
-    [-1220, -180, -1310, -250, 1.8], // Stufe 61: Kristalldorf → Kristallminen
-    [-1180, 40, -1120, 70, 1.4],     // Stufe 61: Schattenlager → Katakomben
-    [-800, 120, -1180, 40, 1.4],     // Stufe 60: Silberdorf → Schattenlager
-
-    [-800, 120, -724, 28, 1.6],      // Stufe 63: Silberdorf → Silberacker
-    [-724, 28, -700, -80, 1.6],      // Stufe 63: Silberacker → Silberhain
-    [-1020, -40, -1004, -216, 1.8],  // Stufe 63: Noctara → Lichterau
-    [-1004, -216, -912, -252, 1.8],  // Stufe 63: Lichterau → Mondsee
-    [-980, 110, -1084, 132, 1.5],    // Stufe 63: Südstraße → Moorhof
-    [-1084, 132, -1180, 40, 1.5],    // Stufe 63: Moorhof → Schattenlager
-    [-1140, -360, -1004, -452, 1.9], // Stufe 63: Sternenau → Sternenfeld
-    [-1004, -452, -760, -520, 1.9],  // Stufe 63: Sternenfeld → Mondspitze
-    [-700, 760, -1020, 980, 1.6], [-1020, 980, -1020, 1086, 1.8],
-    [-1020, 1086, -800, 1080, 1.6], [-800, 1080, -640, 1180, 1.6],
-    [-1020, 980, -1004, 1240, 1.8], [-1004, 1240, -900, 1276, 1.8],
-    [-1004, 1240, -1140, 1400, 1.8], [-1140, 1400, -1260, 1480, 1.8],
-    [-1020, 980, -1180, 820, 1.6], [-1180, 820, -1220, 1080, 1.6],
-    [-1220, 1080, -1300, 1240, 1.8], [-640, 1180, -760, 1460, 1.6],
-    [-700, 760, -640, 1180, 1.6],
-  ];
   if (riverD > 8.5) {
-    for (const [x1, z1, x2, z2, rh] of roadSegs) {
+    for (const [x1, z1, x2, z2, rh] of terrainBucket(TERRAIN_ROADSEG_BUCKETS, x, z)) {
+      if (x < Math.min(x1, x2) - 9 || x > Math.max(x1, x2) + 9 || z < Math.min(z1, z2) - 9 || z > Math.max(z1, z2) + 9) continue;
       const dx = x2 - x1; const dz = z2 - z1;
       const tt = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
       const d = Math.hypot(x - (x1 + dx * tt), z - (z1 + dz * tt));
@@ -3027,7 +3122,8 @@ function terrainHeightRaw(x: number, z: number): number {
   }
   // Stufe 63: Angel-Teiche der Mondlande als echtes Becken einschneiden
   // (nach Dorf-Plateaus/Straßen, damit das Wasser unter dem Ufer liegt).
-  for (const pond of [...MOND_PONDS, ...STURM_PONDS]) {
+  for (const pond of terrainBucket(TERRAIN_PONDS_BUCKETS, x, z)) {
+    if (x < pond.x - pond.r - 10 || x > pond.x + pond.r + 10 || z < pond.z - pond.r - 10 || z > pond.z + pond.r + 10) continue;
     const d = Math.hypot(x - pond.x, z - pond.z);
     if (d >= pond.r + 10) continue;
     const prof: [number, number][] = [
@@ -3055,12 +3151,8 @@ function terrainHeightRaw(x: number, z: number): number {
   // schließen dadurch ohne Klippe, Rampe oder Schweben aneinander an.
   // Flussbett (unten eingeschnitten) und Hafen/Küste bleiben ausgenommen.
   {
-    const plateaus: [number, number, number, number, number][] = [
-      // [x, z, ebener Radius, Höhe, Auslauf-Radius]
-      [0, 72, 54, 1.25, 24],   // Grauwacht Altstadt (Stufe 58: größer eben)
-      [76, 77, 44, 1.7, 24],   // Handwerksviertel (vorher Hügel bis 6,8 m); Torstraße = sanfte Rampe
-    ];
-    for (const [px, pz, flatR, ph, blendR] of plateaus) {
+    for (const [px, pz, flatR, ph, blendR] of terrainBucket(TERRAIN_PLATEAUS_BUCKETS, x, z)) {
+      if (x < px - flatR - blendR || x > px + flatR + blendR || z < pz - flatR - blendR || z > pz + flatR + blendR) continue;
       const d = Math.hypot(x - px, z - pz);
       if (d >= flatR + blendR) continue;
       let w = d <= flatR ? 1 : 1 - smooth01((d - flatR) / blendR);
@@ -3100,13 +3192,12 @@ function terrainHeightRaw(x: number, z: number): number {
   const inEastLand = x > 290 && x < 960 && z > -580 && z < 200; // Stufe 55: Ostlande sind trockenes Land
   const mondD = Math.hypot(x + 900, z + 300); // Stufe 60: Mondsee
   const inMondLand = x < -540 && x > -1430 && z > -730 && z < 262; // Stufe 60: Mondlande sind trockenes Land
-  const mondPond = MOND_PONDS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 2); // Stufe 63: Angel-Teiche
+  const pondNear = terrainBucket(TERRAIN_PONDS_BUCKETS, x, z).some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 2); // Stufe 63: Angel-Teiche
   const sturmD = Math.hypot(x + 900, z - 1320); // Stufe 64: Sturmsee
   const inSturmLand = x < -540 && x > -1430 && z > 620 && z < 1580; // Stufe 64: Sturmlande sind trockenes Land
-  const sturmPond = STURM_PONDS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 2);
   const inWaterBody =
     lakeD < 32 || oasisD < 10.5 || pondD < 9 || teichD < 15 || riverD < 11 ||
-    spiegelD < 45 || smaragdD < 46 || mondD < 46 || mondPond || sturmD < 46 || sturmPond || (z > 220 && x > -715 && x < -565) ||
+    spiegelD < 45 || smaragdD < 46 || mondD < 46 || sturmD < 46 || pondNear || (z > 220 && x > -715 && x < -565) ||
     (z >= 94 && !inEastLand && !inMondLand && !inSturmLand) || (edgeD > 322 && !inNorthLand && !inEastLand && !inMondLand && !inSturmLand) ||
     islD <= 70 || junD <= 82;
   // Stufe 17: Trockene Mindesthöhe mit sanfter Wellenform statt flacher
@@ -3115,21 +3206,19 @@ function terrainHeightRaw(x: number, z: number): number {
   if (!inWaterBody) {
     const dryFloor = 0.52 + Math.sin(x * 0.11 + 1.7) * Math.cos(z * 0.09) * 0.13;
     // v1.9.2: Mindesthöhe am Wasserrand weich einblenden statt Stufe/Klippe
-    const waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, spiegelD - 45, smaragdD - 46, mondD - 46, sturmD - 46,
-      ...MOND_PONDS.map((p) => Math.hypot(x - p.x, z - p.z) - (p.r + 2)),
-      ...STURM_PONDS.map((p) => Math.hypot(x - p.x, z - p.z) - (p.r + 2)),
+    let waterDist = Math.min(lakeD - 32, oasisD - 10.5, pondD - 9, teichD - 15, riverD - 11, spiegelD - 45, smaragdD - 46, mondD - 46, sturmD - 46,
       inEastLand || inMondLand || inSturmLand ? 999 : 94 - z);
+    for (const p of terrainBucket(TERRAIN_PONDS_BUCKETS, x, z)) {
+      if (x < p.x - p.r - 12 || x > p.x + p.r + 12 || z < p.z - p.r - 12 || z > p.z + p.r + 12) continue; // Abstand-2 > 10, wDry gesättigt
+      waterDist = Math.min(waterDist, Math.hypot(x - p.x, z - p.z) - (p.r + 2));
+    }
     const wDry = smooth01(waterDist / 10);
     if (h < dryFloor) h = h + (dryFloor - h) * wDry;
   }
   // Stufe 19: Berufshaus-Grundstücke sind ebene Bauplätze (kein Schweben/
   // Einsinken am Hang), Positionen frei von anderen Häusern gewählt.
-  const plotPads: [number, number, number][] = [
-     [76, 118, 1.7], [-14, 20, 1.35], [114, 72, 1.9], [-120, 30, 1.25], // Stufe 22: an Stadtplateaus angepasst
-    [-98, 74, 1.7], [-152, 82, 1.55], [-202, 84, 2.4], [-238, 82, 1.25],
-    [-276, 34, 2.45], [212, 228, 3.0], [264, 180, 2.6], [-270, 254, 2.45],
-  ];
-  for (const [px, pz, ph] of plotPads) {
+  for (const [px, pz, ph] of terrainBucket(TERRAIN_PLOTPADS_BUCKETS, x, z)) {
+    if (x < px - 17 || x > px + 17 || z < pz - 17 || z > pz + 17) continue;
     const d = Math.hypot(x - px, z - pz);
     if (d < 17) {
       const w = 1 - smooth01((d - 10.5) / 6.5);
@@ -3173,12 +3262,8 @@ function terrainHeightRaw(x: number, z: number): number {
   // überlappten Haupt- und Sturmlande-Mesh roh z 330…425 doppelt,
   // im Muse-Spiel fehlten dort sogar 105 m Mesh und das Grenztor
   // schwebte über Wasser: Die Länder sahen getrennt aus.
-  const causeways: [number, number, number, number, number, number][] = [
-    // [x1, z1, x2, z2, halbe Breite, Höhe] (Rohkoordinaten)
-    [-620, -80, -260, -55, 13, 2.4],   // Westdamm (Stufe 68: 26 m breit)
-    [-1020, 175, -1020, 775, 13, 2.6], // Süddamm (Stufe 68: 26 m breit)
-  ];
-  for (const [x1, z1, x2, z2, halfW, ch] of causeways) {
+  for (const [x1, z1, x2, z2, halfW, ch] of terrainBucket(TERRAIN_CAUSEWAYS_BUCKETS, x, z)) {
+    if (x < Math.min(x1, x2) - halfW - 16 || x > Math.max(x1, x2) + halfW + 16 || z < Math.min(z1, z2) - halfW - 16 || z > Math.max(z1, z2) + halfW + 16) continue;
     const dx = x2 - x1; const dz = z2 - z1;
     const tt = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz)));
     const d = Math.hypot(x - (x1 + dx * tt), z - (z1 + dz * tt));
@@ -6853,6 +6938,34 @@ export class Engine {
     const cSnow = new THREE.Color(0xe8ecec);
     const cDirt = new THREE.Color(0x6b5636);
     const tmp = new THREE.Color();
+    const cCache2e2622 = new THREE.Color(0x2e2622); // v6.8.1: einmalig statt pro Vertex
+    const cCache2e3d33 = new THREE.Color(0x2e3d33); // v6.8.1: einmalig statt pro Vertex
+    const cCache2e6b34 = new THREE.Color(0x2e6b34); // v6.8.1: einmalig statt pro Vertex
+    const cCache2e7a4a = new THREE.Color(0x2e7a4a); // v6.8.1: einmalig statt pro Vertex
+    const cCache2f5230 = new THREE.Color(0x2f5230); // v6.8.1: einmalig statt pro Vertex
+    const cCache3d4450 = new THREE.Color(0x3d4450); // v6.8.1: einmalig statt pro Vertex
+    const cCache3d4a2e = new THREE.Color(0x3d4a2e); // v6.8.1: einmalig statt pro Vertex
+    const cCache453a33 = new THREE.Color(0x453a33); // v6.8.1: einmalig statt pro Vertex
+    const cCache4a7a34 = new THREE.Color(0x4a7a34); // v6.8.1: einmalig statt pro Vertex
+    const cCache4c5a4e = new THREE.Color(0x4c5a4e); // v6.8.1: einmalig statt pro Vertex
+    const cCache4e8a3e = new THREE.Color(0x4e8a3e); // v6.8.1: einmalig statt pro Vertex
+    const cCache5a6b52 = new THREE.Color(0x5a6b52); // v6.8.1: einmalig statt pro Vertex
+    const cCache5f9142 = new THREE.Color(0x5f9142); // v6.8.1: einmalig statt pro Vertex
+    const cCache6a5a8a = new THREE.Color(0x6a5a8a); // v6.8.1: einmalig statt pro Vertex
+    const cCache6b4a5e = new THREE.Color(0x6b4a5e); // v6.8.1: einmalig statt pro Vertex
+    const cCache7fae52 = new THREE.Color(0x7fae52); // v6.8.1: einmalig statt pro Vertex
+    const cCache8a8a5e = new THREE.Color(0x8a8a5e); // v6.8.1: einmalig statt pro Vertex
+    const cCache8fae52 = new THREE.Color(0x8fae52); // v6.8.1: einmalig statt pro Vertex
+    const cCache9a8a6e = new THREE.Color(0x9a8a6e); // v6.8.1: einmalig statt pro Vertex
+    const cCache9aa054 = new THREE.Color(0x9aa054); // v6.8.1: einmalig statt pro Vertex
+    const cCachea08a66 = new THREE.Color(0xa08a66); // v6.8.1: einmalig statt pro Vertex
+    const cCachea86a32 = new THREE.Color(0xa86a32); // v6.8.1: einmalig statt pro Vertex
+    const cCachea8946e = new THREE.Color(0xa8946e); // v6.8.1: einmalig statt pro Vertex
+    const cCachea8a052 = new THREE.Color(0xa8a052); // v6.8.1: einmalig statt pro Vertex
+    const cCached84315 = new THREE.Color(0xd84315); // v6.8.1: einmalig statt pro Vertex
+    const cCachedcc08a = new THREE.Color(0xdcc08a); // v6.8.1: einmalig statt pro Vertex
+    const cCachee6d29a = new THREE.Color(0xe6d29a); // v6.8.1: einmalig statt pro Vertex
+    const cCachee9dcbc = new THREE.Color(0xe9dcbc); // v6.8.1: einmalig statt pro Vertex
     const season = currentSeason();
     const distSeg = (x: number, z: number, x1: number, z1: number, x2: number, z2: number) => {
       const dx = x2 - x1;
@@ -6917,8 +7030,8 @@ export class Engine {
       if (h < -0.55) wet = Math.max(wet, 0.85);
       shoreArr[i * 2] = shore;
       shoreArr[i * 2 + 1] = wet;
-      if (h < -0.55) tmp.copy(new THREE.Color(0xa8946e)).lerp(new THREE.Color(0x4c5a4e), Math.min(1, (-h - 0.55) / 2.4));
-      else if (shore > 0.02) tmp.lerp(new THREE.Color(0xe9dcbc), shore * 0.82);
+      if (h < -0.55) tmp.copy(cCachea8946e).lerp(cCache4c5a4e, Math.min(1, (-h - 0.55) / 2.4));
+      else if (shore > 0.02) tmp.lerp(cCachee9dcbc, shore * 0.82);
       else if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
       else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
       void cSand;
@@ -6928,24 +7041,24 @@ export class Engine {
       const frostD = Math.hypot(ox + 160, oz + 205);
       if (frostD < 118) tmp.lerp(cSnow, Math.min(1, (118 - frostD) / 52) * 0.92);
       const desertD = Math.hypot(ox - 235, oz + 58);
-      if (desertD < 108) tmp.lerp(new THREE.Color(0xdcc08a), Math.min(1, (108 - desertD) / 48));
+      if (desertD < 108) tmp.lerp(cCachedcc08a, Math.min(1, (108 - desertD) / 48));
       const moorD = Math.hypot(ox - 175, oz - 70);
-      if (moorD < 82) tmp.lerp(new THREE.Color(0x3d4a2e), Math.min(1, (82 - moorD) / 38) * 0.85);
+      if (moorD < 82) tmp.lerp(cCache3d4a2e, Math.min(1, (82 - moorD) / 38) * 0.85);
       const highD = Math.hypot(ox + 198, oz + 32);
-      if (highD < 86) tmp.lerp(new THREE.Color(0x8a8a5e), Math.min(1, (86 - highD) / 44) * 0.7);
+      if (highD < 86) tmp.lerp(cCache8a8a5e, Math.min(1, (86 - highD) / 44) * 0.7);
       // Stufe 53: Teilgebiete mit eigener Farbe – Ostmark (trockene
       // Wiesen), Westwald (tiefes Grün), Südwiesen (hell), Nordwildnis.
       const ostD = Math.hypot(ox - 150, oz + 40);
-      if (ostD < 78) tmp.lerp(new THREE.Color(0x9aa054), Math.min(1, (78 - ostD) / 40) * 0.55);
+      if (ostD < 78) tmp.lerp(cCache9aa054, Math.min(1, (78 - ostD) / 40) * 0.55);
       const westD = Math.hypot(ox + 150, oz + 70);
-      if (westD < 80) tmp.lerp(new THREE.Color(0x2f5230), Math.min(1, (80 - westD) / 42) * 0.6);
+      if (westD < 80) tmp.lerp(cCache2f5230, Math.min(1, (80 - westD) / 42) * 0.6);
       const suedD = Math.hypot(ox - 72, oz - 88);
-      if (suedD < 58) tmp.lerp(new THREE.Color(0x8fae52), Math.min(1, (58 - suedD) / 30) * 0.5);
+      if (suedD < 58) tmp.lerp(cCache8fae52, Math.min(1, (58 - suedD) / 30) * 0.5);
       // Stufe 54: Königssteppe – goldgrüne Weite, trockener nach Norden,
       // Spiegelsee-Ufer sandig, Schnee auf den fernen Nordbergen.
       if (oz < -240 && ox > -330 && ox < 350 && h > 0.42) {
         const steppeT = Math.min(1, (-oz - 240) / 220);
-        tmp.lerp(new THREE.Color(0xa8a052), 0.42 + steppeT * 0.3);
+        tmp.lerp(cCachea8a052, 0.42 + steppeT * 0.3);
         if (spiegelColD < 52 && h < 1.9) tmp.lerp(cSand, Math.max(0, 1 - Math.abs(spiegelColD - 43) / 9) * 0.85);
         if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
         else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
@@ -6953,7 +7066,7 @@ export class Engine {
       // Stufe 55: Smaragdlande – sattes Smaragdgrün, Smaragdsee-Ufer
       // sandig, Schnee auf den fernen Ostbergen.
       if (ox > 320 && oz > -580 && oz < 200 && h > 0.42) {
-        tmp.lerp(new THREE.Color(0x2e7a4a), 0.5);
+        tmp.lerp(cCache2e7a4a, 0.5);
         if (smaragdColD < 54 && h < 2.0) tmp.lerp(cSand, Math.max(0, 1 - Math.abs(smaragdColD - 44) / 9) * 0.85);
         if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
         else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
@@ -6961,12 +7074,12 @@ export class Engine {
       // Stufe 60: Mondlande – silber-violettes Gras, dunkler Mondwald,
       // Schattenmoor trüb, Mondsee-Ufer sandig, Schnee auf Kristallbergen.
       if (ox < -520 && h > 0.42) {
-        tmp.lerp(new THREE.Color(0x5a6b52), 0.45);
-        tmp.lerp(new THREE.Color(0x6a5a8a), 0.22);
+        tmp.lerp(cCache5a6b52, 0.45);
+        tmp.lerp(cCache6a5a8a, 0.22);
         const mondwaldD = Math.hypot(ox + 900, oz + 120);
-        if (mondwaldD < 130) tmp.lerp(new THREE.Color(0x2e3d33), Math.min(1, (130 - mondwaldD) / 55) * 0.65);
+        if (mondwaldD < 130) tmp.lerp(cCache2e3d33, Math.min(1, (130 - mondwaldD) / 55) * 0.65);
         const schattenD = Math.hypot(ox + 1240, oz - 90);
-        if (schattenD < 120) tmp.lerp(new THREE.Color(0x3d4450), Math.min(1, (120 - schattenD) / 50) * 0.8);
+        if (schattenD < 120) tmp.lerp(cCache3d4450, Math.min(1, (120 - schattenD) / 50) * 0.8);
         if (mondColD < 54 && h < 2.0) tmp.lerp(cSand, Math.max(0, 1 - Math.abs(mondColD - 44) / 9) * 0.85);
         if (h > 13) tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 16) / 12));
         else if (h > 8) tmp.lerp(cRock, (h - 8) / 6);
@@ -6977,48 +7090,48 @@ export class Engine {
       const roadZ = 72 + Math.max(0, (-ox - 20)) * 0.1;
       if (ox < -18 && ox > -168 && Math.abs(oz - Math.min(roadZ, 88)) < 3.0) tmp.lerp(cDirt, 0.6);
       const harborD = Math.hypot(ox + 165, oz - 88);
-      if (harborD < 34) tmp.lerp(new THREE.Color(0x9a8a6e), 0.55);
+      if (harborD < 34) tmp.lerp(cCache9a8a6e, 0.55);
       if (harborD < 55 && oz > 104) tmp.lerp(cSand, 0.7);
       // Stufe 8: Aschenlande (dunkle Asche, Lava-Glühen) & Rebenhain (saftiges Grün)
       const ashD = Math.hypot(ox - 238, oz + 218);
-      if (ashD < 128) tmp.lerp(new THREE.Color(0x453a33), Math.min(1, (128 - ashD) / 50) * 0.94);
-      if (ashD < 60) tmp.lerp(new THREE.Color(0x2e2622), Math.min(1, (60 - ashD) / 30) * 0.7);
-      for (const [lx1, lz1, lx2, lz2] of LAVA_SEGMENTS_RAW) {
-        if (distSeg(ox, oz, lx1, lz1, lx2, lz2) < 2.6) tmp.lerp(new THREE.Color(0xd84315), 0.85);
+      if (ashD < 128) tmp.lerp(cCache453a33, Math.min(1, (128 - ashD) / 50) * 0.94);
+      if (ashD < 60) tmp.lerp(cCache2e2622, Math.min(1, (60 - ashD) / 30) * 0.7);
+      if (ox > 205 && ox < 275 && oz > -255 && oz < -160) for (const [lx1, lz1, lx2, lz2] of LAVA_SEGMENTS_RAW) {
+        if (distSeg(ox, oz, lx1, lz1, lx2, lz2) < 2.6) tmp.lerp(cCached84315, 0.85);
       }
       // Stufe 10: Pirateninsel – tropisches Grün, Sandstrand, Stadtplatz
       const islColD = Math.hypot(ox + 285, oz - 235);
       if (islColD < 78) {
-        if (h < 0.9) tmp.lerp(new THREE.Color(0xe6d29a), 0.9);
-        else tmp.lerp(new THREE.Color(0x4e8a3e), Math.min(1, (78 - islColD) / 30) * 0.85);
+        if (h < 0.9) tmp.lerp(cCachee6d29a, 0.9);
+        else tmp.lerp(cCache4e8a3e, Math.min(1, (78 - islColD) / 30) * 0.85);
         const islTownD = Math.hypot(ox + 285, oz - 222);
-        if (islTownD < 24) tmp.lerp(new THREE.Color(0xa08a66), 0.55);
+        if (islTownD < 24) tmp.lerp(cCachea08a66, 0.55);
         if (Math.abs(ox + 285) < 3.0 && oz > 182 && oz < 252) tmp.lerp(cDirt, 0.6);
         if (Math.abs(oz - 228) < 3.0 && ox > -332 && ox < -240) tmp.lerp(cDirt, 0.55);
       }
       // Stufe 11: Dschungelinsel – tiefes Grün, Sandstrand, Stadtplatz, Wege
       const junColD = Math.hypot(ox - 235, oz - 238);
       if (junColD < 88) {
-        if (h < 0.9) tmp.lerp(new THREE.Color(0xe6d29a), 0.9);
-        else tmp.lerp(new THREE.Color(0x2e6b34), Math.min(1, (88 - junColD) / 34) * 0.88);
+        if (h < 0.9) tmp.lerp(cCachee6d29a, 0.9);
+        else tmp.lerp(cCache2e6b34, Math.min(1, (88 - junColD) / 34) * 0.88);
         const junTownD = Math.hypot(ox - 235, oz - 222);
-        if (junTownD < 25) tmp.lerp(new THREE.Color(0xa8946e), 0.55);
+        if (junTownD < 25) tmp.lerp(cCachea8946e, 0.55);
         if (Math.abs(ox - 235) < 3.0 && oz > 180 && oz < 262) tmp.lerp(cDirt, 0.6);
         if (Math.abs(oz - 230) < 3.0 && ox > 192 && ox < 282) tmp.lerp(cDirt, 0.55);
         if (distSeg(ox, oz, 235, 222, 200, 246) < 2.8) tmp.lerp(cDirt, 0.55);
         if (distSeg(ox, oz, 235, 222, 264, 202) < 2.8) tmp.lerp(cDirt, 0.55);
       }
       const hillsD = Math.hypot(ox + 258, oz - 52);
-      if (hillsD < 118) tmp.lerp(new THREE.Color(0x5f9142), Math.min(1, (118 - hillsD) / 48) * 0.75);
+      if (hillsD < 118) tmp.lerp(cCache5f9142, Math.min(1, (118 - hillsD) / 48) * 0.75);
       // Weinberg-Reihen bei Rebenhain
       const vineD = Math.min(Math.hypot(ox + 272, oz - 34), Math.hypot(ox + 240, oz - 72));
       if (vineD < 19) {
-        const stripe = Math.sin(ox * 1.15) > 0 ? new THREE.Color(0x4a7a34) : new THREE.Color(0x6b4a5e);
+        const stripe = Math.sin(ox * 1.15) > 0 ? cCache4a7a34 : cCache6b4a5e;
         tmp.lerp(stripe, 0.55);
       }
       // Stufe 53: Ganzes Straßennetz zwischen den großen Gebieten –
       // man sieht im Gelände, welcher Weg in welches Territorium führt.
-      for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+      for (const [rx1, rz1, rx2, rz2] of terrainBucket(ROAD_SEGMENT_BUCKETS, ox, oz)) {
         // Stufe 58: Bounding-Box-Skip – schnellerer Weltstart trotz mehr Straßen
         if (ox < Math.min(rx1, rx2) - 3 || ox > Math.max(rx1, rx2) + 3
           || oz < Math.min(rz1, rz2) - 3 || oz > Math.max(rz1, rz2) + 3) continue;
@@ -7037,8 +7150,8 @@ export class Engine {
       // Stufe 8: Jahreszeiten-Färbung der Landschaft (echter Kalender)
       const inGreen = frostD >= 118 && desertD >= 108 && ashD >= 128 && moorD >= 82 && islColD >= 78 && junColD >= 88 && h >= 0.42 && h < 13;
       if (inGreen && season === "winter") tmp.lerp(cSnow, 0.5);
-      else if (inGreen && season === "herbst") tmp.lerp(new THREE.Color(0xa86a32), 0.38);
-      else if (inGreen && season === "fruehling") tmp.lerp(new THREE.Color(0x7fae52), 0.3);
+      else if (inGreen && season === "herbst") tmp.lerp(cCachea86a32, 0.38);
+      else if (inGreen && season === "fruehling") tmp.lerp(cCache7fae52, 0.3);
       // Stufe 32: Biom-Boden-Texturgewichte (weiche Übergänge, echte
       // Sand-/Schnee-/Asche-/Moor-Textur statt Gras-Textur in Biomfarbe)
       // v1.9.2 dynamisch nach Hoehe: tief = Sand, hoch = Schnee
@@ -7192,6 +7305,7 @@ export class Engine {
       const cRed = new THREE.Color(0x7a4a34); const cSand2 = new THREE.Color(0xc2a878);
       const cRock2 = new THREE.Color(0x6f625a); const cSnow2 = new THREE.Color(0xe8ecec);
       const cDirt2 = new THREE.Color(0x6b5636); const tmp2 = new THREE.Color();
+      const cRotwald = new THREE.Color(0x4a3d2a); const cSturmGrund = new THREE.Color(0x8a7a5c); const cTief = new THREE.Color(0x4c5a4e); // v6.8.1 Cache
       for (let i = 0; i < sPos.count; i++) {
         const ox = sPos.getX(i) / WORLD_SCALE - 959.375; // Stufe 68: Zentrum roh x=-959,375
         const oz = sPos.getZ(i) / WORLD_SCALE + 1047.5; // Stufe 68: Zentrum roh z=1047,5 (Naht z=425)
@@ -7201,14 +7315,14 @@ export class Engine {
         const n = Math.sin(ox * 0.03) * Math.cos(oz * 0.027) * 0.5 + 0.5;
         tmp2.copy(c1).lerp(c2, n).lerp(cRed, 0.28);
         const rotwaldD = Math.hypot(ox + 900, oz - 860);
-        if (rotwaldD < 130) tmp2.lerp(new THREE.Color(0x4a3d2a), Math.min(1, (130 - rotwaldD) / 55) * 0.65);
+        if (rotwaldD < 130) tmp2.lerp(cRotwald, Math.min(1, (130 - rotwaldD) / 55) * 0.65);
         const seeColD = Math.hypot(ox + 900, oz - 1320);
-        if (h < -0.55) tmp2.copy(new THREE.Color(0x8a7a5c)).lerp(new THREE.Color(0x4c5a4e), Math.min(1, (-h - 0.55) / 2.4));
+        if (h < -0.55) tmp2.copy(cSturmGrund).lerp(cTief, Math.min(1, (-h - 0.55) / 2.4));
         else if (seeColD < 54 && h < 2.0) tmp2.lerp(cSand2, Math.max(0, 1 - Math.abs(seeColD - 44) / 9) * 0.85);
         else if (h < 1.15) tmp2.lerp(cSand2, 0.75);
         else if (h > 13) tmp2.copy(cRock2).lerp(cSnow2, Math.min(1, (h - 16) / 12));
         else if (h > 8) tmp2.lerp(cRock2, (h - 8) / 6);
-        for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
+        for (const [rx1, rz1, rx2, rz2] of terrainBucket(ROAD_SEGMENT_BUCKETS, ox, oz)) {
           // Stufe 68: kein rz2<470-Skip mehr – die Süddamm-Straße
           // muss auch im Naht-Streifen roh z 425…530 als Erdstraße
           // sichtbar sein (Bounding-Box-Skip reicht).

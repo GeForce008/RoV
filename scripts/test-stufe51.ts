@@ -16,7 +16,7 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.5 Stufe 65 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"'));
+check("Version v6.7 Stufe 67 (ältere Fixes erhalten)", sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"'));
 check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Tiefenstadt 480 × 480 m (über 4× Grauwacht)",
   UNDERGROUND_CITY.w === 480 && UNDERGROUND_CITY.d === 480 && UNDERGROUND_CITY.name === "Tiefenstadt");
@@ -55,8 +55,8 @@ check("Neue Charaktere starten in eigener Hauptstadt", (() => {
   const spawn = factionSpawn("nachtwacht");
   return Math.abs(c.pos.x - spawn.x) < 0.01 && Math.abs(c.pos.z - spawn.z) < 0.01;
 })());
-check("Engine: Stadt-Bau + Bahnhof nach Skalierung",
-  engine.includes("buildUndergroundCity()") && engine.includes("buildTiefenbahnhof()")
+check("Engine: Stadt-Bau + Tunnelplatz nach Skalierung (Stufe 67)",
+  engine.includes("buildUndergroundCity()") && engine.includes("buildTiefentunnel()")
   && engine.includes("Tiefenstadt (neutral, 480 × 480 m)"));
 check("Engine: kein Kampf in Tiefenstadt",
   engine.includes("Die Tiefenstadt ist neutral – hier wird nicht gekämpft")
@@ -64,8 +64,8 @@ check("Engine: kein Kampf in Tiefenstadt",
 check("Engine: 20er-Raid Tiefenherz",
   engine.includes('id: "tiefenherz"') && engine.includes("groupSize: 20")
   && engine.includes("König unter dem Berg"));
-check("Engine: Feinde raus (57), Wachen gegen Fremde (61), Tiefenstadt neutral",
-  engine.includes("updateFactionTerritory") && engine.includes("guardZoneAt")
+check("Engine: Feinde raus (57), Wachen friedlich (66), Tiefenstadt neutral",
+  engine.includes("updateFactionTerritory") && engine.includes("settlementZoneAt")
   && !engine.includes("territoryGraceUntil"));
 check("App: Changelog Stufe 51 + 3 Raids",
   app.includes("Stufe 51 / v5.1 – Neutrale Tiefenstadt") && app.includes("3 Raids (inkl. 20er-Raid"));

@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { SAFE_ZONES, enemyFreeAt, terrainHeight } from "../quellcode/src/game/engine";
 import {
   FISHING_SPOTS, GUARD_ZONES, SIDE_QUESTS, STATIONS, WAREHOUSES,
-  WORLD_SCALE, guardZoneAt,
+  WORLD_SCALE, settlementZoneAt,
 } from "../quellcode/src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const app = read("../quellcode/src/App.tsx");
@@ -21,8 +21,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.5 Stufe 65 (Stufe-63-Inhalte enthalten), Editor v1.9.15 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"')
+check("Version v6.7 Stufe 67 (Stufe-63-Inhalte enthalten), Editor v1.9.15 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"')
   && boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Bauerndörfer der Mondlande
@@ -34,11 +34,10 @@ check("4 Bauerndörfer: Safe-Zonen, POIs, Schreine, Lager, Werkbänke",
   && STATIONS.filter((s) => doerfer.some((n) => s.place.includes(n))).length >= 4
   && engine.includes("private buildMondlande63()"));
 const lvl = (place: string) => GUARD_ZONES.find((z) => z.place === place)?.level;
-check("Wachen-Level Bauerndörfer 12/18/20/25, feindlich gegen Fremde",
+check("Wachen-Level Bauerndörfer 12/18/20/25, friedlich (Stufe 66)",
   lvl("Silberacker") === 12 && lvl("Lichterau") === 18
   && lvl("Moorhof") === 20 && lvl("Sternenfeld") === 25
-  && guardZoneAt(W(-724), W(28), "sonnenbund")?.level === 12
-  && guardZoneAt(W(-724), W(28), "nachtwacht") === null);
+  && settlementZoneAt(W(-724), W(28))?.level === 12);
 check("6 neue Angel-Teiche Mondlande (24 Angelplätze gesamt)",
   ["silberacker-teich", "silberdorf-teich", "lichterau-teich",
    "mondwald-teich", "moorhof-teich", "sternenfeld-teich"]
@@ -68,22 +67,19 @@ check("Kreaturen-Spawnpunkte draußen+trocken (Block-Check wie Stufe 62)",
   })());
 
 // Zug nur per Schaffner + Geschichte
-check("Schaffner-Dialoge Mila/Bram/Nyra mit Geschichte + Fahrt-Aktion",
-  engine.includes("schaffnerin: {") && engine.includes("schaffner: {")
-  && engine.includes("schaffnerin_mond: {")
-  && engine.includes('action: "train-tiefenstadt"')
-  && engine.includes('action: "train-mondlande"')
-  && engine.includes('action: "train-tiefenstadt-mond"')
+check("Tunnelwächter-Dialoge Mila/Bram/Nyra mit Geschichte + Tunnel-Aktion (Stufe 67)",
+  engine.includes("tunnel_mila: {") && engine.includes("tunnel_bram: {")
+  && engine.includes("tunnel_nyra: {")
+  && engine.includes('action: "tunnel-in-grauwacht"')
+  && engine.includes('action: "tunnel-out-noctara"')
+  && engine.includes('action: "tunnel-in-noctara"')
   && engine.includes("Geschichte vom Fraktionsland")
-  && engine.includes('opt.action?.startsWith("train-")'));
-check("Keine Fahrt mehr per E am Posten (Bahnhöfe verweisen auf Schaffner)",
-  !engine.includes("action: () => this.enterUndergroundCity()")
-  && !engine.includes("action: () => this.exitUndergroundCity()")
-  && !engine.includes("action: () => this.rideTrainToMondlande()")
-  && !engine.includes("action: () => this.rideTrainToTiefenstadtFromMond()")
-  && engine.includes("Abfahrt nur bei Schaffnerin Mila")
-  && engine.includes("Abfahrt nur bei Schaffner Bram")
-  && engine.includes("Abfahrt nur bei Schaffnerin Nyra Mond"));
+  && engine.includes('opt.action?.startsWith("tunnel-")'));
+check("Tunnel per E am Portal kostenlos, kein Zug mehr (Stufe 67)",
+  engine.includes("enterTunnelToUnderground")
+  && engine.includes("exitTunnelToSurface")
+  && !engine.includes("rideTrainToMondlande")
+  && !engine.includes("Abfahrt nur bei"));
 
 // Unterstadt voll + begehbare Berufshäuser
 check("Begehbare Berufshäuser: walkableHouse, Meister/Lehrlinge drinnen, Station CZ-196",

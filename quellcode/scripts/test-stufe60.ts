@@ -25,8 +25,8 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.5 Stufe 65 + Package 6.5.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
+check("Version v6.7 Stufe 67 + Package 6.7.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
@@ -82,10 +82,10 @@ check("Aussichtspunkte Noctara/Mondsee/Mondspitze",
     .every((id) => VIEWPOINTS_RAW.some((v) => v.id === id)));
 
 // Stufe 61: Schiff gestrichen – kein Schwimmen/Schiff, nur Zug
-check("Kein Schiff Salzhafen↔Mondhafen mehr (Stufe 61, nur Zug)",
+check("Kein Schiff Salzhafen↔Mondhafen (Westdamm/Tunnel Stufe 66/67)",
   !FERRY_PIERS.some((f) => f.id === "salz-mond" || f.id === "mond-salz")
   && !engine.includes("shipTravelMond") && engine.includes("explainNoShipMond()")
-  && engine.includes("rideTrainToMondlande()"));
+  && engine.includes("enterTunnelToUnderground"));
 
 // Stationen + Dienste + Lager in Noctara
 const noctaraStations = STATIONS_RAW.filter((s) => s.place.startsWith("Noctara"));
@@ -125,11 +125,10 @@ check("Sichere Zonen Mondlande vorhanden, Gegner-Spawns draußen (roh)",
     .every((n) => SAFE_ZONES.some((z) => z.name === n))
   && engine.includes('this.spawnOld("wolf", x, z, { name: "Mondwolf"')
   && engine.includes('this.spawnOld("boss", -1330, -610, { name: "Selunara'));
-check("Wachen: Warnung + Gnadenfrist + Wach-Schuss (factionGuard, Stufe 61 beidseitig)",
-  engine.includes("guardZoneAt(p.x, p.z, this.state.faction)")
-  && engine.includes("this.territoryWarnUntil = this.now + 8")
-  && engine.includes("factionGuard: true")
-  && engine.includes("!pr.factionGuard && this.inSafeZone"));
+check("Wachen friedlich (Stufe 66): Begrüßung statt Warnung/Angriff",
+  engine.includes("settlementZoneAt(p.x, p.z)")
+  && engine.includes("const hostilePlayer = false;")
+  && engine.includes("Willkommen in ${zone.place}"));
 check("Alte Städte bleiben für normale Feinde feindfrei (Stufe 57, Wachen Stufe 61)",
   engine.includes("private buildCity57()") && engine.includes("private buildCityExpansion58()"));
 

@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.5 – Stufe 65: NPC-Tipps einzeln (250+), Fraktion 3 viel voller (Bewohner/Deko/14 Quests/40+ Kreaturen), Karte/Minimap Sturmlande, Häuser trocken, rote Kegel weg, Weltgrenze, NPC-Orte richtig, FPS (Deko-Zellen/Fackeln/Wasser). Editor unverändert.",
+  "description": "Auralis v6.7 – Stufe 67: Zug komplett raus (keine Züge/Schaffner/Bahnhöfe/Gleise/Fahrpreise), Tunnel kostenlos zur Tiefenstadt, eine große Map (West-/Süddamm, klare Grenzen, Frieden, Karten-Zoom 600 %), schwarzer Boden Sturmlanden gefixt (Stufe 66). Editor unverändert.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -64,8 +64,10 @@
     "test:stufe62": "bun ./scripts/test-stufe62.ts",
     "test:stufe63": "bun ./scripts/test-stufe63.ts",
     "test:stufe64": "bun ./scripts/test-stufe64.ts",
-    "test:stufe65": "bun ./scripts/test-stufe65.ts"
+    "test:stufe65": "bun ./scripts/test-stufe65.ts",
+    "test:stufe66": "bun ./scripts/test-stufe66.ts",
+    "test:stufe67": "bun ./scripts/test-stufe67.ts"
   },
   "type": "module",
-  "version": "6.5.0"
+  "version": "6.7.0"
 }

@@ -19,8 +19,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.5 Stufe 65 + Package 6.5.0, Editor v1.9.15 unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0"
+check("Version v6.7 Stufe 67 + Package 6.7.0, Editor v1.9.15 unverändert",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0"
   && boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Changelog Stufe 65 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 65 / v6.5") >= 0
@@ -64,7 +64,7 @@ const q65 = SIDE_QUESTS.filter((q) => q.id.startsWith("sq65_"));
 check("14 neue Quests Stufe 65, IDs eindeutig, Ziele in Sturmlanden",
   q65.length === 14
   && new Set(SIDE_QUESTS.map((q) => q.id)).size === SIDE_QUESTS.length
-  && q65.every((q) => mapIdAt(q.x, q.z) === "sturmlande"));
+  && q65.every((q) => mapIdAt(q.x, q.z) === "auralis" && q.z > 470 * 1.7));
 check("Alle Questgeber Stufe 65 als NPCs vorhanden",
   [...new Set(q65.map((q) => q.giver))].every((g) => engine.includes(`"${g}"`)));
 check("Kill-Ziele Stufe 65 gespawnt (questTag je Ziel mehrfach)",
@@ -96,13 +96,13 @@ check("Karte deckt in Klingenhafen/Sturmlanden auf und behält Zellen",
   sturmCells.length > 10
   && sanitizeDiscoveryCells(sturmCells).length === sturmCells.length
   && isInPlayableArea(W(-1020), W(980))
-  && !isInPlayableArea(W(0), W(900)) // leere Südost-Fläche zählt nicht
-  && !isInPlayableArea(W(-1000), W(470))); // Sturmmeer-Band zählt nicht
-check("App: Kartenbild/Fog je Map, Minimap fremde Maps dunkel + Bojenlinien",
+  && isInPlayableArea(W(0), W(900)) // eine große Map (Stufe 66)
+  && isInPlayableArea(W(-1000), W(470))); // Süddamm/Sturmmeer offen
+check("App: Kartenbild/Fog eine Map, Grenzlinien statt Abdunkeln (Stufe 66)",
   app.includes("function terrainMapImage(mapId: MapId)")
   && app.includes("fogMapImage(s.discoveredCells ?? [], currentMap)")
   && app.includes("terrainMapCanvasImage(curMapId)")
-  && app.includes("Sturmmeer-Linie") || app.includes("Bojenlinien"));
+  && app.includes("Grenzlinien"));
 check("Schrein/Stadt/Dungeon-Listen um Sturmlande ergänzt",
   app.includes('klingenhafen: "klingenhafen"') && app.includes('"wrackhoehle"')
   && app.includes('"sturmbahnhof"]'));

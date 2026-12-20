@@ -21,17 +21,15 @@ export const MAP_BOUND_MIN_Z = -800 * 1.7;
 export const MAP_BOUND_MAX_Z = 1580 * 1.7;
 
 /**
- * Spielfläche als Vereinigung der drei Fraktions-Maps (Runtime-Meter).
- * Kein Gesamt-Rechteck: Die leere Südost-Fläche (x > -470 roh,
- * z > 340 roh) und das Sturmmeer-Band (z 340..620 roh) zählen nicht.
+ * Stufe 66: Spielfläche ist die EINE große Map (Runtime-Meter):
+ * roh x -1450…980, z -800…1580 – Sonnenbund-Land, Mondlande und
+ * Sturmlande zusammen, Dämme und Meere inklusive (klare Grenzen,
+ * aber offen). Karte/Minimap decken überall auf.
  */
 export function isInPlayableArea(x: number, z: number): boolean {
   const rx = x / 1.7;
   const rz = z / 1.7;
-  if (rx >= -470 && rx <= 980 && rz >= -800 && rz <= 340) return true; // Auralis
-  if (rx >= -1450 && rx < -470 && rz >= -800 && rz <= 340) return true; // Mondlande
-  if (rx >= -1450 && rx < -470 && rz >= 620 && rz <= 1580) return true; // Sturmlande
-  return false;
+  return rx >= -1450 && rx <= 980 && rz >= -800 && rz <= 1580;
 }
 
 /** Kantenlänge einer Entdeckungszelle in Metern. */

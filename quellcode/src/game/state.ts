@@ -784,7 +784,7 @@ export const FACTIONS: Record<
     name: "Sonnenbund",
     color: "#c9a24b",
     motto: "Licht über Auralis",
-    desc: "Ordensritter und Siedler von Map 1 (Auralis) mit Hauptstadt Grauwacht. Sie glauben an Recht, Mauern und ein geeintes Reich. In die Mondlande der Nachtwacht geht es nur per Zug durch die neutrale Tiefenstadt – übers Westmeer kommt niemand.",
+    desc: "Ordensritter und Siedler des Sonnenbund-Lands mit Hauptstadt Grauwacht. Sie glauben an Recht, Mauern und ein geeintes Reich. Alles eine große Map: In die Mondlande der Nachtwacht geht es über den Westdamm bei Silberhain oder durch den Tunnel in die neutrale Tiefenstadt – klare Grenzen, aber offen und friedlich.",
     history: "Nach dem Fall von Karath führte Hochmeisterin Selene die ersten Siedler an die Südküste und gründete Grauwacht. Der Sonnenbund schwor, die Verderbnis hinter Mauern und Gesetzen zu halten – und Auralis unter einem Banner zu einen.",
     capital: "Grauwacht",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -793,7 +793,7 @@ export const FACTIONS: Record<
     name: "Nachtwacht",
     color: "#7a5fd0",
     motto: "Wir wachen, wenn andere schlafen",
-    desc: "Gelehrte und Schattenläufer der Mondlande – ihre eigene Map im fernen Westen, silber-violett mit Laternen, Mondwald und Kristallen. Hauptstadt Noctara, Dörfer wie Silberdorf, Kristalldorf und Silberhain, eigene Dungeons. Erreichbar nur per Zug durch die neutrale Tiefenstadt; fremde Fraktionen werden von den Wachen angegriffen.",
+    desc: "Gelehrte und Schattenläufer der Mondlande – ihre Heimat im Westen der einen großen Map, silber-violett mit Laternen, Mondwald und Kristallen. Hauptstadt Noctara, Dörfer wie Silberdorf, Kristalldorf und Silberhain, eigene Dungeons. Klare Grenze am Westmeer, Frieden: Wachen greifen niemanden an, Wege führen über den Westdamm und den Tunnel zur Tiefenstadt.",
     history: "Die Nachtwacht entstand aus den Archivaren von Karath, die den Untergang ihrer Stadt überlebten. Sie segelten über das Westmeer und gründeten in den Mondlanden Noctara, die Stadt der tausend Laternen. Nur wer die Dunkelheit kennt, kann sie besiegen – so lautet ihr Eid bis heute.",
     capital: "Noctara (Mondlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -802,7 +802,7 @@ export const FACTIONS: Record<
     name: "Sturmklinge",
     color: "#b84a32",
     motto: "Freiheit wird erkämpft",
-    desc: "Seefahrer, Söldner und Freibeuter der Sturmlande – ihre eigene Map im Süden, rot und messingfarben mit Leuchttürmen, Rotwald, Sturmsee und Klingenhafen als Hauptstadt. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Erreichbar nur per Zug durch die neutrale Tiefenstadt; fremde Fraktionen werden von den Wachen angegriffen.",
+    desc: "Seefahrer, Söldner und Freibeuter der Sturmlande – ihre Heimat im Süden der einen großen Map, rot und messingfarben mit Leuchttürmen, Rotwald, Sturmsee und Klingenhafen als Hauptstadt. Kein König, keine Ketten – nur der Sturm und die eigene Klinge. Klare Grenze am Sturmmeer, Frieden: Wachen greifen niemanden an, Wege führen über den Süddamm und den Tunnel zur Tiefenstadt.",
     history: "Als der Sonnenbund Steuern auf jeden Hafen legte, hissten die Kapitäne der Südküste die Sturmklinge. Seitdem kämpfen freie Kompanien gegen jeden, der Auralis beherrschen will – auch gegen die Leere.",
     capital: "Klingenhafen (Sturmlande)",
     bonus: "Hält deine Fraktion eine Region, erhältst du dort +10 % XP und täglich Tribut.",
@@ -1807,7 +1807,7 @@ export const FURNITURE: Record<string, { name: string; icon: string; comfort: nu
  * größte Stadt von Auralis, mindestens viermal so groß wie Grauwacht
  * (480 × 480 m gegenüber ca. 116 m Durchmesser in Grauwacht). Sie liegt
  * als eigene Dimension weit außerhalb der Oberwelt (wie Haus/Gildenhalle)
- * und ist nur per Tiefenbahn vom Bahnhof in Grauwacht erreichbar.
+ * und ist nur per Tunnel zu Fuß erreichbar (Grauwacht, Noctara, Klingenhafen).
  * Kein Kampf, alle Fraktionen gemeinsam, alle Berufe an einem Ort.
  */
 export const UNDERGROUND_CITY = {
@@ -1819,33 +1819,36 @@ export const UNDERGROUND_CITY = {
   z: 2150,
   w: 480,
   d: 480,
-  /** Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg). */
+  /** Tiefentunnel in Grauwacht (Südwest, am Hafenweg). */
   stationX: -28,
   stationZ: 118,
 } as const;
 
 /**
- * Stufe 61 (Rainer): GETRENNTE FRAKTIONS-MAPS. Jede Fraktion hat ihre
- * eigene Map und sieht auf der Weltkarte nur diese eine Map:
- *  - "auralis"    = Map 1 (Fraktion 1 Sonnenbund, Grauwacht …; die
- *                   Sturmklinge teilt sie sich, bis ihre eigene Map kommt)
- *  - "mondlande"  = Map 2 (Fraktion 2 Nachtwacht, Noctara …)
- *  - "tiefenstadt"= neutrale Unterstadt mit eigener extra Map
- * Zwischen den Fraktions-Maps gibt es KEIN Schwimmen und kein Schiff:
- * Das Westmeer bei roh x = -470 ist eine harte Grenze (Strömung/Bojen).
- * Der einzige Weg führt durch die Tiefenstadt: Zug Grauwacht ↔
- * Tiefenstadt ↔ Mondbahnhof Noctara. Fraktion 3/4 bekommen später
- * eigene Maps nach demselben Muster (hier erweiterbar).
+ * Stufe 66 (Rainer): ALLES EINE GROSSE MAP. Die getrennten
+ * Fraktions-Maps (Stufe 61/64) sind aufgehoben: Sonnenbund-Land
+ * (Grauwacht …), Mondlande (Nachtwacht, Noctara …) und Sturmlande
+ * (Sturmklinge, Klingenhafen …) liegen auf EINER Weltkarte und sind
+ * zu Fuß verbunden – Westdamm über das Westmeer, Süddamm über das
+ * Sturmmeer, Schwimmen überall erlaubt. Dazu der Tunnel zur
+ * neutralen Unterstadt (Tiefenstadt) an allen drei Tunnelplätzen.
+ * KLARE GRENZEN statt Sperren: Die Fraktionsgrenzen sind sichtbar
+ * markiert (Grenzpfähle, Grenztore, Schilder, Linien auf Karte und
+ * Minimap: Westmeer roh x = -470, Sturmmeer roh z = 470 westlich),
+ * aber offen – und NPCs/Wachen greifen niemanden an (Frieden).
+ * "mondlande"/"sturmlande" bleiben als Gebiets-Definitionen für
+ * Beschriftungen erhalten; die Oberwelt ist immer Map "auralis".
  * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE),
  * Tiefenstadt ist Instanz (x~4000, nie skaliert).
+ * Stufe 67 (Rainer): Zugsystem komplett entfernt – kein Zug, keine
+ * Schaffner, keine Fahrpreise. Wege: Westdamm, Süddamm und die
+ * kostenlosen Tunnel in die neutrale Tiefenstadt.
  */
 export type MapId = "auralis" | "mondlande" | "sturmlande" | "tiefenstadt";
-/** Harte Westmeer-Grenze zwischen Map 1 und den Mondlanden (Laufzeit). */
+/** Klare Fraktionsgrenze Westmeer (Sonnenbund ↔ Nachtwacht), offen (Laufzeit). */
 export const SEA_BARRIER_X = -470 * WORLD_SCALE;
-/** Fahrpreis Tiefenstadt ↔ Mondlande (Grauwacht ↔ Tiefenstadt bleibt frei). */
-export const MOND_TRAIN_PRICE = 60;
-/** Fahrpreis Tiefenstadt ↔ Sturmlande (Stufe 64, Fraktion 3). */
-export const STURM_TRAIN_PRICE = 60;
+/** Klare Fraktionsgrenze Sturmmeer (Nachtwacht ↔ Sturmklinge), offen (Laufzeit). */
+export const BORDER_Z = 470 * WORLD_SCALE;
 export interface MapDef {
   id: MapId;
   name: string;
@@ -1854,28 +1857,34 @@ export interface MapDef {
   minX: number; maxX: number; minZ: number; maxZ: number;
 }
 export const MAP_DEFS: Record<MapId, MapDef> = {
-  auralis: { id: "auralis", name: "Auralis", owner: "Fraktion 1 · Sonnenbund", minX: -470 * WORLD_SCALE, maxX: 980 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 340 * WORLD_SCALE },
-  mondlande: { id: "mondlande", name: "Mondlande", owner: "Fraktion 2 · Nachtwacht", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 340 * WORLD_SCALE },
-  // Stufe 64 (Rainer): Fraktion 3 fertig – Sturmlande der Sturmklinge,
-  // eigene Map im Süden (rot/Messing, Leuchttürme, Klingenhafen).
-  sturmlande: { id: "sturmlande", name: "Sturmlande", owner: "Fraktion 3 · Sturmklinge", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: 620 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
-  tiefenstadt: { id: "tiefenstadt", name: "Tiefenstadt", owner: "Neutrale Unterstadt", minX: 3760, maxX: 4240, minZ: 1910, maxZ: 2390 },
+  // Stufe 66: EINE große Map – ganze Oberwelt auf einer Karte.
+  auralis: { id: "auralis", name: "Auralis – eine große Map", owner: "Alle Fraktionen · klare Grenzen · Frieden", minX: -1450 * WORLD_SCALE, maxX: 980 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
+  // Gebiets-Definitionen (Beschriftung/Grenzen), keine eigenen Maps mehr.
+  mondlande: { id: "mondlande", name: "Mondlande", owner: "Fraktion 2 · Nachtwacht", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: -800 * WORLD_SCALE, maxZ: 470 * WORLD_SCALE },
+  sturmlande: { id: "sturmlande", name: "Sturmlande", owner: "Fraktion 3 · Sturmklinge", minX: -1450 * WORLD_SCALE, maxX: -470 * WORLD_SCALE, minZ: 470 * WORLD_SCALE, maxZ: 1580 * WORLD_SCALE },
+  tiefenstadt: { id: "tiefenstadt", name: "Tiefenstadt", owner: "Neutrale Unterstadt · Tunnel", minX: 3760, maxX: 4240, minZ: 1910, maxZ: 2390 },
 };
-/** Auf welcher Map liegt eine Weltposition? "instanz" = Dungeon/Haus/Raid. */
+/** Auf welcher Map liegt eine Weltposition? "instanz" = Dungeon/Haus/Raid.
+ *  Stufe 66: Die ganze Oberwelt ist EINE Map ("auralis"). */
 export function mapIdAt(x: number, z: number): MapId | "instanz" {
   const t = MAP_DEFS.tiefenstadt;
   if (x >= t.minX && x <= t.maxX && z >= t.minZ && z <= t.maxZ) return "tiefenstadt";
   if (x > 2000) return "instanz";
-  if (x < SEA_BARRIER_X && z >= 620 * WORLD_SCALE) return "sturmlande";
-  return x < SEA_BARRIER_X ? "mondlande" : "auralis";
+  return "auralis";
 }
 /** Liegen zwei Positionen auf derselben Map (Schnellreise/Respawn-Regel)? */
 export function sameMap(ax: number, az: number, bx: number, bz: number): boolean {
   return mapIdAt(ax, az) === mapIdAt(bx, bz);
 }
-/** Heimat-Map einer Fraktion (jede Fraktion nur ihre eigene Map). */
-export function factionHomeMap(faction: FactionId): MapId {
-  return faction === "nachtwacht" ? "mondlande" : faction === "sturmklinge" ? "sturmlande" : "auralis";
+/** Heimatgebiet einer Fraktion (Stufe 66: alles eine Map). */
+export function factionHomeMap(_faction: FactionId): MapId {
+  return "auralis";
+}
+/** Fraktionsgebiet an einer Position (klare Grenzen, Stufe 66). */
+export function territoryAt(x: number, z: number): { id: string; name: string; owner: FactionId } {
+  if (x < SEA_BARRIER_X && z >= BORDER_Z) return { id: "sturmlande", name: "Sturmlande", owner: "sturmklinge" };
+  if (x < SEA_BARRIER_X) return { id: "mondlande", name: "Mondlande", owner: "nachtwacht" };
+  return { id: "auralis", name: "Sonnenbund-Land", owner: "sonnenbund" };
 }
 
 /** Alle Berufs-Stationen der Tiefenstadt (Meisterhallen im Norden). */
@@ -2155,16 +2164,13 @@ export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (t
 }
 
 /**
- * Stufe 60/61 (Rainer): Fraktion 2 – die Nachtwacht hat ihre eigene
- * große Map, die Mondlande im Westen. Seit Stufe 61 gilt: KEIN
- * Schwimmen und KEIN Schiff zwischen den Fraktions-Maps, nur der Zug
- * durch die neutrale Tiefenstadt (Grauwacht ↔ Tiefenstadt ↔
- * Mondbahnhof Noctara). Wer als fremde Fraktion in einer Siedlung der
- * anderen Map steht, wird von den Stadtwächtern (mit Level, Stufe 62) gewarnt und nach
- * 8 Sekunden Gnadenfrist von ihnen selbst angegriffen (GUARD_ZONES). Normale Feinde bleiben
- * weiterhin aus Städten/Dörfern/Quest-Gebieten draußen (Stufe 57).
- * Seit Stufe 64 hat auch die Sturmklinge ihre eigene Map (Sturmlande
- * im Süden, Klingenhafen); nur Fraktion 4 ist noch nicht gebaut.
+ * Stufe 66/67 (Rainer): Alle Fraktionen auf EINER großen Map.
+ * Sonnenbund (Grauwacht), Nachtwacht (Mondlande, Noctara) und
+ * Sturmklinge (Sturmlande, Klingenhafen) spawnen in ihrem Gebiet,
+ * Grenzen sind klar markiert, aber offen: Westdamm, Süddamm,
+ * Schwimmen und die kostenlosen Tunnel in die neutrale
+ * Tiefenstadt verbinden alles. Kein Zug mehr (Stufe 67), NPCs und
+ * Wachen greifen niemanden an. Nur Fraktion 4 ist noch nicht gebaut.
  * Koordinaten in der 1326-m-Welt (Laufzeit).
  */
 export const FACTION_TERRITORIES: {
@@ -2184,22 +2190,14 @@ export function factionSpawn(faction: FactionId): { x: number; z: number; city: 
 }
 
 /**
- * Stufe 62 (Rainer): Stadtwächter mit Level – KEIN Schaden mehr aus
- * der Luft. In jeder Siedlung stehen echte, sichtbare Wächter-NPCs.
- * Alle Wächter einer Siedlung haben dasselbe Level; je weiter man
- * vom Anfangsgebiet wegkommt, desto höher ist es:
- *  - Anfangsgebiet (Grauwacht/Grünau, Silberhain): Level 10
- *  - Dörfer/Häfen weiter draußen: Level 15–25
- *  - Hauptstädte/Endgame-Orte: Noctara 35, Auralia 40
- * Steht ein Spieler als fremde Fraktion in einer Siedlung, kommen die
- * Wächter sichtbar auf ihn zu, warnen ihn und greifen nach 8 Sekunden
- * Gnadenfrist selbst an (Nahkampf + sichtbare Schüsse aus ihrer Hand,
- * engine.ts updateFactionTerritory/updateNpcs). `guards` = zusätzliche
- * Wächter, die spawnNpcs dort platziert (zu den benannten Wachen dazu).
- * Jede Fraktion ist auf den fremden Maps fremd: Nachtwacht und
- * Sturmklinge auf Map 1, Sonnenbund und Sturmklinge in den
- * Mondlanden, Sonnenbund und Nachtwacht in den Sturmlanden
- * (Stufe 64). Tiefenstadt bleibt neutral.
+ * Stufe 62/66 (Rainer): Stadtwächter mit Level in jeder Siedlung
+ * (Anfangsgebiet Level 10, weiter draußen höher, Noctara 35,
+ * Auralia 40, alle Wächter einer Siedlung identisch).
+ * Stufe 66: NPCs GREIFEN NICHT AN. Die Wachen sind friedlich –
+ * sie begrüßen Besucher jeder Fraktion, patrouillieren und
+ * verteidigen ihre Siedlung nur gegen Monster/Kreaturen draußen.
+ * `hostileTo` ist deshalb überall leer. `guards` = zusätzliche
+ * Wächter, die spawnNpcs dort platziert (zu den benannten dazu).
  * Koordinaten hier sind Laufzeit-Meter (Rohkoordinaten × WORLD_SCALE).
  */
 export interface GuardZone {
@@ -2211,54 +2209,58 @@ export interface GuardZone {
   guards: number;
 }
 export const GUARD_ZONES: GuardZone[] = [
-  // Mondlande (Fraktion 2 · Nachtwacht) – alle Fremden werden angegriffen.
+  // Mondlande (Fraktion 2 · Nachtwacht) – friedlich, alle willkommen.
   // Level steigt mit der Entfernung vom Anfangsgebiet Silberküste.
-  { place: "Silberhain", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -700 * WORLD_SCALE, z: -80 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 10, guards: 2 },
-  { place: "Silberdorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -800 * WORLD_SCALE, z: 120 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
-  { place: "Mondhafen", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -640 * WORLD_SCALE, z: 190 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
-  { place: "Mondbahnhof Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 34 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Schattenlager", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1180 * WORLD_SCALE, z: 40 * WORLD_SCALE, r: 40 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Sternenau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1140 * WORLD_SCALE, z: -360 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
-  { place: "Noctara", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
-  { place: "Kristalldorf", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1220 * WORLD_SCALE, z: -180 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 35, guards: 3 },
+  { place: "Silberhain", owner: "nachtwacht", hostileTo: [], x: -700 * WORLD_SCALE, z: -80 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Silberdorf", owner: "nachtwacht", hostileTo: [], x: -800 * WORLD_SCALE, z: 120 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Mondhafen", owner: "nachtwacht", hostileTo: [], x: -640 * WORLD_SCALE, z: 190 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Mondtunnel Noctara", owner: "nachtwacht", hostileTo: [], x: -1020 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 34 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Schattenlager", owner: "nachtwacht", hostileTo: [], x: -1180 * WORLD_SCALE, z: 40 * WORLD_SCALE, r: 40 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sternenau", owner: "nachtwacht", hostileTo: [], x: -1140 * WORLD_SCALE, z: -360 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Noctara", owner: "nachtwacht", hostileTo: [], x: -1020 * WORLD_SCALE, z: -40 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
+  { place: "Kristalldorf", owner: "nachtwacht", hostileTo: [], x: -1220 * WORLD_SCALE, z: -180 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 35, guards: 3 },
   // Stufe 63: neue Bauerndörfer – Wachen-Level steigt je Gebiet
-  { place: "Silberacker", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -724 * WORLD_SCALE, z: 28 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 12, guards: 2 },
-  { place: "Lichterau", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1004 * WORLD_SCALE, z: -216 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 18, guards: 2 },
-  { place: "Moorhof", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1084 * WORLD_SCALE, z: 132 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Sternenfeld", owner: "nachtwacht", hostileTo: ["sonnenbund", "sturmklinge"], x: -1004 * WORLD_SCALE, z: -452 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 25, guards: 2 },
-  // Map 1 (Fraktion 1) – die Nachtwacht ist hier die fremde Fraktion.
+  { place: "Silberacker", owner: "nachtwacht", hostileTo: [], x: -724 * WORLD_SCALE, z: 28 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 12, guards: 2 },
+  { place: "Lichterau", owner: "nachtwacht", hostileTo: [], x: -1004 * WORLD_SCALE, z: -216 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Moorhof", owner: "nachtwacht", hostileTo: [], x: -1084 * WORLD_SCALE, z: 132 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Sternenfeld", owner: "nachtwacht", hostileTo: [], x: -1004 * WORLD_SCALE, z: -452 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 25, guards: 2 },
+  // Sonnenbund-Land (Fraktion 1) – friedlich, alle willkommen.
   // Anfangsgebiet Grauwacht/Grünau Level 10, weiter draußen höher.
-  { place: "Grauwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 0 * WORLD_SCALE, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE, level: 10, guards: 4 },
-  { place: "Grünau", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -98 * WORLD_SCALE, z: 48 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 10, guards: 2 },
-  { place: "Rebenhain", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
-  { place: "Festung Sturmwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 88 * WORLD_SCALE, z: 14 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 18, guards: 2 },
-  { place: "Windhöhe-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -198 * WORLD_SCALE, z: -32 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 18, guards: 2 },
-  { place: "Salzhafen", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
-  { place: "Frostmark-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -150 * WORLD_SCALE, z: -185 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Nebelmoor-Lager", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 172 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Oasen-Camp", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 228 * WORLD_SCALE, z: -50 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
-  { place: "Aschenwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, r: 42 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Sturmhafen", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: -285 * WORLD_SCALE, z: 228 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Yumara", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 235 * WORLD_SCALE, z: 222 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 30, guards: 3 },
-  { place: "Feste Königsblick", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 30 * WORLD_SCALE, z: -430 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 35, guards: 3 },
-  { place: "Smaragdwacht", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 560 * WORLD_SCALE, z: -120 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 38, guards: 3 },
-  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: ["nachtwacht", "sturmklinge"], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE, level: 40, guards: 6 },
-  // Sturmlande (Fraktion 3 · Sturmklinge) – alle Fremden werden angegriffen.
+  { place: "Grauwacht", owner: "sonnenbund", hostileTo: [], x: 0 * WORLD_SCALE, z: 72 * WORLD_SCALE, r: 70 * WORLD_SCALE, level: 10, guards: 4 },
+  { place: "Grünau", owner: "sonnenbund", hostileTo: [], x: -98 * WORLD_SCALE, z: 48 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Rebenhain", owner: "sonnenbund", hostileTo: [], x: -258 * WORLD_SCALE, z: 52 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Festung Sturmwacht", owner: "sonnenbund", hostileTo: [], x: 88 * WORLD_SCALE, z: 14 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Windhöhe-Lager", owner: "sonnenbund", hostileTo: [], x: -198 * WORLD_SCALE, z: -32 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Salzhafen", owner: "sonnenbund", hostileTo: [], x: -165 * WORLD_SCALE, z: 92 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Frostmark-Lager", owner: "sonnenbund", hostileTo: [], x: -150 * WORLD_SCALE, z: -185 * WORLD_SCALE, r: 38 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Nebelmoor-Lager", owner: "sonnenbund", hostileTo: [], x: 172 * WORLD_SCALE, z: 66 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Oasen-Camp", owner: "sonnenbund", hostileTo: [], x: 228 * WORLD_SCALE, z: -50 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 20, guards: 2 },
+  { place: "Aschenwacht", owner: "sonnenbund", hostileTo: [], x: 208 * WORLD_SCALE, z: -188 * WORLD_SCALE, r: 42 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sturmhafen", owner: "sonnenbund", hostileTo: [], x: -285 * WORLD_SCALE, z: 228 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Yumara", owner: "sonnenbund", hostileTo: [], x: 235 * WORLD_SCALE, z: 222 * WORLD_SCALE, r: 46 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Feste Königsblick", owner: "sonnenbund", hostileTo: [], x: 30 * WORLD_SCALE, z: -430 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 35, guards: 3 },
+  { place: "Smaragdwacht", owner: "sonnenbund", hostileTo: [], x: 560 * WORLD_SCALE, z: -120 * WORLD_SCALE, r: 72 * WORLD_SCALE, level: 38, guards: 3 },
+  { place: "Kronenstadt Auralia", owner: "sonnenbund", hostileTo: [], x: 660 * WORLD_SCALE, z: -440 * WORLD_SCALE, r: 110 * WORLD_SCALE, level: 40, guards: 6 },
+  // Sturmlande (Fraktion 3 · Sturmklinge) – friedlich, alle willkommen.
   // Anfangsgebiet Rotsegel Level 10, Hauptstadt Klingenhafen Level 35.
-  { place: "Rotsegel", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -700 * WORLD_SCALE, z: 760 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 10, guards: 2 },
-  { place: "Sturmacker", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -800 * WORLD_SCALE, z: 1080 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 15, guards: 2 },
-  { place: "Segelhafen", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -640 * WORLD_SCALE, z: 1180 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
-  { place: "Mühlenau", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1004 * WORLD_SCALE, z: 1240 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 18, guards: 2 },
-  { place: "Klingenlager", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1180 * WORLD_SCALE, z: 820 * WORLD_SCALE, r: 40 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Sturmbahnhof Klingenhafen", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1020 * WORLD_SCALE, z: 1086 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 25, guards: 2 },
-  { place: "Felsenwacht", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1220 * WORLD_SCALE, z: 1080 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
-  { place: "Wrackdorf", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1140 * WORLD_SCALE, z: 1400 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
-  { place: "Klingenhafen", owner: "sturmklinge", hostileTo: ["sonnenbund", "nachtwacht"], x: -1020 * WORLD_SCALE, z: 980 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
+  { place: "Rotsegel", owner: "sturmklinge", hostileTo: [], x: -700 * WORLD_SCALE, z: 760 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 10, guards: 2 },
+  { place: "Sturmacker", owner: "sturmklinge", hostileTo: [], x: -800 * WORLD_SCALE, z: 1080 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 15, guards: 2 },
+  { place: "Segelhafen", owner: "sturmklinge", hostileTo: [], x: -640 * WORLD_SCALE, z: 1180 * WORLD_SCALE, r: 56 * WORLD_SCALE, level: 20, guards: 3 },
+  { place: "Mühlenau", owner: "sturmklinge", hostileTo: [], x: -1004 * WORLD_SCALE, z: 1240 * WORLD_SCALE, r: 48 * WORLD_SCALE, level: 18, guards: 2 },
+  { place: "Klingenlager", owner: "sturmklinge", hostileTo: [], x: -1180 * WORLD_SCALE, z: 820 * WORLD_SCALE, r: 40 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Sturmtunnel Klingenhafen", owner: "sturmklinge", hostileTo: [], x: -1020 * WORLD_SCALE, z: 1086 * WORLD_SCALE, r: 36 * WORLD_SCALE, level: 25, guards: 2 },
+  { place: "Felsenwacht", owner: "sturmklinge", hostileTo: [], x: -1220 * WORLD_SCALE, z: 1080 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Wrackdorf", owner: "sturmklinge", hostileTo: [], x: -1140 * WORLD_SCALE, z: 1400 * WORLD_SCALE, r: 50 * WORLD_SCALE, level: 30, guards: 3 },
+  { place: "Klingenhafen", owner: "sturmklinge", hostileTo: [], x: -1020 * WORLD_SCALE, z: 980 * WORLD_SCALE, r: 112 * WORLD_SCALE, level: 35, guards: 6 },
 ];
 export function guardZoneAt(x: number, z: number, faction: FactionId): GuardZone | null {
   return GUARD_ZONES.find(
     (g) => g.hostileTo.includes(faction) && Math.hypot(x - g.x, z - g.z) <= g.r,
   ) ?? null;
+}
+/** Siedlung an einer Position (Stufe 66: Willkommen statt Warnung). */
+export function settlementZoneAt(x: number, z: number): GuardZone | null {
+  return GUARD_ZONES.find((g) => Math.hypot(x - g.x, z - g.z) <= g.r) ?? null;
 }
 
 /** An der Handelsstation handelbare Waren. */
@@ -2835,7 +2837,7 @@ const REGIONS_RAW: RegionDef[] = [
   // Ostlande östlich der bisherigen Welt (ca. 640 × 740 m neues Land roh).
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", x: 620, z: -140, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Silber & Smaragd-Beute", levelMin: 28, levelMax: 38, r: 345, settlement: "Smaragdwacht & Kronenstadt Auralia", biome: "Dichter Smaragdwald, Smaragdsee, Kristallruinen, Kronenstadt Auralia und Bergkette am fernen Ostrand" }, // Stufe 57
   // Stufe 60/61 (Rainer): Fraktion 2 – die Mondlande, eigene Map der
-  // Nachtwacht im Westen (ca. 840 × 960 m). Seit Stufe 61 nur per Zug
+  // Nachtwacht im Westen (ca. 840 × 960 m). Seit Stufe 66 auf der einen großen Map (Westdamm/Tunnel)
   // durch die neutrale Tiefenstadt erreichbar, nicht übers Meer.
   { id: "silberkueste", name: "Silberküste (Mondlande)", x: -720, z: 110, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Hafenmarkt Mondhafen", r: 190, levelMin: 1, levelMax: 12, settlement: "Mondhafen, Silberdorf & Silberhain", biome: "Silberne Küste, Mondhafen, Silberdorf, Silberhain und lichte Mondwiesen" },
   { id: "noctara", name: "Noctara & Mondwald (Mondlande)", x: -990, z: -80, initialHolder: "nachtwacht", bonus: "+10 % XP in der Region, Tribut, Mondmarkt & Archive", r: 230, levelMin: 1, levelMax: 16, settlement: "Hauptstadt Noctara", biome: "Hauptstadt Noctara, dunkler Mondwald und Mondblumen-Lichtungen" },
@@ -2960,16 +2962,14 @@ const ZONE_ROUTE_RAW: ZoneRouteDef[] = [
   { id: "dschungel", name: "Yumara (Dschungelinsel)", levelMin: 23, levelMax: 28, x: 235, z: 222, r: 120, hint: "Schiff ab Salzhafen (Kai, Taste E, 60 Gold) ins Südostmeer." },
   { id: "koenigssteppe", name: "Königssteppe (Nordlande)", levelMin: 24, levelMax: 32, x: 30, z: -430, r: 270, hint: "Durchs Nordtor hinter der Nordwildnis in die weite Königssteppe zur Feste Königsblick." },
   { id: "smaragdlande", name: "Smaragdlande (Ostlande)", levelMin: 28, levelMax: 36, x: 560, z: -120, r: 300, hint: "Durchs Osttor östlich des Sandmeers (oder über Aschenwacht/Nebelmoor) in die Smaragdlande nach Smaragdwacht." },
-  // Stufe 60/61: Mondlande – eigene Map der Nachtwacht, nur per Zug
-  // durch die neutrale Tiefenstadt (kein Schiff, kein Schwimmen)
-  { id: "silberkueste", name: "Silberküste & Mondhafen", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Eigene Map der Nachtwacht: Nur per Zug durch die neutrale Tiefenstadt (Grauwacht → Tiefenstadt → Mondbahnhof Noctara, 60 Gold). Übers Westmeer kommt niemand – Schwimmen und Schiffe sind gesperrt." },
-  { id: "noctara", name: "Noctara & Mondwald", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Von Mondhafen über Silberdorf nach Westen in die Hauptstadt Noctara (Mondbahnhof südlich vor dem Südtor). Fremde Fraktionen werden in allen Mondlande-Siedlungen von den Wachen angegriffen!" },
+  // Stufe 60/66: Mondlande – Heimat der Nachtwacht auf der einen großen Map (Westdamm/Tunnel)
+  { id: "silberkueste", name: "Silberküste & Mondhafen (Mondlande)", levelMin: 1, levelMax: 12, x: -720, z: 110, r: 190, hint: "Mondlande der Nachtwacht auf der einen großen Map: über den Westdamm bei Silberhain, schwimmend übers Westmeer oder durch den Tunnel (Mondtunnel Noctara → neutrale Tiefenstadt → Grauwacht), alles kostenlos und friedlich." },
+  { id: "noctara", name: "Noctara & Mondwald (Mondlande)", levelMin: 1, levelMax: 16, x: -990, z: -80, r: 230, hint: "Von Mondhafen über Silberdorf nach Westen in die Hauptstadt Noctara (Mondtunnel südlich vor dem Südtor). Alle Fraktionen sind willkommen – die Wachen greifen niemanden an." },
   { id: "sternenlande", name: "Sternenlande & Mondsee", levelMin: 12, levelMax: 26, x: -1030, z: -430, r: 300, hint: "Von Noctara nach Nordwesten: Mondsee, Sternenau und die Mondspitze." },
   { id: "schattenlande", name: "Schattenlande & Leerenruinen", levelMin: 16, levelMax: 36, x: -1230, z: -120, r: 330, hint: "Schattenmoor, Kristallberge und Weltboss Selunara in den Leerenruinen im fernen Nordwesten." },
-  // Stufe 64: Sturmlande – eigene Map der Sturmklinge, nur per Zug
-  // durch die neutrale Tiefenstadt (kein Schiff, kein Schwimmen)
-  { id: "rotkueste", name: "Rotküste & Rotsegel", levelMin: 1, levelMax: 12, x: -720, z: 800, r: 190, hint: "Eigene Map der Sturmklinge: Nur per Sturmzug durch die neutrale Tiefenstadt (Grauwacht → Tiefenstadt → Sturmbahnhof Klingenhafen, 60 Gold). Übers Sturmmeer kommt niemand – Schwimmen und Schiffe sind gesperrt." },
-  { id: "klingenhafen", name: "Klingenhafen & Rotwald", levelMin: 1, levelMax: 23, x: -990, z: 1000, r: 230, hint: "Von Rotsegel nach Westen in die Hauptstadt Klingenhafen (Sturmbahnhof südlich vor dem Südtor). Fremde Fraktionen werden in allen Sturmlande-Siedlungen von den Wachen angegriffen!" },
+  // Stufe 64/66: Sturmlande – Heimat der Sturmklinge auf der einen großen Map (Süddamm/Tunnel)
+  { id: "rotkueste", name: "Rotküste & Rotsegel", levelMin: 1, levelMax: 12, x: -720, z: 800, r: 190, hint: "Sturmlande der Sturmklinge auf der einen großen Map: über den Süddamm von Noctara nach Klingenhafen, schwimmend übers Sturmmeer oder durch den Tunnel (Sturmtunnel Klingenhafen → neutrale Tiefenstadt), alles kostenlos und friedlich." },
+  { id: "klingenhafen", name: "Klingenhafen & Rotwald", levelMin: 1, levelMax: 23, x: -990, z: 1000, r: 230, hint: "Von Rotsegel nach Westen in die Hauptstadt Klingenhafen (Sturmtunnel südlich vor dem Südtor). Alle Fraktionen sind willkommen – die Wachen greifen niemanden an." },
   { id: "sturmsee", name: "Sturmsee & Mühlenau", levelMin: 12, levelMax: 26, x: -950, z: 1280, r: 300, hint: "Von Klingenhafen nach Süden: Sturmsee, Segelhafen, Mühlenau und die Wrackruinen." },
   { id: "klingenberge", name: "Klingenberge & Wrackruinen", levelMin: 16, levelMax: 36, x: -1230, z: 1200, r: 330, hint: "Felsenwacht, Klingenminen und Weltboss Vharra in den Wrackruinen im fernen Südwesten." },
 ];
@@ -2988,15 +2988,15 @@ export function zoneLevelLabel(zoneName: string): string {
     ["Ostmark", 18, 24], ["Westwald", 12, 16], ["Frostpass", 16, 21],
     ["Aschenrand", 22, 27], ["Nordwildnis", 10, 15], ["Dorf Grünau", 5, 10],
     ["Sturmblick", 18, 24], ["Blattheim", 32, 40], ["Tempelruinen", 32, 40],
-    ["Handwerksviertel", 1, 10], ["Gildenhalle", 1, 10], ["Tiefenbahnhof", 1, 10],
+    ["Handwerksviertel", 1, 10], ["Gildenhalle", 1, 10], ["Tiefentunnel", 1, 10],
     ["Mondhafen", 1, 12], ["Silberdorf", 1, 12], ["Silberküste", 1, 12], // Stufe 60
     ["Noctara", 1, 16], ["Mondwald", 1, 16], ["Mondsee", 12, 26],
     ["Sternenau", 12, 26], ["Mondspitze", 16, 30], ["Schattenmoor", 16, 30],
     ["Schattenlager", 16, 30], ["Kristallberge", 22, 34], ["Leerenruinen", 26, 36],
-    ["Kristalldorf", 20, 28], ["Silberhain", 6, 12], ["Mondbahnhof", 1, 16], // Stufe 61
+    ["Kristalldorf", 20, 28], ["Silberhain", 6, 12], ["Mondtunnel", 1, 16], // Stufe 61
     ["Silberacker", 6, 13], ["Lichterau", 10, 18], ["Moorhof", 12, 20], ["Sternenfeld", 16, 26], // Stufe 63 Bauerndörfer
     ["Rotsegel", 1, 12], ["Sturmacker", 8, 16], ["Segelhafen", 12, 20], ["Mühlenau", 14, 22], // Stufe 64 Sturmlande
-    ["Klingenhafen", 1, 23], ["Rotwald", 8, 18], ["Sturmsee", 12, 26], ["Sturmbahnhof", 1, 16],
+    ["Klingenhafen", 1, 23], ["Rotwald", 8, 18], ["Sturmsee", 12, 26], ["Sturmtunnel", 1, 16],
     ["Felsenwacht", 20, 30], ["Wrackdorf", 20, 30], ["Klingenlager", 16, 26], ["Klingenberge", 20, 34],
     ["Wrackruinen", 24, 36], ["Sturmlaterne", 24, 34],
     ["Wildnis der Sturmlande", 10, 30], ["Wildnis der Mondlande", 8, 28], // Stufe 65
@@ -4784,7 +4784,7 @@ const SIDE_QUESTS_RAW: SideQuestDef[] = [
   { id: "sq_silber3", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Fischerin Alba Silber", title: "Holz für die Fischerboote", desc: "Für neue Boote in Silberhain brauche ich Holz: Sammle 10× Holz an den markierten Bäumen im Silberhain-Wald (Taste E).", kind: "gather", target: "holz", count: 10, xp: 420, gold: 340, x: -740, z: -60, recommendedLevel: 10 },
   { id: "sq_silber4", chain: "dorfleben-silberkueste", chainName: "Dorfleben · Silberküste", giver: "Dorfälteste Mira Silber", title: "Mondbären im Mondwald", desc: "Mondbären sind aus dem Mondwald an die Silberküste gewandert und plündern die Vorräte. Erlege 5 von ihnen westlich von Silberdorf.", kind: "kill", target: "mondbaer", count: 5, xp: 620, gold: 520, gearQuality: 0.55, rewardTitle: "Freund der Silberküste", x: -880, z: 90, recommendedLevel: 12 },
   // Hafenleben Mondhafen
-  { id: "sq_mondhafen1", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Kein Schiff über das Westmeer", desc: "Merke dir, Reisender: Über das Westmeer fährt kein Schiff und niemand schwimmt hinüber – die Strömung ist unüberwindbar. Zwischen den Fraktions-Maps geht es nur per Zug durch die neutrale Tiefenstadt. Sieh dir den Mondbahnhof südlich vor Noctara an.", kind: "visit", target: "mondbahnhof", count: 1, xp: 300, gold: 200, x: -1020, z: 66, recommendedLevel: 8 },
+  { id: "sq_mondhafen1", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Der Weg über das Westmeer", desc: "Merke dir, Reisender: Alles ist eine große Map. Über das Westmeer führt der Westdamm bei Silberhain, und der Mondtunnel südlich vor Noctara geht kostenlos in die Unterstadt. Sieh dir den Mondtunnel an.", kind: "visit", target: "mondbahnhof", count: 1, xp: 300, gold: 200, x: -1020, z: 66, recommendedLevel: 8 },
   { id: "sq_mondhafen2", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Hafenmeisterin Ondine Mond", title: "Strandräuber am Kai", desc: "Strandräuber lauern westlich von Mondhafen auf unsere Fischer. Vertreibe 8 von ihnen – im Hafen selbst halten die Wachen alles feindfrei.", kind: "kill", target: "strandpirat-mond", count: 8, xp: 480, gold: 400, x: -720, z: 210, recommendedLevel: 10 },
   { id: "sq_mondhafen3", chain: "hafenleben-mondhafen", chainName: "Hafenleben · Mondhafen", giver: "Lagerverwalter Bram Mond", title: "Ware für den Mondmarkt", desc: "Stelle 5 Gegenstände an der Werkbank in Mondhafen oder Noctara her – der Mondmarkt zahlt für Handgemachtes aus den Mondlanden.", kind: "craft", target: "any", count: 5, xp: 560, gold: 520, x: -640, z: 190, recommendedLevel: 11 },
   // Sternenau & Mondsee
@@ -4883,7 +4883,7 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq64_felsen2", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Bergmann Odo Fels", title: "Silber aus den Klingenbergen", desc: "Baue 10× Silbererz an den Silberadern der Klingenberge ab (Taste E) – unsere Klippenschmiede macht daraus Klingen für die Sturmklinge.", kind: "gather", target: "silbererz", count: 10, xp: 1500, gold: 1300, x: -1300, z: 1240, recommendedLevel: 24 },
   { id: "sq64_felsen3", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Bäuerin Ilse Fels", title: "Geister in den Wrackruinen", desc: "Wrackgeister spuken in den Wrackruinen im Süden. Vernichte 8 von ihnen draußen bei den Ruinen – im Dorf halten die Wachen (Level 30) alles feindfrei.", kind: "kill", target: "wrackgeist", count: 8, xp: 1900, gold: 1600, x: -1260, z: 1480, recommendedLevel: 26 },
   { id: "sq64_felsen4", chain: "felsenwacht", chainName: "Felsenwacht · Klippendorf", giver: "Hofschulzin Fenja Fels", title: "Piraten am Klingenlager", desc: "Segelpiraten haben sich am Klingenlager nördlich der Felsenwacht festgesetzt. Vertreibe 9 von ihnen.", kind: "kill", target: "segelpirat", count: 9, xp: 2400, gold: 2050, gearQuality: 0.72, rewardTitle: "Freund der Felsenwacht", x: -1180, z: 820, recommendedLevel: 28 },
-  { id: "sq64_segel1", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Der Hafen Segelhafen", desc: "An der Ostküste liegt Segelhafen, unser Hafen mit roten Segeln und Leuchtturm. Reise dorthin – aber merk dir: Übers Meer fährt kein Schiff zwischen den Fraktions-Maps, nur der Zug durch die Tiefenstadt.", kind: "visit", target: "segelhafen", count: 1, xp: 950, gold: 780, x: -640, z: 1180, recommendedLevel: 16 },
+  { id: "sq64_segel1", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Der Hafen Segelhafen", desc: "An der Ostküste liegt Segelhafen, unser Hafen mit roten Segeln und Leuchtturm. Reise dorthin – über den Süddamm, schwimmend oder durch den Tunnel in die Tiefenstadt.", kind: "visit", target: "segelhafen", count: 1, xp: 950, gold: 780, x: -640, z: 1180, recommendedLevel: 16 },
   { id: "sq64_segel2", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Fischerin Runa Segel", title: "Fisch vom Kai", desc: "Fange 3 Fische am Kai von Segelhafen (Angelplatz am Steg, Taste E, Schwimmer beobachten).", kind: "gather", target: "fisch", count: 3, xp: 1200, gold: 1000, x: -640, z: 1236, recommendedLevel: 18 },
   { id: "sq64_segel3", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Hafenmeisterin Ondra Segel", title: "Krabben am Kai", desc: "Sturmkrabben knacken unsere Fässer am Strand südlich von Segelhafen. Erlege 8 von ihnen draußen an der Küste.", kind: "kill", target: "sturmkrabbe", count: 8, xp: 1450, gold: 1200, x: -600, z: 1260, recommendedLevel: 20 },
   { id: "sq64_segel4", chain: "segelhafen", chainName: "Segelhafen · Hafen der Sturmklinge", giver: "Kapitän Corvin Segel", title: "Die Sturmlaterne", desc: "Reise zur Sturmlaterne, unserem Leuchtturm im Süden der Sturmlande, und sieh dir das Sturmmeer von oben an.", kind: "visit", target: "sturmlaterne", count: 1, xp: 1850, gold: 1550, gearQuality: 0.7, rewardTitle: "Freund von Segelhafen", x: -760, z: 1460, recommendedLevel: 22 },
@@ -4904,12 +4904,12 @@ export const SIDE_QUESTS: SideQuestDef[] = [
   { id: "sq65_laterne1", chain: "sturmlaterne", chainName: "Sturmlaterne · Leuchtturm", giver: "Leuchtturmwärter Bram Laterne", title: "Spinnen unter der Laterne", desc: "Klippenspinnen nisten unter der Sturmlaterne und klettern nachts am Turm hoch. Erlege 8 von ihnen draußen an den Klippen.", kind: "kill", target: "klippenspinne", count: 8, xp: 2200, gold: 1850, x: -760, z: 1404, recommendedLevel: 24 },
   { id: "sq65_klingen5", chain: "klingenhafen", chainName: "Klingenhafen · Hauptstadt der Sturmklinge", giver: "Hauptmann Korvin Sturm", title: "Hexen über den Straßen", desc: "Sturmhexen treiben sich auf den Straßen südlich von Klingenhafen herum und verfluchen unsere Karawanen. Vertreibe 6 von ihnen.", kind: "kill", target: "sturmhexe", count: 6, xp: 2400, gold: 2050, tokens: 40, gearQuality: 0.76, rewardTitle: "Klingenwächter", x: -1040, z: 1360, recommendedLevel: 25 },
   ]),
-  // Zug & Unterstadt (Instanz-Koordinaten, nie skalieren)
-  { id: "sq_zug1", chain: "zug-unterstadt", chainName: "Zug & Unterstadt", giver: "Schaffnerin Nyra Mond", title: "Der Zug durch die Tiefenstadt", desc: "Ich fahre den Mondzug: Mondbahnhof Noctara ↔ Tiefenstadt (60 Gold). Von der Tiefenstadt geht es weiter nach Grauwacht auf Map 1. Übers Meer kommt dagegen niemand. Fahre einmal in die neutrale Tiefenstadt und sieh dir den Hauptbahnhof an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
+  // Tunnel & Unterstadt (Stufe 67: Zug komplett entfernt)
+  { id: "sq_zug1", chain: "tunnel-unterstadt", chainName: "Tunnel & Unterstadt", giver: "Tunnelwächterin Nyra Mond", title: "Der Tunnel durch die Tiefenstadt", desc: "Ich hüte den Mondtunnel: Mondtunnel Noctara ↔ Tiefenstadt, kostenlos zu Fuß – sprich mich an, ich erzähle dir die Geschichte vom Fraktionsland der Nachtwacht und lasse dich durch den Tunnel gehen. Von der Tiefenstadt geht es weiter nach Grauwacht oder Klingenhafen. Sieh dir einmal die Tunnelhalle der neutralen Tiefenstadt an.", kind: "visit", target: "tiefenstadt", count: 1, xp: 400, gold: 300, x: 4000, z: 2355, recommendedLevel: 5 },
   // Stufe 51: Tiefenstadt-Quests (Instanz-Koordinaten, nie skalieren)
-  { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Schaffnerin Mila", title: "Die Tiefenbahn", desc: "Vom Tiefenbahnhof in Grauwacht (Südwest, am Hafenweg) fährt die Tiefenbahn in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Steige mit E in den Zug und fahre hin. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
+  { id: "sq_tiefen1", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Tunnelwächterin Mila", title: "Der Tunnel in die Tiefenstadt", desc: "Vom Tiefentunnel in Grauwacht (Südwest, am Hafenweg) gehst du zu Fuß in die neutrale Tiefenstadt – die größte Stadt von Auralis, über viermal so groß wie Grauwacht. Tunnelwächterin Mila steht am Portal: Sprich sie an (E), sie erzählt dir die Geschichte vom Fraktionsland und lässt dich durch den Tunnel gehen – kostenlos. Dort ist kein Kampf: Alle Fraktionen sind friedlich.", kind: "visit", target: "tiefenstadt", count: 1, xp: 300, gold: 250, x: -28 * WORLD_SCALE, z: 118 * WORLD_SCALE, recommendedLevel: 5 },
   { id: "sq_tiefen2", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Der Friedensplatz", desc: "Willkommen in der Tiefenstadt! Sieh dir den Friedensplatz in der Stadtmitte an – Kristallherz, Brunnen und die Botschaften aller Fraktionen. Hier gilt der Stadtfrieden: Niemand kämpft hier.", kind: "visit", target: "tiefenstadt-friedensplatz", count: 1, xp: 320, gold: 260, x: 4000, z: 2150, recommendedLevel: 5 },
-  { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – die Tiefenbahn-Stationen bringen dich schnell durch die riesige Stadt.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
+  { id: "sq_tiefen3", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Friedenshüterin Alba", title: "Meisterhallen aller Berufe", desc: "Im Norden stehen die Meisterhallen: Alle Berufe für alle Fraktionen gemeinsam, mit dem besten Bonus im Spiel (+50 %). Besuche die Meisterhallen – von der Tunnelhalle im Süden läufst du durch die riesige Stadt nach Norden.", kind: "visit", target: "tiefenstadt-meisterhallen", count: 1, xp: 340, gold: 280, x: 4000, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen4", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Meisterschmiedin Bruna", title: "Handwerk der Tiefe", desc: "Stelle 3 Gegenstände an einer Station der Meisterhallen her (E an der Station, dann Rezept wählen). Hier arbeiten alle Fraktionen Seite an Seite.", kind: "craft", target: "any", count: 3, xp: 420, gold: 350, x: 3820, z: 1980, recommendedLevel: 6 },
   { id: "sq_tiefen5", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Händlerin Aya", title: "Markt der vier Banner", desc: "Besuche den Markt der vier Banner im Osten und die Bank der Tiefenstadt gleich daneben. In der Bank hast du Lagerplätze wie in WoW – aber Zugriff nur dort vor Ort, nie über das Menü.", kind: "visit", target: "tiefenstadt-bank", count: 1, xp: 380, gold: 400, x: 4150, z: 2215, recommendedLevel: 7 },
   { id: "sq_tiefen6", chain: "tiefenstadt", chainName: "Tiefenstadt", giver: "Wirtin Selma", title: "Wohnviertel & Kristallherz", desc: "Sieh dir das Wohnviertel im Westen an und kehre im Gasthaus „Zum Kristallherz“ ein. Mit E an der Tür setzt du es als Respawn. Danach kennst du die Tiefenstadt – draußen bleiben normale Feinde aus Städten/Dörfern draußen, aber fremde Stadtwächter mit Level greifen dich an (Stufe 62).", kind: "visit", target: "tiefenstadt-wohnviertel", count: 1, xp: 400, gold: 420, gearQuality: 0.5, rewardTitle: "Freund der Tiefenstadt", x: 3850, z: 2185, recommendedLevel: 7 },
@@ -5082,7 +5082,7 @@ export const VIEWPOINTS_RAW: ViewpointDef[] = [
   { id: "aussicht_mondspitze", name: "Mondspitze", desc: "Vom Wachturm siehst du über die ganzen Mondlande bis zu den Leerenruinen.", x: -760, z: -520 }, // Stufe 60
   { id: "aussicht_kristalldorf", name: "Kristalldorf", desc: "Violette Kristalle glitzern über den Dächern des Bergdorfs der Nachtwacht.", x: -1220, z: -196 }, // Stufe 61
   { id: "aussicht_silberhain", name: "Silberhain", desc: "Silberne Birken, Fischerboote und das unüberquerbare Westmeer.", x: -700, z: -96 }, // Stufe 61
-  { id: "aussicht_mondbahnhof", name: "Mondbahnhof Noctara", desc: "Der Zug aus der Tiefenstadt hält vor den Toren von Noctara – der einzige Weg zwischen den Fraktions-Maps.", x: -1020, z: 66 }, // Stufe 61
+  { id: "aussicht_mondbahnhof", name: "Mondtunnel Noctara", desc: "Der Tunnel in die neutrale Tiefenstadt liegt vor den Toren von Noctara – kostenlos zu Fuß, wie Westdamm und Süddamm.", x: -1020, z: 66 },
 ];
 
 export const VIEWPOINTS: ViewpointDef[] = scaleXZ(VIEWPOINTS_RAW);

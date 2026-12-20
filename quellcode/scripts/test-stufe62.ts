@@ -22,7 +22,7 @@ const W = (v: number) => v * WORLD_SCALE;
 
 check("Version v6.9 Stufe 69 + Package 6.9.0",
   sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0");
-check("Editor v1.9.18 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
+check("Editor v1.9.19 (Sync Stufe 69) (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 check("Entwickler/Produktion boses & GeForce008 erhalten",
   sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"')
   && sponsors.includes('PRODUCTION_LABEL = "Produktion von boses & GeForce008"'));

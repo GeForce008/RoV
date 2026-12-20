@@ -21,9 +21,9 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.9 Stufe 69 (Stufe-63-Inhalte enthalten), Editor v1.9.18 unverändert",
+check("Version v6.9 Stufe 69 (Stufe-63-Inhalte enthalten), Editor v1.9.19 (Sync Stufe 69)",
   sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"')
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 
 // Bauerndörfer der Mondlande
 const doerfer = ["Silberacker", "Lichterau", "Moorhof", "Sternenfeld"];

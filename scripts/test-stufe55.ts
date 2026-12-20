@@ -22,7 +22,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 
 check("Version v6.9 Stufe 69 (Stufe-55-Länder erhalten)",
   sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0");
-check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
+check("Editor v1.9.10 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 check("POIs Nord + Ost vorhanden",
   ["nordtor", "koenigssteppe", "spiegelsee", "koenigsruinen", "turmderwinde",
    "osttor", "smaragdlande", "smaragdsee", "kristallruinen", "morgenroeteturm", "smaragdwald"]

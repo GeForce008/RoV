@@ -27,7 +27,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 
 check("Version v6.9 Stufe 69 + Package 6.9.0",
   sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0");
-check("Editor v1.9.18 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
+check("Editor v1.9.19 (Sync Stufe 69) (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
 const terr = FACTION_TERRITORIES.find((t) => t.faction === "nachtwacht");

@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-20 – Editor v1.9.19 Sync auf Spiel v6.9 / Stufe 69 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `e315daa` (Spiel v6.9/Stufe 69, Editor v1.9.18). Ronny ausdrücklich: „Ja, Repo-Code ausführen und Editor auf Stufe 69 synchronisieren“, neue Regel: erst lokal fertig bauen/testen, dann gebündelt hochladen (möglichst wenige Freigabekarten).
+- Editor aus aktuellem `quellcode/` neu gebaut (nur `dist/editor.html` als `editor.html`): Stufe 69 auch im Editor sichtbar/editierbar – ein Festland statt Meer (West-/Südgrenzland, Mittelland, `buildFestland69`), Platz der Mitte roh (-470,470) mit Tunnelportal, Tunnelwächterin Edda, Tunnel vier Ausgänge (`tunnel-in-mitte`/`tunnel-out-mitte`), Questkette Mitte & Festland. Kollision/Gebiete-Menü aus v1.9.18 erhalten (Anzeige standardmäßig aus/dezent, Haus-Kollision strikt am Haus, Gebiete-Menü mit Dungeon-Innenraum/Eingang). `EDITOR_VERSION` v1.9.19 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Tests auf v1.9.19 gehoben, neuer Test `scripts/test-editor-v1919.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v6.9, `quellcode/package.json`, `welt-overrides.json` und Audio nicht angefasst (SHA256 vor/nach gleich). Lokale Testkopie Editor v1.10.0 NICHT veröffentlicht. Editor ohne Audio, kein Artifact/WebGPU/Auto-Qualität.
+- Prüfung: Typecheck, Editor v1.9.19, Editor-Boot, Löschungen, Stufe 69, v682-Editor (Kollision/Gebiete), Cloud-Test grün, Schutz-Check `index.html` 17/17 (Audio 499 extern ?v=69, Cloud einmal). Sichtprüfung Ronny offen (Editor-App neu starten, v1.9.19, Platz der Mitte/Festland ansehen, Gebiete-Menü).
+
 ## 2026-12-20 – Spiel v6.9 / Stufe 69 (Muse, Rainer: „sind nicht zusammen!“ + „Länder zusammen, Unterstadt Mitte Tunnel“ + „Ja, trotz Warnung neuen Repo-Stand verarbeiten und Stufe 69 live bringen“)
 
 - Basis: main `94cdd07` (Spiel v6.8.2/Stufe 68, Editor v1.9.18, inkl. Root-Spiegel Teil 8/9). Der erste Stufe-69-Port lag auf `a3d8db1`; vor Upload war main zweimal weiter (v6.8.1 Gelände-Fix, v6.8.2 Kollision/Gebiete) – Stufe 69 wurde deshalb auf den neuen Stand übertragen statt ihn zu überschreiben (Schutzregel). Spiel-Stufe, KEINE Editor-Version: `editor.html`, `EDITOR_VERSION` v1.9.18, `welt-overrides.json`, `rust/**`, Launcher und Voice-Audio-Dateien unverändert (SHA256 vor/nach gleich). Backup-Branch `backup/stufe-68-v682-editor-v1918`, Staging-Branch `stufe-69`, danach PR + Merge auf `main`.

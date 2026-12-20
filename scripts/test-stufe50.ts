@@ -11,7 +11,7 @@ const startbild = read("../quellcode/src/game/startbild.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 check("Version v6.9 Stufe 69 (ältere Fixes erhalten)", sponsors.includes("Auralis v6.9 – Stufe 69"));
-check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
+check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 check("Startbild eingebettet (WebP-Data-URI)", startbild.includes("STARTBILD_DATA_URI") && startbild.includes("data:image/webp;base64,"));
 const intro = app.slice(app.indexOf("function IntroScreen"), app.indexOf("function PartnersScreen"));
 check("Intro zeigt Startbild statt leerem Standard (v6.1.1)",

@@ -15,9 +15,9 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Versionen Spiel v6.9 Stufe 69 (Gelände-Fix v6.8.1 erhalten) + Package 6.9.0 + Editor v1.9.18",
+check("Versionen Spiel v6.9 Stufe 69 (Gelände-Fix v6.8.1 erhalten) + Package 6.9.0 + Editor v1.9.19",
   sponsors.includes('GAME_VERSION = "Auralis v6.9 – Stufe 69"') && pkg.version === "6.9.0"
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
 check("Spatial-Buckets für Städte/Straßen/Farb-Straßen/Bauplätze/Dämme/Teiche",
   engine.includes("TERRAIN_DRYTOWN_BUCKETS") && engine.includes("TERRAIN_ROADSEG_BUCKETS")
   && engine.includes("ROAD_SEGMENT_BUCKETS") && engine.includes("TERRAIN_PLOTPADS_BUCKETS")

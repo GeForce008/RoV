@@ -67,7 +67,7 @@ import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bau
 import { germanVoices, pickGermanVoice, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
 import { STARTBILD_DATA_URI } from "./game/startbild";
 import {
-  DISCOVERY_CELL, MAP_BOUND_MIN_X, MAP_BOUND_MIN_Z, MAP_MAX_X, MAP_MAX_Z, MAP_MIN_X, MAP_MIN_Z,
+  DISCOVERY_CELL, MAP_MIN_X, MAP_MIN_Z,
   discoveryCellAt, discoveryCellKey, isDiscoveredAt,
 } from "./game/karte";
 import { copyDebugLog, debugDetailed, debugLog, debugLogLineCount, debugLogTarget, downloadDebugLog, setDebugDetailed } from "./game/debuglog";
@@ -2227,16 +2227,18 @@ export function App() {
     g.fillStyle = "rgba(18,74,99,0.98)";
     g.fillRect(0, 0, W, W);
     {
-      const img = terrainMapCanvasImage();
+      // Stufe 65: Gelände der aktuellen Map (Sturmlande waren leer)
+      const curMapId: MapId = data.mapId === "instanz" || data.mapId === "tiefenstadt" ? "auralis" : data.mapId;
+      const img = terrainMapCanvasImage(curMapId);
       if (img && img.complete && img.naturalWidth > 0) {
         g.save();
         g.translate(C, C);
         if (rotateMap) g.rotate(data.yaw);
-        // Stufe 60: Kartenbild roh x −1450…980, z −800…340 (Mond- + Nord- + Ostlande)
-        const mapWm = 2430 * WORLD_SCALE;
-        const mapHm = 1140 * WORLD_SCALE;
-        const cxm = -235 * WORLD_SCALE;
-        const czm = -230 * WORLD_SCALE;
+        const mb = MAP_DEFS[curMapId];
+        const mapWm = mb.maxX - mb.minX;
+        const mapHm = mb.maxZ - mb.minZ;
+        const cxm = (mb.minX + mb.maxX) / 2;
+        const czm = (mb.minZ + mb.maxZ) / 2;
         g.drawImage(
           img,
           (cxm - data.x) * scale - (mapWm * scale) / 2,
@@ -2274,30 +2276,33 @@ export function App() {
         }
       }
     }
-    // Stufe 61 (Rainer): Die andere Fraktions-Map wird auf der Minimap
-    // nicht gezeigt – dunkel überlagert, rote Westmeer-Linie dazwischen.
+    // Stufe 61/65 (Rainer): Fremde Fraktions-Maps werden auf der
+    // Minimap nicht gezeigt – dunkel überlagert, rote Bojenlinien
+    // (Westmeer x=roh −470, Sturmmeer z=roh 470) dazwischen.
     {
-      const barrierX = -470 * WORLD_SCALE;
-      const [bx1, by1] = P(barrierX, -800 * WORLD_SCALE);
-      const [bx2, by2] = P(barrierX, 340 * WORLD_SCALE);
-      const otherMinX = data.x >= barrierX ? -1450 * WORLD_SCALE : barrierX;
-      const otherMaxX = data.x >= barrierX ? barrierX : 980 * WORLD_SCALE;
-      const corners: [number, number][] = [
-        P(otherMinX, -800 * WORLD_SCALE), P(otherMaxX, -800 * WORLD_SCALE),
-        P(otherMaxX, 340 * WORLD_SCALE), P(otherMinX, 340 * WORLD_SCALE),
-      ];
+      const curMapId2: MapId = data.mapId === "instanz" || data.mapId === "tiefenstadt" ? "auralis" : data.mapId;
       g.fillStyle = "rgba(4,6,10,0.96)";
-      g.beginPath();
-      corners.forEach(([qx, qy], idx) => { if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy); });
-      g.closePath();
-      g.fill();
+      for (const otherId of ["auralis", "mondlande", "sturmlande"] as MapId[]) {
+        if (otherId === curMapId2) continue;
+        const ob = MAP_DEFS[otherId];
+        const corners: [number, number][] = [
+          P(ob.minX, ob.minZ), P(ob.maxX, ob.minZ),
+          P(ob.maxX, ob.maxZ), P(ob.minX, ob.maxZ),
+        ];
+        g.beginPath();
+        corners.forEach(([qx, qy], idx) => { if (idx === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy); });
+        g.closePath();
+        g.fill();
+      }
       g.strokeStyle = "rgba(239,83,80,0.95)";
       g.lineWidth = 3;
       g.setLineDash([10, 7]);
-      g.beginPath();
-      g.moveTo(bx1, by1);
-      g.lineTo(bx2, by2);
-      g.stroke();
+      const [wx1, wy1] = P(-470 * WORLD_SCALE, -800 * WORLD_SCALE);
+      const [wx2, wy2] = P(-470 * WORLD_SCALE, 1580 * WORLD_SCALE);
+      g.beginPath(); g.moveTo(wx1, wy1); g.lineTo(wx2, wy2); g.stroke();
+      const [sx1, sy1] = P(-1450 * WORLD_SCALE, 470 * WORLD_SCALE);
+      const [sx2, sy2] = P(-470 * WORLD_SCALE, 470 * WORLD_SCALE);
+      g.beginPath(); g.moveTo(sx1, sy1); g.lineTo(sx2, sy2); g.stroke();
       g.setLineDash([]);
     }
     // Entfernungsringe (halbe / volle Reichweite)
@@ -5266,6 +5271,17 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 65 / v6.5 – Fraktion 3 viel voller, NPC-Tipps einzeln, Karte/Wasser/FPS gefixt",
+    punkte: [
+      "💡 Viel mehr Tipps und einzeln, Rainer: Jeder NPC hat jetzt einen eigenen großen Tipp-Pool – über 250 Tipps passend zu Beruf und Ort, bei jedem Ansprechen weiterdrehend, nie zweimal derselbe hintereinander. Im Dialog gibt es „Hast du einen Tipp für mich?“, „Noch ein Tipp“ und „Erzähl mir was von hier“ – auch bei benannten NPCs. Bewohner sagen ihre eigenen Sätze statt immer denselben Gruß.",
+      "⚔️ Fraktion 3 ist viel voller: 57 neue Bewohner mit eigenen Sätzen in Klingenhafen und allen Dörfern, Marktstände, Laternenketten, Gärten, Wäscheleinen, Karren, Rastplätze, Tiere und Vogelzüge, dazu 14 neue Quests (Mühlenau, Wrackdorf, Klingenlager, Sturmsee, Rotwald, Felsenwacht, Sturmlaterne) und über 40 neue Kreaturen draußen vor den Siedlungen.",
+      "🗺️ Karte und Minimap zeigen die Sturmlande jetzt richtig: Land, Sturmsee, Rotwald und aufgedeckte Gebiete statt leerer Wasserfläche. Häuser in Rotsegel stehen wieder trocken, die roten Kegel im Wasser sind weg, an der Weltgrenze stehen Berge und Bojen statt schwarzer Leere – und wer außerhalb der Welt landet, wird in die nächste Hauptstadt zurückgeholt.",
+      "🗨️ NPCs nennen jetzt den richtigen Ort und ihren eigenen Namen: Der Lagerverwalter in Mühlenau sagt Mühlenau, nicht Grauwacht, und heißt nicht mehr überall Greta – gleiches bei Gasthaus, Stall, Barbier, Makler und Jäger.",
+      "⚡ FPS-Verbesserungen: Deko wird in Zellen nur noch in deiner Nähe gezeichnet (auch in den Sturmlanden, wo das Radius-Laden vorher aus war), Fackellichter nur im Umkreis, Wasser-Shader schlanker.",
+      "Ehrlich: Fraktion 4 noch nicht gebaut, Mitspieler weiter simuliert, neue NPCs/Tipps nicht eigens vertont (499 Sprachzeilen bleiben, Rest Browser-Stimme) – deine Sichtprüfung und FPS-Zahl im Spiel ersetzen kein Test hier. Editor unverändert, Sponsoren bleiben weg.",
+    ],
+  },
   {
     titel: "Stufe 64 / v6.4 – Fraktion 3 fertig: Sturmlande der Sturmklinge, dazu Stufe 63 (Bauerndörfer, Unterstadt voll, tote Wachen fallen um)",
     punkte: [
@@ -16659,16 +16675,20 @@ function CompanionPanel({ s, engine, addToast, refresh, saveNow, service }: Pane
 // Stufe 17: Kartenbild aus echter Gelände-Abtastung (einmalig erzeugt,
 // danach gecacht) – Küsten, See, Fluss, Regionen und Wege wie in der Welt,
 // statt überlappender Farb-Ovale.
-let terrainMapCache: string | null = null;
-let terrainMapImg: HTMLImageElement | null = null;
-/** Stufe 41: Terrain-Bild als <img> für die Minimap (einmalig laden). */
-function terrainMapCanvasImage(): HTMLImageElement | null {
-  if (terrainMapImg) return terrainMapImg;
-  const src = terrainMapImage();
+// Stufe 65 (Rainer): Kartenbild JE Fraktions-Map. Vorher deckte das
+// Bild nur roh z −800…340 ab – in den Sturmlanden (roh z 620…1580)
+// lag es komplett außerhalb und die Karte zeigte nur Wasser-Leere.
+const terrainMapCache = new Map<string, string>();
+const terrainMapImgCache = new Map<string, HTMLImageElement>();
+/** Stufe 41/65: Terrain-Bild der aktuellen Map als <img> für die Minimap. */
+function terrainMapCanvasImage(mapId: MapId): HTMLImageElement | null {
+  const hit = terrainMapImgCache.get(mapId);
+  if (hit) return hit;
+  const src = terrainMapImage(mapId);
   if (!src) return null;
   const img = new Image();
   img.src = src;
-  terrainMapImg = img;
+  terrainMapImgCache.set(mapId, img);
   return img;
 }
 /** Stufe 41: großer goldener Spieler-Pfeil mit dunklem Rand + Schatten. */
@@ -16744,14 +16764,15 @@ function discoverySet(cells: string[]): Set<string> {
   discoverySetCache = { ref: cells, len: cells.length, set };
   return set;
 }
-/** Stufe 41: Fog-Overlay für die große Karte (dunkel = unerforscht). */
-function fogMapImage(cells: string[]): string {
-  // Stufe 60: Kartenfläche roh x −1450…980, z −800…340. Zell-Ursprung
-  // bleibt der alte (MAP_MIN), neue Länder haben negative Indizes.
-  const minCx = Math.floor((MAP_BOUND_MIN_X - MAP_MIN_X) / DISCOVERY_CELL);
-  const maxCx = Math.ceil((MAP_MAX_X - MAP_MIN_X) / DISCOVERY_CELL);
-  const minCz = Math.floor((MAP_BOUND_MIN_Z - MAP_MIN_Z) / DISCOVERY_CELL);
-  const maxCz = Math.ceil((MAP_MAX_Z - MAP_MIN_Z) / DISCOVERY_CELL);
+/** Stufe 41: Fog-Overlay für die große Karte (dunkel = unerforscht).
+ *  Stufe 65: genau die Bounds dieser Map – vorher endete das Bild bei
+ *  roh z=340 und die Sturmlande blieben leer/schwarz. */
+function fogMapImage(cells: string[], mapId: MapId): string {
+  const bounds = MAP_DEFS[mapId === "tiefenstadt" ? "auralis" : mapId];
+  const minCx = Math.floor((bounds.minX - MAP_MIN_X) / DISCOVERY_CELL);
+  const maxCx = Math.ceil((bounds.maxX - MAP_MIN_X) / DISCOVERY_CELL);
+  const minCz = Math.floor((bounds.minZ - MAP_MIN_Z) / DISCOVERY_CELL);
+  const maxCz = Math.ceil((bounds.maxZ - MAP_MIN_Z) / DISCOVERY_CELL);
   const px = 10;
   const canvas = document.createElement("canvas");
   canvas.width = (maxCx - minCx) * px;
@@ -16767,11 +16788,13 @@ function fogMapImage(cells: string[]): string {
   }
   return canvas.toDataURL("image/png");
 }
-function terrainMapImage(): string {
-  if (terrainMapCache) return terrainMapCache;
-  const W = 810; // Stufe 60: roh x −1450…980 (Mond- + Ostlande)
-  const H = 380; // Stufe 60: roh z −800…340 (Nordlande)
+function terrainMapImage(mapId: MapId): string {
+  const cached = terrainMapCache.get(mapId);
+  if (cached) return cached;
+  const bounds = MAP_DEFS[mapId === "tiefenstadt" ? "auralis" : mapId];
   const step = 3 * WORLD_SCALE;
+  const W = Math.ceil((bounds.maxX - bounds.minX) / step);
+  const H = Math.ceil((bounds.maxZ - bounds.minZ) / step);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -16781,7 +16804,7 @@ function terrainMapImage(): string {
   const heights = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      heights[j * W + i] = terrainHeight(-1450 * WORLD_SCALE + i * step, -800 * WORLD_SCALE + j * step);
+      heights[j * W + i] = terrainHeight(bounds.minX + i * step, bounds.minZ + j * step);
     }
   }
   const mix = (a: number[], b: number[], t: number) => [
@@ -16791,9 +16814,9 @@ function terrainMapImage(): string {
   ];
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
-      // Farb-/Biom-Logik in alten Koordinaten (Übergänge bleiben weich)
-      const x = (-1450 * WORLD_SCALE + i * step) / WORLD_SCALE;
-      const z = (-800 * WORLD_SCALE + j * step) / WORLD_SCALE;
+      // Farb-/Biom-Logik in Rohkoordinaten (Übergänge bleiben weich)
+      const x = (bounds.minX + i * step) / WORLD_SCALE;
+      const z = (bounds.minZ + j * step) / WORLD_SCALE;
       const h = heights[j * W + i]!;
       const hx = heights[j * W + Math.min(W - 1, i + 1)]! - h;
       const shade = Math.max(-0.32, Math.min(0.32, -hx * 0.16));
@@ -16802,7 +16825,9 @@ function terrainMapImage(): string {
       const lakeD = Math.hypot(x + 34, z + 42);
       const oasisD = Math.hypot(x - 214, z + 40);
       const mondD = Math.hypot(x + 900, z + 300); // Stufe 60: Mondsee
-      if (h < -0.55 || (lakeD < 23.6 && h < -0.4) || (oasisD < 8.4 && h < 1.0) || (mondD < 44 && h < 1.05)) {
+      const sturmseeD = Math.hypot(x + 900, z - 1320); // Stufe 65: Sturmsee
+      const sturmPondD = Math.min(Math.hypot(x + 652, z - 708), Math.hypot(x + 848, z - 1144));
+      if (h < -0.55 || (lakeD < 23.6 && h < -0.4) || (oasisD < 8.4 && h < 1.0) || (mondD < 44 && h < 1.05) || (sturmseeD < 42 && h < 1.0) || sturmPondD < 13) {
         const depth = Math.max(0, Math.min(1, (-0.55 - h) / 5));
         col = mix([86, 168, 188], [18, 74, 99], depth);
       } else if (h < 0.32) {
@@ -16818,15 +16843,20 @@ function terrainMapImage(): string {
         if (ashD < 128) col = mix([84, 70, 60], col, Math.max(0, Math.min(1, (ashD - 86) / 42)));
         const frostD = Math.hypot(x + 160, z + 205);
         if (frostD < 118) col = mix([236, 242, 245], col, Math.max(0, Math.min(1, (frostD - 76) / 42)));
-        // Stufe 53: Teilgebiete auch auf der Karte erkennbar
         const ostD = Math.hypot(x - 150, z + 40);
         if (ostD < 78) col = mix([168, 164, 102], col, Math.max(0, Math.min(1, (ostD - 42) / 36)));
         const westD = Math.hypot(x + 150, z + 70);
         if (westD < 80) col = mix([58, 96, 58], col, Math.max(0, Math.min(1, (westD - 44) / 36)));
         if (z > 168 && x > 130) col = mix(col, [46, 112, 62], 0.65); // Yumara-Dschungel
-        if (z < -240 && x > -330 && x < 350) col = mix(col, [168, 160, 82], 0.5); // Stufe 54: Königssteppe goldgrün
-        if (x > 320 && z > -580 && z < 200) col = mix(col, [46, 122, 74], 0.55); // Stufe 55: Smaragdlande smaragdgrün
-        if (x < -520 && z > -730 && z < 262) col = mix(col, [96, 92, 128], 0.45); // Stufe 60: Mondlande silber-violett
+        if (z < -240 && x > -330 && x < 350) col = mix(col, [168, 160, 82], 0.5); // Königssteppe
+        if (x > 320 && z > -580 && z < 200) col = mix(col, [46, 122, 74], 0.55); // Smaragdlande
+        if (x < -520 && z < 620) col = mix(col, [96, 92, 128], 0.45); // Mondlande silber-violett
+        if (z >= 620) { // Stufe 65: Sturmlande rot-braun, Rotwald dunkelrot
+          col = mix(col, [122, 90, 58], 0.5);
+          const rotwaldD = Math.hypot(x + 900, z - 860);
+          if (rotwaldD < 130) col = mix([96, 58, 40], col, Math.max(0, Math.min(1, (rotwaldD - 70) / 60)));
+          if (sturmseeD < 54 && h < 2.0) col = mix(col, [216, 196, 150], 0.6);
+        }
         if (h > 9) col = mix(col, [128, 122, 112], Math.min(1, (h - 9) / 7));
         if (h > 17) col = mix(col, [240, 244, 246], Math.min(1, (h - 17) / 8));
       }
@@ -16838,23 +16868,19 @@ function terrainMapImage(): string {
     }
   }
   g.putImageData(img, 0, 0);
-  const toPx = (x: number) => ((x + 1450 * WORLD_SCALE) / (2430 * WORLD_SCALE)) * W; // Stufe 60
-  const toPy = (z: number) => ((z + 800 * WORLD_SCALE) / (1140 * WORLD_SCALE)) * H;
-  // Wege/Straßen
+  const toPx = (x: number) => ((x - bounds.minX) / (bounds.maxX - bounds.minX)) * W;
+  const toPy = (z: number) => ((z - bounds.minZ) / (bounds.maxZ - bounds.minZ)) * H;
   g.strokeStyle = "rgba(214,192,150,0.9)";
   g.lineCap = "round";
-  // Stufe 53: ganzes Straßennetz zwischen den großen Gebieten
   const roads: [number, number, number, number][] = ROAD_SEGMENTS;
   for (const [rx1, rz1, rx2, rz2] of roads) {
-    const x1 = rx1 * WORLD_SCALE; const z1 = rz1 * WORLD_SCALE;
-    const x2 = rx2 * WORLD_SCALE; const z2 = rz2 * WORLD_SCALE;
     g.lineWidth = 1.6;
     g.beginPath();
-    g.moveTo(toPx(x1), toPy(z1));
-    g.lineTo(toPx(x2), toPy(z2));
+    g.moveTo(toPx(rx1 * WORLD_SCALE), toPy(rz1 * WORLD_SCALE));
+    g.lineTo(toPx(rx2 * WORLD_SCALE), toPy(rz2 * WORLD_SCALE));
     g.stroke();
   }
-  // Silberfluss
+  // Silberfluss (RIVER_PATH ist bereits Runtime)
   g.strokeStyle = "rgba(77,179,201,0.95)";
   g.lineWidth = 2;
   g.beginPath();
@@ -16863,8 +16889,9 @@ function terrainMapImage(): string {
     else g.lineTo(toPx(x), toPy(z));
   });
   g.stroke();
-  terrainMapCache = canvas.toDataURL("image/png");
-  return terrainMapCache;
+  const url = canvas.toDataURL("image/png");
+  terrainMapCache.set(mapId, url);
+  return url;
 }
 
 type MapFilter = "alle" | "quests" | "staedte" | "dungeons" | "angeln" | "haendler" | "reise" | "gebiete";
@@ -16881,6 +16908,8 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
     kristalldorf: "kristalldorf", silberhain: "silberhain", auralia: "auralia", // Stufe 61
     aschenlande: "aschenlande", rebenhain: "rebenhain",
     pirateninsel: "pirateninsel", dschungel: "dschungel",
+    klingenhafen: "klingenhafen", rotsegel: "rotsegel", sturmacker: "sturmacker", // Stufe 65: Sturmlande
+    segelhafen: "segelhafen", muehlenau: "muehlenau", felsenwacht: "felsenwacht", wrackdorf: "wrackdorf",
   };
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -16889,13 +16918,7 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const dragRef = useRef<{ id: number; startX: number; startY: number; ox: number; oy: number; moved: number } | null>(null);
   const suppressClick = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapImage = useMemo(() => terrainMapImage(), []);
-  // Stufe 41: Fog of War über dem Gelände, unter allen Markern.
-  const fogImage = useMemo(
-    () => fogMapImage(s.discoveredCells ?? []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.discoveredCells, s.discoveredCells?.length],
-  );
+  // Stufe 65: Gelände-/Fog-Bild wird unten je aktueller Map erzeugt.
   const discoveredPoi = (id: string) => (s.discoveredPois ?? []).includes(id);
   // Live-Map: Positionen alle 0,6 s frisch von der Engine holen
   useEffect(() => {
@@ -16915,26 +16938,31 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
   const bounds = MAP_DEFS[currentMap];
   const bw = bounds.maxX - bounds.minX;
   const bh = bounds.maxZ - bounds.minZ;
+  // Stufe 65: Gelände-/Fog-Bild genau dieser Map (Sturmlande waren leer)
+  const mapImage = useMemo(() => terrainMapImage(currentMap), [currentMap]);
+  const fogImage = useMemo(
+    () => fogMapImage(s.discoveredCells ?? [], currentMap),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.discoveredCells, s.discoveredCells?.length, currentMap],
+  );
   const onMap = (x: number, z: number) => sameMap(refX, refZ, x, z);
   const toPct = (x: number, z: number) => ({
     left: `${((x - bounds.minX) / bw) * 100}%`,
     top: `${((z - bounds.minZ) / bh) * 100}%`,
   });
-  // Gelände-/Fog-Bild deckt technisch die ganze Welt ab (roh
-  // x −1450…980, z −800…340, Laufzeit 1,7×); angezeigt wird per
-  // CSS-Ausschnitt NUR die aktuelle Map.
+  // Stufe 65: Bild ist exakt diese Map – einfach vollflächig anzeigen.
   const cropStyle: React.CSSProperties = {
-    width: `${((2430 * WORLD_SCALE) / bw) * 100}%`,
-    height: `${((1140 * WORLD_SCALE) / bh) * 100}%`,
-    left: `${(-(bounds.minX + 1450 * WORLD_SCALE) / bw) * 100}%`,
-    top: `${(-(bounds.minZ + 800 * WORLD_SCALE) / bh) * 100}%`,
+    width: "100%",
+    height: "100%",
+    left: "0%",
+    top: "0%",
     maxWidth: "none",
   };
   const zoom = (next: number) => setScale(Math.max(1, Math.min(3.4, next)));
   const counter = 1 / scale; // Marker/Beschriftungen bleiben lesbar groß
-  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager", "kristalldorf", "silberhain", "mondbahnhof", "auralia"]); // Stufe 61
-  const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss", "schattenkatakomben", "kristallminen", "archiv-der-leere"]); // Stufe 61
-  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "schattenmoor", "kristallberge", "leerenruinen", "kristalldorf", "silberhain", "mondbahnhof", "auralia"]); // Stufe 61
+  const cityIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "blattheim", "sturmblick", "aschenlande", "gildenhalle", "festung", "koenigssteppe", "smaragdlande", "noctara", "mondhafen", "silberdorf", "sternenau", "schattenlager", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof"]); // Stufe 61
+  const dungeonIds = new Set(["ruinen", "frosthoehle", "moorruine", "glutkammer", "weinkeller", "sonnentempel", "sturmthron", "krakenarena", "sonnenarena", "boss", "schattenkatakomben", "kristallminen", "archiv-der-leere", "wrackhoehle"]); // Stufe 61
+  const majorIds = new Set(["stadt", "salzhafen", "gruenau", "rebenhain", "pirateninsel", "dschungel", "frostmark", "aschenlande", "festung", "moor", "wueste", "hochland", "see", "koenigssteppe", "spiegelsee", "koenigsruinen", "smaragdlande", "smaragdsee", "kristallruinen", "noctara", "mondhafen", "silberdorf", "mondsee", "sternenau", "schattenmoor", "kristallberge", "leerenruinen", "kristalldorf", "silberhain", "mondbahnhof", "auralia", "klingenhafen", "rotsegel", "sturmacker", "segelhafen", "muehlenau", "felsenwacht", "klingenlager", "wrackdorf", "sturmbahnhof"]); // Stufe 61
   const showPoi = (id: string) => {
     const poi = POIS.find((pp) => pp.id === id);
     if (!poi || !onMap(poi.x, poi.z)) return false; // Stufe 61: nur aktuelle Map

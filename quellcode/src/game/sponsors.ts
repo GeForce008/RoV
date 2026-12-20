@@ -9,21 +9,21 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.8.2 – Stufe 68";
+export const GAME_VERSION = "Auralis v6.9 – Stufe 69";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
   "Tipp v6.8.2: Editor ohne rote Kollisions-„Atombombe“ (Anzeige standardmäßig aus, Ansicht-Menü schaltet sie dezent ein), Haus-Kollision sitzt exakt am Haus, und oben im neuen Menü „Gebiete“ springt die Kamera wirklich in jeden Dungeon, an jeden Eingang und zurück in die Oberwelt.",
-  "Tipp Stufe 68: Die Fraktionswelten sind jetzt richtig verbunden, Rainer – der Süddamm zwischen Mondlanden und Sturmlanden hatte eine unsichtbare Lücke im Gelände (105 Meter, Grenztor über Wasser). Jetzt ist der Damm durchgehend sichtbar und breiter, genau wie der Westdamm zwischen Sonnenbund-Land und Mondlanden. Auf der Weltkarte (M) siehst du beide Dämme dick in Gold.",
-  "Tipp Stufe 67: Zug komplett raus, wie Rainer gesagt hat – keine Züge, keine Schaffner, keine Fahrpreise mehr. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (Tiefentunnel Grauwacht, Mondtunnel Noctara, Sturmtunnel Klingenhafen), an der Oberfläche verbinden Westdamm und Süddamm alles.",
-  "Tipp Stufe 66: Alles eine große Map! Westdamm (Silberhain ↔ Windhöhe) und Süddamm (Noctara ↔ Klingenhafen) verbinden die Länder zu Fuß, klare Grenzlinien mit Grenztoren markieren die Fraktionsländer – offen und friedlich.",
+  "Tipp Stufe 69: Länder zusammen, Rainer – das Meer zwischen Sonnenbund-Land, Mondlanden und Sturmlanden ist jetzt echtes Festland (Westgrenzland, Südgrenzland, Mittelland). Auf der Weltkarte (M) siehst du einen Kontinent statt drei Inseln. In der Mitte, wo alle drei Grenzen zusammentreffen, steht der Platz der Mitte mit dem Tunnel in die Unterstadt – kostenlos zu Fuß, Ausgänge in alle Länder und zurück zur Mitte.",
+  "Tipp Stufe 67: Zug komplett raus, wie Rainer gesagt hat – keine Züge, keine Schaffner, keine Fahrpreise mehr. In die Unterstadt gehst du kostenlos zu Fuß durch den Tunnel (Tiefentunnel Grauwacht, Mondtunnel Noctara, Sturmtunnel Klingenhafen), an der Oberfläche ist alles ein Festland.",
+  "Tipp Stufe 66: Alles eine große Map! Westgrenzland und Südgrenzland verbinden die Länder zu Fuß (heute ein Festland, Stufe 69), klare Grenzlinien mit Grenztoren markieren die Fraktionsländer – offen und friedlich.",
   "Tipp Stufe 66: Weltkarte (M) rein-/rauszoomen – +/− Knöpfe rechts, Mausrad, Doppelklick oder Zwei-Finger-Pinch bis 600 %, ⛶ zeigt die ganze Karte, ◎ zentriert auf dich.",
-  "Tipp Stufe 67: Tunnel zur Unterstadt – am Tiefentunnel Grauwacht, Mondtunnel Noctara und Sturmtunnel Klingenhafen gehst du kostenlos zu Fuß in die Tiefenstadt, Ausgänge in der Tunnelhalle zurück. Die Tunnelwächter Mila, Bram, Nyra und Rhea erzählen dir die Geschichte vom Fraktionsland.",
+  "Tipp Stufe 67: Tunnel zur Unterstadt – am Tiefentunnel Grauwacht, Mondtunnel Noctara und Sturmtunnel Klingenhafen gehst du kostenlos zu Fuß in die Tiefenstadt, Ausgänge in der Tunnelhalle zurück. Die Tunnelwächter Mila, Bram, Nyra, Rhea und Edda an der Mitte erzählen dir die Geschichte vom Fraktionsland.",
   "Tipp Stufe 66: NPCs und Stadtwachen greifen dich nicht mehr an – alle Fraktionen sind überall willkommen, Wachen begrüßen Gäste und verteidigen nur gegen Monster draußen.",
   "Tipp Stufe 66: Schwarzer Boden in den Sturmlanden gefixt – das Gelände von Klingenhafen, Rotsegel und allen Dörfern der Sturmklinge liegt jetzt im selben Terrain-Mesh wie der Rest der Welt. Häuser stehen wieder auf Gras statt auf schwarzer Leere.",
-  "Tipp Stufe 67: In die Sturmlande geht es über den Süddamm oder durch den Tunnel – alles offen, Frieden überall, kein Fahrpreis.",
-  "Tipp Stufe 67: Die Tunnelwächter Mila, Bram, Nyra und Rhea stehen an den Tunnelportalen – sprich sie an, sie erzählen dir die Geschichte vom Fraktionsland und lassen dich kostenlos durch den Tunnel gehen.",
-  "Tipp Stufe 66: Eine große Map statt getrennter Fraktions-Maps – Dämme und Tunnel verbinden alles, Grenzen sind klar markiert, aber offen.",
+  "Tipp Stufe 67: In die Sturmlande geht es über die Südstraße oder durch den Tunnel – alles offen, Frieden überall, kein Fahrpreis.",
+  "Tipp Stufe 69: Die Tunnelwächter Mila, Bram, Nyra, Rhea und Edda (Platz der Mitte) stehen an den Tunnelportalen – sprich sie an, sie erzählen dir die Geschichte vom Fraktionsland und lassen dich kostenlos durch den Tunnel gehen.",
+  "Tipp Stufe 66: Eine große Map statt getrennter Fraktions-Maps – Festland und Tunnel verbinden alles, Grenzen sind klar markiert, aber offen.",
   "Tipp Stufe 66: Stadtwächter haben ein Level über dem Kopf – Anfangsgebiet Level 10, Noctara 35, Auralia 40 – und greifen niemanden an. Alle Fraktionen sind willkommen!",
   "Tipp Stufe 65: Jeder NPC hat jetzt eigene Tipps – über 250 verschiedene, passend zu Beruf und Ort. Sprich jemanden an und wähle „Hast du einen Tipp für mich?“ – „Noch ein Tipp“ geht immer weiter, nie zweimal derselbe hintereinander.",
   "Tipp Stufe 65: Die Sturmlande sind viel voller – 57 neue Bewohner, Marktstände, Laternenketten, Gärten, Wäscheleinen, Rastplätze an den Straßen, mehr Tiere, Vögel, 14 neue Quests und über 40 neue Kreaturen draußen vor den Dörfern.",
@@ -38,7 +38,7 @@ export const LOADING_TIPS = [
   "Tipp Stufe 63: Mehr Kreaturen draußen vor den Dörfern der Mondlande – Hirsche, Spinnen, Wölfe, Bären, Eber und Moorschatten. Im Dorf bleibt es feindfrei.",
   "Tipp Stufe 63: Stadtwächter sind tötbar – tote Wachen fallen um und bleiben liegen (kein Reden mehr), nach 90 Sekunden steht eine neue Wache am Posten.",
   "Tipp Stufe 62: Die Mondlande der Nachtwacht sind viel voller – mehr Deko, mehr Gegner und neue Questreihen in Silberküste, Noctara, Mondsee und Schattenlanden.",
-  "Tipp: Gegner blinken vor ihrem Angriff kurz auf – weiche mit der Leertaste aus oder blocke mit F.",
+  "Tipp: Gegner blinken vor ihrem Angriff kurz auf – weiche mit der Leertaste aus oder blocke mit gehaltener rechter Maustaste (F geht auch).",
   "Tipp: Mit X wechselst du blitzschnell zwischen deinen zwei Waffen, z. B. Muskete auf Distanz und Donnerbüchse im Nahkampf.",
   "Tipp: In der Frostmark im Norden schneit es – dort warten Frostwölfe und Frostkristalle auf dich.",
   "Tipp: Sprich NPCs mit E an. Questgeber, Händler und Wachen haben dir einiges zu erzählen.",
@@ -55,7 +55,7 @@ export const LOADING_TIPS = [
   "Tipp: Schatzkarten fallen von Elitegegnern und Bossen. Das Rätsel steht im Questlog unter Schätze.",
   "Tipp: Bei Regen beißen Fische schneller und Kräuter geben mehr Ertrag. Im Herbst lohnt sich die Ernte besonders.",
   "Tipp: Acht Ausrüstungs-Sets geben Boni ab 2 und 4 Teilen – fehlende Teile stellst du im Endgame-Menü (N) gezielt her.",
-  "Tipp: Beim Angeln zählt Timing – drücke E genau beim Biss, dann beißen Karpfen und sogar der legendäre Goldkarpfen.",
+  "Tipp: Beim Angeln: Zuckt der Schwimmer, neckt der Fisch nur. Verschwindet er, ist Biss – ziehen mit Linksklick und zum Einholen Linksklick halten (kein E). So beißen auch Karpfen und der legendäre Goldkarpfen.",
   "Tipp: Silbererz glitzert silbern in den Eisenzähnen, Hartholz wächst an alten Eichen, Mondblumen im Nebelmoor.",
   "Tipp: An der passenden Handwerksstation in Grauwacht gibt es +35 % Berufs-XP und bessere Ausrüstungs-Qualität.",
   "Tipp: Mit Verkaufsaufträgen an der Handelsstation verkaufst du automatisch zum Wunschpreis, sobald der Kurs stimmt.",

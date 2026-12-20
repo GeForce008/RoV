@@ -5272,6 +5272,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 68 / v6.8.1 – Gelände lädt viel schneller (Spiel + Editor)",
+    punkte: [
+      "⚡ Ronnys Debug-Log: „Gelände & Wasser“ brauchte 79 Sekunden, im Editor und im Live-Spiel. Ursache: Die Höhenformel legte ihre Listen (70 Städte, 55 Straßen, Berglisten) für jeden der 1,12 Millionen Gelände-Punkte neu an und prüfte alles gegen alles. Jetzt stehen die Konstanten einmalig im Speicher, Spatial-Buckets prüfen nur noch, was in der Nähe wirkt, und Farben werden gecacht – gemessen gut sechsmal schneller, Höhen exakt gleich (Snapshot-Vergleich), keine Qualitäts- oder Schärfe-Absenkung, Texturen bleiben 1024.",
+      "🛠️ Editor v1.9.17 mit demselben Fix, Spiel v6.8.1. Welt, Objekte, Kollisionen, Löschungen, Cloud und 499 Sprachzeilen unverändert.",
+      "Ehrlich: Fraktion 4 noch nicht gebaut, Mitspieler weiter simuliert, neue/geänderte NPC-Texte nicht eigens vertont (499 Sprachzeilen bleiben, Rest Browser-Stimme) – Ronnys neuer Debug-Log mit der Gelände-Zeit ersetzt kein Test hier. Sponsoren bleiben weg.",
+    ],
+  },
+  {
     titel: "Stufe 68 / v6.8 – Welten verbunden: West- und Süddamm durchgehend und breiter",
     punkte: [
       "🛤️ Du hattest recht, Rainer: Die Fraktionswelten waren nicht richtig verbunden. Im Süddamm zwischen Mondlanden und Sturmlanden fehlte sichtbares Gelände, das Grenztor schwebte über Wasser. Jetzt ist der Süddamm durchgehend sichtbar und breiter (26 Meter), genau wie der Westdamm zwischen Sonnenbund-Land und Mondlanden – beide mit breiter Erdstraße, Sand-Schultern, Laternen und Grenztoren, auf der Weltkarte dick in Gold eingezeichnet. Das Gelände ist jetzt ein lückenloses Mesh mit exakter Naht, keine doppelte Überlappung und keine Lücke mehr.",

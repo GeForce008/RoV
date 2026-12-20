@@ -13,9 +13,9 @@ import {
   DUNGEONS, FERRY_PIERS, INNS, POIS, SAFE_ZONES, SHRINE_POINTS, terrainHeight,
 } from "../src/game/engine";
 import {
-  GUARD_ZONES, MAP_DEFS, MOND_TRAIN_PRICE, SEA_BARRIER_X, SERVICE_NPCS,
+  GUARD_ZONES, MAP_DEFS, SEA_BARRIER_X, SERVICE_NPCS,
   SIDE_QUESTS, STATIONS_RAW, VIEWPOINTS_RAW, WAREHOUSES, WORLD_SCALE,
-  createCharacter, guardZoneAt, mapIdAt, normalizeState, sameMap,
+  createCharacter, mapIdAt, normalizeState, sameMap, settlementZoneAt,
 } from "../src/game/state";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const app = read("../src/App.tsx");
@@ -28,27 +28,26 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.5 Stufe 65 + Package 6.5.0",
-  sponsors.includes('GAME_VERSION = "Auralis v6.5 – Stufe 65"') && pkg.version === "6.5.0");
+check("Version v6.7 Stufe 67 + Package 6.7.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.7 – Stufe 67"') && pkg.version === "6.7.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
-check("Map-Defs Auralis/Mondlande/Tiefenstadt, Grenze roh x=-470",
+check("Map-Defs eine große Map + Tiefenstadt, Grenze roh x=-470 (Stufe 66)",
   SEA_BARRIER_X === W(-470)
-  && MAP_DEFS.auralis.minX === W(-470) && MAP_DEFS.auralis.maxX === W(980)
+  && MAP_DEFS.auralis.minX === W(-1450) && MAP_DEFS.auralis.maxX === W(980)
   && MAP_DEFS.mondlande.minX === W(-1450) && MAP_DEFS.mondlande.maxX === W(-470)
   && MAP_DEFS.tiefenstadt.minX === 3760 && MAP_DEFS.tiefenstadt.maxX === 4240
   && MAP_DEFS.tiefenstadt.minZ === 1910 && MAP_DEFS.tiefenstadt.maxZ === 2390);
-check("mapIdAt/sameMap: Grauwacht≠Noctara, Tiefenstadt eigen, Instanz erkannt",
-  mapIdAt(0, W(72)) === "auralis" && mapIdAt(W(-1020), W(-24)) === "mondlande"
+check("mapIdAt/sameMap: eine Oberwelt-Map, Tiefenstadt eigen, Instanz erkannt (Stufe 66)",
+  mapIdAt(0, W(72)) === "auralis" && mapIdAt(W(-1020), W(-24)) === "auralis"
   && mapIdAt(4000, 2150) === "tiefenstadt" && mapIdAt(4000, 420) === "instanz"
-  && sameMap(0, 0, W(100), W(100)) && !sameMap(0, 0, W(-1020), W(-24))
+  && sameMap(0, 0, W(100), W(100)) && sameMap(0, 0, W(-1020), W(-24))
   && !sameMap(4000, 2150, 0, 0) && sameMap(4000, 2150, 4100, 2200));
-check("Westmeer-Sperre in der Bewegung (beide Richtungen, Toast, Admin-Ausnahme)",
-  engine.includes("prevX61") && engine.includes("blockedEast") && engine.includes("blockedWest")
-  && engine.includes("SEA_BARRIER_X + 1.5") && engine.includes("SEA_BARRIER_X - 1.5")
-  && engine.includes("niemand schwimmt zwischen den Fraktions-Maps")
-  && engine.includes("!this.adminFly && !this.adminNoClip")
+check("Westmeer offen: Damm/Schwimmen/Tunnel, klare Grenze, Frieden (Stufe 66)",
+  !engine.includes("blockedEast") && engine.includes("crossedWest")
+  && engine.includes("buildGrenzenTunnel66")
+  && engine.includes("Grenze Westmeer")
   && engine.includes("buildMondlande61") && engine.includes("Bojen"));
 
 // Kein Schiff mehr, nur Zug durch die Tiefenstadt
@@ -56,33 +55,30 @@ check("Kein Schiff Salzhafen↔Mondhafen (Fähren + shipTravelMond weg)",
   !FERRY_PIERS.some((f) => f.id === "salz-mond" || f.id === "mond-salz")
   && !engine.includes("shipTravelMond") && engine.includes("explainNoShipMond()")
   && FERRY_PIERS.length > 0); // übrige Fähren (Pirateninsel/Yumara) bleiben
-check("Mondzug Tiefenstadt↔Mondbahnhof Noctara, 60 Gold, Goldprüfung",
-  MOND_TRAIN_PRICE === 60
-  && engine.includes("rideTrainToMondlande()") && engine.includes("rideTrainToTiefenstadtFromMond()")
-  && engine.includes("MOND_TRAIN_PRICE") && engine.includes("this.state.gold -= MOND_TRAIN_PRICE")
-  && engine.includes("W(-1020), W(58)") && engine.includes("Abfahrt: Mondlande · Noctara · 60 Gold"));
+check("Mondtunnel Tiefenstadt↔Noctara kostenlos zu Fuß, kein Zug (Stufe 67)",
+  engine.includes("enterTunnelToUnderground")
+  && engine.includes("exitTunnelToSurface")
+  && !engine.includes("MOND_TRAIN_PRICE")
+  && engine.includes("Mondtunnel Noctara"));
 
 // Wachen greifen fremde Fraktionen an (beidseitig), Tiefenstadt neutral
 check("Guard-Zonen Mondlande gegen Sonnenbund+Sturmklinge",
   ["Noctara", "Mondhafen", "Silberdorf", "Sternenau", "Schattenlager",
-   "Kristalldorf", "Silberhain", "Mondbahnhof Noctara"]
+   "Kristalldorf", "Silberhain", "Mondtunnel Noctara"]
     .every((n) => GUARD_ZONES.some((z) => z.place === n && z.owner === "nachtwacht"))
-  && guardZoneAt(W(-1020), W(-24), "sonnenbund")?.place === "Noctara"
-  && guardZoneAt(W(-1220), W(-180), "sturmklinge")?.place === "Kristalldorf"
-  && guardZoneAt(W(-1020), W(-24), "nachtwacht") === null);
+  && settlementZoneAt(W(-1020), W(-24))?.place === "Noctara"
+  && settlementZoneAt(W(-1220), W(-180))?.place === "Kristalldorf"
+  && GUARD_ZONES.every((z) => z.hostileTo.length === 0));
 check("Guard-Zonen Map 1 gegen Nachtwacht+Sturmklinge, eigene Fraktion sicher",
   GUARD_ZONES.some((z) => z.place === "Grauwacht" && z.owner === "sonnenbund")
   && GUARD_ZONES.some((z) => z.place === "Kronenstadt Auralia" && z.owner === "sonnenbund")
   && GUARD_ZONES.some((z) => z.place === "Salzhafen" && z.owner === "sonnenbund")
-  && guardZoneAt(0, W(72), "nachtwacht")?.place === "Grauwacht"
-  && guardZoneAt(0, W(72), "sonnenbund") === null
-  && guardZoneAt(0, W(72), "sturmklinge")?.place === "Grauwacht");
-check("Tiefenstadt neutral (keine Guard-Zone), Warnung 8 s + Wächter-Schuss",
-  guardZoneAt(4000, 2150, "sonnenbund") === null
-  && guardZoneAt(4000, 2150, "nachtwacht") === null
-  && engine.includes("guardZoneAt(p.x, p.z, this.state.faction)")
-  && engine.includes("this.territoryWarnUntil = this.now + 8")
-  && engine.includes("factionGuard: true"));
+  && settlementZoneAt(0, W(72))?.place === "Grauwacht");
+check("Tiefenstadt neutral, Wachen friedlich mit Begrüßung (Stufe 66)",
+  settlementZoneAt(4000, 2150) === null
+  && engine.includes("settlementZoneAt(p.x, p.z)")
+  && engine.includes("const hostilePlayer = false;")
+  && engine.includes("Willkommen in ${zone.place}"));
 
 // Fraktion 2 ausgebaut: Mondbahnhof, Kristalldorf, Silberhain
 check("POIs Mondbahnhof/Kristalldorf/Silberhain + 3 Dungeon-Eingänge + Tiefenstadt",
@@ -112,7 +108,7 @@ check("Aussichtspunkte Kristalldorf/Silberhain/Mondbahnhof",
 // 16 neue Quests, Geber + Ziele vorhanden
 const neu61 = SIDE_QUESTS.filter((q) =>
   ["dorfleben-silberkueste", "hafenleben-mondhafen", "sternenau",
-   "kristalldorf", "mond-dungeons", "zug-unterstadt"].includes(q.chain));
+   "kristalldorf", "mond-dungeons", "tunnel-unterstadt"].includes(q.chain));
 const ids = new Set(SIDE_QUESTS.map((q) => q.id));
 check("16 neue Quests Stufe 61, IDs eindeutig",
   neu61.length === 16 && ids.size === SIDE_QUESTS.length);
@@ -131,7 +127,7 @@ check("12 Expeditionen, 3 Mondlande-Dungeons Lv. 14/20/28 (Stufe 64: +3 Sturmlan
 check("Dungeon-Eingänge Mondlande, Zentren x=4000 ohne Kollision",
   ["schattenkatakomben", "kristallminen", "archiv-der-leere"].every((id) => {
     const d = DUNGEONS.find((x) => x.id === id)!;
-    return mapIdAt(d.entrance.x, d.entrance.z) === "mondlande" && d.center.x === 4000;
+    return mapIdAt(d.entrance.x, d.entrance.z) === "auralis" && d.center.x === 4000;
   })
   && new Set(DUNGEONS.map((d) => `${d.center.x}/${d.center.z}`)).size === DUNGEONS.length);
 check("Dungeon/Raid nur von Eingangs-Map (Engine-Gates)",
@@ -140,7 +136,7 @@ check("Dungeon/Raid nur von Eingangs-Map (Engine-Gates)",
 
 // Neue Kreaturen draußen + trocken, Siedlungen feindfrei
 check("Sichere Zonen Kristalldorf/Silberhain/Mondbahnhof",
-  ["Kristalldorf", "Silberhain", "Mondbahnhof Noctara"]
+  ["Kristalldorf", "Silberhain", "Mondtunnel Noctara"]
     .every((n) => SAFE_ZONES.some((z) => z.name === n)));
 const trocken = (x: number, z: number) => terrainHeight(x, z) > 0.6;
 check("Kristalldorf/Silberhain/Mondbahnhof + Dungeon-Eingänge trocken",
@@ -151,16 +147,14 @@ check("Neue Kreaturen gespawnt (Silberhirsch/-krabbe, Mondbär, Schatteneber, Kr
     .every((n) => engine.includes(`name: "${n}"`)));
 
 // Getrennte Kartenanzeige + keine Teleport-Abkürzungen
-check("Weltkarte/Minimap nur aktuelle Map (bounds/crop/onMap/Tiefenstadt-Plan)",
-  app.includes("MAP_DEFS[currentMap]") && app.includes("cropStyle")
-  && app.includes("onMap(poi.x, poi.z)") && app.includes("Getrennte Maps (Stufe 6")
-  && app.includes("Tiefenstadt · neutral") && app.includes("Bojenlinien"));
-check("Keine Map-Sprünge: Makler/Haus/Gasthaus/Respawn/PvP/Story/Kopfgeld",
-  app.includes("Besichtigung nur auf derselben Map")
-  && app.includes("Haus-Teleport nur auf derselben Map")
-  && engine.includes("requireMap1") && engine.includes("Respawn nur auf derselben Map")
-  && engine.includes("Kopfgeld-Teleport nicht über die Fraktions-Maps")
-  && engine.includes("Die Gildenhalle steht in Grauwacht"));
+check("Weltkarte eine große Map + Zoom, Tiefenstadt-Plan (Stufe 66)",
+  app.includes("MAP_DEFS[currentMap]")
+  && app.includes("onMap(poi.x, poi.z)")
+  && app.includes("Tiefenstadt · neutral") && app.includes("Grenzlinien"));
+check("Keine Ebenen-Sprünge Oberfläche↔Tiefenstadt: Makler/Haus/Respawn (Stufe 66)",
+  app.includes("Besichtigung geht nur von derselben Ebene")
+  && app.includes("Teleport geht nur von derselben Ebene")
+  && engine.includes("requireMap1"));
 check("Changelog Stufe 61 erhalten, ehrlich (Fraktion 3/4, simuliert, Stimme)",
   app.indexOf("Stufe 62 / v6.2.1") >= 0
   && app.indexOf("Stufe 62 / v6.2.1") < app.indexOf("Stufe 61 / v6.1")
@@ -179,7 +173,7 @@ check("Spielstand in Kristalldorf lädt an Ort und Stelle",
   Math.round(normalizeState(inMond).pos.x / WORLD_SCALE) === -1220);
 check("State: Map-System + Guard-Zonen definiert",
   state.includes("export const MAP_DEFS") && state.includes("export const GUARD_ZONES")
-  && state.includes("MOND_TRAIN_PRICE = 60"));
+  && state.includes("export const BORDER_Z"));
 
 console.log(fails === 0 ? "Stufe 61: alle Checks grün" : `Stufe 61: ${fails} Checks ROT`);
 process.exit(fails === 0 ? 0 : 1);

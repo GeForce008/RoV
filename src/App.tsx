@@ -58,7 +58,7 @@ firestoreSet,
 onFirebaseStatusChange,
 } from "./game/firebase";
 import { FIELDS } from "./fields";
-import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, RAIDS, RIVER_PATH, ROAD_SEGMENTS, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
+import { DUNGEONS, Engine, FERRY_PIERS, INNS, POIS, PVP_ZONES, RAIDS, RIVER_PATH, ROAD_SEGMENTS, dungeonMinLevel, raidMinLevel, terrainHeight, type DialogState, type DungeonDifficulty, type DungeonId } from "./game/engine";
 import { GITHUB_TOKEN_KEY } from "./game/weltOverrides";
 import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLocation, reloadUrlWithCacheBust, weltOverridesInfoText, type WeltOverridesInfo } from "./game/editorBoot";
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
@@ -2308,6 +2308,19 @@ export function App() {
       terrLabel("🚩 Südgrenzland", -760, 430);
       terrLabel("🌾 Mittelland", -400, 330);
       terrLabel("🕳️ Mitte · Unterstadt-Tunnel", -470, 545);
+      // Stufe 70: kleine PvP-Zonen unten rechts (rote Kreise + Namen)
+      for (const zn of PVP_ZONES) {
+        const [zx, zy] = P(zn.x, zn.z);
+        if (!inside(zx, zy, zn.r * scale)) continue;
+        g.beginPath();
+        g.arc(zx, zy, zn.r * scale, 0, Math.PI * 2);
+        g.fillStyle = "rgba(216,67,58,0.20)"; g.fill();
+        g.strokeStyle = "rgba(255,82,82,0.9)"; g.lineWidth = 1.6;
+        g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]);
+      }
+      terrLabel("⚔️ PvP Blutbucht", 420, 560);
+      terrLabel("☠️ PvP Knochenriff", 665, 905);
+      terrLabel("⚡ PvP Sturmklippen", 430, 1250);
     }
     // Entfernungsringe (halbe / volle Reichweite)
     g.strokeStyle = "rgba(232,220,192,0.22)";
@@ -5282,6 +5295,17 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
   {
+    titel: "Stufe 70 / v7.0 – Eingang Unterstadt sichtbar, FPS, Charakter schön, PvP-Zonen unten rechts",
+    punkte: [
+      "⬇ Eingang zur Unterstadt gefunden, Rainer: In Grauwacht steht er jetzt groß und mittig am Tunnelplatz – Steinfassade mit dunkler Öffnung, leuchtende Treppenstufen, Gold-/Türkis-Bogen, Säulen, Kristalle, Leuchtsäulen und drei Bodenpfeile zur Öffnung. Schild: „EINGANG UNTERSTADT – HIER REIN (E)“. Tunnelwächterin Mila steht direkt daneben, Rückkehr aus der Unterstadt landet vor dem Eingang.",
+      "⬇ Alle Eingänge markiert: Grauwacht, Noctara, Mitte und Klingenhafen plus die vier Ausgänge in der Tunnelhalle haben Schild, Bodenpfeile und Leuchtring. Klingenhafen- und Tunnelhallen-Portale zeigen jetzt zur Stadt-/Hallenseite statt weg. Weiter kostenlos zu Fuß, kein Zug.",
+      "⚔️ Kleine PvP-Zonen unten rechts wie in New World: Blutbucht, Knochenriff und Sturmklippen – drei Inseln im Südostmeer mit Sandbrücken, roter Zonengrenze, Eroberungskreis, Banner, Mauern und Türmen. Schiff ab Salzhafen (25 Gold) ins sichere PvP-Lager und zurück. Betreten flaggt PvP (in der Zone nicht abschaltbar), Rivalen sind simuliert, Eroberung gibt Gold, Ehrenmarken, Wertung und Saisonpunkte. Rote Zonen auf Weltkarte und Minimap, Liste im PvP-Menü.",
+      "🙂 Charakter richtig schön: größeres Augenweiß mit Iris, Pupille und Glanz, warme Wangen, vollere Lippen, Kurzhaar mit Pony-Strähnen und Glanz statt Helm-Kante, gerundetes Langhaar, gerundeter Bart mit Schnurrbart (Mund bleibt frei), schmaler Wappenrock mit Emblem statt flacher Goldplatte, schmalerer Rock, kleinere geneigte Schulterplatten, hellerer Stahl mit mehr Glanz. Gilt für Spieler, NPCs und Begleiter.",
+      "🖥️ FPS: Nur die nächsten Lichter leuchten wirklich (Licht-Pool, höchstens 4 Punktlichter gleichzeitig), Schattenkarten/-reichweite und Pixel-Auflösung sind gedeckelt, die neue Eingangs- und PvP-Deko kommt ohne Zusatzlichter aus und das PvP-Insel-Gelände ist bei schwacher Hardware halb aufgelöst. Ob die FPS auf deinem PC jetzt reicht, entscheidet deine Zahl – bitte prüfen und melden.",
+      "Ehrlich offen: Fraktion 4 noch nicht gebaut, Rivalen/Mitspieler simuliert (echtes Multiplayer braucht Dedicated Server), neue Texte/NPCs nicht eigens vertont (499 Sprachzeilen bleiben), Editor v1.9.19 unverändert (Sync auf Stufe 70 ist Sache der anderen KI), Download-Link noch alt – deine Sichtprüfung und FPS-Zahl ersetzen kein Test hier.",
+    ],
+  },
+  {
     titel: "Stufe 69 / v6.9 – Länder zusammen: ein Festland, Unterstadt in der Mitte mit Tunnel",
     punkte: [
       "🗺️ Du hattest recht, Rainer: Auf der Karte waren es drei Inseln mit Meer dazwischen – „sind nicht zusammen!“. Jetzt ist das Meer zwischen Sonnenbund-Land, Mondlanden und Sturmlanden echtes Festland: Westgrenzland, Südgrenzland und Mittelland verbinden alle drei Länder zu einem Kontinent, mit Straßen, Bäumen, Rastplätzen und klaren Grenzlinien auf Land. In der Mitte, wo alle drei Grenzen zusammentreffen, steht der Platz der Mitte mit dem Tunnel in die Unterstadt (Tiefenstadt) – kostenlos zu Fuß, Ausgänge in alle drei Länder und zurück zur Mitte. Tunnelwächterin Edda und die Herolde aller Fraktionen begrüßen dich dort, neue Questkette „Mitte & Festland“.",
@@ -6686,6 +6710,11 @@ function Hud(props: {
         {engine.arenaHud && (
           <div className="plate-soft mx-auto mt-2 w-[min(80vw,420px)] rounded-lg p-2 text-sm font-bold text-[#ffb74d]" role="status">
             {engine.arenaHud}
+          </div>
+        )}
+        {engine.pvpZoneHud && (
+          <div className="plate-soft mx-auto mt-2 w-[min(80vw,420px)] rounded-lg p-2 text-sm font-bold text-[#ff9a8a]" role="status">
+            {engine.pvpZoneHud}
           </div>
         )}
         {!engine.bossBar && engine.target && (
@@ -13996,6 +14025,24 @@ function FactionPanel(props: PanelProps) {
             </button>
           </div>
 
+          {/* Stufe 70: kleine PvP-Zonen unten rechts */}
+          <div className="game-font mt-5 font-bold text-[#c9a24b]">⚔️ PvP-Zonen unten rechts (Inseln im Südostmeer)</div>
+          <div className="text-xs leading-relaxed text-[#9db3a8]">
+            Wie die kleinen PvP-Gebiete in New World: <b>Blutbucht, Knochenriff, Sturmklippen</b> – drei Inseln unten
+            rechts auf der Weltkarte (M), verbunden mit Sandbrücken. Schiff ab <b>Salzhafen</b> für 25 Gold ins sichere
+            PvP-Lager. Betreten flaggt PvP (in der Zone nicht abschaltbar), Rivalen sind simuliert. Halte den
+            Eroberungskreis in der Mitte für Gold, Ehrenmarken, Wertung und Saisonpunkte.
+            Deine Eroberungen: <b>{s.pvpZoneCaptures}</b>
+          </div>
+          <div className="mt-2 flex flex-col gap-1">
+            {PVP_ZONES.map((zn) => (
+              <div key={zn.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#3a4a42] bg-black/30 px-3 py-2 text-sm">
+                <span>{zn.name}</span>
+                <span className="text-[#9db3a8]">Halter: {s.pvpZoneControl[zn.id] ? (FACTIONS[s.pvpZoneControl[zn.id] as FactionId]?.name ?? s.pvpZoneControl[zn.id]) : "niemand"}</span>
+              </div>
+            ))}
+          </div>
+
           {/* Stufe 13: Arenen */}
           <div className="game-font mt-5 font-bold text-[#c9a24b]">⚔ Arenen von Grauwacht (simuliert)</div>
           <div className="text-xs leading-relaxed text-[#9db3a8]">
@@ -17252,6 +17299,9 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 <line x1={-470 * WORLD_SCALE} y1={-800 * WORLD_SCALE} x2={-470 * WORLD_SCALE} y2={720 * WORLD_SCALE} stroke="rgba(255,213,79,0.95)" strokeWidth={5 * WORLD_SCALE} strokeDasharray={`${26 * WORLD_SCALE} ${18 * WORLD_SCALE}`} />
                 <line x1={-1450 * WORLD_SCALE} y1={470 * WORLD_SCALE} x2={-470 * WORLD_SCALE} y2={470 * WORLD_SCALE} stroke="rgba(255,213,79,0.95)" strokeWidth={5 * WORLD_SCALE} strokeDasharray={`${26 * WORLD_SCALE} ${18 * WORLD_SCALE}`} />
                 <circle cx={-470 * WORLD_SCALE} cy={470 * WORLD_SCALE} r={26 * WORLD_SCALE} fill="rgba(127,231,210,0.35)" stroke="#7fe7d2" strokeWidth={6 * WORLD_SCALE} />
+                {PVP_ZONES.map((zn) => (
+                  <circle key={zn.id} cx={zn.x} cy={zn.z} r={zn.r} fill="rgba(216,67,58,0.22)" stroke="#ff5252" strokeWidth={3 * WORLD_SCALE} strokeDasharray={`${14 * WORLD_SCALE} ${10 * WORLD_SCALE}`} />
+                ))}
               </svg>
               {([
                 ["☀️ Sonnenbund-Land", 260, -420],
@@ -17261,6 +17311,9 @@ function MapPanel({ s, engine, addToast, close }: PanelProps) {
                 ["🚩 Südgrenzland", -760, 430],
                 ["🌾 Mittelland", -400, 330],
                 ["🕳️ Mitte · Unterstadt-Tunnel", -470, 545],
+                ["⚔️ PvP-Zone Blutbucht", 420, 560],
+                ["☠️ PvP-Zone Knochenriff", 665, 905],
+                ["⚡ PvP-Zone Sturmklippen", 430, 1250],
               ] as const).map(([label, lx, lz]) => (
                 <div
                   key={label}

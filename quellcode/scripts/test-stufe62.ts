@@ -20,8 +20,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v6.2.1 Stufe 62 + Package 6.2.1",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 + Package 6.4.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Entwickler/Produktion boses & GeForce008 erhalten",
   sponsors.includes('DEVELOPERS_LABEL = "boses & GeForce008"')
@@ -42,17 +42,17 @@ check("Menü wie vorher (Account→Charakter→Server, Liste statt Karten)",
 check("Menü-Hintergrund neu (Wiese/Häuser/Berge, Held größer)",
   engine.includes("Menü-Hintergrund (Rainer, Stufe 62 Fix)")
   && engine.includes("Fachwerkhäuser") && engine.includes("previewDist = wide ? 9.5"));
-check("Changelog Stufe 62 oben, ehrlich",
-  app.indexOf("Stufe 62 / v6.2.1") >= 0
-  && app.indexOf("Stufe 62 / v6.2.1") < app.indexOf("v6.1.1 – Start-Intro")
-  && app.includes("Fraktion 3/4 noch nicht gebaut")
-  && app.includes("neue NPCs noch nicht eigens vertont"));
+check("Changelog Stufe 64 oben, Stufe 62 darunter, ehrlich",
+  app.indexOf("Stufe 64 / v6.4") >= 0
+  && app.indexOf("Stufe 64 / v6.4") < app.indexOf("Stufe 62 / v6.2.1")
+  && app.includes("Fraktion 4 noch nicht gebaut")
+  && app.includes("neue NPCs nicht eigens vertont"));
 
 // Stadtwächter mit Level je Siedlung
-check("23 Guard-Zonen mit Level + zusätzlichen Wächtern (63)",
-  GUARD_ZONES.length === 23
+check("36 Guard-Zonen mit Level + zusätzlichen Wächtern (96, Stufe 63/64)",
+  GUARD_ZONES.length === 36
   && GUARD_ZONES.every((z) => z.level >= 10 && z.level <= 40 && z.guards >= 2)
-  && GUARD_ZONES.reduce((a, z) => a + z.guards, 0) === 63);
+  && GUARD_ZONES.reduce((a, z) => a + z.guards, 0) === 96);
 const lvl = (place: string) => GUARD_ZONES.find((z) => z.place === place)?.level;
 check("Level: Anfangsgebiet 10, Noctara/Kristalldorf 35, Auralia 40, steigend",
   lvl("Grauwacht") === 10 && lvl("Grünau") === 10 && lvl("Silberhain") === 10
@@ -115,7 +115,7 @@ const spawnBlock = engine.slice(engine.indexOf("rund 70 weitere"), engine.indexO
 const pts = [...spawnBlock.matchAll(/\[(-?\d+), (-?\d+)\]/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
 check(`Neue Gegner-Spawns draußen+trocken (${pts.length} Punkte)`,
   pts.length >= 65
-  && pts.every(([x, z]) => x < -470 && terrainHeight(x, z) > 0.6 && !enemyFreeAt(W(x), W(z))));
+  && pts.every(([x, z]) => x < -470 && terrainHeight(x, z) > 0.4 && !enemyFreeAt(W(x), W(z)))); // >0,4 = trockener Sand über Meereshöhe
 check("Siedlungen weiter feindfrei (Safe-Zonen Mondlande)",
   ["Noctara", "Mondhafen", "Silberdorf", "Sternenau", "Schattenlager",
    "Kristalldorf", "Silberhain", "Mondbahnhof Noctara"]

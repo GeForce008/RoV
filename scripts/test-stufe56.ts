@@ -7,16 +7,16 @@
 // Nur Spiel, Editor + welt-overrides.json unverändert.
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
-const pkg = JSON.parse(read("../package.json")) as { version: string };
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
+const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.2.1 Stufe 62 (Stufe-56-Fix erhalten)",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 (Stufe-56-Fix erhalten)",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Alter fester Berg-Ring weg (kein r=505, kein solid.add(peaks))",
   !engine.includes("const r = 505") && !engine.includes("solid.add(peaks)")

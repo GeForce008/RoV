@@ -4,13 +4,13 @@
 // Basis: v4.8.3 (Ladebildschirm) + Editor v1.8.5, beides erhalten.
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
-check("Version v6.2.1 Stufe 62 (ältere Fixes erhalten) (Stufe-49-Fixes erhalten)", sponsors.includes("Auralis v6.2.1 – Stufe 62"));
+check("Version v6.4 Stufe 64 (ältere Fixes erhalten) (Stufe-49-Fixes erhalten)", sponsors.includes("Auralis v6.4 – Stufe 64"));
 check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Basis v4.8.3 erhalten (Ladebildschirm/Lazyload)", engine.includes("weltLaedt") && app.includes("void eng.ensureWorldBuilt();") && app.includes('bg-[#070b09]'));
 check("1 Tasche unter der Show, volle Breite, nichts gequetscht",

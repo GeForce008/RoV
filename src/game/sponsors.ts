@@ -9,10 +9,21 @@ export const PRODUCTION_LABEL = "Produktion von boses & GeForce008";
 // Spiel-Version (getrennt von der Editor-Version EDITOR_VERSION in
 // editorBoot.ts – der Editor aktualisiert sich unabhängig über die
 // live geladene editor.html).
-export const GAME_VERSION = "Auralis v6.2.1 – Stufe 62";
+export const GAME_VERSION = "Auralis v6.4 – Stufe 64";
 
 /** Tipps, die auf dem Ladebildschirm beim Spielstart gezeigt werden. */
 export const LOADING_TIPS = [
+  "Tipp Stufe 64: Fraktion 3 ist fertig – die Sturmlande der Sturmklinge, eigene Map im Süden mit Hauptstadt Klingenhafen, Rotsegel, Sturmacker, Segelhafen, Mühlenau, Felsenwacht und Wrackdorf, rot und messingfarben mit Leuchttürmen.",
+  "Tipp Stufe 64: In die Sturmlande geht es nur per Sturmzug durch die neutrale Tiefenstadt (60 Gold, nur über Schaffner Bram bzw. Rhea Sturm). Kein Schiff, kein Schwimmen zwischen den Fraktions-Maps!",
+  "Tipp Stufe 64: 20 neue Quests, Sturmsee und Angel-Teiche, Rotwald, Klingenberge, Wrackruinen mit Weltboss Vharra und drei eigene Dungeons warten in den Sturmlanden. Wachen: Rotsegel Level 10, Klingenhafen 35.",
+  "Tipp Stufe 63: Fraktion 2 ist voller – vier neue Bauerndörfer in den Mondlanden: Silberacker, Lichterau, Moorhof und Sternenfeld, mit Bauern, Feldern, Schafen und 20 neuen Quests.",
+  "Tipp Stufe 63: Sechs neue Angel-Teiche in den Mondlanden mit Steg und Schilf – Silberacker, Silberdorf, Lichterau, Mondwald, Moorhof und Sternenfeld. Nachts beißen dort die seltenen Fische!",
+  "Tipp Stufe 63: Der Zug fährt nur noch über den Schaffner-NPC: Sprich Mila, Bram, Nyra oder Rhea Sturm an und wähle die Fahrt im Gespräch – sie erzählen dir auch die Geschichte vom Fraktionsland.",
+  "Tipp Stufe 63: Die Berufshäuser in der Unterstadt (Tiefenstadt) sind jetzt begehbar – Meister und Lehrlinge stehen drinnen an ihren Stationen (+50 %).",
+  "Tipp Stufe 63: NPCs haben jetzt abwechslungsreichere Sprüche, eigene Stimmen und echte Spiel-Tipps – sprich Bauern, Wachen und Schaffner einfach mal an.",
+  "Tipp Stufe 63: Die Unterstadt ist jetzt voll wie Grauwacht – Markt mit zwölf Händlerständen, Wohngebiet mit Familienhäusern und Kindern, Pferde im Tiefenstall und Berufshöfe vor den Meisterhallen.",
+  "Tipp Stufe 63: Mehr Kreaturen draußen vor den Dörfern der Mondlande – Hirsche, Spinnen, Wölfe, Bären, Eber und Moorschatten. Im Dorf bleibt es feindfrei.",
+  "Tipp Stufe 63: Stadtwächter sind tötbar – tote Wachen fallen um und bleiben liegen (kein Reden mehr), nach 90 Sekunden steht eine neue Wache am Posten.",
   "Tipp Stufe 62: Getrennte Fraktions-Maps! Kein Schwimmen, kein Schiff zwischen den Fraktionen – nur Zug durch die neutrale Tiefenstadt (Mondzug 60 Gold zum Mondbahnhof Noctara).",
   "Tipp Stufe 62: Stadtwächter haben jetzt ein Level über dem Kopf – im Anfangsgebiet Level 10, in Noctara 35, in Auralia 40. Fremde Fraktionen warnen sie erst, dann greifen sie sichtbar an. Kein Schaden mehr aus der Luft!",
   "Tipp Stufe 62: Die Mondlande der Nachtwacht sind viel voller – mehr Deko, mehr Gegner und neue Questreihen in Silberküste, Noctara, Mondsee und Schattenlanden.",

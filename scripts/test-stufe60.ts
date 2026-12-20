@@ -9,24 +9,24 @@
 import { readFileSync } from "node:fs";
 import {
   FERRY_PIERS, POIS, SAFE_ZONES, SHRINE_POINTS, WORLD_BOSSES, terrainHeight,
-} from "../src/game/engine";
+} from "../quellcode/src/game/engine";
 import {
   FACTION_TERRITORIES, FISHING_SPOTS_RAW, REGIONS, SERVICE_NPCS,
   SIDE_QUESTS, STATIONS_RAW, VIEWPOINTS_RAW, WAREHOUSES, WORLD_SCALE,
   createCharacter, factionSpawn, normalizeState,
-} from "../src/game/state";
-import { MAP_BOUND_MIN_X, MAP_MIN_X, discoveryCellsAround } from "../src/game/karte";
+} from "../quellcode/src/game/state";
+import { MAP_BOUND_MIN_X, MAP_MIN_X, discoveryCellsAround } from "../quellcode/src/game/karte";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-const app = read("../src/App.tsx");
-const engine = read("../src/game/engine.ts");
-const sponsors = read("../src/game/sponsors.ts");
-const boot = read("../src/game/editorBoot.ts");
-const pkg = JSON.parse(read("../package.json")) as { version: string };
+const app = read("../quellcode/src/App.tsx");
+const engine = read("../quellcode/src/game/engine.ts");
+const sponsors = read("../quellcode/src/game/sponsors.ts");
+const boot = read("../quellcode/src/game/editorBoot.ts");
+const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.2.1 Stufe 62 + Package 6.2.1",
-  sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
+check("Version v6.4 Stufe 64 + Package 6.4.0",
+  sponsors.includes('GAME_VERSION = "Auralis v6.4 – Stufe 64"') && pkg.version === "6.4.0");
 check("Editor v1.9.15 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
@@ -142,7 +142,7 @@ check("Spielstand in Noctara lädt an Ort und Stelle (kein Reset)",
 const inInstanz = JSON.parse(JSON.stringify(nw)) as typeof nw;
 inInstanz.pos = { x: 4000, z: 2150 };
 const reset = normalizeState(inInstanz);
-check("Instanz-Position resettet weiter auf Grauwacht", reset.pos.x === 0);
+check("Instanz-Position resettet auf eigene Hauptstadt (Stufe 64)", reset.pos.x === -1020 * WORLD_SCALE);
 
 // Karte: Mondlande aufgedeckt, alter Zellen-Ursprung unverändert
 check("Karten-Grenze deckt Mondlande, Zellen-Ursprung alt (Spielstände heil)",

@@ -18,7 +18,7 @@ for (const id of ["stall-grauwacht", "jaeger-grauwacht", "barbier-grauwacht",
   "makler-grauwacht", "lager-grauwacht", "markt-bero"]) {
   check(`Dienst-NPC ${id}`, !!serviceNpc(id));
 }
-check("31 Dienst-NPCs (27 bis Stufe 60 + 4 Lager Kristalldorf/Silberhain/Silberdorf/Sternenau Stufe 61)", SERVICE_NPCS.length === 31);
+check("40 Dienst-NPCs (31 bis Stufe 61 + 4 Bauerndorf-Lager Stufe 63 + 5 Klingenhafen Stufe 64)", SERVICE_NPCS.length === 40);
 
 // Koordinaten in der 1326-m-Welt (roh × WORLD_SCALE): Wer bei Frieda
 // steht (skalierte Position), ist in Kauf-/Rennen-Reichweite (22 m),

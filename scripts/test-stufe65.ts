@@ -19,9 +19,9 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v7.0 Stufe 70 + Package 7.0.0, Editor v1.9.19 (Sync Stufe 69)",
+check("Version v7.0 Stufe 70 + Package 7.0.0, Editor v1.9.20 (Sync Stufe 69)",
   sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0"
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
 check("Changelog Stufe 65 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 65 / v6.5") >= 0
   && app.indexOf("Stufe 65 / v6.5") < app.indexOf("Stufe 64 / v6.4")

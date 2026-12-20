@@ -16,10 +16,10 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string; 
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v7.0 Stufe 70 + Package 7.0.0 + test:stufe70, Editor v1.9.19 unverändert",
+check("Version v7.0 Stufe 70 + Package 7.0.0 + test:stufe70, Editor v1.9.20 unverändert",
   sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0"
   && pkg.scripts["test:stufe70"] === "bun scripts/test-stufe70.ts"
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.19"'));
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
 check("Changelog Stufe 70 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont, FPS offen)",
   app.indexOf("Stufe 70 / v7.0") >= 0
   && app.indexOf("Stufe 70 / v7.0") < app.indexOf("Stufe 69 / v6.9")

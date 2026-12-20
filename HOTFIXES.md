@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-20 – Editor v1.9.20 Sync auf Spiel v7.0 / Stufe 70 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `276378e` (Spiel v7.0/Stufe 70, Editor v1.9.19). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten (Dauer-Freigabe Editor-Sync); erst lokal fertig bauen/testen, dann gebündelt hochladen.
+- Editor aus aktuellem `quellcode/` neu gebaut (nur `dist/editor.html` als `editor.html`): Stufe 70 auch im Editor sichtbar/editierbar – markierter Eingang Unterstadt (Schild/Bodenpfeile, Tunnelwächterin Mila), drei kleine PvP-Zonen unten rechts (Blutbucht/Knochenriff/Sturmklippen mit Inseln, Sandbrücken, Eroberungskreis), schönere Charaktere, FPS-Licht-Pool. Festland/Platz der Mitte (Stufe 69) und Kollision/Gebiete-Menü (v1.9.18) erhalten. `EDITOR_VERSION` v1.9.20 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Tests auf v1.9.20 gehoben, neuer Test `scripts/test-editor-v1920.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v7.0, `quellcode/package.json`, `welt-overrides.json` und Audio nicht angefasst (SHA256 vor/nach gleich). Editor ohne Audio, kein Artifact/WebGPU/Auto-Qualität.
+- Prüfung: Schutz-Check `index.html` 17/17 (1326-m-Welt, PBR, Audio 499 extern ?v=70, Cloud einmal, Save v1+2, Overrides/Löschungen 1144, Batching, Shader-Warmup, kein Artifact/WebGPU/Auto-Qualität), Typecheck, Editor v1.9.20, Editor-Boot, Löschungen, Stufe 69/70, v682-Editor (Kollision/Gebiete), Cloud-Test grün. Sichtprüfung Ronny offen (Editor-App neu starten, v1.9.20, Eingang Unterstadt + PvP-Zonen unten rechts ansehen).
+
 ## 2026-12-20 – Spiel v7.0 / Stufe 70 (Muse, Rainer: „wo ist hier der eingang zum unterstatt?“ + „fps ist schrott“ + „mach die charakter richtig schön“ + „unten rechts kannst du pvp zone machen … wie new wold mit kleinen zonen“ + „Ja, trotz Warnung Repo-Build und Tests ausführen und Stufe 70 live bringen“)
 
 - Basis: main `0fc5493` (Spiel v6.9/Stufe 69, Editor v1.9.19 Sync der anderen KI). Spiel-Stufe, KEINE Editor-Version: `editor.html`, `EDITOR_VERSION` v1.9.19, `welt-overrides.json`, `rust/**`, Launcher und Voice-Audio-Dateien unverändert (SHA256 vor/nach gleich). Backup-Branch `backup/stufe-69-editor-v1919`, Staging-Branch `stufe-70`, danach PR + Merge auf `main`. Gemeinsame Dateien `engine.ts`/`App.tsx` nur im Spielteil geändert (quellcode + Root-Spiegel).

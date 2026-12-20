@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v6.7 – Stufe 67: Zug komplett raus (keine Züge/Schaffner/Bahnhöfe/Gleise/Fahrpreise), Tunnel kostenlos zur Tiefenstadt, eine große Map (West-/Süddamm, klare Grenzen, Frieden, Karten-Zoom 600 %), schwarzer Boden Sturmlanden gefixt (Stufe 66). Editor unverändert.",
+  "description": "Auralis v6.8 – Stufe 68: Fraktionswelten richtig verbunden (Süddamm Mondlande↔Sturmlande lückenloses Gelände, exakte Naht roh z=425, West-/Süddamm 26 m breit mit Erdstraße/Sand-Schultern, auf Weltkarte dick in Gold), eine große Map, Tunnel kostenlos, kein Zug. Editor unverändert.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -66,8 +66,9 @@
     "test:stufe64": "bun ./scripts/test-stufe64.ts",
     "test:stufe65": "bun ./scripts/test-stufe65.ts",
     "test:stufe66": "bun ./scripts/test-stufe66.ts",
-    "test:stufe67": "bun ./scripts/test-stufe67.ts"
+    "test:stufe67": "bun ./scripts/test-stufe67.ts",
+    "test:stufe68": "bun ./scripts/test-stufe68.ts"
   },
   "type": "module",
-  "version": "6.7.0"
+  "version": "6.8.0"
 }

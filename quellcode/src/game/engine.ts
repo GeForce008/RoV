@@ -3166,10 +3166,17 @@ function terrainHeightRaw(x: number, z: number): number {
   // über das Sturmmeer (Grenztor bei roh z=470). Trocken über dem
   // Meer (-0,55), Ränder laufen als Strandböschung aus, höhere
   // Landenden bleiben stehen (max). Schwimmen daneben erlaubt.
+  // Stufe 68 (Rainer: „welten aka fraktion sind nicht verbunden,
+  // verbinde die“): Dämme breiter (halbe Breite 13 statt 11 m, also
+  // 26 m) und das Gelände-Mesh deckt den Süddamm lückenlos mit
+  // exakter Naht bei roh z=425 ab (siehe buildWorld) – vorher
+  // überlappten Haupt- und Sturmlande-Mesh roh z 330…425 doppelt,
+  // im Muse-Spiel fehlten dort sogar 105 m Mesh und das Grenztor
+  // schwebte über Wasser: Die Länder sahen getrennt aus.
   const causeways: [number, number, number, number, number, number][] = [
     // [x1, z1, x2, z2, halbe Breite, Höhe] (Rohkoordinaten)
-    [-620, -80, -260, -55, 11, 2.4],   // Westdamm
-    [-1020, 175, -1020, 775, 11, 2.6], // Süddamm
+    [-620, -80, -260, -55, 13, 2.4],   // Westdamm (Stufe 68: 26 m breit)
+    [-1020, 175, -1020, 775, 13, 2.6], // Süddamm (Stufe 68: 26 m breit)
   ];
   for (const [x1, z1, x2, z2, halfW, ch] of causeways) {
     const dx = x2 - x1; const dz = z2 - z1;
@@ -7017,6 +7024,16 @@ export class Engine {
           || oz < Math.min(rz1, rz2) - 3 || oz > Math.max(rz1, rz2) + 3) continue;
         if (distSeg(ox, oz, rx1, rz1, rx2, rz2) < 3.0) { tmp.lerp(cDirt, 0.6); break; }
       }
+      // Stufe 68: Dammstraßen klar sichtbar – breite Erdstraße mit
+      // Sand-Schultern auf West- und Süddamm (Verbindung der Länder).
+      {
+        const damD = Math.min(
+          distSeg(ox, oz, -620, -80, -260, -55),
+          distSeg(ox, oz, -1020, 175, -1020, 775),
+        );
+        if (damD < 4.4) tmp.lerp(cDirt, 0.8);
+        else if (damD < 13 && h < 3.4) tmp.lerp(cSand, 0.5);
+      }
       // Stufe 8: Jahreszeiten-Färbung der Landschaft (echter Kalender)
       const inGreen = frostD >= 118 && desertD >= 108 && ashD >= 128 && moorD >= 82 && islColD >= 78 && junColD >= 88 && h >= 0.42 && h < 13;
       if (inGreen && season === "winter") tmp.lerp(cSnow, 0.5);
@@ -7153,12 +7170,19 @@ export class Engine {
     // X -1871/Z 1542): Sturmlande-Geometrie wird in das EINE Haupt-
     // Terrain-Mesh gemerged (gleiche Vertices/Farben, nur versetzt) –
     // ein Mesh, eine Position, kann beim Skalieren (1,7×) nicht mehr
-    // getrennt zurückbleiben. Roh 980 × 1340 m um Zentrum roh
-    // (−960, 1000), damit auch der Süddamm (roh z 175…775) Gelände
-    // hat statt einer Lücke zwischen den Meshes, Laufzeit ×1,7.
+    // getrennt zurückbleiben.
+    // Stufe 68 (Rainer: „welten aka fraktion sind nicht verbunden“):
+    // Sturmlande-Geometrie roh 981,25 × 1245 m um Zentrum roh
+    // (−959,375, 1047,5) – reicht lückenlos von roh z=425 (exakte
+    // Naht zum Haupt-Mesh, das bei roh z=425 endet) bis z=1670,
+    // roh x −1450…−468,75. Vorher (980 × 1340 um −960/1000, roh
+    // z 330…1670) überlappten beide Meshes roh z 330…425 doppelt;
+    // im Muse-Spiel fehlten dort 105 m Gelände, der Süddamm war
+    // unsichtbar und das Grenztor schwebte über dem Sturmmeer.
+    // Segmentdichte wie bisher (~2,04 m roh), Laufzeit ×1,7.
     {
-      const sGeo = new THREE.PlaneGeometry(980 * WORLD_SCALE, 1340 * WORLD_SCALE,
-        this.lowPower ? 240 : 480, this.lowPower ? 330 : 660);
+      const sGeo = new THREE.PlaneGeometry(981.25 * WORLD_SCALE, 1245 * WORLD_SCALE,
+        this.lowPower ? 240 : 480, this.lowPower ? 305 : 610);
       sGeo.rotateX(-Math.PI / 2);
       const sPos = sGeo.attributes.position as THREE.BufferAttribute;
       const sCols = new Float32Array(sPos.count * 3);
@@ -7169,8 +7193,8 @@ export class Engine {
       const cRock2 = new THREE.Color(0x6f625a); const cSnow2 = new THREE.Color(0xe8ecec);
       const cDirt2 = new THREE.Color(0x6b5636); const tmp2 = new THREE.Color();
       for (let i = 0; i < sPos.count; i++) {
-        const ox = sPos.getX(i) / WORLD_SCALE - 960;
-        const oz = sPos.getZ(i) / WORLD_SCALE + 1000; // Stufe 66: Zentrum roh z=1000 (Süddamm inklusive)
+        const ox = sPos.getX(i) / WORLD_SCALE - 959.375; // Stufe 68: Zentrum roh x=-959,375
+        const oz = sPos.getZ(i) / WORLD_SCALE + 1047.5; // Stufe 68: Zentrum roh z=1047,5 (Naht z=425)
         const hRaw = terrainHeightRaw(ox, oz);
         const h = Number.isFinite(hRaw) ? hRaw : -3.2; // Stufe 66: kein NaN-Vertex
         sPos.setY(i, h);
@@ -7185,9 +7209,18 @@ export class Engine {
         else if (h > 13) tmp2.copy(cRock2).lerp(cSnow2, Math.min(1, (h - 16) / 12));
         else if (h > 8) tmp2.lerp(cRock2, (h - 8) / 6);
         for (const [rx1, rz1, rx2, rz2] of ROAD_SEGMENTS) {
-          if (rz2 < 470) continue; // Stufe 66: Süddamm-Straße mit einfärben
+          // Stufe 68: kein rz2<470-Skip mehr – die Süddamm-Straße
+          // muss auch im Naht-Streifen roh z 425…530 als Erdstraße
+          // sichtbar sein (Bounding-Box-Skip reicht).
           if (ox < Math.min(rx1, rx2) - 3 || ox > Math.max(rx1, rx2) + 3 || oz < Math.min(rz1, rz2) - 3 || oz > Math.max(rz1, rz2) + 3) continue;
           if (distSeg(ox, oz, rx1, rz1, rx2, rz2) < 3.0) { tmp2.lerp(cDirt2, 0.6); break; }
+        }
+        // Stufe 68: Süddamm klar sichtbar – breite Erdstraße mit
+        // Sand-Schultern, durchgehend Mondlande bis Klingenhafen.
+        {
+          const damD = distSeg(ox, oz, -1020, 175, -1020, 775);
+          if (damD < 4.4) tmp2.lerp(cDirt2, 0.8);
+          else if (damD < 13 && h < 3.4) tmp2.lerp(cSand2, 0.5);
         }
         // Ufer-Blend wie Haupt-Mesh (Shader liest aShore/aGround)
         const shoreD = Math.min(Math.abs(seeColD - 44),
@@ -7205,10 +7238,11 @@ export class Engine {
       sGeo.setAttribute("aShore", new THREE.BufferAttribute(sShore, 2));
       sGeo.setAttribute("aGround", new THREE.BufferAttribute(sGroundArr, 4));
       sGeo.computeVertexNormals();
-      // Stufe 66: In den Raum des Haupt-Meshes versetzen (Zentrum
-      // roh -100/-225): Sturmlande-Zentrum roh (-960, 1000) liegt
-      // relativ bei (-860, +1225), Laufzeit ×1,7. Dann EIN Mesh.
-      sGeo.translate(-860 * WORLD_SCALE, 0, 1225 * WORLD_SCALE);
+      // Stufe 66/68: In den Raum des Haupt-Meshes versetzen (Zentrum
+      // roh -100/-225): Sturmlande-Zentrum roh (-959,375, 1047,5)
+      // liegt relativ bei (-859,375, +1272,5), Laufzeit ×1,7.
+      // Dann EIN Mesh mit exakter Naht bei roh z=425.
+      sGeo.translate(-859.375 * WORLD_SCALE, 0, 1272.5 * WORLD_SCALE);
       const merged = mergeGeometries([geo, sGeo], false);
       const ground = new THREE.Mesh(merged ?? geo, groundMat);
       ground.name = "terrain"; // Stufe 66: EIN Gelände-Mesh für alle Länder

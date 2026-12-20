@@ -10,7 +10,7 @@ const boot = read("../src/game/editorBoot.ts");
 const startbild = read("../src/game/startbild.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
-check("Version v6.7 Stufe 67 (ältere Fixes erhalten)", sponsors.includes("Auralis v6.7 – Stufe 67"));
+check("Version v6.8 Stufe 68 (ältere Fixes erhalten)", sponsors.includes("Auralis v6.8 – Stufe 68"));
 check("Editor v1.9.7 (Sync auf Spiel v5.1)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Startbild eingebettet (WebP-Data-URI)", startbild.includes("STARTBILD_DATA_URI") && startbild.includes("data:image/webp;base64,"));
 const intro = app.slice(app.indexOf("function IntroScreen"), app.indexOf("function PartnersScreen"));

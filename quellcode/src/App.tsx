@@ -986,7 +986,7 @@ export function App() {
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
-    roadDraftPoints: 0, roadDraftWidth: 4.5, roadDraftPaved: false, selected: null, showColliders: true, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
+    roadDraftPoints: 0, roadDraftWidth: 4.5, roadDraftPaved: false, selected: null, showColliders: false, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
     colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
     selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
     colliderSelectionCount: 0, orphanColliderCount: 0,
@@ -3769,7 +3769,7 @@ export function App() {
                   Leiste + weggeschnitten, Klick änderte nur die Farbe). */}
               <div className="absolute inset-x-0 top-0 z-[80] flex h-[52px] items-center gap-1.5 whitespace-nowrap border-b border-[#8a743f]/70 bg-[#0d1214] px-2.5 shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
                 <span className="game-font shrink-0 text-base font-bold text-[#ffe082]">🛠️ Welt-Editor v{EDITOR_VERSION_NUMMER}</span>
-                {([["datei","Datei"],["ansicht","Ansicht"],["werkzeuge","Werkzeuge"],["layout","Layout"],["hilfe","Hilfe"]] as [string,string][]).map(([id,label]) => (
+                {([["datei","Datei"],["ansicht","Ansicht"],["gebiete","Gebiete"],["werkzeuge","Werkzeuge"],["layout","Layout"],["hilfe","Hilfe"]] as [string,string][]).map(([id,label]) => (
                   <div key={id} className="relative shrink-0" data-editor-menu={id}>
                     <button type="button" aria-haspopup="menu" aria-expanded={editorMenu===id} className={`min-h-9 rounded-lg px-3 text-sm font-bold ${editorMenu===id?"btn-gold":"btn-dark"}`}
                       onClick={() => setEditorMenu(editorMenu===id?null:id)}>{label} ▾</button>
@@ -3792,6 +3792,13 @@ export function App() {
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => engine.editorToggleColliders?.()}>🧱 Kollision {(editorInfo as any).showColliders===false?"aus":"an"}</button>
                           <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>{editorPanelsOpen?"Module ausblenden":"Module einblenden"}</button>
                           <div className="mt-2 px-1 text-[11px] leading-snug text-[#9db3a8]">Spiel: {GAME_VERSION}<br/>🌍 {weltOverridesInfoText(liveStand)}</div>
+                        </>)}
+                        {id==="gebiete" && (<>
+                          <div className="mb-1 px-1 text-[11px] leading-snug text-[#9db3a8]">Kamera springt ans Ziel: Oberwelt, Dungeon-Eingang oder Dungeon-Innenraum.</div>
+                          {engine.editorDungeonList().map(d=>(
+                            <button key={d.id} type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold"
+                              onClick={() => { setEditorMenu(null); engine.editorJumpToDungeon(d.id); }}>{d.name}</button>
+                          ))}
                         </>)}
                         {id==="werkzeuge" && (<>
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); setColliderFixVerwaisteLoeschen(false); setColliderFixDoppelteLoeschen(false); setColliderFixBericht(engine.editorAnalyzeColliderFix()); }}>🔧 Kollision automatisch reparieren</button>
@@ -3829,7 +3836,6 @@ export function App() {
                 </span>
                 <button type="button" data-bauplan-button="kopfleiste" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setEditorMenu(null); setBauplanSeite(0); setBauplanOpen(true); }}>📐 Baupläne</button>
-                  {engine.editorDungeonList().map(d=>(<button key={d.id} type="button" className="btn-dark min-h-10 rounded-lg px-2 text-xs font-bold" onClick={()=>engine.editorJumpToDungeon(d.id)}>🏰 {d.name}</button>))}
                 <button type="button" className="btn-gold min-h-9 shrink-0 rounded-lg px-4 text-sm font-black"
                   onClick={() => { setPublishStatus(null); setPublishOpen(true); }}>🚀 Veröffentlichen</button>
               </div>
@@ -5271,6 +5277,14 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 68 / v6.8.2 – Editor: keine Kollisions-Atombombe, Haus-Kollision am Haus, Gebiete-Menü funktioniert",
+    punkte: [
+      "🧱 Ronnys Screenshots: Überall riesige transparente rote Kollisionskästen und Collider neben den Häusern. Ursachen gefunden und repariert: Die Kollisions-Anzeige war standardmäßig an, ohne Tiefentest, 240 m Umkreis – jetzt standardmäßig aus, im Ansicht-Menü (oder Werkzeug Kollision) dezent mit Tiefentest und nur 120 m. Und die Zuordnung ließ Häuser fremde Collider im Umkreis „stehlen“ (Zäune, Bäume, Nachbarn) – jetzt bekommt ein Haus nur noch Collider aus seinem eigenen Fußabdruck, exakt am Haus, mit Audit im Debug-Log (Häuser ohne Kollision, max. Abstand, übergroße Collider). Auswahlbox misst nur noch die Haus-Meshes statt Schild/Nameplate.",
+      "🗺️ Die Dungeon-Buttons oben sind weg – dafür gibt es in der Kopfleiste das Menü „Gebiete“ (wie Datei/Ansicht): Oberwelt (Grauwacht), jeder Dungeon als Innenraum und als Eingang. Die Sprünge funktionieren jetzt wirklich: Die Kamera-Klemmung stand noch auf der alten Welt (x≤1800) und zog die Dungeon-Kamera (x=4000) jeden Frame aufs Wasser zurück; jetzt sind Oberwelt (Mond-/Sturmlande inklusive) und Instanzen erreichbar. Ehrlich: Dungeon-Innenraum-Objekte sind noch keine einzeln editierbaren Editor-Objekte, die Kamera landet aber im Innenraum bzw. am Eingang.",
+      "🛠️ Editor v1.9.18, Spiel v6.8.2. Welt, Objekte, Löschungen, Cloud und 499 Sprachzeilen unverändert, Gelände-Fix v6.8.1 bleibt.",
+    ],
+  },
   {
     titel: "Stufe 68 / v6.8.1 – Gelände lädt viel schneller (Spiel + Editor)",
     punkte: [

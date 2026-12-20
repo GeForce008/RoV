@@ -27,6 +27,7 @@ import {
   matchColliderChange, planColliderFix, specOf, specsEqual, worldFromLocal,
   type ColliderChange, type ColliderFixBericht, type ColliderFixOptionen,
   type ColliderSpec, type LocalCollider,
+  hausColliderPasst, auditHausKollision,
 } from "./colliderEditor";
 import { GAME_VERSION } from "./sponsors";
 import { fetchWeltLive, fetchWeltLiveMeta, publishWeltLive } from "./firebase";
@@ -4379,7 +4380,7 @@ export class Engine {
   private editorWaypointDrag: { eo: EditorObject; index: number; planeY: number; offX: number; offZ: number } | null = null;
   /** Stufe 40: Collider im Editor sichtbar (halbtransparent rot/orange),
    *  standardmäßig AN, per setEditorShowColliders/editorToggleColliders. */
-  private editorShowColliders = true;
+  private editorShowColliders = false; // v1.9.18: Standard AUS (Ronny: „Atombombe“), Ansicht-Menü/Werkzeug Kollision schaltet ein
   private editorColliderViz: THREE.Group | null = null;
   private editorColliderVizDirty = true;
   private editorColliderVizAt = 0;
@@ -28455,7 +28456,16 @@ export class Engine {
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
         for (const c of grid.get((i + 512) * 4096 + (j + 512)) ?? []) {
           const dist = Math.hypot(c.x - ox, c.z - oz);
-          if (dist <= radius) pairs.push({ eo, c, score: dist / radius + penalty(eo.typ) });
+          if (dist > radius) continue;
+          // v1.9.18: Häuser bekommen NUR Collider aus dem eigenen
+          // Fußabdruck (kein Stehlen von Zäunen/Bäumen/Nachbarn).
+          if (eo.typ === "haus" || eo.typ === "spielerhaus") {
+            const fp = this.nearestFootprint(ox, oz);
+            if (!hausColliderPasst(c, { x: ox, z: oz, rot: eo.orig!.rot }, fp)) continue;
+          }
+          // Score = absoluter Abstand (vorher dist/Radius: große
+          // Suchradien gewannen fremde Collider mit Mini-Score).
+          pairs.push({ eo, c, score: dist + penalty(eo.typ) * 3 });
         }
       }
     }
@@ -28481,6 +28491,10 @@ export class Engine {
     const autoAdded = this.ensureAutoColliders(pending, final);
     if (assigned > 0 || autoAdded > 0)
       debugLog("EDITOR", `Collider zugeordnet: +${assigned} an ${pending.length} Objekte geprüft, auto-ergänzt=${autoAdded}, besitzerlos übrig=${this.colliders.length - this.editorColliderClaimed.size} von ${this.colliders.length}`);
+    if (final) {
+      const audit = this.editorHausKollisionAudit();
+      debugLog("EDITOR", `Haus-Kollision-Audit: ${audit.haeuser} Häuser, ${audit.ohneKollision} ohne Kollision, ${audit.colliderGesamt} Besitzer-Collider, max. Abstand zum Hauszentrum ${audit.maxAbstand} m, übergroß=${audit.uebergross}, Ausreißer=${audit.ausreisser.length}${audit.ausreisser.length ? " (" + audit.ausreisser.slice(0, 5).join("; ") + ")" : ""}`);
+    }
   }
 
   /** Lokale BBox eines Objekts (Meshes, ohne Sprites), für Auto-Maße. */
@@ -28826,6 +28840,23 @@ export class Engine {
       : this.paletteColliderSpecs(eo.paletteTyp ?? eo.typ, eo));
   }
 
+  /** v1.9.18: Audit aller Haus-/Spielerhaus-Objekte (Oberwelt):
+   *  jedes Haus mit eigener Kollision exakt am Haus, kein Collider
+   *  weit weg oder übergroß. Läuft nach finaler Zuordnung + im Test. */
+  editorHausKollisionAudit() {
+    const haeuser = this.editorObjects
+      .filter((eo) => (eo.typ === "haus" || eo.typ === "spielerhaus")
+        && !eo.deleted && Math.abs(eo.obj.position.x) <= INSTANCE_X)
+      .map((eo) => ({
+        id: eo.id, x: eo.obj.position.x, z: eo.obj.position.z,
+        rot: eo.obj.rotation.y,
+        fp: eo.orig ? this.nearestFootprint(eo.orig.x, eo.orig.z) : null,
+        collider: (eo.colliders ?? [])
+          .filter((l) => !l.record?.deleted).map((l) => l.collider),
+      }));
+    return auditHausKollision(haeuser);
+  }
+
   /** Stufe 40/41: Collider-Anzeige im Editor (zwei InstancedMeshes:
    *  Boxen + Zylinder, halbtransparent, nur 240 m um die Kamera).
    *  Rot = Besitzer, Orange = Besitzer ausgewählt, Gelb = aktiver
@@ -28852,7 +28883,7 @@ export class Engine {
     this.editorColliderVizCam = { x: this.editorCamPos.x, z: this.editorCamPos.z };
     this.refreshColliderHighlight();
     if (!this.editorActive || !this.editorShowColliders) return;
-    const RANGE = 240;
+    const RANGE = 120; // v1.9.18: nur nahe Umgebung, keine Welt voller Kästen
     const boxes: EditorColliderRecord[] = [];
     const circles: EditorColliderRecord[] = [];
     for (const rec of this.editorColliderRecords) {
@@ -28867,7 +28898,9 @@ export class Engine {
     this.editorColliderVizCircles = circles;
     const group = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({
-      transparent: true, opacity: 0.26, depthWrite: false, depthTest: false,
+      // v1.9.18: dezent + echter Tiefentest (vorher depthTest=false,
+      // opacity 0.26, 240 m = rote „Atombombe“ über der ganzen Welt)
+      transparent: true, opacity: 0.13, depthWrite: false, depthTest: true,
     });
     const m4 = new THREE.Matrix4();
     const quat = new THREE.Quaternion();
@@ -28881,7 +28914,7 @@ export class Engine {
       inst.name = isBox ? "editor-collider-boxen" : "editor-collider-zylinder";
       list.forEach((rec, i) => {
         const c = rec.collider;
-        const ground = terrainHeight(c.x, c.z);
+        const ground = c.base ?? terrainHeight(c.x, c.z);
         const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 14);
         euler.set(0, c.kind === "box" ? c.rot : 0, 0);
         quat.setFromEuler(euler);
@@ -28928,7 +28961,7 @@ export class Engine {
       c.kind === "box" ? new THREE.BoxGeometry(1, 1, 1) : new THREE.CylinderGeometry(1, 1, 1, 20),
       new THREE.MeshBasicMaterial({
         color: 0xffea00, transparent: true, opacity: 0.4,
-        depthWrite: false, depthTest: false, wireframe: c.kind === "box",
+        depthWrite: false, depthTest: true, wireframe: c.kind === "box",
       }),
     );
     mesh.position.set(c.x, ground + h / 2, c.z);
@@ -29773,7 +29806,16 @@ export class Engine {
           box.expandByPoint(new THREE.Vector3(pt.x, terrainHeight(pt.x, pt.z), pt.z));
         box.expandByScalar(1.2);
       } else if (!eo.proxyOnly && eo.obj.children.length > 0) {
-        box.setFromObject(eo.obj);
+        // v1.9.18: nur Meshes – Sprites (Verkaufsschild/Nameplate)
+        // blähten die Auswahlbox weit über das Haus auf.
+        eo.obj.updateMatrixWorld(true);
+        eo.obj.traverse((o) => {
+          if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+          const geo = o.geometry as THREE.BufferGeometry;
+          if (!geo.boundingBox) geo.computeBoundingBox();
+          if (geo.boundingBox)
+            box.union(geo.boundingBox.clone().applyMatrix4(o.matrixWorld));
+        });
       }
       if (box.isEmpty()) {
         const r = Math.max(1.6, eo.pickR ?? 2);
@@ -32166,8 +32208,18 @@ export class Engine {
     if (this.editorKeys.has("a")) this.editorCamPos.addScaledVector(right, -speed * dt);
     if (this.editorKeys.has("c") || this.editorKeys.has("space")) this.editorCamPos.y += speed * dt;
     if (this.editorKeys.has("control")) this.editorCamPos.y -= speed * dt;
-    this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 1800); // Stufe 55: Ostlande
-    this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -1500, 900); // Stufe 54: Nordlande
+    // v1.9.18: Klemmung auf aktuelle Welt + Instanzen. Vorher
+    // x<=1800/z<=900 (Stufe 54/55): Dungeon-Sprung (x=4000) wurde
+    // jeden Frame auf x=1800 über Wasser zurückgeklemmt (Ronny:
+    // „Buttons schicken mich aufs Wasser“), Sturmlande (z bis ~2850
+    // Laufzeit) und Mondlande (x bis ~-2470) waren unerreichbar.
+    if (this.editorCamPos.x > INSTANCE_X) {
+      this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, 3600, 4400);
+      this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -2400, 4200);
+    } else {
+      this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -2700, 1900);
+      this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -1600, 3000);
+    }
     // v1.9: freie Kamera darf unter den Boden (Objekte darunter sehen/
     // entfernen) – keine Boden-Klemme, nur Tiefenlimit.
     this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, -60, 320);
@@ -32208,6 +32260,8 @@ export class Engine {
   // ── Öffentliche Editor-API für die UI (App.tsx) ────────────────────
   setEditorTool(tool: EditorTool) {
     this.editorTool = tool;
+    if (tool === "kollision" && !this.editorShowColliders)
+      this.setEditorShowColliders(true); // v1.9.18: nur wer Kollision bearbeitet, sieht sie
     this.refreshPolygonHandles();
     if (tool !== "terrain" && this.editorBrushRing) this.editorBrushRing.visible = false;
     if (tool !== "setzen" && this.editorGhost) this.editorGhost.visible = false;
@@ -32262,18 +32316,50 @@ export class Engine {
     this.refreshEditorGhost();
   }
 
-  editorDungeonList() { return DUNGEONS.map(d=>({id:d.id,name:d.name,x:d.center.x,z:d.center.z})); }
+  /** v1.9.18: Gebiete-Menü (Kopfleiste) statt Button-Leiste oben.
+   *  Jeder Dungeon zweimal: Innenraum (Instanz x=4000) und Eingang
+   *  (Oberwelt-Portal), dazu Rückweg Oberwelt/Grauwacht. */
+  editorDungeonList() {
+    return [
+      { id: "oberwelt", name: "🌍 Oberwelt (Grauwacht)", x: 0, z: 122 },
+      ...DUNGEONS.flatMap(d => [
+        { id: d.id, name: `🏰 ${d.name} – Innenraum`, x: d.center.x, z: d.center.z },
+        { id: `${d.id}-eingang`, name: `🚪 ${d.name} – Eingang (${d.entrance.label})`, x: d.entrance.x, z: d.entrance.z },
+      ]),
+    ];
+  }
   editorJumpToDungeon(id: string) {
-    const d=DUNGEONS.find(x=>x.id===id); if(!d) return;
-    // v1.9.2: Kamera INS Dungeon (unter Decke y=10), Blick die Halle
-    // entlang – vorher 55 m Abstand/39 m hoch ueber der Decke, man sah
-    // nur die Wasser-Ebene statt des Dungeons.
-    this.editorCamPos.set(d.center.x, 6.5, d.center.z + 38);
-    const dx = d.center.x - this.editorCamPos.x, dz = d.center.z - this.editorCamPos.z;
-    this.editorYaw = Math.atan2(-dx, -dz);
-    this.editorPitch = Math.atan2(3 - 6.5, Math.hypot(dx, dz));
+    if (id === "oberwelt") {
+      this.editorCamPos.set(0, terrainHeight(0, 122) + 26, 160);
+      this.editorYaw = Math.PI; this.editorPitch = -0.42;
+      this.editorColliderVizDirty = true;
+      this.hooks.toast("🌍 Oberwelt – Kamera über Grauwacht.", "#ffe082");
+      debugLog("EDITOR", "Gebiete-Sprung: Oberwelt x=0 z=122");
+      return;
+    }
+    const eingang = id.endsWith("-eingang");
+    const d = DUNGEONS.find(x => x.id === (eingang ? id.slice(0, -8) : id));
+    if (!d) return;
+    if (eingang) {
+      const { x, z } = d.entrance;
+      this.editorCamPos.set(x + 14, terrainHeight(x, z) + 12, z + 20);
+      const dx = x - this.editorCamPos.x, dz = z - this.editorCamPos.z;
+      this.editorYaw = Math.atan2(-dx, -dz);
+      this.editorPitch = Math.atan2(2 - 12, Math.hypot(dx, dz));
+      this.hooks.toast(`🚪 ${d.name} – Eingang bei ${d.entrance.label} (x=${Math.round(x)}, z=${Math.round(z)}).`, "#ffe082");
+      debugLog("EDITOR", `Gebiete-Sprung: ${d.id}-eingang x=${Math.round(x)} z=${Math.round(z)}`);
+    } else {
+      // Kamera INS Dungeon (unter Decke), Blick die Halle entlang.
+      // v1.9.18: Klemmung in updateEditor lässt x=4000 jetzt zu –
+      // vorher landete die Kamera auf x=1800 über Wasser.
+      this.editorCamPos.set(d.center.x, 6.5, d.center.z + 38);
+      const dx = d.center.x - this.editorCamPos.x, dz = d.center.z - this.editorCamPos.z;
+      this.editorYaw = Math.atan2(-dx, -dz);
+      this.editorPitch = Math.atan2(3 - 6.5, Math.hypot(dx, dz));
+      this.hooks.toast(`🏰 ${d.name} – Kamera im Dungeon (x=${d.center.x}, z=${d.center.z}), WASD fliegen. Innenraum-Objekte sind (noch) keine Editor-Objekte.`, "#ffe082");
+      debugLog("EDITOR", `Gebiete-Sprung: ${d.id} innen x=${d.center.x} z=${d.center.z}`);
+    }
     this.editorColliderVizDirty = true;
-    this.hooks.toast(`🏰 ${d.name} – Kamera im Dungeon, WASD fliegen, Objekte anklicken.`, "#ffe082");
   }
   houseTeleportTarget(id: string, defX: number, defZ: number) {
     const eo=this.editorById.get(id==="westtor"?"spielerhaus":`haus:${id}`);
@@ -40336,7 +40422,7 @@ export class Engine {
       }))); // Editor-Weg-Linien
       { // Editor-Collider-Viz: InstancedMesh + Instanzfarben
         const viz = new THREE.InstancedMesh(unitBox, new THREE.MeshBasicMaterial({
-          transparent: true, opacity: 0.26, depthWrite: false, depthTest: false,
+          transparent: true, opacity: 0.13, depthWrite: false, depthTest: true, // v1.9.18 wie Viz
         }), 1);
         viz.setColorAt(0, new THREE.Color(0xe53935));
         synth(viz);

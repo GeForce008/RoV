@@ -1,4 +1,4 @@
-// v6.8.1 / Editor v1.9.17: Gelände-&-Wasser-Ladezeit repariert.
+// v6.8.2 / Editor v1.9.18: Gelände-&-Wasser-Ladezeit repariert.
 // Ronnys Debug-Log 2026-12-20: 78.953 ms für „Gelände & Wasser“
 // (Editor-App, RTX 3060), auch im Live-Spiel. Ursache: terrainHeightRaw
 // legte Listen (70 Städte, 55 Straßen, Berglisten) pro Vertex neu an und
@@ -15,9 +15,9 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Versionen Spiel v6.8.1 Stufe 68 + Package 6.8.1 + Editor v1.9.17",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.1 – Stufe 68"') && pkg.version === "6.8.1"
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.17"'));
+check("Versionen Spiel v6.8.2 Stufe 68 + Package 6.8.2 + Editor v1.9.18",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2"
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 check("Spatial-Buckets für Städte/Straßen/Farb-Straßen/Bauplätze/Dämme/Teiche",
   engine.includes("TERRAIN_DRYTOWN_BUCKETS") && engine.includes("TERRAIN_ROADSEG_BUCKETS")
   && engine.includes("ROAD_SEGMENT_BUCKETS") && engine.includes("TERRAIN_PLOTPADS_BUCKETS")

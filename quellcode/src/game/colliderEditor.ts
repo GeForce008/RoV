@@ -652,3 +652,63 @@ export function transformColliderSpec(
     ? { ...spec, x: r2(x), z: r2(z), hw: r2(spec.hw * ss), hd: r2(spec.hd * ss), rot: r2(spec.rot + dRot) }
     : { ...spec, x: r2(x), z: r2(z), r: r2(spec.r * ss) };
 }
+
+// ── Editor v1.9.18: Haus-Kollision strikt am Haus (Ronny-Screenshots:
+// „Atombombe“ + Collider neben den Häusern). Ursache war die
+// Zuordnung per Suchradius: Ein Haus (Radius = Fußabdruck + 2,5 m,
+// Score = Abstand/Radius) „stahl“ fremde Collider im Umkreis
+// (Zäune, Bäume, Nachbarhäuser) und nahm sie beim Verschieben mit;
+// der eigene Haus-Collider konnte umgekehrt am Nachbarn hängen.
+// Jetzt gilt: Haus-Collider nur, wenn sein Zentrum im eigenen
+// Fußabdruck (+1,2 m Toleranz, Anbau inklusive) liegt, Maße zum
+// Fußabdruck passen und die Rotation ausgerichtet ist.
+export type HausFussabdruck = { x: number; z: number; hw: number; hd: number; rot: number };
+export function hausColliderPasst(
+  c: ColliderLike, haus: { x: number; z: number; rot: number },
+  fp: HausFussabdruck | null,
+): boolean {
+  const hw = fp ? fp.hw : 7;
+  const hd = fp ? fp.hd : 6;
+  const loc = localFromWorld(c.x, c.z, { x: haus.x, z: haus.z, rot: haus.rot, scale: 1 });
+  if (Math.abs(loc.lx) > hw + 1.2 || Math.abs(loc.lz) > hd + 1.2) return false;
+  if (c.kind === "box") {
+    if (c.hw > hw + 0.8 || c.hd > hd + 0.8) return false;
+    const dRot = Math.abs(((c.rot - haus.rot) % Math.PI + Math.PI) % Math.PI);
+    const ausgerichtet = dRot < 0.12 || Math.abs(dRot - Math.PI) < 0.12
+      || Math.abs(dRot - Math.PI / 2) < 0.12;
+    if (!ausgerichtet) return false;
+  } else if (c.r > Math.max(hw, hd) + 0.8) return false;
+  return true;
+}
+
+export type HausKollisionAudit = {
+  haeuser: number; ohneKollision: number; colliderGesamt: number;
+  maxAbstand: number; uebergross: number; ausreisser: string[];
+};
+/** Audit aller Häuser: jedes Haus braucht >=1 eigenen Collider,
+ *  kein Besitzer-Collider darf weit vom Hauszentrum liegen oder
+ *  deutlich größer als der Fußabdruck sein. */
+export function auditHausKollision(
+  haeuser: readonly { id: string; x: number; z: number; rot: number;
+    fp: HausFussabdruck | null; collider: readonly ColliderLike[] }[],
+): HausKollisionAudit {
+  let ohne = 0, gesamt = 0, maxAbstand = 0, uebergross = 0;
+  const ausreisser: string[] = [];
+  for (const h of haeuser) {
+    const live = h.collider;
+    gesamt += live.length;
+    if (live.length === 0) { ohne++; ausreisser.push(`${h.id}: keine Kollision`); }
+    for (const c of live) {
+      const d = Math.hypot(c.x - h.x, c.z - h.z);
+      maxAbstand = Math.max(maxAbstand, d);
+      const grenze = (h.fp ? Math.hypot(h.fp.hw, h.fp.hd) : 9) + 1.5;
+      if (d > grenze) ausreisser.push(`${h.id}: Collider ${d.toFixed(1)} m vom Hauszentrum`);
+      const zuGross = c.kind === "box"
+        ? c.hw > (h.fp?.hw ?? 7) + 0.8 || c.hd > (h.fp?.hd ?? 6) + 0.8
+        : c.r > Math.max(h.fp?.hw ?? 7, h.fp?.hd ?? 6) + 0.8;
+      if (zuGross) { uebergross++; ausreisser.push(`${h.id}: Collider übergroß`); }
+    }
+  }
+  return { haeuser: haeuser.length, ohneKollision: ohne, colliderGesamt: gesamt,
+    maxAbstand: r2(maxAbstand), uebergross, ausreisser };
+}

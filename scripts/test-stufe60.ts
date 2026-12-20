@@ -25,9 +25,9 @@ const pkg = JSON.parse(read("../quellcode/package.json")) as { version: string }
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v6.8.1 Stufe 68 + Package 6.8.1",
-  sponsors.includes('GAME_VERSION = "Auralis v6.8.1 – Stufe 68"') && pkg.version === "6.8.1");
-check("Editor v1.9.17 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.17"'));
+check("Version v6.8.2 Stufe 68 + Package 6.8.2",
+  sponsors.includes('GAME_VERSION = "Auralis v6.8.2 – Stufe 68"') && pkg.version === "6.8.2");
+check("Editor v1.9.18 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.18"'));
 
 // Fraktion 2: Nachtwacht-Hauptstadt Noctara, Start dort
 const terr = FACTION_TERRITORIES.find((t) => t.faction === "nachtwacht");

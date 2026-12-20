@@ -19,7 +19,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 
 check("Version v6.2.1 Stufe 62 + Package 6.2.1 (Stufe-57-Inhalte erhalten)",
   sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
-check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
+check("Editor v1.9.11 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("Kronenstadt Auralia: POI/Viertel/Schrein/Gasthaus/Straßen (roh)",
   engine.includes('{ id: "auralia", name: "Kronenstadt Auralia", x: 660, z: -440')
   && engine.includes('"auralia-markt"') && engine.includes('"auralia-handwerk"')

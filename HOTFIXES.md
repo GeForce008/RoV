@@ -3,6 +3,13 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-19 – Editor v1.9.15 Sync auf Spiel v6.2.1 / Stufe 62 (Ronny + Muse, nur Editor, LIVE)
+
+- Basis frischer main-Head `a208dc8` (Spiel v6.2.1/Stufe 62, Editor v1.9.14; Sync startete auf `05ed02b` v6.2, Head vor Bau erneut geprüft und auf v6.2.1 nachgezogen). Ronny ausdrücklich: „Ja, Repo-Code ausführen und Editor-Sync bauen“. Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten.
+- Editor aus aktuellem `quellcode/` neu gebaut (`bun run build:einzeldatei`, nur `dist/editor.html` als `editor.html` übernommen): Mondlande-Deko Stufe 62 (Mondlaternen, Kristalle, Schilder), Stadtwächter mit Level, neue Questgeber/Bewohner/Gegner und Menü-/Wachen-Fix v6.2.1 sind jetzt auch im Editor sichtbar. Keine neuen Bauplan-Katalog-Einträge in Stufe 62, deshalb keine neuen Palette-Objekte; Kollisionen/stabile IDs/`editorDeleted` kommen aus dem aktuellen Quellcode mit. `EDITOR_VERSION` v1.9.15 (`editorBoot.ts` quellcode + Root-Spiegel), Versions-Checks der Stufe-48/49/50/51/52/53/55/56/57/58/59/60/61/62- und Koord-Perf-Tests auf v1.9.15 gehoben, neuer Test `scripts/test-editor-v1915.ts`.
+- Spiel unverändert: `index.html`, `GAME_VERSION` v6.2.1, `quellcode/package.json`, `welt-overrides.json` und Audio nicht angefasst. Lokale Testkopie Editor v1.10.0 NICHT veröffentlicht. Editor ohne Audio (kein `voice-audio`), Editor-Marker vorhanden, kein Artifact-Tunnel, keine Auto-Qualität.
+- Prüfung: Typecheck, Editor v1.9.15, Editor-Boot, Löschungen, Stufe 62/61, Koord-Perf, Bauplan-Fenster grün, Schutz-Check `index.html` 17/17 (Audio 499 extern ?v=621, Cloud einmal, Löschungen 1144). Sichtprüfung Ronny offen (Editor öffnen, Mondlande/Noctara und Stadtwächter ansehen).
+
 ## 2026-12-19 – Spiel v6.2.1 / Stufe 62 Fix (Muse, Rainer)
 - Basis: main 05ed02b (Stufe 62 live, Editor v1.9.14). Spiel-Fix, KEINE Editor-Version. editor.html/welt-overrides.json/rust unverändert. Backup backup/stufe-62.
 - Rainer: „du hast da nichts geändert wollte den hintergrund nicht das menü ändern“ + „Hintergrund besser machen, Menü wieder wie vorher“ + „Wachen in Gebieten tötbar machen“.

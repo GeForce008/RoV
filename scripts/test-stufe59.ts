@@ -26,7 +26,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 
 check("Version v6.2.1 Stufe 62 + Package 6.2.1",
   sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
-check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
+check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 
 // 4 Angelplätze ans echte Ufer (roh) + Wasser im Wurfradius
 const spot = (id: string) => FISHING_SPOTS_RAW.find((s) => s.id === id);

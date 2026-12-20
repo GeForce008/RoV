@@ -19,7 +19,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 
 check("Version v6.2.1 Stufe 62 + Package 6.2.1",
   sponsors.includes('GAME_VERSION = "Auralis v6.2.1 – Stufe 62"') && pkg.version === "6.2.1");
-check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
+check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("POIs/Zonen/Straßen neue Stadtteile (roh)",
   engine.includes('{ id: "grauwacht-neustadt", name: "Neustadt von Grauwacht", x: 138, z: 94')
   && engine.includes('{ id: "salzhafen-nordstadt", name: "Nordstadt Salzhafen", x: -165, z: 32')

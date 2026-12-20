@@ -11,7 +11,7 @@ const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 check("Version v6.2.1 Stufe 62 (ältere Fixes erhalten) (Stufe-48-Fixes erhalten)", sponsors.includes("Auralis v6.2.1 – Stufe 62"));
-check("Editor v1.8.5 (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.14"'));
+check("Editor v1.8.5 (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.15"'));
 check("1 Rennen startet beritten ohne Aufsitzen", engine.includes("garantiert beritten spawnen") && engine.includes("im Countdown immer beritten"));
 check("2 Tasche vollständig (Stufe 49: volle Breite unter der Show)", app.includes("🎒 Tasche – zum Ausrüsten") && app.includes("alle Teile vollständig sichtbar"));
 check("3 Eigener Name abschaltbar", state.includes("showOwnName") && app.includes("Eigenen Namen anzeigen") && engine.includes("platePlayer"));

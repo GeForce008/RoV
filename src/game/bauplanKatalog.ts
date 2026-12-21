@@ -19,7 +19,7 @@ export interface Bauplan {
 
 export const BAUPLAN_KATEGORIEN = [
   "Häuser", "Bäume", "Felsen", "Mauern & Tore", "Deko",
-  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Stufe 44", "Stufe 47", "Neu v1.9",
+  "Stationen", "Natur", "Figuren", "Schiffe", "Wege & Kollision", "Hausbau Teile", "Stufe 44", "Stufe 47", "Neu v1.9",
 ] as const;
 
 const b = (

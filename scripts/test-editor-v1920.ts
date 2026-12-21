@@ -1,4 +1,4 @@
-// Editor v1.9.20 Sync auf Spiel v7.0 / Stufe 70 (Ronny Dauer-Freigabe Editor-Sync):
+// Editor v1.9.21 Sync auf Spiel v7.0 / Stufe 70 (Ronny Dauer-Freigabe Editor-Sync):
 // Eingang Unterstadt + PvP-Zonen Blutbucht/Knochenriff/Sturmklippen auch im Editor,
 // Kollision/Gebiete-Menü aus v1.9.18 und Festland Stufe 69 erhalten, Editor ohne Audio.
 import { readFileSync } from "node:fs";
@@ -11,11 +11,11 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 const sponsors = read("../quellcode/src/game/sponsors.ts");
 const editorHtml = read("../editor.html");
 
-check("Editor v1.9.20", boot.includes('EDITOR_VERSION = "Editor v1.9.20"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.20"'));
+check("Editor v1.9.21", boot.includes('EDITOR_VERSION = "Editor v1.9.21"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.21"'));
 check("Spiel v7.0 Stufe 70", sponsors.includes("Auralis v7.0 – Stufe 70"));
 for (const m of ["EINGANG UNTERSTADT", "Blutbucht", "Knochenriff", "Sturmklippen", "pvpZoneAt", "Tunnelwächterin Mila"])
   check(`Stufe-70-Marker im Quellcode: ${m}`, engine.includes(m) || app.includes(m));
-for (const m of ["Welt-Editor v1.9.20", "EINGANG UNTERSTADT", "Blutbucht", "Sturmklippen", "Platz der Mitte", "buildFestland69"])
+for (const m of ["Welt-Editor v1.9.21", "EINGANG UNTERSTADT", "Blutbucht", "Sturmklippen", "Platz der Mitte", "buildFestland69"])
   check(`Stufe-70/69-Marker in editor.html: ${m}`, editorHtml.includes(m));
 check("Editor ohne Audio", !editorHtml.includes("voice-audio"));
 check("Kein Artifact/WebGPU/Auto-Qualität in editor.html",

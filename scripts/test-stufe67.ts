@@ -18,7 +18,7 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 const W = (v: number) => v * WORLD_SCALE;
 
 check("Version v7.0 Stufe 70 + Package 7.0.0, Editor unverändert",
-  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0"
+  sponsors.includes('GAME_VERSION = "Auralis v7.0.1 – Stufe 70"') && pkg.version === "7.0.1"
   && /EDITOR_VERSION = "Editor v1\.9\.\d+"/.test(boot));
 check("Changelog Stufe 68 oben, Stufe 67 darunter, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 68 / v6.8") >= 0

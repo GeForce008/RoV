@@ -64,7 +64,7 @@ import { EDITOR_VERSION, EDITOR_VERSION_NUMMER, hasEditorMarker, isEditorAppLoca
 import { planColliderFix, type ColliderFixBericht } from "./game/colliderEditor";
 import { EditorDockPanel, EDITOR_PRESET_LABELS, useEditorLayout, type EditorLayoutPreset, type EditorPanelId } from "./EditorDock";
 import { BAUPLAENE, BAUPLAN_KATEGORIEN, bauplanFuerPaletteTyp } from "./game/bauplanKatalog";
-import { germanVoices, pickGermanVoice, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
+import { germanVoices, speakDialog, speakQuest, speakVoiceTest, speechSupported, stopSpeaking } from "./game/speech";
 import { STARTBILD_DATA_URI } from "./game/startbild";
 import {
   DISCOVERY_CELL, MAP_MIN_X, MAP_MIN_Z,
@@ -986,7 +986,7 @@ export function App() {
     objectCount: 0, speed: 26, tool: "verschieben", brushMode: "heben",
     brushSize: 18, brushStrength: 1.6, snap: false, snapSize: 1,
     placeTyp: "baum", ghostFrei: true, canUndo: false, canRedo: false, terrainCells: 0,
-    roadDraftPoints: 0, roadDraftWidth: 4.5, roadDraftPaved: false, selected: null, showColliders: false, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
+    roadDraftPoints: 0, roadDraftWidth: 4.5, roadDraftPaved: false, selected: null, showColliders: false, showDataMarkers: false, colliderCount: 0, colliderAssigned: 0, selectedColliderCount: 0,
     colliderChangeCount: 0, editorVersion: EDITOR_VERSION, gameVersion: GAME_VERSION,
     selectedCollider: null, selectedColliderActive: false, selectedObjectColliders: [],
     colliderSelectionCount: 0, orphanColliderCount: 0,
@@ -1038,7 +1038,7 @@ export function App() {
     if (!eng) return;
     const fehlend = BAUPLAENE.filter((plan) =>
       (bauplanSuche.trim() || plan.kategorie === bauplanKategorie)
-      && !(plan.id in bauplanThumbs));
+      && !bauplanThumbs[plan.id]); // QC70 leerer Thumb = Fehler, erneut versuchen
     if (fehlend.length === 0) return;
     let abgebrochen = false;
     const timer = window.setTimeout(() => {
@@ -3799,7 +3799,8 @@ export function App() {
                             <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => {
                               const file=e.target.files?.[0]; e.target.value=""; setEditorMenu(null); if(!file) return;
                               void file.text().then((text)=>{ const res=engine.importEditorExport(text);
-                                addToast(res.ok?`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain, ${res.wege} Wege, ${res.kollision} Kollision.`:`⚠️ Import fehlgeschlagen: ${res.fehler[0]??"unbekannt"}`,res.ok?"#a5d6a7":"#ef9a9a"); });
+                                addToast(res.ok?`📂 Import fertig: ${res.applied} Objekte, ${res.terrain} Terrain, ${res.wege} Wege, ${res.kollision} Kollision.`:`⚠️ Import fehlgeschlagen: ${res.fehler[0]??"unbekannt"}`,res.ok?"#a5d6a7":"#ef9a9a"); })
+                                .catch((err: unknown)=>addToast(`⚠️ Import fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`,"#ef9a9a")); // QC70
                             }} /></label>
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => { setEditorMenu(null); engine.downloadEditorExport(); }}>💾 Nur Export (Backup)</button>
                           <button type="button" className="btn-gold mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-black" onClick={() => { setEditorMenu(null); setPublishStatus(null); setPublishOpen(true); }}>🚀 Speichern &amp; Veröffentlichen</button>
@@ -3807,6 +3808,7 @@ export function App() {
                         </>)}
                         {id==="ansicht" && (<>
                           <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => engine.editorToggleColliders?.()}>🧱 Kollision {(editorInfo as any).showColliders===false?"aus":"an"}</button>
+                          <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => engine.editorToggleDataMarkers?.()}>⭕ Daten-Marker (Regionen/Orte) {(editorInfo as any).showDataMarkers?"an":"aus"}</button>
                           <button type="button" className="btn-dark min-h-10 w-full rounded-lg px-3 text-left text-sm font-bold" onClick={() => setEditorPanelsOpen(v=>!v)}>{editorPanelsOpen?"Module ausblenden":"Module einblenden"}</button>
                           <div className="mt-2 px-1 text-[11px] leading-snug text-[#9db3a8]">Spiel: {GAME_VERSION}<br/>🌍 {weltOverridesInfoText(liveStand)}</div>
                         </>)}
@@ -4201,6 +4203,7 @@ export function App() {
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-[#ffe082]">
                   🧱 Kollision{editorInfo.selectedCollider ? ` · ${editorInfo.selectedCollider.kind === "box" ? "Box" : "Zylinder"}` : ""}
                 </div>
+                <button type="button" className="btn-dark mb-1 min-h-10 w-full rounded-lg px-3 text-left text-[11px] font-bold" onClick={() => engine.editorToggleColliders?.()}>🧱 Kollision-Anzeige {(editorInfo as any).showColliders?"an":"aus"} (nur Nähe, am Objekt)</button>
                 <div className="mb-1 grid grid-cols-2 gap-1.5">
                   <button type="button" className="btn-gold min-h-10 rounded-lg text-[11px] font-black" onClick={() => engine.editorCreateCollider("box")}>➕ Box-Kollision erstellen</button>
                   <button type="button" className="btn-gold min-h-10 rounded-lg text-[11px] font-black" onClick={() => engine.editorCreateCollider("circle")}>➕ Zylinder-Kollision erstellen</button>
@@ -4823,9 +4826,10 @@ export function App() {
                           try { localStorage.setItem("auralis-live-email", liveEmail.trim()); } catch { /* ignore */ }
                           setPublishBusy(true); setPublishStatus(null);
                           void engine.publishEditorLive(liveEmail, livePass).then((res) => {
-                            setPublishBusy(false); setLivePass("");
                             setPublishStatus({ ok: res.ok, text: res.message });
-                          });
+                          }).catch((err: unknown) => {
+                            setPublishStatus({ ok: false, text: `Veröffentlichen fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}` });
+                          }).finally(() => { setPublishBusy(false); setLivePass(""); });
                         }}>
                         {publishBusy ? "⏳ Wird veröffentlicht …" : "⚡ Sofort live veröffentlichen"}
                       </button>
@@ -4879,10 +4883,10 @@ export function App() {
                           setPublishBusy(true);
                           setPublishStatus(null);
                           void engine.publishEditorToGithub(token).then((res) => {
-                            setPublishBusy(false);
-                            setPublishToken("");
                             setPublishStatus({ ok: res.ok, text: res.message, url: res.commitUrl });
-                          });
+                          }).catch((err: unknown) => {
+                            setPublishStatus({ ok: false, text: `Hochladen fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}` });
+                          }).finally(() => { setPublishBusy(false); setPublishToken(""); });
                         }}
                       >
                         {publishBusy ? "⏳ Wird hochgeladen …" : "🚀 Jetzt veröffentlichen"}
@@ -5294,6 +5298,15 @@ function applyDeviceMenuSettings(state: { settings: Record<string, unknown> }) {
 }
 
 const CHANGELOG_AKTUELL: { titel: string; punkte: string[] }[] = [
+  {
+    titel: "Stufe 70 / v7.0.1 – Qualitätskontrolle: Phantom-Kollisionen entfernt, Editor aufgeräumt",
+    punkte: [
+      "🧱 Unsichtbare Kollisionen sind raus: 70 Phantom-/Duplikat-Collider aus den Weltdaten gelöscht (u. a. unsichtbare Mauern im Handwerksviertel, Zaunreihe östlich von Grauwacht, Riesen-Phantom 27,6×19,3 m), falsche Besitzer-Zuordnungen gelöst, ohne echte Hauswände zu löschen. Hauswände sitzen bündig an der Fassade, Türlücke an der echten Tür, Straßen/Plätze/Türen frei, kleine Deko blockiert nicht mehr.",
+      "🌉 Brücken, Stege, Fähren, Zäune und Tunnel geprüft: Deck-Floors exakt aufs Deck, Geländer-Kollisionen, Torlücken frei, Mondtunnel-Loch geschlossen, 11 Lagerhäuser und Tiefenstadt-Dienste an die richtigen Koordinaten gesetzt, Dungeon-Abbruch führt exakt ans Einstiegsportal zurück.",
+      "🛠️ Editor v1.9.21: Daten-Marker (Kreise/Linien) und Kollisions-Kästen sind standardmäßig aus und nur per Schalter sichtbar, dann dezent und exakt am Objekt. Gebiete-Menü mit mehr Zielen, 96 Buttons geprüft.",
+      "🔊 Geräte-TTS entfernt: Es sprechen nur die 499 vorproduzierten Sprachzeilen, Editor bleibt audiofrei. Schärfe bleibt immer voll, WebGL.",
+    ],
+  },
   {
     titel: "Stufe 70 / v7.0 – Eingang Unterstadt sichtbar, FPS, Charakter schön, PvP-Zonen unten rechts",
     punkte: [
@@ -18204,17 +18217,8 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
     return () => window.removeEventListener("keydown", onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [capturingKey]);
-  // Stufe 11: deutsche Stimmen des Browsers (laden oft erst nachträglich)
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => germanVoices());
-  useEffect(() => {
-    const refresh = () => setVoices(germanVoices());
-    refresh();
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.addEventListener("voiceschanged", refresh);
-      return () => window.speechSynthesis.removeEventListener("voiceschanged", refresh);
-    }
-    return undefined;
-  }, []);
+  // QC70: nur vertonte Stimmen (499 Zeilen), kein Geräte-TTS mehr
+  const [voices] = useState<SpeechSynthesisVoice[]>(() => germanVoices());
   const controls: [string, string][] = [
     ["WASD / Joystick", "Bewegen"],
     ["Maus bewegen", "Kamera drehen – Maus-Modus, keine Taste gedrückt halten"],
@@ -18462,7 +18466,7 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
               value={props.settings.voiceName}
               onChange={(e) => props.updateSettings({ voiceName: e.target.value })}
             >
-              <option value="">Automatisch – beste deutsche Stimme{pickGermanVoice(props.settings) ? ` (${pickGermanVoice(props.settings)!.name})` : ""}</option>
+              <option value="">Vertonte NPC-Stimmen (499 Zeilen)</option>
               {voices.map((v) => (
                 <option key={`${v.name}-${v.lang}`} value={v.name}>
                   {v.name} ({v.lang})
@@ -18479,8 +18483,8 @@ function HelpPanel(props: PanelProps & { settingsSection?: SettingsSection }) {
           </button>
           <div className="mt-1 text-xs text-[#9db3a8]">
             {!speechSupported()
-              ? "Dieser Browser bietet keine Sprachausgabe – Dialoge bleiben als Text lesbar."
-              : "Vertonte NPC-Stimmen (499 Zeilen) haben Vorrang; neue NPCs und Quests liest die beste deutsche Stimme deines Geräts vor, jeder NPC klingt leicht anders. Gesprochen wird bei Dialogstart, Begrüßung und auf Wunsch („Vorlesen“), nicht bei Chat oder Meldungen. Aus und Stumm stoppen sofort – der Test ist immer hörbar."}
+              ? "Vertonte Stimmen sind in dieser Datei nicht enthalten – Dialoge bleiben als Text lesbar."
+              : "Nur vertonte NPC-Stimmen (499 Zeilen). Neue NPCs/Quests ohne vertonte Zeile bleiben stumm (kein Roboter-Vorlesen). Gesprochen wird bei Dialogstart, Begrüßung und auf Wunsch („Vorlesen“). Aus und Stumm stoppen sofort – der Test ist immer hörbar."}
           </div>
         </div>
         </>)}

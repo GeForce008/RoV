@@ -17,7 +17,7 @@ const boot = read("../quellcode/src/game/editorBoot.ts");
 const sponsors = read("../quellcode/src/game/sponsors.ts");
 
 // Versionen
-check("Editor v1.9.20", boot.includes('EDITOR_VERSION = "Editor v1.9.20"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.20"'));
+check("Editor v1.9.21", boot.includes('EDITOR_VERSION = "Editor v1.9.21"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.21"'));
 check("Spiel v7.0 Stufe 70 (Kollisions-Fix v6.8.2 erhalten)", sponsors.includes("Auralis v7.0 – Stufe 70"));
 
 // 1) Anzeige

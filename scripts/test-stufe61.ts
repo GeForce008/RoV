@@ -29,8 +29,8 @@ const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"
 const W = (v: number) => v * WORLD_SCALE;
 
 check("Version v7.0 Stufe 70 + Package 7.0.0",
-  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0");
-check("Editor v1.9.20 (Sync Stufe 69) (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
+  sponsors.includes('GAME_VERSION = "Auralis v7.0.1 – Stufe 70"') && pkg.version === "7.0.1");
+check("Editor v1.9.21 (Sync Stufe 69) (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.21"'));
 
 // Getrennte Maps: Grenzen, Westmeer-Sperre, Tiefenstadt extra
 check("Map-Defs eine große Map + Tiefenstadt, Grenze roh x=-470 (Stufe 66)",

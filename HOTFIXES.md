@@ -3,6 +3,29 @@
 Jede Änderung hier eintragen: Datum, wer/welche KI, was, warum.
 Vor der Arbeit `KI-ANLEITUNG.md` lesen. Diese Hotfixes dürfen bei neuen Stufen nicht verloren gehen.
 
+## 2026-12-21 – Spiel v7.0.1 + Editor v1.9.21: QC70 Qualitätskontrolle LIVE (Ronny + Muse)
+
+- Ronny 2026-12-21 10:21 CET ausdrücklich: „Ja bringt das ganze Ding einfach online.“ Basis frischer main-Head `ba5cbe9` (Spiel v7.0/Stufe 70, Editor v1.9.20, kein neuer Rainer-Stand), Backup-Bundle `backup-ba5cbe9.bundle` lokal. QC70 v1+v2+v3 (lokale Commits 8e2164d/cd59ce1/882c4ba) als Live-Version: Testmodus-Guard/roter Balken/Cloud-Sperre NICHT übernommen, Cloud-Overlay genau einmal + Voice extern `voice-audio-1..8.js?v=701`, Editor audiofrei, bereinigte `welt-overrides.json` (70 Phantom-/Duplikat-Collider gelöscht, 868 falsche Besitzer gelöst, 1144 Löschungen + 701 Collider-Grabsteine erhalten) mit hochgeladen.
+- Inhalt: siehe QC70-Einträge unten (Kollision exakt am Objekt, Phantom-Purge auch zur Laufzeit, Brücken/Zäune/Tunnel, Editor-Hilfsformen standardmäßig aus, Gebiete-Menü, Geräte-TTS raus, Audio 499, keine Auto-Qualität/WebGPU/Konfetti, Koordinaten erhalten).
+- Versionen: Spiel `GAME_VERSION` v7.0.1/Stufe 70, Package 7.0.1 + `test:qc70`, Editor v1.9.21 (quellcode + Root-Spiegel), Changelog-Eintrag v7.0.1 oben.
+- Prüfung vor Upload: Typecheck, test-qc70, Stufe 70, Editor-Boot, Löschungen, Schutz-Check 17/17. Sichtprüfung/FPS Ronny-PC offen.
+
+## 2026-12-21 – QC70 Qualitätskontrolle (Ronny + Muse, NUR LOKALE TESTKOPIE, NICHT LIVE)
+
+- Basis `ba5cbe9` (Editor v1.9.20/Stufe 70, Spiel v7.0). Vier Audits (Code/Kollision/Routen/Editor), gefundene Fehler behoben, Rest-Risiko ehrlich offen. Live erst nach Ronnys Test + ausdrücklichem Ja, dann Merge auf frischen Head.
+- Kollision: Mausrad-Klemme instanzfähig (kein ±900), Phantom-Ecken/Kreis-Zentrum, exakte Wand-Footprints + Anbau separat + doorX, Zuordnung Maximalanzahl/Formprüfung (Zaun/Baum/Nachbar nicht stehlen), Override-Plausibilität (Besitzer >15 m/Riesen verworfen, 1144 Löschungen erhalten), Auto-Wände bündig + Tür an doorX, Brücken/Stege Floors ans Deck + Geländer (Silberfluss/Grauwacht/Fähren/Stillsee/Teiche/Sturmsee/Kai/Bohlenwege), Mondtunnel-Loch zu, Tunnel-Fronten bündig, Zaun-Segment-Boxen, Floors an Editor-Objekte gebunden, Palette-Steg-Deck-Floor.
+- Spiel: 11 Lagerhäuser WORLD_SCALE, Tiefenstadt-Dienste x=3850, 3 Wasser-Spawns trocken, Dungeon-Abbruch exakt returnTo, Geräte-TTS entfernt (nur 499 vertonte Zeilen, Editor audiofrei), totes Logo/Pollen-Loop/perf-patch entfernt, Ladephasen gesplittet, Terrain-Memo-Cap 400k. Keine Auto-Qualität, Schärfe/Texturen unverändert, WebGL, Konfetti raus, Koordinaten erhalten.
+- Editor: Bauplan-Kategorie „Hausbau Teile“, Kollision-Werkzeug schaltet Anzeige ein, Transform/Einzel-Löschen Orphan-Mitnahme, Slider-Undo-Coalesce, Entwurf nach Polygon-Ziehen, Publish-Reject Busy-Reset, Paste-in-Instanz-Warnung, gelöschte Auswahl, Gebiete +6 Ziele, Thumb-Retry, Import-Catch, Alt-Tab-Keys.
+- Offen (nicht erfunden): firestore.rules Platzhalter-UID + Catch-all (echte UIDs/Console-Stand nur Ronny), Texturen 512 statt 1024 (kein Fake-Hochskalieren), Dungeon-Innenraum-Objekte nicht editierbar (Warnung statt stillem Teleport), Root-Spiegel/Server-System nicht beweisbar tot.
+- Prüfung: Typecheck grün, QC70-Test neu, Stufe 63/69/70, Löschungen 1144, Editor-Boot, v682 grün, Schutz-Check 17/17 auf Testkopie. Sichtprüfung/FPS Ronny-PC offen.
+
+## 2026-12-21 – QC70 v2 Hilfsformen-Fix (Ronny-Screenshots Grauwacht, NUR LOKALE TESTKOPIE, NICHT LIVE)
+
+- Ursache Kreise/Linien: Daten-Marker (`registerDataEditorObjects`, SafeZone türkis/Region lila 55 m/Ort gelb 10 m, Ring+Pfosten+Kugel+Schild) wurden bei jedem Editor-Start sichtbar (`proxyOnly visible=!deleted`) und schienen mit `depthTest=false`/renderOrder 997 durch die Stadt. Fix: `editorShowDataMarkers=false` Standard, nur Ansicht-Schalter „Daten-Marker", zentrale `refreshDataProxyVisibility()` (Start/Reload/Move), Tiefentest, renderOrder 10, dezenter.
+- Ursache Kästen: Collider-Anzeige zeichnete 120 m Umkreis alles inkl. verwaist/fremd/übergroß, Werkzeug Kollision schaltete sie automatisch ein. Fix: Standard aus bleibt, Werkzeug schaltet NICHT mehr auto ein (nur Ansicht-/Panel-Schalter), 70 m Nähe, nur Collider mit sichtbarem Besitzer (Haus nur auf Footprint ±0,35 m) oder selbst gesetzt/einzeln ausgewählt, übergroße >14 m nie, Opacity 0,10, Tiefentest, Höhe ≤12 m. Anzeige-Transform exakt Collider-Daten.
+- Auswahl-Ring/Puls-Hülle/Pinselring: Tiefentest statt Durchscheinen, renderOrder 30/31.
+- Prüfung: Typecheck grün, test-qc70 um 6 v2-Checks erweitert grün, Stufe 70 + Editor-Boot grün, Schutz-Check 17/17, Datenansicht vorher/nachher an Ronnys Kamera-Koordinaten im Testpaket. Kein Browser-Render hier möglich; Sichtprüfung Ronny-PC offen. Live erst nach Test + Ja.
+
 ## 2026-12-20 – Editor v1.9.20 Sync auf Spiel v7.0 / Stufe 70 (Ronny + Muse, nur Editor, LIVE)
 
 - Basis frischer main-Head `276378e` (Spiel v7.0/Stufe 70, Editor v1.9.19). Ronny-Regel 2026-12-16: Editor immer auf Stand der aktuellen Spielversion halten (Dauer-Freigabe Editor-Sync); erst lokal fertig bauen/testen, dann gebündelt hochladen.
@@ -2767,3 +2790,17 @@ Session massenhaft „Invalid value used as weak map key“.
 - Dungeons im Editor per 🏰-Knöpfen anspringen/bearbeiten.
 - Haus-Teleport auf echte Hausposition (Westtor korrigiert).
 - Hauslager nur im Haus sichtbar.
+
+## QC70 v3 (Testkopie, NICHT live, Basis ba5cbe9)
+- Echte Phantom-Kollisionen aus Daten entfernt statt Anzeige versteckt:
+  70 Override-Collider gelöscht (gelöschte Mauern Handwerk, unsichtbare
+  Zaunreihe östlich Grauwacht, Riesen-Phantom 27,6×19,3 m bei -128/40,
+  Duplikate), 868 falsche Besitzer gelöst (echte Wände bleiben an Position),
+  1144 Objekt-Löschungen + 701 Collider-Grabsteine erhalten.
+- Runtime-Purge qc70v3PurgeColliders: Duplikate, gelöschte Besitzer,
+  versetzte Deko, Riesen, niedrige Krümel, dünne Pfosten auf Wegen raus;
+  Instanz/Dungeon-Collider unverändert.
+- Spieler-Radius 0,42→0,38 (beritten 0,72→0,62), Cluster keine
+  5,5-m-Wand mehr, Baum-Scatter Stamm-Maß statt Pauschalradius.
+- Bot Grauwacht Straßennetz + Screenshot-Punkte 14/107, 124/128,
+  135/108, 53/97: 0 Festhängen (test-qc70).

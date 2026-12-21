@@ -1886,8 +1886,8 @@ const GUILD_HALL = { x: 4000, z: -980, w: 46, d: 34, entranceX: -38 * WORLD_SCAL
  * Server mit `houseAccessFor`, ob ein Besucher durch die offene Tür darf.
  */
 export type Collider =
-  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; active?: () => boolean; top?: number; base?: number }
-  | { kind: "circle"; x: number; z: number; r: number; active?: () => boolean; top?: number; base?: number };
+  | { kind: "box"; x: number; z: number; hw: number; hd: number; rot: number; active?: () => boolean; top?: number; base?: number; scaled?: boolean }
+  | { kind: "circle"; x: number; z: number; r: number; active?: () => boolean; top?: number; base?: number; scaled?: boolean };
 
 type EnemyType = "wolf" | "eber" | "spinne" | "bandit" | "skelett" | "verdorben" | "schamane" | "elite" | "boss" | "grabwaechter" | "rivale"
   // Stufe 43/46 (großes Update): mehr Kreaturen als Gegner/Questziele
@@ -2445,7 +2445,7 @@ export function terrainHeight(x: number, z: number): number {
   const hit = terrainMemo.get(key);
   if (hit !== undefined) return hit + delta;
   const h = terrainHeightRaw(qx / 4, qz / 4);
-  if (terrainMemo.size > 90000) terrainMemo.clear();
+  if (terrainMemo.size > 400000) terrainMemo.clear(); // QC70: Cap hoch – Clear mitten im Weltbau kostete Sekunden
   terrainMemo.set(key, h);
   return h + delta;
 }
@@ -4259,13 +4259,14 @@ export function resolveCollisions(
       if (pos.y !== undefined && c.base !== undefined && pos.y + 1.7 < c.base) continue;
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
-      const reach = (c.kind === "circle" ? c.r : Math.max(c.hw, c.hd)) + radius;
+      const reach = (c.kind === "circle" ? c.r : Math.hypot(c.hw, c.hd)) + radius; // QC70 Eckradius statt max (Phantom-Ecken)
       if (dx > reach || dx < -reach || dz > reach || dz < -reach) continue;
       if (c.active && !c.active()) continue;
       if (c.kind === "circle") {
         const rr = c.r + radius;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= rr * rr || d2 === 0) continue;
+        if (d2 >= rr * rr) continue;
+        if (d2 === 0) { pos.x = c.x + rr; continue; } // QC70: exakt im Zentrum nicht feststecken
         const d = Math.sqrt(d2);
         pos.x = c.x + (dx / d) * rr;
         pos.z = c.z + (dz / d) * rr;
@@ -4539,6 +4540,7 @@ export class Engine {
   /** Stufe 40: Collider im Editor sichtbar (halbtransparent rot/orange),
    *  standardmäßig AN, per setEditorShowColliders/editorToggleColliders. */
   private editorShowColliders = false; // v1.9.18: Standard AUS (Ronny: „Atombombe“), Ansicht-Menü/Werkzeug Kollision schaltet ein
+  private editorShowDataMarkers = false; // QC70 v2: Daten-Marker standardmäßig AUS
   private editorColliderViz: THREE.Group | null = null;
   private editorColliderVizDirty = true;
   private editorColliderVizAt = 0;
@@ -4788,11 +4790,15 @@ export class Engine {
   }[] = [];
   private colliders: Collider[] = [];
   /** Begehbare Bodenflächen über dem Gelände (Gebäudeböden, Kais, Teppiche). */
-  private floors: { x: number; z: number; hw: number; hd: number; rot: number; y: number; scaled?: boolean }[] = [];
+  private floors: { x: number; z: number; hw: number; hd: number; rot: number; y: number; scaled?: boolean;
+    owner?: EditorObject; orig?: { x: number; z: number; rot: number; y: number; hw: number; hd: number };
+    ownerOrig?: { x: number; z: number; rot: number; scale: number } }[] = [];
   /** Stufe 30: Straßen/Plätze registrieren Böden schon in neuen Koordinaten. */
   private floorPreScaled = false;
   /** Stufe 19: Gebäude-Grundrisse – Vegetation darf nie in Häusern wachsen. */
   private buildingFootprints: { x: number; z: number; hw: number; hd: number; rot: number }[] = [];
+  // QC70: exakte Wand-Footprints nur für Kollision (Platzierung nutzt weiter buildingFootprints mit Puffer)
+  private colliderFootprints: { x: number; z: number; hw: number; hd: number; rot: number; doorX?: number }[] = [];
   /** Stufe 22: Ebenen-Zähler für Straßen/Plätze (Polygon-Offset), damit
    *  sich überlappende Wegstücke an Kreuzungen nicht mehr flackernd
    *  überlagern (Z-Fighting), sondern sauber übereinander liegen. */
@@ -4832,6 +4838,19 @@ export class Engine {
   }
   private registerFootprint(x: number, z: number, w: number, d: number, rot: number) {
     this.buildingFootprints.push({ x, z, hw: w / 2, hd: d / 2, rot });
+  }
+  /** QC70: echte Wandmaße + Türposition für Zuordnung/Auto-Wände.
+   *  Anbau als eigener Footprint mit eigenem Zentrum (statt aufgeblasen). */
+  private registerColliderFootprint(x: number, z: number, w: number, d: number, rot: number, doorX?: number) {
+    this.colliderFootprints.push({ x, z, hw: w / 2, hd: d / 2, rot, doorX });
+  }
+  /** QC70: Geländer-/Rand-Collider in FINAL-Koordinaten (nach Skalierung
+   *  gültig, scaled-Flag verhindert Doppel-Skalierung). deckY = Deckhöhe. */
+  private addRailCollider(x: number, z: number, w: number, d: number, rot: number, deckY: number, height = 1.1) {
+    this.colliders.push({ kind: "box", x, z, hw: w / 2, hd: d / 2, rot, top: deckY + height, base: deckY - 0.2, scaled: true });
+  }
+  private addPostCollider(x: number, z: number, r: number, deckY: number, height = 1.0) {
+    this.colliders.push({ kind: "circle", x, z, r, top: deckY + height, base: deckY - 0.2, scaled: true });
   }
   /**
    * Stufe 26: Haus-Platzierung prüfen – keine Überlappung mit anderen
@@ -5499,7 +5518,7 @@ export class Engine {
 
   private addCircleCollider(x: number, z: number, r: number, active?: () => boolean, height?: number) {
     const base = x > INSTANCE_X ? 0 : terrainHeight(x, z);
-    const est = height ?? (r >= 0.75 ? 5.5 : r >= 0.4 ? 1.3 : 1.2);
+    const est = height ?? (r >= 1.6 ? 5.5 : r >= 0.75 ? 1.35 : r >= 0.4 ? 1.3 : 1.2); // QC70 v3 Cluster keine 5,5m-Wand
     this.colliders.push({ kind: "circle", x, z, r, active, top: base + est, base });
   }
 
@@ -6853,9 +6872,38 @@ export class Engine {
         bridge.add(post);
       }
       s.add(bridge);
+      // QC70: Floor segmentiert exakt aufs gewölbte Deck (17,6×4,6 final)
+      // statt flach 19,38 lang (Enden schwebten, Mitte sank ein),
+      // Geländer-Collider an beiden Kanten, Rampen-Anschlüsse ans Ufer.
       this.floorPreScaled = true;
-      this.addFloor(W(bx), W(bz), 11.4 * WORLD_SCALE, 4.6, 0.35, by + 0.32);
+      const bCos = Math.cos(0.35); const bSin = Math.sin(0.35);
+      const bLocal = (lx: number, lz: number): [number, number] => [
+        W(bx) + lx * bCos + lz * bSin, W(bz) - lx * bSin + lz * bCos];
+      for (let i = 0; i < 9; i++) {
+        const lx = (-4.6 + i * 1.15) * WORLD_SCALE;
+        const [fx, fz] = bLocal(lx, 0);
+        this.addFloor(fx, fz, 1.15 * WORLD_SCALE + 0.05, 4.6, 0.35,
+          by + 0.21 + Math.sin((i / 8) * Math.PI) * 0.35);
+      }
+      // Anschlüsse: je 3 Stufen vom Deckende runter ans Ufer (≤0,65 m Stufe)
+      for (const sgn of [-1, 1]) {
+        const endTerrain = sgn < 0 ? endA : endB;
+        for (let k = 1; k <= 3; k++) {
+          const lx = sgn * (8.8 + k * 1.15);
+          const [fx, fz] = bLocal(lx, 0);
+          const y = (by + 0.21) + (endTerrain + 0.06 - (by + 0.21)) * (k / 3);
+          this.addFloor(fx, fz, 1.25, 4.6, 0.35, y);
+        }
+      }
       this.floorPreScaled = false;
+      for (const side of [-2.1, 2.1]) {
+        const [rx, rz] = bLocal(0, side);
+        this.addRailCollider(rx, rz, 17.6, 0.25, 0.35, by + 0.35, 1.15);
+      }
+      for (const px of [-4.2, 4.2]) for (const pz of [-1.9, 1.9]) {
+        const [wx, wz] = bLocal(px * WORLD_SCALE, pz);
+        this.addPostCollider(wx, wz, 0.22, by - 1.2, 1.4);
+      }
       const sign = nameSprite("🌉 Silberfluss-Brücke", "#a8e6ff", 0.95);
       sign.position.set(bx, by + 3.6, bz);
       s.add(sign);
@@ -7647,8 +7695,22 @@ export class Engine {
       ["Pirateninsel", 71, () => this.buildPirateIsland()],
       ["Dschungelinsel", 75, () => this.buildJungle()],
       ["Tiefenstadt (neutral, 480 × 480 m)", 79, () => this.buildUndergroundCity()],
-      ["Mondlande, Sturmlande, Nord- & Ostlande (Welt größer)", 80, () => { this.buildNorth54(); this.buildEast55(); this.buildCity57(); this.buildCityExpansion58(); this.buildMondlande60(); this.buildMondlande61(); this.buildMondlande63(); this.buildMondlande62(); this.buildSturmlande64(); this.buildSturmlande65(); this.buildGrenzenTunnel66(); this.buildFestland69(); }], // Stufe 54/55/57/58/60/61/62/63/64/65/66: Bau-Koordinaten, vor Vegetation/Skalierung (Auralia + Stadtteile + Mondlande/Noctara)
-      ["Vegetation & Natur (Bäume/Felsen)", 81, () => { this.buildExtraVegetation(); this.buildNature(); this.buildLandscape52(); this.buildLandscape58(); this.buildTerritories53(); }], // Stufe 52/53/58: Landschaft dichter + Gebiets-Tore (Bau-Koordinaten, vor Skalierung)
+      // QC70: Sammelphasen je Builder gesplittet (Yield + ehrlicher Balken)
+      ["Nordlande", 79.2, () => this.buildNorth54()],
+      ["Ostlande", 79.4, () => this.buildEast55()],
+      ["Stadt-Ausbau", 79.6, () => { this.buildCity57(); this.buildCityExpansion58(); }],
+      ["Mondlande", 79.8, () => this.buildMondlande60()],
+      ["Mondlande Tunnel & Noctara", 80, () => this.buildMondlande61()],
+      ["Mondlande Dörfer", 80.1, () => this.buildMondlande63()],
+      ["Mondlande Ausbau", 80.2, () => this.buildMondlande62()],
+      ["Sturmlande", 80.3, () => this.buildSturmlande64()],
+      ["Sturmlande Ausbau", 80.4, () => this.buildSturmlande65()],
+      ["Grenztunnel", 80.5, () => this.buildGrenzenTunnel66()],
+      ["Festland & Platz der Mitte", 80.6, () => this.buildFestland69()],
+      ["Vegetation", 80.8, () => this.buildExtraVegetation()],
+      ["Natur (Bäume/Felsen)", 81, () => this.buildNature()],
+      ["Landschaft", 81.2, () => { this.buildLandscape52(); this.buildLandscape58(); }],
+      ["Gebiets-Tore", 81.4, () => this.buildTerritories53()],
       ["Sammelknoten & Schätze", 85, () => this.buildCollectibles()],
       ["Dungeons & Raids", 88, () => { this.buildDungeons(); this.buildRaids(); }],
       ["Welt skalieren (1,7x)", 90, () => this.scaleWorldPositions()],
@@ -7685,6 +7747,7 @@ export class Engine {
         this.weltOverridesStand = { ...(this.weltOverridesStand ?? weltOverridesInfo(null, "")), fehler: err instanceof Error ? err.message : String(err) };
       }
     });
+    this.qc70v3PurgeColliders(); // QC70 v3 auch ohne Overrides
     this.applySettings();
     this.refreshMountVisual();
     this.refreshCompanionVisual();
@@ -7792,6 +7855,13 @@ export class Engine {
       z = placed[1];
     }
     this.registerFootprint(x, z, w + annexW + 1.6, d + 2.2, rot);
+    this.registerColliderFootprint(x, z, w, d, rot, doorX);
+    if (annexSide) {
+      const aax = annexSide * (w / 2 + annexW / 2);
+      this.registerColliderFootprint(
+        x + aax * Math.cos(rot) + (-d * 0.08) * Math.sin(rot),
+        z - aax * Math.sin(rot) + (-d * 0.08) * Math.cos(rot), annexW, annexD, rot);
+    }
     this.addBoxCollider(x, z, w, d, rot, undefined, eaveY + roofH);
     const g = new THREE.Group();
     const y = terrainHeight(x, z);
@@ -9981,6 +10051,7 @@ export class Engine {
       }
     }
     this.registerFootprint(x, z, w + 2.4, d + 3.4, rot);
+    this.registerColliderFootprint(x, z, w, d, rot, 0);
     const y = terrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -10850,7 +10921,7 @@ export class Engine {
     sbox(3.6, 9.5, 10.5, sx - 17.2, sy + 4.75, sz, 0x14100c);
     sp.push(colored(new THREE.TorusGeometry(5.6, 0.85, 10, 24, Math.PI), 0xc9a24b, sx - 15.6, sy + 5.2, sz, 0, Math.PI / 2, 0));
     sg.push(colored(new THREE.OctahedronGeometry(0.8), 0x7fe7d2, sx - 15.4, sy + 11.6, sz, 0, 0, 0, 0.55, 1.9, 0.55));
-    this.addBoxCollider(sx - 20, sz, 12, 19, 0, undefined, 13);
+    this.addBoxCollider(sx - 20.4, sz, 12, 17, 0, undefined, 13); // QC70 Front bündig an Fassade (vorher 1,4 m davor)
     // Gepflasterter Tunnelplatz, Dach auf Säulen (keine Gleise mehr)
     sbox(48, 0.5, 13, sx + 2, sy + 0.25, sz - 1, 0x5d5648);
     sbox(40, 0.9, 6.5, sx + 2, sy + 0.45, sz - 6.2, 0x6e675c);
@@ -11130,8 +11201,13 @@ export class Engine {
         if (i % 2 === 0)
           parts.push(colored(boxGeometry(0.12, 1.5, 0.12), 0x7a5c3e, 0, y - 0.85, t, 0.6, 0, 0.5));
       }
+      // QC70: Floor in Final-Koordinaten exakt aufs Deck (roh gerechnet
+      // wanderte er beim Skalieren übers Deckende hinaus ins Wasser)
       const [fx, fz] = worldAt(0, t);
-      this.addFloor(fx, fz, wSeg, opts.length / segs + 0.18, rot, y + 0.1);
+      this.floorPreScaled = true;
+      this.addFloor(W(opts.x) + (fx - opts.x), W(opts.z) + (fz - opts.z),
+        wSeg, opts.length / segs + 0.18, rot, y + 0.1);
+      this.floorPreScaled = false;
       // Poller an der Endplattform
       if (endPlatform) {
         for (const side of [-1, 1]) {
@@ -11194,6 +11270,15 @@ export class Engine {
     spr.position.set(signX, signY + 3.05, signZ);
     this.scene.add(spr);
     this.addCircleCollider(signX, signZ, 0.3);
+    // QC70: Geländer-Collider beider Seiten (Seil/Pfosten waren durchlaufbar),
+    // Endplattform-Seiten offen lassen (Schiff/Angeln), Poller kollidieren.
+    if (opts.rail !== false) {
+      for (const side of [-1, 1]) {
+        const [lx, lz] = worldAt(side * (opts.width / 2 - 0.14), opts.length / 2);
+        this.addRailCollider(W(opts.x) + (lx - opts.x), W(opts.z) + (lz - opts.z),
+          0.25, Math.max(2, opts.length - 1.6), rot, deckYAt(opts.length / 2) + 0.1, 1.0);
+      }
+    }
     this.registerEditable(g, "steg", opts.sign, { convertible: true });
     return g;
   }
@@ -11656,6 +11741,15 @@ export class Engine {
         }
       }
     };
+    // QC70: Stadtzaun-Kollision als Segment (final)
+    const fenceCollider = (x0: number, z0: number, x1: number, z1: number) => {
+      const len = Math.hypot(W(x1) - W(x0), W(z1) - W(z0));
+      this.addRailCollider((W(x0) + W(x1)) / 2, (W(z0) + W(z1)) / 2, len, 0.3,
+        -Math.atan2(W(z1) - W(z0), W(x1) - W(x0)),
+        terrainHeight((W(x0) + W(x1)) / 2, (W(z0) + W(z1)) / 2), 1.05);
+    };
+    fenceCollider(-7, 40, -7, 33); fenceCollider(7, 40, 7, 33);
+    fenceCollider(-20, 88, -12, 92); fenceCollider(12, 92, 20, 88);
     fence(-7, 40, -7, 33); // Stufe 20: nicht in den Nordring ragen
     fence(7, 40, 7, 33);
     fence(-20, 88, -12, 92);
@@ -11848,6 +11942,15 @@ export class Engine {
         this.addBox(this.scene, 0.14, 1.15, 0.14, wx, terrainHeight(wx, wz) + 0.57, wz, timber);
       }
     }
+    // QC70: Koppelzaun-Collider (Front + Seiten, Stallseite offen)
+    {
+      const [fx, fz] = toWorld(0, 7.5);
+      this.addBoxCollider(fx, fz, 16, 0.3, rot, undefined, 1.15);
+      for (const side of [-8, 8]) {
+        const [sx2, sz2] = toWorld(side, 5.25);
+        this.addBoxCollider(sx2, sz2, 0.3, 4.5, rot, undefined, 1.15);
+      }
+    }
     // Ausstellungstiere in den Boxen (Grauwacht/Salzhafen: Pferde & Co.,
     // Yumara: die neuen exotischen Reittiere der Stufe 11)
     (exotic ? MOUNTS.slice(4) : MOUNTS.slice(0, 4)).forEach((m, i) => {
@@ -11888,7 +11991,17 @@ export class Engine {
       const rz = shoreZ + dir * off;
       const ramp = this.boxMat(this.scene, 6.4, 0.3, 3.4, x, ry, rz, wood);
       ramp.rotation.x = -dir * 0.08;
-      this.addFloor(x, rz, 6.4, 3.4, 0, ry + 0.17);
+      this.floorPreScaled = true;
+      this.addFloor(W(x), W(rz), 6.4, 3.4, 0, ry + 0.17);
+      this.floorPreScaled = false;
+    }
+    // QC70: Ufer-Anschlussstufe, falls Ufer >0,65 m unter erster Rampe
+    {
+      const shoreY = terrainHeight(x, shoreZ - dir * 4);
+      this.floorPreScaled = true;
+      this.addFloor(W(x), W(shoreZ - dir * 4.4), 6.4, 2.4, 0,
+        Math.max(shoreY + 0.08, 1.51 - 0.6));
+      this.floorPreScaled = false;
     }
     // Hauptdeck: breit (7,2 m), Segmente bis zur Endplattform
     const platZ = endZ;
@@ -11898,7 +12011,6 @@ export class Engine {
     for (let i = 0; i < segs; i++) {
       const pz = shoreZ + dir * ((i + 0.5) * (len / segs));
       this.boxMat(this.scene, 7.2, 0.34, len / segs + 0.15, x, deckY - 0.17, pz, wood);
-      this.addFloor(x, pz, 7.2, len / segs + 0.15, 0, deckY);
       // Tragpfosten ins Wasser + Randbalken
       for (const side of [-3.3, 3.3]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.2, 7), mat(0x4a3520, 0.95));
@@ -11908,11 +12020,21 @@ export class Engine {
       }
     }
     for (const side of [-3.55, 3.55]) {
-      this.boxMat(this.scene, 0.28, 0.3, len, x + side, deckY + 0.05, shoreZ + dir * (len / 2), mat(0x5d4426, 0.92));
+      this.boxMat(this.scene, 0.28, 0.3, len * WORLD_SCALE, x + side / WORLD_SCALE, deckY + 0.05, shoreZ + dir * (len / 2), mat(0x5d4426, 0.92)); // QC70 Randbalken an Deck-Kante
     }
+    // QC70: durchgehender Floor final (Segment-Floors hatten Skalierungs-
+    // Lücken) + Randbalken-Collider an beiden Deck-Kanten
+    this.floorPreScaled = true;
+    this.addFloor(W(x), W(shoreZ + dir * (len / 2)), 7.2, Math.abs(W(deckEnd) - W(shoreZ)) + 1, 0, deckY);
+    this.floorPreScaled = false;
+    for (const side of [-3.55, 3.55])
+      this.addRailCollider(W(x) + side, W(shoreZ + dir * (len / 2)), 0.28,
+        Math.abs(W(deckEnd) - W(shoreZ)), 0, deckY, 0.55);
     // Große Endplattform am Schiff (10 × 9 m) mit Pollern
     this.boxMat(this.scene, 10, 0.36, 9, x, deckY - 0.18, platZ, wood);
-    this.addFloor(x, platZ, 10, 9, 0, deckY);
+    this.floorPreScaled = true;
+    this.addFloor(W(x), W(platZ), 10, 9, 0, deckY);
+    this.floorPreScaled = false;
     for (const [ox, oz] of [[-4.6, -4.1], [4.6, -4.1], [-4.6, 4.1], [4.6, 4.1], [-4.6, 0], [4.6, 0]] as [number, number][]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.4, 7), mat(0x4a3520, 0.95));
       post.position.set(x + ox, deckY - 1.55, platZ + oz);
@@ -11921,6 +12043,7 @@ export class Engine {
       bollard.position.set(x + ox * 0.92, deckY + 0.37, platZ + oz * 0.92);
       bollard.castShadow = true;
       this.scene.add(bollard);
+      this.addPostCollider(W(x + ox * 0.92), W(platZ + oz * 0.92), 0.24, deckY, 0.8); // QC70 Poller
     }
     // Laternenpfosten + Banner an Eingang und Plattform
     const lanternAt = (lx: number, lz: number, withBanner: boolean) => {
@@ -12417,6 +12540,12 @@ export class Engine {
       fenceSide(-7.5, 7.5, 7.5, 7.5, false);
       fenceSide(-7.5, -7.5, -7.5, 7.5, false);
       fenceSide(7.5, -7.5, 7.5, 7.5, false);
+      // QC70: Grundstückszaun kollidiert, Torlücke (2,8 m vorne) frei
+      this.addBoxCollider(plot.x - 4.45, plot.z - 7.5, 6.1, 0.3, 0, undefined, 1.15);
+      this.addBoxCollider(plot.x + 4.45, plot.z - 7.5, 6.1, 0.3, 0, undefined, 1.15);
+      this.addBoxCollider(plot.x, plot.z + 7.5, 15, 0.3, 0, undefined, 1.15);
+      this.addBoxCollider(plot.x - 7.5, plot.z, 0.3, 15, 0, undefined, 1.15);
+      this.addBoxCollider(plot.x + 7.5, plot.z, 0.3, 15, 0, undefined, 1.15);
       // Weg vom Tor zum Haus + Pflanzkästen
       this.addBox(g, 2.2, 0.08, 6.5, 0, 0.04, -4.2, 0x9a8a6a);
       for (const px of [-2.2, 2.2]) {
@@ -12681,6 +12810,7 @@ export class Engine {
       this.addBox(g, len, 0.12, 0.08, 0, 0.82, 0, 0x7a5a34);
       this.addBox(g, len, 0.12, 0.08, 0, 0.42, 0, 0x7a5a34);
       this.scene.add(g);
+      this.addBoxCollider(x, z, len, 0.3, rot, undefined, 1.05); // QC70 Segment-Box statt durchlaufbar/Kreis-Mitte
     };
     const planterTree = (x: number, z: number) => {
       const y = terrainHeight(x, z);
@@ -13334,7 +13464,7 @@ export class Engine {
     g.position.set(x, y - 0.15, z);
     g.scale.setScalar(scale);
     g.rotation.y = (x * 11 + z * 5) % 6.28;
-    this.addCircleCollider(x, z, 0.65);
+    this.addCircleCollider(x, z, Math.max(0.32, 0.38 * scale));
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.55, 5.6, 9), mat(0x5d4630, 0.95));
     trunk.position.y = 2.8;
     trunk.castShadow = true;
@@ -14034,6 +14164,7 @@ export class Engine {
       parts.push(colored(new THREE.BoxGeometry(len, 0.12, 0.08), 0x7a5a34, 0, 0.45, 0));
       g.add(mergedMesh(parts, 0.9, 0));
       this.scene.add(g);
+      this.addBoxCollider(x, z, len, 0.3, rot, undefined, 1.1); // QC70
     };
     const well = (x: number, z: number) => {
       const y = terrainHeight(x, z);
@@ -15364,7 +15495,7 @@ export class Engine {
         if (pts.some((p) => Math.hypot(p.x - x, p.z - z) < 5.4)) continue;
         pts.push({ x, z, y: terrainHeight(x, z), s: 1.0 + rnd() * 0.9, rot: rnd() * Math.PI * 2 });
       }
-      for (const p of pts) this.addCircleCollider(p.x, p.z, 0.65);
+      for (const p of pts) this.addCircleCollider(p.x, p.z, Math.max(0.32, 0.38 * p.s));
       for (const chunk of byChunk(pts)) {
         const trunks = new THREE.InstancedMesh(
           new THREE.CylinderGeometry(0.22, 0.34, 2.6, 7),
@@ -15740,7 +15871,7 @@ export class Engine {
         if (pts.some((p) => Math.hypot(p.x - x, p.z - z) < 5.4)) continue;
         pts.push({ x, z, y: terrainHeight(x, z), s: 1.0 + rnd() * 0.9, rot: rnd() * Math.PI * 2 });
       }
-      for (const p of pts) this.addCircleCollider(p.x, p.z, 0.65);
+      for (const p of pts) this.addCircleCollider(p.x, p.z, Math.max(0.32, 0.38 * p.s));
       for (const chunk of byChunk(pts)) {
         const trunks = new THREE.InstancedMesh(
           new THREE.CylinderGeometry(0.22, 0.34, 2.6, 7),
@@ -16529,7 +16660,7 @@ export class Engine {
         ...scatter(this.lowPower ? 260 : 900, 0.9, 1.7, [-1020, -780, -240, 0]),
         ...scatter(this.lowPower ? 220 : 800, 0.9, 1.7),
       ];
-      for (const p of pts) this.addCircleCollider(p.x, p.z, 0.65);
+      for (const p of pts) this.addCircleCollider(p.x, p.z, Math.max(0.32, 0.38 * p.s));
       for (const chunk of byChunk(pts)) {
         const trunks = new THREE.InstancedMesh(
           new THREE.CylinderGeometry(0.22, 0.34, 2.6, 7),
@@ -16807,6 +16938,7 @@ export class Engine {
       this.scene.add(arch);
       this.addBoxCollider(bx - 13, bz + 26, 12, 5);
       this.addBoxCollider(bx + 13, bz + 26, 12, 5);
+      this.addBoxCollider(bx, bz + 26, 14, 5); // QC70: 14-m-Loch in Portalwand geschlossen
       // Tunnelhaus + Schilder + Laternen/Banner im Nachtwacht-Stil
       this.bigBuilding(bx - 24, bz - 8, 0, 15, 11, 0xe2dcf0, 0x3a2a5a, "🌙🕳️ Mondtunnel Noctara", "rathaus", 7.2);
       this.house(bx + 24, bz - 8, 0, 10, 8.5, wallC, 0x4a3a6a);
@@ -17054,6 +17186,12 @@ export class Engine {
       rail(cx + w / 4 + 1.7, cz + d / 2, w / 2 - 3.4, 0);
       rail(cx - w / 2, cz, d, Math.PI / 2);
       rail(cx + w / 2, cz, d, Math.PI / 2);
+      // QC70: Feldzaun-Collider, Süd-Lücke (Dorfseite) frei
+      this.addBoxCollider(cx, cz - d / 2, w, 0.3, 0, undefined, 1.05);
+      this.addBoxCollider(cx - w / 4 - 1.7, cz + d / 2, w / 2 - 3.4, 0.3, 0, undefined, 1.05);
+      this.addBoxCollider(cx + w / 4 + 1.7, cz + d / 2, w / 2 - 3.4, 0.3, 0, undefined, 1.05);
+      this.addBoxCollider(cx - w / 2, cz, 0.3, d, 0, undefined, 1.05);
+      this.addBoxCollider(cx + w / 2, cz, 0.3, d, 0, undefined, 1.05);
     };
 
     const hayAndCart = (x: number, z: number, rot: number) => {
@@ -17235,7 +17373,20 @@ export class Engine {
           decoParts.push(colored(new THREE.CylinderGeometry(0.11, 0.13, 1.7, 6), 0x4a3520, px, pond.waterY - 0.2, pz));
         }
       }
-      this.addFloor(pond.shoreX + ux * len * 0.34, pond.shoreZ + uz * len * 0.34, 2.3, len * 0.78 + 2.4, ang, pond.waterY + 0.52);
+      // QC70: Floor exakt aufs Deck final (Planken final S*(len*0,72+2) lang,
+      // vorher Floor kürzer + 1,2 m unsichtbar über Wasser) + Rand-Collider
+      this.floorPreScaled = true;
+      {
+        const tMid = (len * 0.72 - 2) / 2;
+        this.addFloor(W(pond.shoreX + ux * tMid), W(pond.shoreZ + uz * tMid),
+          3.6, (len * 0.72 + 2) * WORLD_SCALE, ang, pond.waterY + 0.52);
+        for (const side of [-1.65, 1.65])
+          this.addRailCollider(
+            W(pond.shoreX + ux * tMid) + uz * side,
+            W(pond.shoreZ + uz * tMid) - ux * side,
+            0.22, (len * 0.72 + 2) * WORLD_SCALE, ang, pond.waterY + 0.52, 0.65);
+      }
+      this.floorPreScaled = false;
       // Schilf + Seerosen + Ufersteine
       for (let i = 0; i < 26; i++) {
         const a = rnd() * Math.PI * 2;
@@ -17568,7 +17719,12 @@ export class Engine {
       for (let t = 0; t <= 44; t += 2.2) {
         deco.push(colored(new THREE.BoxGeometry(2.3, 4.6, 2.05), 0x6a543c, -606 + t, 0.4, 1180));
       }
-      this.addFloor(-584, 1180, 46, 4.8, Math.PI / 2, 2.72);
+      this.floorPreScaled = true;
+      this.addFloor(W(-584), W(1180), 76, 3.5, Math.PI / 2, 2.72); // QC70 Floor = Deckmaß final
+      this.floorPreScaled = false;
+      this.addRailCollider(W(-584), W(1180) + 1.65, 76, 0.25, 0, 2.72, 0.8);
+      for (const ex of [-37.5, 37.5])
+        this.addRailCollider(W(-584) + ex, W(1180), 0.25, 3.5, 0, 2.72, 0.8);
       for (const dz of [-2.2, 2.2]) for (let t = 0; t <= 44; t += 5.5)
         deco.push(colored(new THREE.CylinderGeometry(0.14, 0.16, 3.4, 6), 0x4a3520, -606 + t, 0.6, 1180 + dz));
       this.decoShip60(-548, 1152, 0.5, 1.05, 0xb84a32, 2);
@@ -17652,7 +17808,11 @@ export class Engine {
       this.scene.add(water);
       for (let t = -2; t <= 15; t += 1.15)
         deco.push(colored(new THREE.BoxGeometry(2.2, 0.16, 1.05), 0x6a543c, -900, 1.42, 1276 + t));
-      this.addFloor(-900, 1282, 2.3, 19, 0, 1.52);
+      this.floorPreScaled = true;
+      this.addFloor(W(-900), W(1282.5), 3.6, 29, 0, 1.52); // QC70 Deckmaß final
+      this.floorPreScaled = false;
+      for (const side of [-1.65, 1.65])
+        this.addRailCollider(W(-900) + side, W(1282.5), 0.22, 29, 0, 1.52, 0.65);
       this.districtSign(-906, 1272, "🎣 Sturmsee · Angeln (E)");
       this.torch(-894, 1272, true);
       this.nodes.push({ kind: "fisch", group: new THREE.Group(), pos: new THREE.Vector3(-900, 1.5, 1276), available: true, respawnAt: 0, fishingSpotId: "sturmsee", label: "Angeln (Sturmsee)" });
@@ -17701,7 +17861,20 @@ export class Engine {
       const ang = Math.atan2(ux, uz);
       for (let t = -2; t <= len * 0.72; t += 1.15)
         deco.push(colored(new THREE.BoxGeometry(2.2, 0.16, 1.05), 0x6a543c, pond.shoreX + ux * t, pond.waterY + 0.42, pond.shoreZ + uz * t, 0, ang, 0));
-      this.addFloor(pond.shoreX + ux * len * 0.34, pond.shoreZ + uz * len * 0.34, 2.3, len * 0.78 + 2.4, ang, pond.waterY + 0.52);
+      // QC70: Floor exakt aufs Deck final (Planken final S*(len*0,72+2) lang,
+      // vorher Floor kürzer + 1,2 m unsichtbar über Wasser) + Rand-Collider
+      this.floorPreScaled = true;
+      {
+        const tMid = (len * 0.72 - 2) / 2;
+        this.addFloor(W(pond.shoreX + ux * tMid), W(pond.shoreZ + uz * tMid),
+          3.6, (len * 0.72 + 2) * WORLD_SCALE, ang, pond.waterY + 0.52);
+        for (const side of [-1.65, 1.65])
+          this.addRailCollider(
+            W(pond.shoreX + ux * tMid) + uz * side,
+            W(pond.shoreZ + uz * tMid) - ux * side,
+            0.22, (len * 0.72 + 2) * WORLD_SCALE, ang, pond.waterY + 0.52, 0.65);
+      }
+      this.floorPreScaled = false;
       for (let i = 0; i < 22; i++) {
         const a = rnd() * Math.PI * 2;
         const rr = pond.r - 0.6 + rnd() * 1.6;
@@ -17916,6 +18089,7 @@ export class Engine {
       const ry = Math.atan2(x2 - x1, z2 - z1) + Math.PI / 2;
       box(len, 0.1, 0.08, mx, 0.92, mz, 0x6a543c, ry);
       box(len, 0.1, 0.08, mx, 0.5, mz, 0x6a543c, ry);
+      this.addBoxCollider(mx, mz, len, 0.3, ry, undefined, 1.15); // QC70
     };
     const lanternString = (x1: number, z1: number, x2: number, z2: number) => {
       for (const [x, z] of [[x1, z1], [x2, z2]] as const) cyl(0.07, 0.09, 4.4, x, 2.2, z, 0x3a2c1e, 6);
@@ -18592,6 +18766,7 @@ export class Engine {
         const cos = Math.cos(rot), sin = Math.sin(rot);
         const L = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
         const [mx, mz] = L(0, -3.2);
+        const [cx70, cz70] = L(0, -2.3); // QC70 Collider-Front bündig an dunkler Front
         deco.push(colored(new THREE.SphereGeometry(6.4, 14, 10), 0x5d5648, mx, gy + 1.6, mz, 0, rot, 0, 1.25, 0.82, 0.8));
         deco.push(colored(new THREE.SphereGeometry(4.4, 12, 9), 0x6e675c, mx, gy + 4.6, mz, 0, rot, 0, 1.1, 0.8, 0.8));
         const [ox, oz] = L(0, -0.6);
@@ -18602,7 +18777,7 @@ export class Engine {
           deco.push(colored(new THREE.CylinderGeometry(0.55, 0.7, 6.2, 9), STONE, px, gy + 3.1, pz));
           this.addCircleCollider(px, pz, 0.8);
         }
-        this.addBoxCollider(mx, mz, 11, 5, rot, undefined, 9);
+        this.addBoxCollider(cx70, cz70, 11, 5, rot, undefined, 9);
         this.torch(...(L(-4.6, 1.6) as [number, number]), false);
         this.torch(...(L(4.6, 1.6) as [number, number]), false);
       }
@@ -18790,7 +18965,7 @@ export class Engine {
     // ── Bäume auf dem Festland ──
     {
       const pts = scatter(low ? 450 : 1400, 0.9, 1.7);
-      for (const pt of pts) this.addCircleCollider(pt.x, pt.z, 0.6);
+      for (const pt of pts) this.addCircleCollider(pt.x, pt.z, Math.max(0.32, 0.38 * pt.s));
       for (const chunk of byChunk(pts)) {
         const trunks = new THREE.InstancedMesh(
           new THREE.CylinderGeometry(0.18, 0.3, 3.8, 7),
@@ -18967,7 +19142,7 @@ export class Engine {
         ...scatter(low ? 160 : 520, 0.9, 1.6, [-1120, -620, -260, 240]),
         ...scatter(low ? 90 : 320, 0.9, 1.6),
       ];
-      for (const pt of pts) this.addCircleCollider(pt.x, pt.z, 0.6);
+      for (const pt of pts) this.addCircleCollider(pt.x, pt.z, Math.max(0.32, 0.38 * pt.s));
       for (const chunk of byChunk(pts)) {
         const trunks = new THREE.InstancedMesh(
           new THREE.CylinderGeometry(0.16, 0.26, 3.6, 7),
@@ -19192,6 +19367,8 @@ export class Engine {
             const ang = Math.atan2(x2 - x1, z2 - z1);
             parts.push(colored(new THREE.BoxGeometry(0.09, 0.14, len / steps), 0x6a543a, mx, terrainHeight(mx, mz) + 0.85, mz, 0, ang, 0));
             parts.push(colored(new THREE.BoxGeometry(0.09, 0.14, len / steps), 0x6a543a, mx, terrainHeight(mx, mz) + 0.45, mz, 0, ang, 0));
+            if (terrainHeight(mx, mz) > 0.55 && !this.pointBlocked(mx, mz, 0.8))
+              this.addBoxCollider(mx, mz, 0.3, len / steps, ang, undefined, 1.15); // QC70
           }
         }
       };
@@ -20698,6 +20875,10 @@ export class Engine {
             fenceParts.push(colored(boxGeometry(segLen, 0.09, 0.07), 0x7a5c3e,
               mx, (prev[2] + y) / 2 + hy, mz, 0, -Math.atan2(z - prev[1], x - prev[0]), 0));
           }
+          // QC70: Zaun-Segment kollidiert (final-Koordinaten)
+          this.addRailCollider((prev[0] + x) / 2, (prev[1] + z) / 2,
+            Math.hypot(x - prev[0], z - prev[1]), 0.3,
+            -Math.atan2(z - prev[1], x - prev[0]), (prev[2] + y) / 2, 1.1);
         }
         prev = [x, z, y];
       }
@@ -21094,7 +21275,15 @@ export class Engine {
       }
       // Große Endplattform 5,4 × 5 m – hier steht man und angelt
       this.boxMat(this.scene, 5.4, 0.28, 5, -18, deckTop - 0.14, -39.6, this.materials().woodPlanks!);
-      this.addFloor(-18, -39.6, 5.4, 5, 0, deckTop);
+      // QC70: durchgehender Floor final + Geländer/Poller-Collider
+      this.floorPreScaled = true;
+      this.addFloor(W(-18), (W(-28.6) + W(-39.6) - 2.5) / 2, 3.8,
+        Math.abs(W(-39.6) - 2.5 - W(-28.6)), 0, deckTop);
+      this.floorPreScaled = false;
+      for (const side of [-1.75, 1.75])
+        this.addRailCollider(W(-18) + side, W(-34.5), 0.22, 15, 0, deckTop, 0.7);
+      for (const [ox, oz] of [[-2.45, -2.25], [2.45, -2.25], [-2.45, 2.25], [2.45, 2.25]] as [number, number][])
+        this.addPostCollider(W(-18) + ox, W(-39.6) + oz, 0.2, deckTop, 0.7);
       for (const [ox, oz] of [[-2.45, -2.25], [2.45, -2.25], [-2.45, 2.25], [2.45, 2.25]] as [number, number][]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 3.0, 7), mat(0x4a3520, 0.95));
         post.position.set(-18 + ox, deckTop - 1.45, -39.6 + oz);
@@ -22350,6 +22539,9 @@ export class Engine {
       mkWall(1.2, 15, hx - side * 13.5, hz + 10);
       this.addBox(this.scene, 14, 0.3, 6, cx + side * 34, -0.15, hz, t.floor);
       this.addFloor(cx + side * 34, hz, 14, 6, 0, 0);
+      // QC70: Gang-Seitenwände mit Collider (vorher seitlich in die Leere)
+      mkWall(14, 1.2, cx + side * 34, hz - 3.6);
+      mkWall(14, 1.2, cx + side * 34, hz + 3.6);
       // Stufe 28: Gang zur Seitenhalle bekommt auch eine Decke
       this.addBox(this.scene, 14, 0.6, 6.6, cx + side * 34, 10.4, hz, t.wall);
       // Säulen + Kristalle + Fackellicht
@@ -23146,9 +23338,10 @@ export class Engine {
     for (const child of [...this.scene.children]) process(child);
 
     // Daten-Arrays in neue Koordinaten (Instanzen x~4000 ausgenommen)
-    for (const c of this.colliders) if (inWorld(c.x)) { c.x *= S; c.z *= S; }
+    for (const c of this.colliders) if (!c.scaled && inWorld(c.x)) { c.x *= S; c.z *= S; } // QC70: Final-Collider (Geländer) nicht doppelt skalieren
     for (const f of this.floors) if (!f.scaled && inWorld(f.x)) { f.x *= S; f.z *= S; }
     for (const b of this.buildingFootprints) if (inWorld(b.x)) { b.x *= S; b.z *= S; }
+    for (const b of this.colliderFootprints) if (inWorld(b.x)) { b.x *= S; b.z *= S; }
     for (const it of this.interactables) if (inWorld(it.pos.x)) { it.pos.x *= S; it.pos.z *= S; }
     for (const n of this.nodes) if (inWorld(n.pos.x)) { n.pos.x *= S; n.pos.z *= S; }
     for (const h of this.enterableHouses) { if (h.x <= 1100) { h.x *= S; h.z *= S; } } // Stufe 63: Unterstadt-Häuser (x≈4000) nie skalieren
@@ -23549,6 +23742,8 @@ export class Engine {
         const wz = W(z) - Math.sin(rot) * lx;
         const plank = this.boxMat(g, 0.54, 0.12, 2.3, lx, terrainHeight(wx, wz) - terrainHeight(W(x), W(z)) + 0.32, 0, mats.woodPlanks!);
         plank.castShadow = false;
+        // QC70: Floor je Planke (vorher lief man unter/zwischen Planken)
+        this.addFloor(wx, wz, 0.66, 2.3, rot, terrainHeight(wx, wz) + 0.38);
       }
       for (let i = 0; i <= 4; i++) {
         const lx = -len / 2 + (i / 4) * len;
@@ -23556,6 +23751,9 @@ export class Engine {
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.1, 6), mat(0x4a3520, 0.95));
           post.position.set(lx, 0.1, sz);
           g.add(post);
+          const pwx = W(x) + Math.cos(rot) * lx + Math.sin(rot) * sz;
+          const pwz = W(z) - Math.sin(rot) * lx + Math.cos(rot) * sz;
+          this.addPostCollider(pwx, pwz, 0.14, terrainHeight(pwx, pwz) + 0.32, 0.55);
         }
       }
       this.scene.add(g);
@@ -24680,11 +24878,7 @@ export class Engine {
     // Schwebende Pollen / Lichtpartikel um den Spieler
     const pollenGeo = new THREE.BufferGeometry();
     const pollenPos = new Float32Array(0);
-    for (let i = 0; i < 0; i++) { // v5.2.1: Pollen-Konfetti entfernt (Ronny)
-      pollenPos[i * 3] = (Math.random() - 0.5) * 46;
-      pollenPos[i * 3 + 1] = Math.random() * 7 + 0.4;
-      pollenPos[i * 3 + 2] = (Math.random() - 0.5) * 46;
-    }
+    // QC70: toter Pollen-Loop entfernt (Konfetti bleibt raus, 0 Punkte)
     pollenGeo.setAttribute("position", new THREE.BufferAttribute(pollenPos, 3));
     this.pollen = new THREE.Points(pollenGeo, new THREE.PointsMaterial({
       color: 0xffe9b0, size: 0.14, map: this.softSprite(), transparent: true,
@@ -25914,6 +26108,13 @@ export class Engine {
         x = zn.x + Math.sin(ang) * (zn.r + 16);
         z = zn.z + Math.cos(ang) * (zn.r + 16);
       }
+    }
+    // QC70: Gegner nicht im Wasser spawnen (3 Wasser-Spawns im Audit:
+    // Piratenlager + Silberfluss-Wolf). Krabben dürfen am Strand bleiben.
+    if (!opts.dungeonId && !opts.raidId && x < INSTANCE_X && type !== "krabbe"
+      && terrainHeight(x, z) < -0.55) {
+      const [dx2, dz2] = this.drySpotNear(x, z);
+      x = dx2; z = dz2;
     }
     const level = opts.level ?? d.level;
     const hp = Math.round(d.hp * (opts.hpMult ?? 1) * (1 + Math.max(0, level - d.level) * 0.12));
@@ -28648,6 +28849,7 @@ export class Engine {
   }
 
   private onWindowBlur = () => {
+    this.editorKeys.clear(); // QC70: Alt-Tab lässt Editor-WASD nicht hängen
     if (this.mouseFallback) {
       const wanted = this.mouseLockWanted;
       this.exitMouseMode();
@@ -28883,27 +29085,29 @@ export class Engine {
       g.position.set(x, terrainHeight(x, z), z);
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(Math.max(0.5, radius - 0.35), radius, 72),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false }),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthTest: true, depthWrite: false }) // QC70 v2,
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.45;
-      ring.renderOrder = 997;
+      ring.renderOrder = 10; // QC70 v2
       g.add(ring);
       const pole = new THREE.Mesh(
         new THREE.CylinderGeometry(0.14, 0.2, 7, 8),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false }),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthTest: true, depthWrite: false }) // QC70 v2,
       );
       pole.position.y = 3.5;
-      pole.renderOrder = 997;
+      pole.renderOrder = 10; // QC70 v2
       g.add(pole);
       const ball = new THREE.Mesh(
         new THREE.SphereGeometry(0.55, 12, 10),
-        new THREE.MeshBasicMaterial({ color, depthTest: false }),
+        new THREE.MeshBasicMaterial({ color, depthTest: true }) // QC70 v2,
       );
       ball.position.y = 7.3;
-      ball.renderOrder = 997;
+      ball.renderOrder = 10; // QC70 v2
       g.add(ball);
       const spr = nameSprite(name, "#ffffff", 1.0);
+      (spr.material as THREE.SpriteMaterial).depthTest = true; // QC70 v2
+      spr.renderOrder = 10;
       spr.position.y = 8.6;
       g.add(spr);
       g.visible = false;
@@ -29006,6 +29210,40 @@ export class Engine {
     // Stufe 40/41: Nahe Collider den Objekten zuordnen, sobald Originale
     // stehen (Welt final skaliert, vor Overrides/Editor-Bewegung).
     this.assignEditorColliders();
+    this.bindEditorFloors();
+  }
+
+  /** QC70: Deck-Floors an Steg-/Bohlenweg-Editor-Objekte binden –
+   *  Verschieben/Löschen nimmt den Boden mit (kein unsichtbarer Floor
+   *  am alten Ort, kein Deck ohne Boden am neuen). */
+  private bindEditorFloors() {
+    for (const eo of this.editorObjects) {
+      if (eo.typ !== "steg" || !eo.orig || eo.isNew) continue;
+      for (const f of this.floors) {
+        if (f.owner || Math.abs(f.x) > INSTANCE_X) continue;
+        if (Math.hypot(f.x - eo.orig.x, f.z - eo.orig.z) > 26) continue;
+        f.owner = eo;
+        f.orig = { x: f.x, z: f.z, rot: f.rot, y: f.y, hw: f.hw, hd: f.hd };
+        f.ownerOrig = { ...eo.orig };
+      }
+    }
+  }
+  private syncEditorFloors(eo: EditorObject) {
+    for (const f of this.floors) {
+      if (f.owner !== eo || !f.orig || !f.ownerOrig) continue;
+      if (eo.deleted) { f.y = -999; continue; }
+      const scale = (eo.obj.scale.x || 1) / (f.ownerOrig.scale || 1);
+      const dRot = eo.obj.rotation.y - f.ownerOrig.rot;
+      const dx = (f.orig.x - f.ownerOrig.x) * scale;
+      const dz = (f.orig.z - f.ownerOrig.z) * scale;
+      const cos = Math.cos(dRot); const sin = Math.sin(dRot);
+      f.x = eo.obj.position.x + dx * cos + dz * sin;
+      f.z = eo.obj.position.z - dx * sin + dz * cos;
+      f.rot = f.orig.rot + dRot;
+      f.hw = f.orig.hw * scale;
+      f.hd = f.orig.hd * scale;
+      f.y = f.orig.y + (eo.yOffset - (eo.origYOffset ?? eo.yOffset));
+    }
   }
 
   // ── Stufe 40/41: Collider gehören zu Editor-Objekten + sind selbst
@@ -29153,8 +29391,14 @@ export class Engine {
   }
 
   private nearestFootprint(x: number, z: number) {
-    let best: { x: number; z: number; hw: number; hd: number; rot: number } | null = null;
+    // QC70: exakter Wand-Footprint schlägt gepufferten Platzierungs-Footprint
+    let best: { x: number; z: number; hw: number; hd: number; rot: number; doorX?: number } | null = null;
     let bestDist = 4;
+    for (const fp of this.colliderFootprints) {
+      const d = Math.hypot(fp.x - x, fp.z - z);
+      if (d < bestDist) { bestDist = d; best = fp; }
+    }
+    if (best) return best;
     for (const fp of this.buildingFootprints) {
       const d = Math.hypot(fp.x - x, fp.z - z);
       if (d < bestDist) { bestDist = d; best = fp; }
@@ -29216,6 +29460,20 @@ export class Engine {
             const fp = this.nearestFootprint(ox, oz);
             if (!hausColliderPasst(c, { x: ox, z: oz, rot: eo.orig!.rot }, fp)) continue;
           }
+          // QC70: Deko/Baum/Felsen stehlen nicht mehr – nur eigener
+          // Mittelpunkt (≤1,5 m) und plausible Größe.
+          if (["deko", "baum", "felsen"].includes(eo.typ)) {
+            if (dist > 1.5) continue;
+            const maxDim = c.kind === "box" ? Math.max(c.hw, c.hd) : c.r;
+            if (maxDim > 3.5) continue;
+          }
+          // QC70: Mauer/Palisade/Tor nur Segment-/Pfosten-Maße, keine Hauswände
+          if (["mauer", "palisade"].includes(eo.typ)) {
+            if (dist > 3) continue;
+            if (c.kind === "box" && (c.hw > 2.6 || c.hd > 2.6)) continue;
+            if (c.kind === "circle" && c.r > 2.6) continue;
+          }
+          if (eo.typ === "tor" && dist > (eo.pickR ?? 6) + 2) continue;
           // Score = absoluter Abstand (vorher dist/Radius: große
           // Suchradien gewannen fremde Collider mit Mini-Score).
           pairs.push({ eo, c, score: dist + penalty(eo.typ) * 3 });
@@ -29227,8 +29485,19 @@ export class Engine {
       || (a.eo.id < b.eo.id ? -1 : a.eo.id > b.eo.id ? 1 : 0)
       || a.c.x - b.c.x || a.c.z - b.c.z);
     let assigned = 0;
+    // QC70: Maximalanzahl je Typ (Haus Haupt+Anbau/Wandsegmente, Tor 2,
+    // Mauer/Palisade/Deko/Baum/Felsen 1) – kein unbegrenztes Claimen mehr.
+    const maxJeTyp: Record<string, number> = {
+      haus: 8, spielerhaus: 10, tor: 2, mauer: 1, palisade: 1,
+      deko: 1, baum: 1, felsen: 1, station: 2, schrein: 1, turm: 1, steg: 14,
+    };
+    const claimCount = new Map<string, number>();
+    for (const eo of pending) claimCount.set(eo.id, (eo.colliders ?? []).filter((l) => !l.record?.deleted).length);
     for (const pair of pairs) {
       if (this.editorColliderClaimed.has(pair.c)) continue;
+      const max = maxJeTyp[pair.eo.typ] ?? 4;
+      if ((claimCount.get(pair.eo.id) ?? 0) >= max) continue;
+      claimCount.set(pair.eo.id, (claimCount.get(pair.eo.id) ?? 0) + 1);
       this.makeEditorColliderLink(pair.eo, pair.c);
       assigned++;
     }
@@ -29286,9 +29555,23 @@ export class Engine {
       const live = (eo.colliders ?? []).filter((l) => !l.record?.deleted);
       const hasDeleted = (eo.colliders ?? []).some((l) => l.record?.deleted);
       if (hasDeleted) continue;
+      // QC70: Haus auch dann Auto-Wände, wenn nur ein kleiner/fremder
+      // Collider geclaimt wurde (Wandabdeckung <50 % der Grundfläche).
+      const hausAbdeckung = () => {
+        const fp = this.nearestFootprint(eo.orig!.x, eo.orig!.z);
+        const flaeche = fp ? fp.hw * 2 * (fp.hd * 2) : 64;
+        let bedeckt = 0;
+        for (const l of live) {
+          const c = l.collider;
+          bedeckt += c.kind === "box" ? (c.hw * 2) * (c.hd * 2) : Math.PI * c.r * c.r;
+        }
+        return flaeche > 0 ? bedeckt / flaeche : 1;
+      };
       const need = eo.typ === "tor" ? live.length < 2
-        : ["haus", "spielerhaus", "mauer", "palisade", "station", "schrein", "turm"].includes(eo.typ)
-          ? live.length === 0 : false;
+        : (eo.typ === "haus" || eo.typ === "spielerhaus")
+          ? live.length === 0 || (final && hausAbdeckung() < 0.5 && live.length < 4)
+          : ["mauer", "palisade", "station", "schrein", "turm"].includes(eo.typ)
+            ? live.length === 0 : false;
       if (!need) continue;
       // Haus ohne Footprint und ohne BBox (Batching) erst final
       // ergänzen, sonst doppelte Wände neben den echten Collidern.
@@ -29309,7 +29592,7 @@ export class Engine {
       } else {
         const fpLocal = fp ? (() => {
           const loc = localFromWorld(fp.x, fp.z, eo.orig!);
-          return { hw: fp.hw, hd: fp.hd, lx: loc.lx, lz: loc.lz, dRot: fp.rot - eo.orig!.rot };
+          return { hw: fp.hw, hd: fp.hd, lx: loc.lx, lz: loc.lz, dRot: fp.rot - eo.orig!.rot, doorX: fp.doorX };
         })() : null;
         locals = autoColliderLocals(eo.typ, bbox, fpLocal);
       }
@@ -29587,6 +29870,20 @@ export class Engine {
    *  exportierte Spezifikation schlägt Standardmaß. */
   private ensureNewObjectColliders(eo: EditorObject, specs?: EditorColliderSpec[]) {
     if (eo.colliders && eo.colliders.length > 0) return;
+    // QC70: Palette-Steg bekommt Deck-Floor (3,2×12, Deckhöhe 1,29)
+    // + Geländer, an das Objekt gebunden (mitbewegen/löschen).
+    if ((eo.paletteTyp ?? eo.typ).startsWith("steg") && !this.floors.some((f) => f.owner === eo)) {
+      const deckY = eo.obj.position.y + 1.29 * (eo.obj.scale.x || 1);
+      this.floorPreScaled = true;
+      this.addFloor(eo.obj.position.x, eo.obj.position.z, 3.2, 12, eo.obj.rotation.y, deckY);
+      this.floorPreScaled = false;
+      const f = this.floors[this.floors.length - 1]!;
+      f.owner = eo;
+      f.orig = { x: f.x, z: f.z, rot: f.rot, y: f.y, hw: f.hw, hd: f.hd };
+      f.ownerOrig = { x: eo.obj.position.x, z: eo.obj.position.z, rot: eo.obj.rotation.y, scale: eo.obj.scale.x || 1 };
+      eo.orig ??= { ...f.ownerOrig };
+      eo.origYOffset ??= eo.yOffset;
+    }
     eo.colliders = [];
     this.createEditorColliders(eo, specs && specs.length > 0
       ? specs
@@ -29636,7 +29933,7 @@ export class Engine {
     this.editorColliderVizCam = { x: this.editorCamPos.x, z: this.editorCamPos.z };
     this.refreshColliderHighlight();
     if (!this.editorActive || !this.editorShowColliders) return;
-    const RANGE = 120; // v1.9.18: nur nahe Umgebung, keine Welt voller Kästen
+    const RANGE = 70; // QC70 v2: nur echte Nähe (vorher 120 m)
     const boxes: EditorColliderRecord[] = [];
     const circles: EditorColliderRecord[] = [];
     for (const rec of this.editorColliderRecords) {
@@ -29645,6 +29942,29 @@ export class Engine {
       if (Math.hypot(c.x - this.editorCamPos.x, c.z - this.editorCamPos.z) > RANGE) continue;
       if (rec.owner?.deleted) continue;
       if (c.active && !c.active()) continue;
+      // QC70 v2: nur Collider mit sichtbarem Besitzerobjekt (oder bewusst
+      // selbst gesetzt / einzeln ausgewählt). Verwaiste, fremd zugeordnete
+      // und übergroße Collider werden NICHT gezeichnet – die standen als
+      // braune Kästen im Nirgendwo.
+      const ausgewaehlt = rec === this.editorSelectedCollider
+        || this.editorColliderSelection.includes(rec);
+      if (!ausgewaehlt) {
+        const maxMass = c.kind === "box" ? Math.max(c.hw, c.hd) : c.r;
+        if (maxMass > 14) continue;
+        if (!rec.owner && rec.origSpec !== null) continue;
+        if (rec.owner && !rec.owner.obj.visible) continue;
+        if (rec.owner && (rec.owner.typ === "haus" || rec.owner.typ === "spielerhaus")) {
+          const fp = rec.owner.orig ? this.nearestFootprint(rec.owner.orig.x, rec.owner.orig.z) : null;
+          if (fp) {
+            const rotH = rec.owner.obj.rotation.y;
+            const dx = c.x - rec.owner.obj.position.x, dz = c.z - rec.owner.obj.position.z;
+            const lx = dx * Math.cos(rotH) - dz * Math.sin(rotH);
+            const lz = dx * Math.sin(rotH) + dz * Math.cos(rotH);
+            if (Math.abs(lx) > fp.hw + 0.35 || Math.abs(lz) > fp.hd + 0.35) continue;
+            if (c.kind === "box" && c.hw > fp.hw + 0.35 && c.hd > fp.hd + 0.35) continue;
+          }
+        }
+      }
       (c.kind === "box" ? boxes : circles).push(rec);
     }
     this.editorColliderVizBoxes = boxes;
@@ -29653,7 +29973,7 @@ export class Engine {
     const mat = new THREE.MeshBasicMaterial({
       // v1.9.18: dezent + echter Tiefentest (vorher depthTest=false,
       // opacity 0.26, 240 m = rote „Atombombe“ über der ganzen Welt)
-      transparent: true, opacity: 0.13, depthWrite: false, depthTest: true,
+      transparent: true, opacity: 0.10, depthWrite: false, depthTest: true, // QC70 v2
     });
     const m4 = new THREE.Matrix4();
     const quat = new THREE.Quaternion();
@@ -29663,12 +29983,12 @@ export class Engine {
       if (list.length === 0) { geo.dispose(); return; }
       const inst = new THREE.InstancedMesh(geo, mat, list.length);
       inst.frustumCulled = false;
-      inst.renderOrder = 996;
+      inst.renderOrder = 20; // QC70 v2
       inst.name = isBox ? "editor-collider-boxen" : "editor-collider-zylinder";
       list.forEach((rec, i) => {
         const c = rec.collider;
         const ground = c.base ?? terrainHeight(c.x, c.z);
-        const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 14);
+        const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 12) // QC70 v2;
         euler.set(0, c.kind === "box" ? c.rot : 0, 0);
         quat.setFromEuler(euler);
         m4.compose(
@@ -29709,7 +30029,7 @@ export class Engine {
     if (!this.editorActive || !this.editorShowColliders || !rec || rec.deleted) return;
     const c = rec.collider;
     const ground = terrainHeight(c.x, c.z);
-    const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 14);
+    const h = THREE.MathUtils.clamp((c.top ?? ground + 3) - ground, 0.35, 12) // QC70 v2;
     const mesh = new THREE.Mesh(
       c.kind === "box" ? new THREE.BoxGeometry(1, 1, 1) : new THREE.CylinderGeometry(1, 1, 1, 20),
       new THREE.MeshBasicMaterial({
@@ -29720,7 +30040,7 @@ export class Engine {
     mesh.position.set(c.x, ground + h / 2, c.z);
     mesh.rotation.y = c.kind === "box" ? c.rot : 0;
     mesh.scale.set(c.kind === "box" ? c.hw * 2 : c.r, h, c.kind === "box" ? c.hd * 2 : c.r);
-    mesh.renderOrder = 998;
+    mesh.renderOrder = 30; // QC70 v2
     mesh.name = "editor-collider-aktiv";
     mesh.userData.pulseBaseScale = mesh.scale.clone(); // v1.8.2 Puls
     this.scene.add(mesh);
@@ -29781,7 +30101,7 @@ export class Engine {
     const rec = this.editorColliderById.get(id);
     if (!rec || rec.deleted) return;
     this.selectColliderRecord(rec, { add: opts.add });
-    if (opts.tool) this.editorTool = "kollision";
+    if (opts.tool) this.setEditorTool("kollision"); // QC70 Anzeige mit einschalten
     if (opts.jump) this.editorJumpToCollider(id);
   }
 
@@ -29991,7 +30311,7 @@ export class Engine {
     });
     this.editorColliderSelection = created;
     this.selectColliderRecord(created[created.length - 1] ?? null, { add: true });
-    this.editorTool = "kollision";
+    this.setEditorTool("kollision"); // QC70 Anzeige mit einschalten
     invalidateColliderGrid();
     this.editorColliderVizDirty = true;
     this.hooks.toast(`⧉ ${created.length} Collider dupliziert – gleich ziehen oder Maße im Kollision-Panel ändern.`, "#a5d6a7");
@@ -30236,7 +30556,7 @@ export class Engine {
     });
     this.editorColliderSelection = [rec];
     this.selectColliderRecord(rec);
-    this.editorTool = "kollision";
+    this.setEditorTool("kollision"); // QC70 Anzeige mit einschalten
     invalidateColliderGrid();
     this.editorColliderVizDirty = true;
     this.hooks.toast(kind === "box"
@@ -30314,8 +30634,38 @@ export class Engine {
   private applyColliderChanges(changes: ColliderChange[]): { applied: number; fehler: string[] } {
     const fehler: string[] = [];
     let applied = 0;
-    for (const change of changes) {
+    for (let change of changes) {
       if (!change || typeof change.id !== "string") continue;
+      // QC70 Plausibilität: Besitzer-Collider >15 m vom Besitzer oder
+      // unsichtbarer Riesen-Collider an Deko = fremd zugeordnet (alte
+      // Overrides, max. 982 m Versatz) – verwerfen statt Phantom-Wand.
+      if (change.neu && change.aktion !== "geloescht") {
+        const owner0 = change.besitzerId ? this.editorById.get(change.besitzerId) : undefined;
+        const maxDim = change.neu.kind === "box"
+          ? Math.max(change.neu.hw, change.neu.hd) : change.neu.r;
+        if (owner0) {
+          const dist0 = Math.hypot(change.neu.x - owner0.obj.position.x,
+            change.neu.z - owner0.obj.position.z);
+          const riesig = maxDim > 10
+            && ["deko", "baum", "felsen", "station", "schrein"].includes(owner0.typ);
+          if (riesig) {
+            fehler.push(`Riesen-Collider verworfen (unplausibel, ${Math.round(dist0)} m vom Besitzer ${owner0.id}): ${change.id}`);
+            debugLog("EDITOR", `QC70 v3 Riesen-Collider verworfen: ${change.id} Besitzer=${owner0.id} Abstand=${Math.round(dist0)}m Maß=${maxDim.toFixed(1)}`);
+            continue;
+          }
+          if (dist0 > 15) {
+            // QC70 v3: Position ist meist echte Wand, nur Besitzer falsch
+            // (gestohlene Zuordnung). Besitzer loesen statt Wand loeschen –
+            // sonst entstehen Loecher, Phantom bleibt nur bei geloeschtem
+            // Besitzer-Objekt (Purge unten entfernt den dann wirklich).
+            change = { ...change, besitzerId: null, besitzerName: null, standard: null };
+            debugLog("EDITOR", `QC70 v3 falscher Besitzer geloest: ${change.id} war ${owner0.id} Abstand=${Math.round(dist0)}m`);
+          }
+        } else if (change.aktion === "neu" && maxDim > 14) {
+          fehler.push(`Riesen-Collider ohne Besitzer verworfen: ${change.id}`);
+          continue;
+        }
+      }
       const candidates = this.editorColliderRecords.map((rec) => ({
         id: rec.id, spec: specOf(rec.collider), origSpec: rec.origSpec, deleted: rec.deleted,
       }));
@@ -30389,6 +30739,24 @@ export class Engine {
     return { applied, fehler };
   }
 
+  /** QC70 v2: Daten-Marker (SafeZone türkis, Region lila 55 m, Ort gelb
+   *  10 m – Ring+Pfosten+Kugel+Schild) NUR bei ausdrücklichem Schalter.
+   *  Vorher wurden sie bei jedem Editor-Start sichtbar gemacht und
+   *  schienen mit depthTest=false durch die ganze Stadt. */
+  private refreshDataProxyVisibility() {
+    const an = this.editorActive && this.editorShowDataMarkers;
+    for (const eo of this.editorObjects) {
+      if (!eo.proxyOnly) continue;
+      eo.obj.visible = an && !eo.deleted;
+    }
+  }
+  editorToggleDataMarkers() {
+    this.editorShowDataMarkers = !this.editorShowDataMarkers;
+    this.refreshDataProxyVisibility();
+    debugLog("EDITOR", `QC70 v2 Daten-Marker ${this.editorShowDataMarkers ? "AN" : "AUS"}`);
+    return this.editorShowDataMarkers;
+  }
+
   /** Editor starten: Figur/HUD aus, freie Flugkamera an Spielerposition. */
   startEditor() {
     if (this.editorActive) return;
@@ -30413,10 +30781,10 @@ export class Engine {
         eo.obj.position.y = terrainHeight(eo.home.x, eo.home.z) + eo.yOffset;
         this.syncEditorColliders(eo);
       }
-      if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
     }
     for (const eo of this.editorObjects) eo.obj.traverse((o) => { o.matrixAutoUpdate = true; }); // v5.3.2 Editor taut auf
     this.editorActive = true;
+    this.refreshDataProxyVisibility(); // QC70 v2: standardmäßig aus
     this.exitMouseMode();
     this.keys.clear();
     this.editorKeys.clear();
@@ -30532,11 +30900,11 @@ export class Engine {
         new THREE.RingGeometry(r - 0.22, r, 48),
         new THREE.MeshBasicMaterial({
           color: eo === this.editorSelected ? 0xffd54f : 0x4fc3f7,
-          transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false,
+          transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: true, depthWrite: false, // QC70 v2
         }),
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.renderOrder = 999;
+      ring.renderOrder = 30; // QC70 v2
       ring.position.set(eo.obj.position.x, terrainHeight(eo.obj.position.x, eo.obj.position.z) + 0.35, eo.obj.position.z);
       ring.userData.editorRingFor = eo.id;
       ring.userData.pulseRing = true;
@@ -30585,19 +30953,19 @@ export class Engine {
       const color = primary ? 0xffd54f : 0x4fc3f7;
       const geo = new THREE.BoxGeometry(size.x * 1.04 + 0.15, size.y * 1.04 + 0.15, size.z * 1.04 + 0.15);
       const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity: 0.2, depthWrite: false, depthTest: false,
+        color, transparent: true, opacity: 0.2, depthWrite: false, depthTest: true, // QC70 v2
       }));
       fill.position.copy(center);
-      fill.renderOrder = 997;
+      fill.renderOrder = 30; // QC70 v2
       fill.userData.pulseFill = true;
       fill.userData.pulseFor = eo.id;
       fill.userData.pulseOffset = center.clone().sub(eo.obj.position);
       const edges = new THREE.LineSegments(
         new THREE.EdgesGeometry(geo),
-        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false }),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: true }) // QC70 v2,
       );
       edges.position.copy(center);
-      edges.renderOrder = 998;
+      edges.renderOrder = 31; // QC70 v2
       edges.userData.pulseEdge = true;
       edges.userData.pulseFor = eo.id;
       edges.userData.pulseOffset = center.clone().sub(eo.obj.position);
@@ -30698,10 +31066,23 @@ export class Engine {
     };
   }
 
+  private editorUndoCoalesce = { key: "", at: 0 };
   private pushEditorUndo(
     label: string, eos: EditorObject[],
-    extra: { terrain?: [number, number][]; colliders?: EditorColliderRecord[] } = {},
+    extra: { terrain?: [number, number][]; colliders?: EditorColliderRecord[]; coalesceKey?: string } = {},
   ): EditorUndoEntry {
+    // QC70 F11: Slider-Ticks (Polygon/Wegbreite/Radius) nicht je Tick
+    // ein Undo + Draft-Timer – 1,2 s Fenster wie Collider-Coalesce.
+    if (extra.coalesceKey) {
+      const now = performance.now();
+      if (this.editorUndoCoalesce.key === extra.coalesceKey
+        && now - this.editorUndoCoalesce.at < 1200) {
+        this.editorUndoCoalesce.at = now;
+        this.scheduleEditorDraft();
+        return { label, objs: [] };
+      }
+      this.editorUndoCoalesce = { key: extra.coalesceKey, at: now };
+    }
     const entry: EditorUndoEntry = {
       label,
       objs: eos.map((eo) => this.editorSnapOf(eo)),
@@ -30945,7 +31326,7 @@ export class Engine {
 
   // ── Objekt-Transform anwenden ──────────────────────────────────────
   private applyEditorObject(eo: EditorObject) {
-    eo.obj.visible = !eo.deleted && (!eo.proxyOnly || this.editorActive);
+    eo.obj.visible = !eo.deleted && (!eo.proxyOnly || (this.editorActive && this.editorShowDataMarkers)); // QC70 v2
     eo.obj.userData.editorDeleted = eo.deleted;
     if (eo.radius !== undefined && eo.origRadius !== undefined)
       eo.radius = eo.origRadius * (eo.obj.scale.x || 1);
@@ -30975,6 +31356,7 @@ export class Engine {
     }
     // Stufe 40: Collider wandern bei jedem Transform/Löschen mit.
     this.syncEditorColliders(eo);
+    this.syncEditorFloors(eo); // QC70 Deck-Boden wandert mit
     this.editorColliderVizDirty = true;
   }
 
@@ -31075,7 +31457,7 @@ export class Engine {
     const list = [...this.editorSelection];
     // v1.9.6: besitzerlose Collider im Bereich mit löschen, sonst
     // bleiben unsichtbare Wände vom Dorf stehen.
-    const orphan = list.length > 1 ? this.auswahlColliderBereich(list).orphan : [];
+    const orphan = this.auswahlColliderBereich(list).orphan; // QC70 F7 auch Einzel-Löschen
     this.pushEditorUndo("Löschen", list, { colliders: orphan });
     for (const eo of list) {
       eo.deleted = true;
@@ -31875,6 +32257,10 @@ export class Engine {
     const clip = this.editorClipboard;
     if (!clip || clip.items.length === 0) { this.hooks.toast("Zwischenablage leer – erst Auswahl mit Strg+C kopieren.", "#ffe082"); return; }
     let tx = this.editorCamPos.x; let tz = this.editorCamPos.z;
+    if (Math.abs(tx) > INSTANCE_X) { // QC70 F16: Instanz/Dungeon nicht editierbar
+      this.hooks.toast("⚠️ Einfügen in Dungeon-/Instanz-Innenräumen geht nicht (Objekte dort sind keine Editor-Objekte). Erst per Gebiete-Menü in die Oberwelt.", "#ef9a9a");
+      return;
+    }
     if (Math.hypot(tx - clip.cx, tz - clip.cz) < 6) { tx += 14; tz += 14; }
     const created: EditorObject[] = [];
     for (const raw of clip.items) {
@@ -32059,7 +32445,7 @@ export class Engine {
   editorSetRoadWidth(width: number) {
     const eo = this.editorSelected;
     if (!eo?.road) return;
-    this.pushEditorUndo("Wegbreite ändern", [eo]);
+    this.pushEditorUndo("Wegbreite ändern", [eo], { coalesceKey: `wegbreite:${eo.id}` });
     eo.road.width = THREE.MathUtils.clamp(width, 1.5, 16);
     this.rebuildEditorRoad(eo);
   }
@@ -32773,7 +33159,7 @@ export class Engine {
 
   private editorPointerUp(_e?: PointerEvent): boolean {
     if (!this.editorActive) return false;
-    if (this.editorPolygonDrag) { this.editorPolygonDrag = null; return true; }
+    if (this.editorPolygonDrag) { this.editorPolygonDrag = null; this.scheduleEditorDraft(); return true; } // QC70 F12 Endstand sichern
     if (this.editorLook) { this.editorLook = null; return true; }
     if (this.editorBrushStroke) {
       const stroke = this.editorBrushStroke;
@@ -32992,10 +33378,10 @@ export class Engine {
       if (!this.editorBrushRing) {
         this.editorBrushRing = new THREE.Mesh(
           new THREE.RingGeometry(0.92, 1, 64),
-          new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false }),
+          new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: true, depthWrite: false }) // QC70 v2,
         );
         this.editorBrushRing.rotation.x = -Math.PI / 2;
-        this.editorBrushRing.renderOrder = 999;
+        this.editorBrushRing.renderOrder = 30; // QC70 v2
         this.scene.add(this.editorBrushRing);
       }
       this.editorBrushRing.visible = true;
@@ -33013,8 +33399,8 @@ export class Engine {
   // ── Öffentliche Editor-API für die UI (App.tsx) ────────────────────
   setEditorTool(tool: EditorTool) {
     this.editorTool = tool;
-    if (tool === "kollision" && !this.editorShowColliders)
-      this.setEditorShowColliders(true); // v1.9.18: nur wer Kollision bearbeitet, sieht sie
+    // QC70 v2: Werkzeug-Wahl schaltet die Anzeige NICHT mehr automatisch
+    // ein – nur der ausdrückliche Ansicht-/Panel-Schalter zeigt Kästen.
     this.refreshPolygonHandles();
     if (tool !== "terrain" && this.editorBrushRing) this.editorBrushRing.visible = false;
     if (tool !== "setzen" && this.editorGhost) this.editorGhost.visible = false;
@@ -33075,6 +33461,13 @@ export class Engine {
   editorDungeonList() {
     return [
       { id: "oberwelt", name: "🌍 Oberwelt (Grauwacht)", x: 0, z: 122 },
+      // QC70: weitere Ziele (vorher nur per Flug erreichbar)
+      { id: "ziel:tiefenstadt", name: "🏙️ Tiefenstadt (Unterstadt)", x: 4000, z: 2150 },
+      { id: "ziel:mitte", name: "🧭 Platz der Mitte", x: W(-470), z: W(470) },
+      { id: "ziel:noctara", name: "🌙 Noctara", x: W(-1020), z: W(-18) },
+      { id: "ziel:klingenhafen", name: "⚔️ Klingenhafen", x: W(-948), z: W(1002) },
+      { id: "ziel:haus", name: "🏠 Spielerhaus (Instanz)", x: 4000, z: -420 },
+      { id: "ziel:gilde", name: "🛡️ Gildenhalle (Instanz)", x: 4000, z: -980 },
       ...DUNGEONS.flatMap(d => [
         { id: d.id, name: `🏰 ${d.name} – Innenraum`, x: d.center.x, z: d.center.z },
         { id: `${d.id}-eingang`, name: `🚪 ${d.name} – Eingang (${d.entrance.label})`, x: d.entrance.x, z: d.entrance.z },
@@ -33088,6 +33481,17 @@ export class Engine {
       this.editorColliderVizDirty = true;
       this.hooks.toast("🌍 Oberwelt – Kamera über Grauwacht.", "#ffe082");
       debugLog("EDITOR", "Gebiete-Sprung: Oberwelt x=0 z=122");
+      return;
+    }
+    if (id.startsWith("ziel:")) {
+      const ziel = this.editorDungeonList().find((d) => d.id === id);
+      if (!ziel) return;
+      const instanz = ziel.x > INSTANCE_X;
+      this.editorCamPos.set(ziel.x, instanz ? 26 : terrainHeight(ziel.x, ziel.z) + 30, ziel.z + 42);
+      this.editorYaw = Math.PI; this.editorPitch = -0.42;
+      this.editorColliderVizDirty = true;
+      this.hooks.toast(`${ziel.name} – Kamera am Ziel (x=${Math.round(ziel.x)}, z=${Math.round(ziel.z)}).${instanz ? " Innenraum-Objekte sind (noch) keine Editor-Objekte." : ""}`, "#ffe082");
+      debugLog("EDITOR", `Gebiete-Sprung: ${id} x=${Math.round(ziel.x)} z=${Math.round(ziel.z)}`);
       return;
     }
     const eingang = id.endsWith("-eingang");
@@ -33122,6 +33526,12 @@ export class Engine {
   editorJumpTo(id: string) {
     const eo = this.editorById.get(id);
     if (!eo) return;
+    if (eo.deleted) { // QC70 F17: nur anspringen, nicht aktiv auswählen
+      this.setEditorSelection([]);
+      this.editorLookAt(eo.obj.position.x, eo.obj.position.z, 24, eo.obj.position.y + 2);
+      this.hooks.toast(`🗑️ „${eo.name}“ ist gelöscht – Strg+Z holt es zurück.`, "#ef9a9a");
+      return;
+    }
     this.setEditorSelection([eo], eo);
     const x = eo.obj.position.x;
     const z = eo.obj.position.z;
@@ -33135,7 +33545,8 @@ export class Engine {
 
   editorSelectById(id: string) {
     const eo = this.editorById.get(id);
-    if (eo) this.setEditorSelection([eo], eo);
+    if (eo && !eo.deleted) this.setEditorSelection([eo], eo);
+    else if (eo) this.hooks.toast(`🗑️ „${eo.name}“ ist gelöscht – Strg+Z holt es zurück.`, "#ef9a9a");
   }
 
   editorListObjects(query: string, typ: string, limit = 120) {
@@ -33161,7 +33572,7 @@ export class Engine {
   editorSetSelectedRadius(radius: number) {
     const eo = this.editorSelected;
     if (!eo || eo.origRadius === undefined) return;
-    this.pushEditorUndo("Radius ändern", [eo]);
+    this.pushEditorUndo("Radius ändern", [eo], { coalesceKey: `radius:${eo.id}` });
     const scale = THREE.MathUtils.clamp(radius / eo.origRadius, 0.15, 4);
     eo.obj.scale.setScalar(scale);
     this.applyEditorObject(eo);
@@ -33171,7 +33582,11 @@ export class Engine {
   editorSetSelectedTransform(patch: { x?: number; z?: number; rotDeg?: number; scale?: number }) {
     const eo = this.editorSelected;
     if (!eo) return;
-    this.pushEditorUndo("Werte ändern", [eo]);
+    // QC70 F6: verwaiste Collider im Bereich wie bei Drag/Pfeilen mitnehmen
+    const mitnahme = this.mitnahmeStarts([eo]);
+    const startX = eo.obj.position.x; const startZ = eo.obj.position.z;
+    const startRot = eo.obj.rotation.y; const startScale = eo.obj.scale.x || 1;
+    this.pushEditorUndo("Werte ändern", [eo], { colliders: mitnahme.map((m) => m.rec) });
     if (patch.rotDeg !== undefined) eo.obj.rotation.y = patch.rotDeg * Math.PI / 180;
     if (patch.scale !== undefined) eo.obj.scale.setScalar(THREE.MathUtils.clamp(patch.scale, 0.15, 4));
     this.moveEditorObject(
@@ -33179,6 +33594,15 @@ export class Engine {
       patch.x !== undefined ? patch.x : eo.obj.position.x,
       patch.z !== undefined ? patch.z : eo.obj.position.z,
     );
+    if (mitnahme.length > 0) {
+      const dRot = eo.obj.rotation.y - startRot;
+      const scaleF = (eo.obj.scale.x || 1) / startScale;
+      this.applyMitnahme(mitnahme, {
+        cx: startX, cz: startZ, dRot,
+        dx: eo.obj.position.x - startX, dz: eo.obj.position.z - startZ,
+        positionScale: scaleF, sizeScale: scaleF,
+      });
+    }
     this.refreshEditorRings();
     this.refreshWaypointHandles();
   }
@@ -33308,6 +33732,7 @@ export class Engine {
       objectCount: this.editorObjects.length,
       speed: this.editorSpeed,
       showColliders: this.editorShowColliders, // Stufe 40
+      showDataMarkers: this.editorShowDataMarkers, // QC70 v2
       colliderCount: this.colliders.length,
       colliderAssigned: this.editorColliderClaimed.size,
       selectedColliderCount: selColliders.length,
@@ -33535,7 +33960,7 @@ export class Engine {
   editorPolygonSetzen(patch: Partial<PolygonDeform>) {
     const eo = this.editorSelected;
     if (!eo) { this.hooks.toast("Erst ein Objekt auswählen (Baum/Felsen/Haus), dann Polygon formen.", "#ef9a9a"); return; }
-    this.pushEditorUndo("Polygon formen", [eo]);
+    this.pushEditorUndo("Polygon formen", [eo], { coalesceKey: `polygon:${eo.id}` });
     const aktuell = eo.polygon ?? standardPolygon();
     this.applyEditorPolygon(eo, clampPolygon({ ...aktuell, ...patch, ecken: patch.ecken ?? aktuell.ecken }));
   }
@@ -33587,6 +34012,10 @@ export class Engine {
     const eigen = this.editorEigenBauplaene.find((e) => e.id === id);
     if (!eigen) return;
     const x = this.editorCamPos.x, z = this.editorCamPos.z;
+    if (Math.abs(x) > INSTANCE_X) {
+      this.hooks.toast("⚠️ In Dungeon-/Instanz-Innenräumen kann nichts gesetzt werden (keine Editor-Objekte dort).", "#ef9a9a");
+      return;
+    }
     const eo = this.editorPlaceObject(eigen.bauplanId, x, z);
     if (eigen.textur) this.applyEditorTextur(eo, eigen.textur);
     if (eigen.polygon) this.applyEditorPolygon(eo, eigen.polygon);
@@ -33827,7 +34256,7 @@ export class Engine {
     const info = await this.loadWeltOverrides();
     if (entwurfVerwerfen && !info.fehler) this.clearEditorDraft();
     if (this.editorActive) {
-      for (const eo of this.editorObjects) if (eo.proxyOnly) eo.obj.visible = !eo.deleted;
+      this.refreshDataProxyVisibility(); // QC70 v2: standardmäßig aus
       this.refreshEditorRings();
       this.refreshWaypointHandles();
     }
@@ -33837,6 +34266,57 @@ export class Engine {
   }
 
   /** Overrides auf die gebaute Welt anwenden (alle Spieler). */
+
+  /** QC70 v3: Unnötige ECHTE Kollisionen aus der aktiven Liste entfernen
+   *  (nicht nur Anzeige aus). Ronny bleibt in der Stadt an Phantom-
+   *  Kästen kleben, wo kein Objekt steht. Entfernt werden: Duplikate,
+   *  Collider gelöschter Besitzer, Deko/Baum/Felsen weit weg vom
+   *  Besitzer, Riesen-Phantome, niedrige Krümel (Stufe statt Wand) und
+   *  dünne Pfosten-Kreise auf Wegen/Plätzen. Echte Wände an sichtbaren
+   *  Objekten (auch besitzerlos nach falscher Zuordnung) bleiben. */
+  private qc70v3PurgeColliders(): Record<string, number> {
+    const stats: Record<string, number> = { vorher: this.colliders.length };
+    const seen = new Set<string>();
+    const keep: Collider[] = [];
+    const bump = (k: string) => { stats[k] = (stats[k] ?? 0) + 1; };
+    for (const c of this.colliders) {
+      if (Math.abs(c.x) > INSTANCE_X) { keep.push(c); continue; } // Instanzen/Dungeons exakt
+      const rec = this.editorColliderByCollider.get(c);
+      const owner = rec?.owner ?? this.editorColliderOwner.get(c);
+      const maxDim = c.kind === "box" ? Math.max(c.hw, c.hd) : c.r;
+      const minDim = c.kind === "box" ? Math.min(c.hw, c.hd) : c.r;
+      const height = (c.top !== undefined && c.base !== undefined) ? c.top - c.base : 99;
+      const key = c.kind === "box"
+        ? `b${c.x.toFixed(2)},${c.z.toFixed(2)},${c.hw.toFixed(2)},${c.hd.toFixed(2)},${(c.rot % Math.PI).toFixed(2)}`
+        : `c${c.x.toFixed(2)},${c.z.toFixed(2)},${c.r.toFixed(2)}`;
+      if (seen.has(key)) { bump("duplikat"); continue; }
+      seen.add(key);
+      if (rec?.deleted || owner?.deleted) { bump("besitzer_geloescht"); continue; }
+      if (maxDim > 14 && minDim > 3) { bump("riesen_phantom"); continue; }
+      if (owner && ["deko", "baum", "felsen"].includes(owner.typ)) {
+        const dist = Math.hypot(c.x - owner.obj.position.x, c.z - owner.obj.position.z);
+        if (dist > 1.5 || maxDim > 3.5) { bump("deko_versetzt"); continue; }
+      }
+      if (owner && ["mauer", "palisade"].includes(owner.typ) && maxDim > 2.6) { bump("mauer_uebergross"); continue; }
+      // Krümel: niedrige Stufe statt Wand (Beet, Sockel, kleine Kiste)
+      if (height <= 0.55 && maxDim <= 1.6 && !c.scaled) { bump("kruemel_niedrig"); continue; }
+      // Dünne Pfosten (Laterne/Schild/Banner) auf Wegen: Sperrbreite
+      // 1,2-1,5 m für einen Zahnstocher. Poller/Geländer (scaled) bleiben.
+      if (c.kind === "circle" && c.r <= 0.35 && !c.scaled
+        && !(owner && ["tor", "mauer", "palisade", "steg", "turm"].includes(owner.typ))) {
+        bump("pfosten_entblockt"); continue;
+      }
+      keep.push(c);
+    }
+    this.colliders = keep;
+    stats.nachher = keep.length;
+    stats.entfernt = (stats.vorher ?? 0) - keep.length;
+    invalidateColliderGrid();
+    this.editorColliderVizDirty = true;
+    debugLog("EDITOR", `QC70 v3 Kollisionen entfernt: ${JSON.stringify(stats)}`);
+    return stats;
+  }
+
   private applyWeltOverrides(data: unknown) {
     if (!this.perfReady) this.perfInit();
     this.registerDynamicEditorObjects();
@@ -33881,6 +34361,7 @@ export class Engine {
     invalidateColliderGrid();
     this.editorColliderVizDirty = true;
     // Spieler auf neue Bodenhöhe setzen
+    this.qc70v3PurgeColliders(); // QC70 v3 echte Phantom-Kollisionen raus
     if (!this.previewMode) {
       const p = this.player.position;
       p.y = Math.max(p.y, this.groundHeightAt(p.x, p.z) + 0.03);
@@ -33892,6 +34373,8 @@ export class Engine {
    *  welt-overrides.json per GitHub-API hochladen. Token nur vom
    *  Aufrufer (localStorage in App), nie loggen/speichern hier. */
   async publishEditorToGithub(token: string): Promise<{ ok: boolean; message: string; commitUrl?: string }> {
+    if ((window as unknown as { __AURALIS_QC_TEST?: boolean }).__AURALIS_QC_TEST)
+      return { ok: false, message: "⛔ QC-TESTKOPIE: Veröffentlichen gesperrt. Nichts wurde hochgeladen." };
     this.downloadEditorExport();
     const overrides = buildWeltOverrides(this.buildEditorExport());
     const res = await uploadWeltOverrides(token, overrides, fetch, new Date(), this.weltOverridesStand?.erstellt ?? null, this.editorBasisOverrides);
@@ -33905,6 +34388,8 @@ export class Engine {
   /** Stufe 46.2: Ohne GitHub-Token veröffentlichen – Firestore Live-Welt.
    *  Login = Ronny-Account (einmalig), danach Session auf dem Gerät. */
   async publishEditorLive(email: string, password: string): Promise<{ ok: boolean; message: string }> {
+    if ((window as unknown as { __AURALIS_QC_TEST?: boolean }).__AURALIS_QC_TEST)
+      return { ok: false, message: "⛔ QC-TESTKOPIE: Cloud-Veröffentlichen gesperrt. Nichts wurde geschrieben." };
     this.downloadEditorExport();
     const overrides = buildWeltOverrides(this.buildEditorExport());
     // Editor v1.7 Objekt-Merge: aktuellen Live-Stand holen und mit
@@ -33956,7 +34441,7 @@ export class Engine {
       const dist = Math.hypot(p.x - change.alt.x, p.z - change.alt.z);
       // ID existiert, zeigt aber weit weg + anderer Name = ID wurde
       // durch ein Spiel-Update verschoben → nicht blind anwenden.
-      if (dist <= 6 || (change.name && byId.name === change.name)) return byId;
+      if (dist <= 6 || (change.name && byId.name === change.name && dist <= 25)) return byId; // QC70 Name allein reicht nicht über die halbe Map
     }
     if (!change.alt) return byId;
     let best: EditorObject | undefined;
@@ -34299,8 +34784,15 @@ export class Engine {
         );
         const step = Math.max(2, this.editorSpeed * 0.35) * (e.deltaY < 0 ? 1 : -1);
         this.editorCamPos.addScaledVector(fwd, step);
-        this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -900, 900);
-        this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -900, 900);
+        // QC70: gleiche instanzfähige Klemmung wie updateEditor –
+        // ±900 riss die Kamera aus Mond-/Sturmlanden/Dungeons aufs Wasser.
+        if (this.editorCamPos.x > INSTANCE_X) {
+          this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, 3600, 4400);
+          this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -2400, 4200);
+        } else {
+          this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -2700, 1900);
+          this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -1600, 3000);
+        }
         this.editorCamPos.y = THREE.MathUtils.clamp(this.editorCamPos.y, -60, 320); // v1.9 unter Boden erlaubt
         this.editorColliderVizDirty = true;
         return;
@@ -39222,14 +39714,17 @@ export class Engine {
       return;
     }
     const def = run.def;
-    this.transitionTeleport(`Zurück nach ${def.entrance.label} …`, def.entrance.x, def.entrance.z, Math.PI, () => {
+    // QC70: Abbruch exakt ans Einstiegsportal (returnTo) wie End-Teleporter,
+    // nicht ans Dungeon-Portal in der Wildnis (Finder-Einstieg aus Stadt).
+    const back = run.returnTo ?? { x: def.entrance.x, z: def.entrance.z, label: def.entrance.label };
+    this.transitionTeleport(`Zurück nach ${back.label} …`, back.x, back.z, Math.PI, () => {
       this.inDungeon = false;
       this.dungeonRun = null;
       this.dungeonHud = null;
       this.clearParty();
       for (const e of this.enemies.filter((en) => en.group.position.x > INSTANCE_X)) this.scene.remove(e.group);
       this.enemies = this.enemies.filter((en) => en.group.position.x <= INSTANCE_X);
-      this.hooks.toast(`Expedition verlassen. Du stehst wieder in ${def.entrance.label}.`, "#7fe7d2");
+      this.hooks.toast(`Expedition verlassen. Du stehst wieder in ${back.label} – genau dort, wo du reingegangen bist.`, "#7fe7d2");
     });
   }
 
@@ -42769,7 +43264,7 @@ export class Engine {
     }
     // Widerstand: Häuser, Mauern, Bäume & Felsen sind fest (Admin-NoClip ausgenommen)
     if (!this.adminNoClip && !this.adminFly) {
-      this.resolveCollisions(this.player.position, this.mounted ? 0.72 : 0.42);
+      this.resolveCollisions(this.player.position, this.mounted ? 0.62 : 0.38); // QC70 v3 weniger Kleben an Kruemeln
     }
     // Eigene Haustür: offen + Schwelle überschreiten = Innenraum-Instanz.
     // (Auch ein alter Spielstand mitten im kleinen Haus landet so drinnen.)

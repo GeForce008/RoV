@@ -2070,8 +2070,8 @@ export const SERVICE_NPCS: ServiceNpc[] = [
   { id: "makler-grauwacht", npc: "Maklerin Freya", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Grauwacht (Marktplatz)", x: -7.5 * WORLD_SCALE, z: 84.5 * WORLD_SCALE },
   { id: "lager-grauwacht", npc: "Lagerverwalterin Greta", title: "🧰 Lagerhaus Grauwacht – Markt & Lager", place: "Grauwacht (Ostseite, Bäckerviertel)", x: 37 * WORLD_SCALE, z: 98 * WORLD_SCALE },
   { id: "markt-bero", npc: "Händler Bero", title: "🛒 Spielermarkt, Lager & Standardwaren", place: "Grauwacht (Marktplatz)", x: -6 * WORLD_SCALE, z: 66 * WORLD_SCALE },
-  { id: "stall-tiefenstadt", npc: "Stallmeisterin Runa", title: "🐴 Tiefenstall – Reittiere & Rennen", place: "Tiefenstadt (Südwesten)", x: 1330, z: 2300 },
-  { id: "begleiter-tiefenstadt", npc: "Tierhüterin Lina", title: "🐾 Begleiter & Haustiere", place: "Tiefenstadt (Nordwesten)", x: 1330, z: 2050 },
+  { id: "stall-tiefenstadt", npc: "Stallmeisterin Runa", title: "🐴 Tiefenstall – Reittiere & Rennen", place: "Tiefenstadt (Südwesten)", x: 3850, z: 2300 },
+  { id: "begleiter-tiefenstadt", npc: "Tierhüterin Lina", title: "🐾 Begleiter & Haustiere", place: "Tiefenstadt (Nordwesten)", x: 3850, z: 2050 },
   { id: "barbier-tiefenstadt", npc: "Barbierin Noa", title: "🪞 Barbierhaus – Aussehen ändern", place: "Tiefenstadt (Wohnviertel)", x: 3850, z: 2150 },
   { id: "makler-tiefenstadt", npc: "Maklerin Vera", title: "🏠 Maklerhaus – Häuser & Grundstücke kaufen", place: "Tiefenstadt (Wohnviertel)", x: 3850, z: 2115 },
   { id: "lager-tiefenstadt", npc: "Lagerverwalter Bram", title: "🧰 Lagerhaus Tiefenstadt – Markt & Lager", place: "Tiefenstadt (Marktviertel)", x: 4150, z: 2185 },
@@ -2144,17 +2144,17 @@ export const WAREHOUSES: { id: string; name: string; x: number; z: number; place
   { id: "silberhain", name: "Lagerhaus Silberhain", x: -696 * WORLD_SCALE, z: -84 * WORLD_SCALE, place: "Silberhain (bei Fenn Silber)" }, // Stufe 61
   { id: "silberdorf", name: "Lagerhaus Silberdorf", x: -808 * WORLD_SCALE, z: 128 * WORLD_SCALE, place: "Silberdorf (bei Lina Silber)" }, // Stufe 61
   { id: "sternenau", name: "Lagerhaus Sternenau", x: -1148 * WORLD_SCALE, z: -368 * WORLD_SCALE, place: "Sternenau (bei Orin Stern)" }, // Stufe 61
-  { id: "silberacker", name: "Lagerhaus Silberacker", x: -700, z: 28, place: "Silberacker (bei Tilda Silber)" }, // Stufe 63
-  { id: "lichterau", name: "Lagerhaus Lichterau", x: -980, z: -216, place: "Lichterau (bei Bram Licht)" }, // Stufe 63
-  { id: "moorhof", name: "Lagerhaus Moorhof", x: -1060, z: 132, place: "Moorhof (bei Fenja Moor)" }, // Stufe 63
-  { id: "sternenfeld", name: "Lagerhaus Sternenfeld", x: -980, z: -452, place: "Sternenfeld (bei Orin Feld)" }, // Stufe 63
-  { id: "klingenhafen", name: "Lagerhaus Klingenhafen", x: -948, z: 1002, place: "Klingenhafen (Marktviertel, bei Edda Klinge)" }, // Stufe 64
-  { id: "rotsegel", name: "Lagerhaus Rotsegel", x: -676, z: 760, place: "Rotsegel (bei Tilda Rot)" },
-  { id: "sturmacker", name: "Lagerhaus Sturmacker", x: -776, z: 1080, place: "Sturmacker (bei Bram Sturm)" },
-  { id: "segelhafen", name: "Lagerhaus Segelhafen", x: -616, z: 1180, place: "Segelhafen (bei Ondra Segel)" },
-  { id: "muehlenau", name: "Lagerhaus Mühlenau", x: -980, z: 1240, place: "Mühlenau (bei Orin Mühle)" },
-  { id: "felsenwacht", name: "Lagerhaus Felsenwacht", x: -1196, z: 1080, place: "Felsenwacht (bei Juna Fels)" },
-  { id: "wrackdorf", name: "Lagerhaus Wrackdorf", x: -1116, z: 1400, place: "Wrackdorf (bei Fenja Wrack)" },
+  { id: "silberacker", name: "Lagerhaus Silberacker", x: -700 * WORLD_SCALE, z: 28 * WORLD_SCALE, place: "Silberacker (bei Tilda Silber)" }, // Stufe 63
+  { id: "lichterau", name: "Lagerhaus Lichterau", x: -980 * WORLD_SCALE, z: -216 * WORLD_SCALE, place: "Lichterau (bei Bram Licht)" }, // Stufe 63
+  { id: "moorhof", name: "Lagerhaus Moorhof", x: -1060 * WORLD_SCALE, z: 132 * WORLD_SCALE, place: "Moorhof (bei Fenja Moor)" }, // Stufe 63
+  { id: "sternenfeld", name: "Lagerhaus Sternenfeld", x: -980 * WORLD_SCALE, z: -452 * WORLD_SCALE, place: "Sternenfeld (bei Orin Feld)" }, // Stufe 63
+  { id: "klingenhafen", name: "Lagerhaus Klingenhafen", x: -948 * WORLD_SCALE, z: 1002 * WORLD_SCALE, place: "Klingenhafen (Marktviertel, bei Edda Klinge)" }, // Stufe 64
+  { id: "rotsegel", name: "Lagerhaus Rotsegel", x: -676 * WORLD_SCALE, z: 760 * WORLD_SCALE, place: "Rotsegel (bei Tilda Rot)" },
+  { id: "sturmacker", name: "Lagerhaus Sturmacker", x: -776 * WORLD_SCALE, z: 1080 * WORLD_SCALE, place: "Sturmacker (bei Bram Sturm)" },
+  { id: "segelhafen", name: "Lagerhaus Segelhafen", x: -616 * WORLD_SCALE, z: 1180 * WORLD_SCALE, place: "Segelhafen (bei Ondra Segel)" },
+  { id: "muehlenau", name: "Lagerhaus Mühlenau", x: -980 * WORLD_SCALE, z: 1240 * WORLD_SCALE, place: "Mühlenau (bei Orin Mühle)" },
+  { id: "felsenwacht", name: "Lagerhaus Felsenwacht", x: -1196 * WORLD_SCALE, z: 1080 * WORLD_SCALE, place: "Felsenwacht (bei Juna Fels)" },
+  { id: "wrackdorf", name: "Lagerhaus Wrackdorf", x: -1116 * WORLD_SCALE, z: 1400 * WORLD_SCALE, place: "Wrackdorf (bei Fenja Wrack)" },
 ];
 /** Nächstes Lagerhaus zu einer Position (für Vor-Ort-Zugriff, Stufe 51). */
 export function nearestWarehouse(pos: { x: number; z: number }): { warehouse: (typeof WAREHOUSES)[number]; dist: number } {

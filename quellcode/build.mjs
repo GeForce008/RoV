@@ -8,7 +8,7 @@
 // WICHTIG (KI-ANLEITUNG.md im Repo-Root): Die gebaute Einzeldatei ist noch
 // NICHT die Live-Version. Vor dem Veröffentlichen als index.html müssen
 // Cloud-Overlay (tools/cloud-overlay.js, Marker __auralisCloud, genau
-// einmal vor </body>) und Performance-Patches (tools/perf-patch.mjs)
+// einmal vor </body>) und Voice-Overlay (kein Perf-Patch, keine Auto-Qualität)
 // angewendet und die Tests aus der Checkliste gefahren werden.
 // Sprachausgabe (Stufe 43): Audio-Overlay NUR auf die Spiel-Datei
 // (tools/voice-overlay.mjs), niemals auf dist/editor.html.

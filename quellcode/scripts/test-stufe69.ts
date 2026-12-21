@@ -16,9 +16,9 @@ const pkg = JSON.parse(read("../package.json")) as { version: string };
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v7.0 Stufe 70 + Package 7.0.0, Editor v1.9.20 (Sync Stufe 69)",
-  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0"
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
+check("Version v7.0 Stufe 70 + Package 7.0.0, Editor v1.9.21 (Sync Stufe 69)",
+  sponsors.includes('GAME_VERSION = "Auralis v7.0.1 – Stufe 70"') && pkg.version === "7.0.1"
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.21"'));
 check("Changelog Stufe 69 oben, ehrlich (Fraktion 4 offen, simuliert, unvertont)",
   app.indexOf("Stufe 69 / v6.9") >= 0
   && app.indexOf("Stufe 69 / v6.9") < app.indexOf("Stufe 68 / v6.8")
@@ -118,7 +118,7 @@ check("Edda + Herolde + tunnel_mitte + vier Tunnel-Ausgänge",
   && engine.includes("CX - 93") && engine.includes("CX + 93"));
 check("buildFestland69 gebaut + aufgerufen, Radius-Laden radiusChunk",
   engine.includes("private buildFestland69()")
-  && engine.includes("this.buildFestland69();")
+  && engine.includes("this.buildFestland69()")
   && engine.includes("!o.userData.radiusChunk) instanced.push(o)")
   && engine.includes("o.userData.perfChunk || o.userData.radiusChunk"));
 check("Quests sq_mitte1–3 (Mitte/Tiefenstadt x=4000/Westgrenzland)",

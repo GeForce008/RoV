@@ -138,16 +138,17 @@ export type LocalCollider =
 export function autoColliderLocals(
   typ: string,
   bbox: { sizeX: number; sizeZ: number; sizeY: number; centerX: number; centerZ: number } | null,
-  footprint: { hw: number; hd: number; lx: number; lz: number; dRot: number } | null,
+  footprint: { hw: number; hd: number; lx: number; lz: number; dRot: number; doorX?: number } | null,
 ): LocalCollider[] {
   const h = Math.max(1.2, Math.min(14, bbox?.sizeY ?? 4));
   switch (typ) {
     case "haus":
     case "spielerhaus": {
-      // Grundfläche: Footprint-Register schlägt BBox (Dach/Schild ragen raus).
-      const hw = footprint ? Math.max(1.4, footprint.hw - 0.7)
+      // QC70: Footprint = echte Wandmaße (engine registerColliderFootprint),
+      // Wände bündig an der Fassade statt 0,4 m davor/dahinter.
+      const hw = footprint ? Math.max(1.4, footprint.hw)
         : Math.max(1.4, (bbox?.sizeX ?? 8) / 2 - 0.35);
-      const hd = footprint ? Math.max(1.4, footprint.hd - 0.7)
+      const hd = footprint ? Math.max(1.4, footprint.hd)
         : Math.max(1.4, (bbox?.sizeZ ?? 7) / 2 - 0.35);
       const cx = footprint?.lx ?? bbox?.centerX ?? 0;
       const cz = footprint?.lz ?? bbox?.centerZ ?? 0;
@@ -155,17 +156,21 @@ export function autoColliderLocals(
       if (hw < 2.3) {
         return [{ kind: "box", lx: cx, lz: cz, hw, hd, dRot, topAbove: h }];
       }
-      // Vier Wände, Türöffnung (3,2 m) vorne (+z lokal) frei lassen –
-      // kein Vollblock, der den Eingang zumauert.
+      // Vier Wände bündig, Türlücke (3,2 m) an echter doorX-Position
+      // (footprint.doorX, sonst Mitte) statt immer mittig.
       const gapHalf = 1.6;
-      const segHw = (hw - gapHalf) / 2;
+      const doorX = Math.max(-hw + gapHalf, Math.min(hw - gapHalf, footprint?.doorX ?? 0));
       const t = 0.2;
+      const leftW = (doorX - gapHalf) - (-hw);
+      const rightW = hw - (doorX + gapHalf);
+      const front: LocalCollider[] = [];
+      if (leftW > 0.15) front.push({ kind: "box", lx: cx - hw + leftW / 2, lz: cz + hd, hw: leftW / 2, hd: t, dRot, topAbove: h });
+      if (rightW > 0.15) front.push({ kind: "box", lx: cx + hw - rightW / 2, lz: cz + hd, hw: rightW / 2, hd: t, dRot, topAbove: h });
       return [
         { kind: "box", lx: cx, lz: cz - hd, hw, hd: t, dRot, topAbove: h },
         { kind: "box", lx: cx - hw, lz: cz, hw: t, hd, dRot, topAbove: h },
         { kind: "box", lx: cx + hw, lz: cz, hw: t, hd, dRot, topAbove: h },
-        { kind: "box", lx: cx - (gapHalf + segHw), lz: cz + hd, hw: segHw, hd: t, dRot, topAbove: h },
-        { kind: "box", lx: cx + (gapHalf + segHw), lz: cz + hd, hw: segHw, hd: t, dRot, topAbove: h },
+        ...front,
       ];
     }
     case "mauer":
@@ -562,7 +567,7 @@ export function paletteColliderLocals(paletteTyp: string): LocalCollider[] {
   switch (typ) {
     case "haus": {
       // Wände mit Türöffnung vorne (+z) statt Vollblock.
-      const hw = Math.max(1.4, B / 2 - 0.35), hd = Math.max(1.4, T / 2 - 0.35);
+      const hw = Math.max(1.4, B / 2), hd = Math.max(1.4, T / 2); // QC70 bündig an Fassade
       const gap = Math.min(1.6, hw * 0.45), seg = (hw - gap) / 2, t = 0.22;
       return [
         box(0, -hd, hw, t, H), box(-hw, 0, t, hd, H), box(hw, 0, t, hd, H),
@@ -667,17 +672,17 @@ export function hausColliderPasst(
   c: ColliderLike, haus: { x: number; z: number; rot: number },
   fp: HausFussabdruck | null,
 ): boolean {
-  const hw = fp ? fp.hw : 7;
-  const hd = fp ? fp.hd : 6;
+  const hw = fp ? fp.hw : 4.5; // QC70: ohne Footprint kein 14-m-Claim mehr
+  const hd = fp ? fp.hd : 4;
   const loc = localFromWorld(c.x, c.z, { x: haus.x, z: haus.z, rot: haus.rot, scale: 1 });
-  if (Math.abs(loc.lx) > hw + 1.2 || Math.abs(loc.lz) > hd + 1.2) return false;
+  if (Math.abs(loc.lx) > hw + 0.35 || Math.abs(loc.lz) > hd + 0.35) return false; // QC70: exakt statt +1,2 (Zaun/Baum/Nachbar nicht stehlen)
   if (c.kind === "box") {
-    if (c.hw > hw + 0.8 || c.hd > hd + 0.8) return false;
+    if (c.hw > hw + 0.35 || c.hd > hd + 0.35) return false;
     const dRot = Math.abs(((c.rot - haus.rot) % Math.PI + Math.PI) % Math.PI);
     const ausgerichtet = dRot < 0.12 || Math.abs(dRot - Math.PI) < 0.12
       || Math.abs(dRot - Math.PI / 2) < 0.12;
     if (!ausgerichtet) return false;
-  } else if (c.r > Math.max(hw, hd) + 0.8) return false;
+  } else if (c.r > Math.max(hw, hd) + 0.35) return false;
   return true;
 }
 

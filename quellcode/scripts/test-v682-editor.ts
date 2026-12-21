@@ -17,18 +17,18 @@ const boot = read("../src/game/editorBoot.ts");
 const sponsors = read("../src/game/sponsors.ts");
 
 // Versionen
-check("Editor v1.9.20", boot.includes('EDITOR_VERSION = "Editor v1.9.20"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.20"'));
-check("Spiel v7.0 Stufe 70 (Kollisions-Fix v6.8.2 erhalten)", sponsors.includes("Auralis v7.0 – Stufe 70"));
+check("Editor v1.9.21", boot.includes('EDITOR_VERSION = "Editor v1.9.21"') && boot.includes('EDITOR_VERSION_NUMMER = "1.9.21"'));
+check("Spiel v7.0.1 Stufe 70 (Kollisions-Fix v6.8.2 + QC70 erhalten)", sponsors.includes("Auralis v7.0.1 – Stufe 70"));
 
 // 1) Anzeige
 check("Collider-Anzeige Standard AUS", engine.includes("private editorShowColliders = false"));
 check("UI-Default showColliders false", app.includes("showColliders: false"));
-check("Viz dezent: opacity 0.13 + depthTest + 120 m",
-  engine.includes("opacity: 0.13") && engine.includes("depthTest: true") && engine.includes("const RANGE = 120"));
+check("Viz dezent QC70 v2: opacity 0.10 + depthTest + 70 m",
+  engine.includes("opacity: 0.10") && engine.includes("depthTest: true") && engine.includes("const RANGE = 70"));
 check("Keine alte Atombombe (0.26/depthTest false/240)",
   !engine.includes("transparent: true, opacity: 0.26") && !engine.includes("const RANGE = 240"));
-check("Werkzeug Kollision schaltet Anzeige ein",
-  engine.includes('if (tool === "kollision" && !this.editorShowColliders)'));
+check("Werkzeug Kollision schaltet Anzeige NICHT auto ein (QC70 v2)",
+  !engine.includes('if (tool === "kollision" && !this.editorShowColliders)'));
 check("Viz-Höhe ab base (echte Collider-Maße)", engine.includes("const ground = c.base ?? terrainHeight(c.x, c.z)"));
 
 // 2) Haus-Zuordnung strikt

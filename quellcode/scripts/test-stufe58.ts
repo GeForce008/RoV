@@ -18,8 +18,8 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
 check("Version v7.0 Stufe 70 + Package 7.0.0",
-  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"') && pkg.version === "7.0.0");
-check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
+  sponsors.includes('GAME_VERSION = "Auralis v7.0.1 – Stufe 70"') && pkg.version === "7.0.1");
+check("Editor v1.9.12 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.21"'));
 check("POIs/Zonen/Straßen neue Stadtteile (roh)",
   engine.includes('{ id: "grauwacht-neustadt", name: "Neustadt von Grauwacht", x: 138, z: 94')
   && engine.includes('{ id: "salzhafen-nordstadt", name: "Nordstadt Salzhafen", x: -165, z: 32')

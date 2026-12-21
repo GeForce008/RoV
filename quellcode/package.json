@@ -6,7 +6,7 @@
     "react-dom": "19.2.5",
     "three": "0.180.0"
   },
-  "description": "Auralis v7.0 – Stufe 70: Eingang zur Unterstadt groß/mittig markiert (Schild, Bodenpfeile, Mila daneben, alle Tunnel-Ein-/Ausgänge beschildert), FPS (Licht-Pool max. 4, Schatten/Auflösung gedeckelt, neue Deko ohne Punktlichter), Charakter schöner (Gesicht, Haarsträhnen, Bart, Wappenrock), drei kleine PvP-Zonen unten rechts (Blutbucht, Knochenriff, Sturmklippen, Eroberungskreis, Schiff ab Salzhafen). Editor v1.9.19 unverändert.",
+  "description": "Auralis v7.0.1 – Stufe 70 (QC70: Phantom-Kollisionen entfernt, Editor-Hilfsformen aus, Bruecken/Zaeune/Hauswaende exakt): Eingang zur Unterstadt groß/mittig markiert (Schild, Bodenpfeile, Mila daneben, alle Tunnel-Ein-/Ausgänge beschildert), FPS (Licht-Pool max. 4, Schatten/Auflösung gedeckelt, neue Deko ohne Punktlichter), Charakter schöner (Gesicht, Haarsträhnen, Bart, Wappenrock), drei kleine PvP-Zonen unten rechts (Blutbucht, Knochenriff, Sturmklippen, Eroberungskreis, Schiff ab Salzhafen). Editor v1.9.21.",
   "devDependencies": {
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -71,8 +71,9 @@
     "test:stufe69": "bun scripts/test-stufe69.ts",
     "test:v681-terrain": "bun ./scripts/test-v681-terrain.ts",
     "test:v682-editor": "bun ./scripts/test-v682-editor.ts",
-    "test:stufe70": "bun scripts/test-stufe70.ts"
+    "test:stufe70": "bun scripts/test-stufe70.ts",
+    "test:qc70": "bun ./scripts/test-qc70.ts"
   },
   "type": "module",
-  "version": "7.0.0"
+  "version": "7.0.1"
 }

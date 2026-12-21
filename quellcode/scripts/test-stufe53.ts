@@ -15,8 +15,8 @@ const boot = read("../src/game/editorBoot.ts");
 let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 
-check("Version v7.0 Stufe 70 (Stufe-53-Gebiete erhalten)", sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"'));
-check("Editor v1.9.9 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
+check("Version v7.0 Stufe 70 (Stufe-53-Gebiete erhalten)", sponsors.includes('GAME_VERSION = "Auralis v7.0.1 – Stufe 70"'));
+check("Editor v1.9.9 unverändert (getrennt)", boot.includes('EDITOR_VERSION = "Editor v1.9.21"'));
 check("Stadt weniger voll: inSettlement sperrt Siedlungen für Wildvegetation",
   engine.includes("export function inSettlement")
   && engine.includes("if (inSettlement(x, z, -4)) return false;")

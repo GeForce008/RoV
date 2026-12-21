@@ -21,9 +21,9 @@ let fails = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "✓" : "✗"} ${name}`); if (!ok) fails++; };
 const W = (v: number) => v * WORLD_SCALE;
 
-check("Version v7.0 Stufe 70 (Stufe-63-Inhalte enthalten), Editor v1.9.20 (Sync Stufe 69)",
-  sponsors.includes('GAME_VERSION = "Auralis v7.0 – Stufe 70"')
-  && boot.includes('EDITOR_VERSION = "Editor v1.9.20"'));
+check("Version v7.0 Stufe 70 (Stufe-63-Inhalte enthalten), Editor v1.9.21 (Sync Stufe 69)",
+  sponsors.includes('GAME_VERSION = "Auralis v7.0.1 – Stufe 70"')
+  && boot.includes('EDITOR_VERSION = "Editor v1.9.21"'));
 
 // Bauerndörfer der Mondlande
 const doerfer = ["Silberacker", "Lichterau", "Moorhof", "Sternenfeld"];
@@ -102,10 +102,10 @@ check("Questtext automatisch vorlesen (Dialogstart, Quest+Begrüßung)",
 check("Vorlesen-Button force bei allen NPCs + Questlog force",
   app.includes("force: true, settings: eng.state.settings, extraText: dialog.voiceQuest.greeting")
   && app.includes("{ force: true, settings: s.settings }"));
-check("Speech: vertonte Zeilen vorrangig, unvertont Browser-Stimme, Editor stumm",
+check("Speech QC70: nur vertonte Zeilen, kein Geraete-TTS, Editor stumm",
   speech.includes("hasVoicedLine") && speech.includes("voiceProfileFor")
-  && speech.includes("__AURALIS_EDITOR_APP") && speech.includes("speakTts")
-  && speech.includes("ttsToken"));
+  && speech.includes("__AURALIS_EDITOR_APP") && !speech.includes("speakTts")
+  && !speech.includes("speechSynthesis"));
 check("NPC-Sätze/Stimmen abwechslungsreich (Berufs-Pools + Tipps)",
   engine.includes("NPC-Sätze abwechslungsreicher")
   && engine.includes("tipPool") && engine.includes("Tipp vom Dorf"));
